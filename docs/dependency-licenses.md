@@ -18,6 +18,8 @@ Declared licenses are upstream metadata. Preserve the actual license notices and
 | [@babel/code-frame](https://www.npmjs.com/package/@babel/code-frame/v/7.29.7) | 7.29.7 | MIT |
 | [@babel/helper-validator-identifier](https://www.npmjs.com/package/@babel/helper-validator-identifier/v/7.29.7) | 7.29.7 | MIT |
 | [@babel/runtime](https://www.npmjs.com/package/@babel/runtime/v/7.29.14) | 7.29.14 | MIT |
+| [@base-ui/react](https://www.npmjs.com/package/@base-ui/react/v/1.9.0) | 1.9.0 | MIT |
+| [@base-ui/utils](https://www.npmjs.com/package/@base-ui/utils/v/0.5.0) | 0.5.0 | MIT |
 | [@braintree/sanitize-url](https://www.npmjs.com/package/@braintree/sanitize-url/v/7.1.2) | 7.1.2 | MIT |
 | [@bramus/specificity](https://www.npmjs.com/package/@bramus/specificity/v/2.4.3) | 2.4.3 | MIT |
 | [@chevrotain/cst-dts-gen](https://www.npmjs.com/package/@chevrotain/cst-dts-gen/v/13.2.0) | 13.2.0 | Apache-2.0 |
@@ -468,6 +470,7 @@ Declared licenses are upstream metadata. Preserve the actual license notices and
 | [remark-rehype](https://www.npmjs.com/package/remark-rehype/v/11.1.2) | 11.1.2 | MIT |
 | [remark-stringify](https://www.npmjs.com/package/remark-stringify/v/11.0.0) | 11.0.0 | MIT |
 | [require-from-string](https://www.npmjs.com/package/require-from-string/v/2.0.2) | 2.0.2 | MIT |
+| [reselect](https://www.npmjs.com/package/reselect/v/5.3.0) | 5.3.0 | MIT |
 | [resolve](https://www.npmjs.com/package/resolve/v/1.22.13) | 1.22.13 | MIT |
 | [reusify](https://www.npmjs.com/package/reusify/v/1.1.0) | 1.1.0 | MIT |
 | [robust-predicates](https://www.npmjs.com/package/robust-predicates/v/3.0.3) | 3.0.3 | Unlicense |
@@ -516,6 +519,7 @@ Declared licenses are upstream metadata. Preserve the actual license notices and
 | [update-browserslist-db](https://www.npmjs.com/package/update-browserslist-db/v/1.3.3) | 1.3.3 | MIT |
 | [use-callback-ref](https://www.npmjs.com/package/use-callback-ref/v/1.3.3) | 1.3.3 | MIT |
 | [use-sidecar](https://www.npmjs.com/package/use-sidecar/v/1.1.3) | 1.1.3 | MIT |
+| [use-sync-external-store](https://www.npmjs.com/package/use-sync-external-store/v/1.7.0) | 1.7.0 | MIT |
 | [util-deprecate](https://www.npmjs.com/package/util-deprecate/v/1.0.2) | 1.0.2 | MIT |
 | [uuid](https://www.npmjs.com/package/uuid/v/14.0.3) | 14.0.3 | MIT |
 | [vfile](https://www.npmjs.com/package/vfile/v/6.0.3) | 6.0.3 | MIT |

@@ -970,7 +970,6 @@
         "apps/mac/src/components/skills/global-skill-import.tsx",
         "apps/mac/src/components/library/index-access.tsx",
         "apps/mac/src/components/library/index-menus.tsx",
-        "apps/mac/src/components/ui/item-menu.tsx",
         "apps/mac/src/components/access/permission-select.tsx",
         "apps/mac/src/components/workspace/project-navigation.tsx",
         "apps/mac/src/components/projects/repository-filter.tsx",

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "./support/test.js";
 import { detailGalleryFixture } from "./fixtures/detail-gallery.js";
+import { resourceLibraryFixture } from "./fixtures/resource-library.js";
 import { settingsCalls, settingsFixture } from "./fixtures/settings.js";
 import { startupFixture } from "./fixtures/startup.js";
 
@@ -116,4 +117,58 @@ test("Permissions can save and resolve a conflict on the macOS 12.0 API baseline
       /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/,
     );
   }
+});
+
+test("item menus open and run an action on the macOS 12.0 API baseline", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await removeNewerApis(page);
+  // Count calls to the app's Object.hasOwn polyfill so the menu's own use shows up.
+  await page.addInitScript(() => {
+    const counter = window as unknown as { hasOwnCalls: number };
+    counter.hasOwnCalls = 0;
+    Object.defineProperty(Object, "hasOwn", {
+      value(object: object, key: PropertyKey) {
+        counter.hasOwnCalls++;
+        return Object.prototype.hasOwnProperty.call(object, key);
+      },
+      configurable: true,
+      writable: true,
+    });
+  });
+  await resourceLibraryFixture(page, { emptyLocal: true });
+  expect(await page.evaluate(() => typeof [].at)).toBe("undefined");
+  await page.getByRole("button", { name: /^Plans/ }).click();
+  const calls = () =>
+    page.evaluate(
+      () => (window as unknown as { hasOwnCalls: number }).hasOwnCalls,
+    );
+  const before = await calls();
+  await page
+    .getByRole("table")
+    .locator("tbody tr")
+    .filter({
+      has: page.getByRole("button", { name: "My shared plan", exact: true }),
+    })
+    .click({ button: "right", position: { x: 8, y: 8 } });
+  const menu = page.getByRole("menu");
+  await expect(
+    menu.getByRole("menuitem", { name: "Open", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Actions for My shared plan", exact: true })
+    .click();
+  await expect(
+    menu.getByRole("menuitem", { name: "Open", exact: true }),
+  ).toBeVisible();
+  console.log(`Object.hasOwn calls while opening: ${(await calls()) - before}`);
+  await menu.getByRole("menuitem", { name: "Open", exact: true }).click();
+  await expect(
+    page.getByRole("region", { name: "Plan details", exact: true }),
+  ).toBeVisible();
+  expect(errors).toEqual([]);
 });

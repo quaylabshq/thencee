@@ -73,7 +73,7 @@ async function open(element: React.ReactElement, target = "Item") {
   const trigger =
     screen.queryByText(target) ?? screen.getByRole("button", { name: target });
   if (trigger.matches("[aria-haspopup=menu]"))
-    fireEvent.keyDown(trigger, { key: "Enter" });
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
   else fireEvent.contextMenu(trigger);
   await act(() => new Promise((done) => setTimeout(done)));
   const menu = screen.getByRole("menu");

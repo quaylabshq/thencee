@@ -1,7 +1,7 @@
 import { ChevronRightIcon, EllipsisIcon } from "lucide-react";
 import React, { useRef, useState } from "react";
-import * as ContextMenu from "@radix-ui/react-context-menu";
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { ContextMenu } from "@base-ui/react/context-menu";
+import { Menu } from "@base-ui/react/menu";
 import { Button } from "./button.js";
 import { IconButton } from "./icon-button.js";
 import type { IconGlyph } from "./icons.js";
@@ -47,51 +47,44 @@ function ActionLabel({ action }: { action: ItemMenuAction }) {
 
 function MenuItems({
   actions,
-  contextual,
   onSelect,
 }: {
   actions: ItemMenuAction[];
-  contextual: boolean;
   onSelect: (action: ItemMenuAction) => void;
 }) {
-  const Menu = contextual ? ContextMenu : DropdownMenu;
   const separated = separators(actions);
   return actions.map((action, index) => (
     <React.Fragment key={action.id}>
       {separated[index] && <Menu.Separator className="item-menu-separator" />}
       {action.children?.length ? (
-        <Menu.Sub>
-          <Menu.SubTrigger
+        <Menu.SubmenuRoot closeParentOnEsc>
+          <Menu.SubmenuTrigger
             className="item-menu-action"
             disabled={action.disabled}
             title={action.reason}
           >
             <ActionLabel action={action} />
             <ChevronRightIcon size={14} aria-hidden="true" />
-          </Menu.SubTrigger>
+          </Menu.SubmenuTrigger>
           <Menu.Portal>
-            <Menu.SubContent
-              className="item-menu-content"
+            <Menu.Positioner
+              className="item-menu-positioner"
               collisionPadding={10}
               sideOffset={4}
-              onClick={(event) => event.stopPropagation()}
-              onKeyDown={(event) => event.stopPropagation()}
             >
-              <MenuItems
-                actions={action.children}
-                contextual={contextual}
-                onSelect={onSelect}
-              />
-            </Menu.SubContent>
+              <Menu.Popup className="item-menu-content">
+                <MenuItems actions={action.children} onSelect={onSelect} />
+              </Menu.Popup>
+            </Menu.Positioner>
           </Menu.Portal>
-        </Menu.Sub>
+        </Menu.SubmenuRoot>
       ) : (
         <Menu.Item
           className="item-menu-action"
           data-danger={action.danger || undefined}
           disabled={action.disabled}
           title={action.reason}
-          onSelect={() => {
+          onClick={() => {
             onSelect(action);
             action.onSelect();
           }}
@@ -143,23 +136,24 @@ export function ItemContextMenu({
   disabled?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
-  const trigger = useRef<HTMLSpanElement>(null);
+  const trigger = useRef<HTMLDivElement>(null);
   const selected = useRef(false);
+  const keyboard = useRef(false);
   const [open, setOpen] = useState(false);
   if (!actions.length) return children;
   return (
     <ContextMenu.Root
-      modal={false}
-      onOpenChange={(value) => {
+      disabled={disabled}
+      onOpenChange={(value, details) => {
         setOpen(value);
         if (value) selected.current = false;
+        else if (details.reason === "outside-press") swallowDismissingClick();
         onOpenChange?.(value);
       }}
     >
       <ContextMenu.Trigger
-        asChild
+        render={children}
         ref={trigger}
-        disabled={disabled}
         data-item-menu-open={open ? "" : undefined}
         onClickCapture={(event) => {
           if (event.ctrlKey) {
@@ -179,6 +173,7 @@ export function ItemContextMenu({
           ) {
             event.preventDefault();
             event.stopPropagation();
+            keyboard.current = true;
             const bounds = event.currentTarget.getBoundingClientRect();
             event.currentTarget.dispatchEvent(
               new MouseEvent("contextmenu", {
@@ -190,38 +185,34 @@ export function ItemContextMenu({
             );
           }
         }}
-      >
-        {children}
-      </ContextMenu.Trigger>
+      />
       <ContextMenu.Portal>
-        <ContextMenu.Content
-          className="item-menu-content"
-          aria-label={label}
+        <ContextMenu.Positioner
+          className="item-menu-positioner"
           collisionPadding={10}
-          onPointerDownOutside={swallowDismissingClick}
-          onClick={(event) => event.stopPropagation()}
-          onKeyDown={(event) => event.stopPropagation()}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            if (!selected.current) {
-              const element = trigger.current;
-              const target = element?.matches("button, [tabindex]")
-                ? element
-                : element?.querySelector<HTMLElement>(
-                    "button[data-resource-id], button, [tabindex]",
-                  );
-              target?.focus();
-            }
-          }}
         >
-          <MenuItems
-            actions={actions}
-            contextual
-            onSelect={(action) => {
-              selected.current = action.restoreFocus === false;
+          <ContextMenu.Popup
+            className="item-menu-content"
+            aria-label={label}
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
+            onFocus={(event) => {
+              if (keyboard.current && event.target === event.currentTarget)
+                event.currentTarget
+                  .querySelector<HTMLElement>("[role=menuitem]")
+                  ?.focus();
+              keyboard.current = false;
             }}
-          />
-        </ContextMenu.Content>
+            finalFocus={() => !selected.current && trigger.current}
+          >
+            <MenuItems
+              actions={actions}
+              onSelect={(action) => {
+                selected.current = action.restoreFocus === false;
+              }}
+            />
+          </ContextMenu.Popup>
+        </ContextMenu.Positioner>
       </ContextMenu.Portal>
     </ContextMenu.Root>
   );
@@ -248,60 +239,61 @@ export function ItemMenuButton({
 }) {
   const selected = useRef(false);
   return (
-    <DropdownMenu.Root
+    <Menu.Root
       modal={false}
-      onOpenChange={(open) => {
+      onOpenChange={(open, details) => {
         if (open) selected.current = false;
+        else if (details.reason === "outside-press") swallowDismissingClick();
         onOpenChange?.(open);
       }}
     >
-      <DropdownMenu.Trigger
-        asChild
+      <Menu.Trigger
         ref={triggerRef}
         disabled={disabled || !actions.length}
         onPointerDown={(event) => event.stopPropagation()}
         onClick={(event) => event.stopPropagation()}
-      >
-        {children ? (
-          <Button size={size} aria-label={label}>
-            {children}
-          </Button>
-        ) : (
-          <IconButton
-            icon={EllipsisIcon}
-            variant="tertiary"
-            size={size}
-            aria-label={label}
-          />
-        )}
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          className={
-            contentClassName
-              ? `item-menu-content ${contentClassName}`
-              : "item-menu-content"
-          }
-          aria-label={label}
+        render={
+          children ? (
+            <Button size={size} aria-label={label}>
+              {children}
+            </Button>
+          ) : (
+            <IconButton
+              icon={EllipsisIcon}
+              variant="tertiary"
+              size={size}
+              aria-label={label}
+            />
+          )
+        }
+      />
+      <Menu.Portal>
+        <Menu.Positioner
+          className="item-menu-positioner"
           align="end"
           sideOffset={5}
           collisionPadding={10}
-          onPointerDownOutside={swallowDismissingClick}
-          onClick={(event) => event.stopPropagation()}
-          onKeyDown={(event) => event.stopPropagation()}
-          onCloseAutoFocus={(event) => {
-            if (selected.current) event.preventDefault();
-          }}
         >
-          <MenuItems
-            actions={actions}
-            contextual={false}
-            onSelect={(action) => {
-              selected.current = action.restoreFocus === false;
-            }}
-          />
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+          <Menu.Popup
+            className={
+              contentClassName
+                ? `item-menu-content ${contentClassName}`
+                : "item-menu-content"
+            }
+            aria-label={label}
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
+            finalFocus={() => !selected.current}
+          >
+            <MenuItems
+              actions={actions}
+              onSelect={(action) => {
+                selected.current = action.restoreFocus === false;
+              }}
+            />
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }
