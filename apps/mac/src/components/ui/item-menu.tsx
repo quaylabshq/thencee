@@ -1,7 +1,7 @@
 import { ChevronRightIcon, EllipsisIcon } from "lucide-react";
 import React, { useRef, useState } from "react";
-import { ContextMenu } from "@base-ui/react/context-menu";
 import { Menu } from "@base-ui/react/menu";
+import { useRender } from "@base-ui/react/use-render";
 import { Button } from "./button.js";
 import { IconButton } from "./icon-button.js";
 import type { IconGlyph } from "./icons.js";
@@ -136,85 +136,107 @@ export function ItemContextMenu({
   disabled?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
-  const trigger = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLElement>(null);
   const selected = useRef(false);
   const keyboard = useRef(false);
-  const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState<{
+    getBoundingClientRect: () => DOMRect;
+  }>();
+  const open = (point?: DOMRect) => {
+    setAnchor(point && { getBoundingClientRect: () => point });
+    if (point) selected.current = false;
+    onOpenChange?.(Boolean(point));
+  };
+  const element = useRender({
+    render: children,
+    ref: trigger,
+    props: {
+      "data-item-menu-open": anchor ? "" : undefined,
+      onClickCapture(event: React.MouseEvent) {
+        if (event.ctrlKey) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      },
+      onContextMenuCapture(event: React.MouseEvent) {
+        if (hasNativeTextMenu(event.target)) event.stopPropagation();
+      },
+      onContextMenu(event: React.MouseEvent) {
+        if (disabled || event.defaultPrevented) return;
+        event.preventDefault();
+        open(new DOMRect(event.clientX, event.clientY));
+      },
+      onKeyDown(event: React.KeyboardEvent<HTMLElement>) {
+        if (
+          !disabled &&
+          !hasNativeTextMenu(event.target) &&
+          (event.key === "ContextMenu" ||
+            (event.shiftKey && event.key === "F10"))
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          keyboard.current = true;
+          const bounds = event.currentTarget.getBoundingClientRect();
+          event.currentTarget.dispatchEvent(
+            new MouseEvent("contextmenu", {
+              bubbles: true,
+              cancelable: true,
+              clientX: bounds.left + 8,
+              clientY: bounds.bottom,
+            }),
+          );
+        }
+      },
+    },
+  });
   if (!actions.length) return children;
   return (
-    <ContextMenu.Root
-      disabled={disabled}
-      onOpenChange={(value, details) => {
-        setOpen(value);
-        if (value) selected.current = false;
-        else if (details.reason === "outside-press") swallowDismissingClick();
-        onOpenChange?.(value);
-      }}
-    >
-      <ContextMenu.Trigger
-        render={children}
-        ref={trigger}
-        data-item-menu-open={open ? "" : undefined}
-        onClickCapture={(event) => {
-          if (event.ctrlKey) {
-            event.preventDefault();
-            event.stopPropagation();
-          }
+    <>
+      {element}
+      <Menu.Root
+        modal={false}
+        open={Boolean(anchor)}
+        onOpenChange={(value, details) => {
+          if (value) return;
+          open();
+          if (details.reason === "outside-press") swallowDismissingClick();
         }}
-        onContextMenuCapture={(event) => {
-          if (hasNativeTextMenu(event.target)) event.stopPropagation();
-        }}
-        onKeyDown={(event) => {
-          if (
-            !disabled &&
-            !hasNativeTextMenu(event.target) &&
-            (event.key === "ContextMenu" ||
-              (event.shiftKey && event.key === "F10"))
-          ) {
-            event.preventDefault();
-            event.stopPropagation();
-            keyboard.current = true;
-            const bounds = event.currentTarget.getBoundingClientRect();
-            event.currentTarget.dispatchEvent(
-              new MouseEvent("contextmenu", {
-                bubbles: true,
-                cancelable: true,
-                clientX: bounds.left + 8,
-                clientY: bounds.bottom,
-              }),
-            );
-          }
-        }}
-      />
-      <ContextMenu.Portal>
-        <ContextMenu.Positioner
-          className="item-menu-positioner"
-          collisionPadding={10}
-        >
-          <ContextMenu.Popup
-            className="item-menu-content"
-            aria-label={label}
-            onClick={(event) => event.stopPropagation()}
-            onKeyDown={(event) => event.stopPropagation()}
-            onFocus={(event) => {
-              if (keyboard.current && event.target === event.currentTarget)
-                event.currentTarget
-                  .querySelector<HTMLElement>("[role=menuitem]")
-                  ?.focus();
-              keyboard.current = false;
-            }}
-            finalFocus={() => !selected.current && trigger.current}
+      >
+        <Menu.Portal>
+          <Menu.Positioner
+            className="item-menu-positioner"
+            anchor={anchor}
+            positionMethod="fixed"
+            side="right"
+            align="start"
+            sideOffset={2}
+            collisionPadding={10}
           >
-            <MenuItems
-              actions={actions}
-              onSelect={(action) => {
-                selected.current = action.restoreFocus === false;
+            <Menu.Popup
+              className="item-menu-content"
+              aria-label={label}
+              onClick={(event) => event.stopPropagation()}
+              onKeyDown={(event) => event.stopPropagation()}
+              onFocus={(event) => {
+                if (keyboard.current && event.target === event.currentTarget)
+                  event.currentTarget
+                    .querySelector<HTMLElement>("[role=menuitem]")
+                    ?.focus();
+                keyboard.current = false;
               }}
-            />
-          </ContextMenu.Popup>
-        </ContextMenu.Positioner>
-      </ContextMenu.Portal>
-    </ContextMenu.Root>
+              finalFocus={() => !selected.current && trigger.current}
+            >
+              <MenuItems
+                actions={actions}
+                onSelect={(action) => {
+                  selected.current = action.restoreFocus === false;
+                }}
+              />
+            </Menu.Popup>
+          </Menu.Positioner>
+        </Menu.Portal>
+      </Menu.Root>
+    </>
   );
 }
 
