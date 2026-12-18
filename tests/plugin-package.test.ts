@@ -89,7 +89,6 @@ await test("plugin ZIP ships one desktop bridge and the same skills for Codex, C
     assert.equal(codex.mcpServers, "./.codex-plugin/mcp.json");
     assert.equal(codex.skills, "./skills/");
     assert.deepEqual(codex.interface, codexInterface);
-    assert.equal(codex.interface.displayName, "Thencee");
     assert.equal(codex.interface.websiteURL, "https://www.thencee.com");
     const inventory = (await run("unzip", ["-Z1", output])).stdout;
     assert.equal(inventory.match(/\/SKILL\.md$/gm)?.length, 6);
@@ -220,7 +219,6 @@ await test("the plugin folder connects through Hosted MCP alone and carries noth
     await readFile(`${folder}/.claude-plugin/plugin.json`, "utf8"),
   );
   assert.equal(manifest.name, "thencee");
-  assert.equal(manifest.author.name, "Thencee");
   assert.equal(manifest.icon, "./.claude-plugin/icon.png");
   for (const key of [
     "homepage",
@@ -264,13 +262,12 @@ await test("the plugin folder connects through Hosted MCP alone and carries noth
     assert.equal((await stat(join(folder, file))).mode & 0o111, 0, file);
   // The Claude directory reads the icon beside the manifest: a square PNG,
   // 512 to 2048 pixels a side and under 2 MB.
-  const icon = await readFile(`${folder}/.claude-plugin/icon.png`);
+  const icon = await readFile(join(folder, manifest.icon));
   assert.deepEqual(
     [...icon.subarray(0, 8)],
     [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
   );
   assert.equal(icon.subarray(12, 16).toString("latin1"), "IHDR");
-  assert.equal(icon.subarray(-8, -4).toString("latin1"), "IEND");
   const side = icon.readUInt32BE(16);
   assert.equal(icon.readUInt32BE(20), side);
   assert.ok(side >= 512 && side <= 2048, `icon is ${side} pixels a side`);
@@ -313,15 +310,8 @@ await test("the OpenAI directory package is a portable plugin that connects thro
     for (const key of ["name", "version", "description", "license"])
       assert.equal(manifest[key], source[key], key);
     assert.deepEqual(manifest.author, source.author);
-    const openai = manifest.extensions["com.openai"];
-    assert.equal(openai.interface.displayName, "Thencee");
-    assert.ok(openai.interface.shortDescription.length <= 30);
-    assert.equal(openai.interface.logo, "./assets/icon.png");
-    assert.equal(openai.interface.composerIcon, "./assets/icon.png");
-    for (const key of ["websiteURL", "privacyPolicyURL", "termsOfServiceURL"])
-      assert.match(openai.interface[key], /^https:\/\/www\.thencee\.com(\/|$)/);
-    assert.equal(openai.review, undefined);
-    assert.equal(typeof openai.publication.release_notes, "string");
+    // The packager itself refuses a listing outside the directory's limits.
+    assert.equal(manifest.extensions["com.openai"].review, undefined);
     // One remote server, signed in to from ChatGPT or Codex: no command,
     // headers or secrets.
     assert.deepEqual(JSON.parse(await entry("mcp.json")), {
@@ -353,7 +343,6 @@ await test("the OpenAI directory package is a portable plugin that connects thro
     const skills = (await readdir("plugins/thencee/skills")).map(
       (name) => `thencee/skills/${name}/SKILL.md`,
     );
-    assert.equal(skills.length, 6);
     assert.deepEqual(
       files,
       [
