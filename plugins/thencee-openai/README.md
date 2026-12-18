@@ -38,6 +38,6 @@ The package still needs:
 The service needs:
 
 - To answer OpenAI's domain check at `https://mcp.thencee.com/.well-known/openai-apps-challenge` with the token the portal shows, as plain text.
-- The OAuth addresses in `openai.json` to match the authorization server metadata. The metadata names `https://api.tryorka.ai/hosted-mcp` as the issuer and its endpoints, while `openai.json` names `api.thencee.com`.
+- The OAuth addresses in `openai.json` to stay the ones the authorization server metadata names. Today that is the issuer `https://api.tryorka.ai/hosted-mcp`, which the service keeps as its OAuth authority while both API addresses are served. When the service moves the authority to `api.thencee.com`, change `openai.json` in the same release.
 - To accept ChatGPT's callback, `https://chatgpt.com/connector_platform_oauth_redirect`, for dynamically registered clients. Production's callback list isn't in this repository, so check it before connecting.
 - For ChatGPT Enterprise workspace domain restrictions only: OpenID Connect discovery, the `openid` and `email` scopes, and a UserInfo address that returns the account's `email` with `email_verified: true`. Advertise those scopes only once the server accepts them, because ChatGPT requests every scope the metadata lists.
