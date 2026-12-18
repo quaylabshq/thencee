@@ -1,6 +1,6 @@
 // Builds the ZIP for OpenAI's plugin directory, which serves ChatGPT and
-// Codex. It uploads nothing. The skills are the full set in
-// plugins/thencee-desktop/skills, which includes the local handoff.
+// Codex. It uploads nothing. The skills are this folder's own: they use
+// Hosted MCP alone and name no command or other assistant.
 //
 // Usage: node plugins/thencee-openai/scripts/package.mjs [output.zip]
 import {
@@ -28,11 +28,11 @@ if (args.length > 1 || args.some((arg) => arg.startsWith("--")))
   );
 
 const json = async (path) => JSON.parse(await readFile(path, "utf8"));
+const openai = await json(join(root, "openai.json"));
 const manifest = {
   ...(await json(join(plugin, ".claude-plugin", "plugin.json"))),
-  ...(await json(join(root, "../thencee-desktop/listing.json"))),
+  description: openai.description,
 };
-const openai = await json(join(root, "openai.json"));
 // Review cases join the package once they have been run with the reviewers'
 // test account. Until then they stay in review.draft.json, outside the ZIP.
 const reviewPath = join(root, "review.json");
@@ -177,7 +177,7 @@ const directory = await mkdtemp(join(tmpdir(), "thencee-openai-plugin-"));
 try {
   const staged = join(directory, manifest.name);
   await mkdir(staged);
-  await cp(join(root, "../thencee-desktop/skills"), join(staged, "skills"), {
+  await cp(join(root, "skills"), join(staged, "skills"), {
     recursive: true,
     filter: async (path) => {
       const entry = await lstat(path);

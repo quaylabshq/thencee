@@ -15,6 +15,8 @@ const read = async (folder: string) =>
   );
 const packaged = await read("plugins/thencee-desktop/skills");
 const directory = await read("plugins/thencee/skills");
+// OpenAI's directory package carries its own, which use Hosted MCP alone.
+const openai = await read("plugins/thencee-openai/skills");
 const skills = [...packaged, ...directory];
 
 // hostedMCPToolContract in the exported server's protocol package
@@ -65,15 +67,26 @@ const sentences = (text: string) =>
 await test("each tool a plugin skill names is served by Hosted MCP or the local connector", () => {
   assert.equal(packaged.length, 6);
   assert.equal(directory.length, 5);
+  assert.equal(openai.length, 4);
   assert.ok(hosted.includes("get_profile"));
   assert.ok(declared, "plugin_mcp_tests.rs no longer declares EXPECTED");
   assert.equal(local.length, Number(declared[1]));
   const known = new Set([...hosted, ...local]);
+  const named = (text: string) =>
+    [...text.matchAll(/`([a-z]+(?:[_-][a-z]+)+)`/g)].map((match) => match[1]);
   const unknown = skills.flatMap(({ name, text }) =>
-    [...text.matchAll(/`([a-z]+(?:[_-][a-z]+)+)`/g)]
-      .map((match) => match[1])
+    named(text)
       .filter((tool) => !values.has(tool) && !known.has(tool))
       .map((tool) => `${name}: ${tool}`),
+  );
+  assert.deepEqual(
+    openai.flatMap(({ name, text }) =>
+      named(text)
+        .filter((tool) => !values.has(tool) && !hosted.includes(tool))
+        .map((tool) => `${name}: ${tool}`),
+    ),
+    [],
+    "OpenAI's package skills name only tools that Hosted MCP serves.",
   );
   assert.deepEqual(
     unknown,

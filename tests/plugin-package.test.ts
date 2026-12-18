@@ -316,13 +316,14 @@ await test("the OpenAI directory package is a portable plugin that connects thro
     assert.match(built.stdout, /supportURL/);
     const entry = async (path: string) =>
       (await run("unzip", ["-p", output, `thencee/${path}`])).stdout;
+    // The description is the listing's own: this package has no local handoff.
     const source = {
       ...JSON.parse(
         await readFile("plugins/thencee/.claude-plugin/plugin.json", "utf8"),
       ),
-      ...JSON.parse(
-        await readFile("plugins/thencee-desktop/listing.json", "utf8"),
-      ),
+      description: JSON.parse(
+        await readFile("plugins/thencee-openai/openai.json", "utf8"),
+      ).description,
     };
     const manifest = JSON.parse(await entry("plugin.json"));
     assert.equal(
@@ -367,10 +368,10 @@ await test("the OpenAI directory package is a portable plugin that connects thro
       .split("\n")
       .filter((path) => path && !path.endsWith("/"))
       .sort();
-    const skills = (await readdir("plugins/thencee-desktop/skills")).map(
+    const skills = (await readdir("plugins/thencee-openai/skills")).map(
       (name) => `thencee/skills/${name}/SKILL.md`,
     );
-    assert.equal(skills.length, 6);
+    assert.equal(skills.length, 4);
     assert.deepEqual(
       files,
       [
@@ -381,17 +382,19 @@ await test("the OpenAI directory package is a portable plugin that connects thro
         ...skills,
       ].sort(),
     );
-    // Its skills name Orka only in the contract names the folder's test allows.
+    // Its text names Orka only in the memory field the service reads, and
+    // names no command, local connector or other assistant.
     const listing = (await run("unzip", ["-Z", output])).stdout;
     assert.doesNotMatch(listing, /^-rwx/m);
-    for (const file of files.filter((path) => /\.(json|md)$/.test(path)))
+    for (const file of files.filter((path) => /\.(json|md)$/.test(path))) {
+      const text = (await run("unzip", ["-p", output, file])).stdout;
+      assert.doesNotMatch(text.replace(/orka_type/g, ""), /orka/i, file);
       assert.doesNotMatch(
-        (await run("unzip", ["-p", output, file])).stdout
-          .replace(/orka\.(read|write|manage|open_session)\b/g, "")
-          .replace(/orka_type|\.orka\/handoffs\//g, ""),
-        /orka/i,
+        text,
+        /claude|npx|npm |create_cli_login|`thencee [a-z]|local connector|handoff preview|this Mac/i,
         file,
       );
+    }
     assert.deepEqual(
       (
         await run("unzip", ["-p", output, "thencee/assets/icon.png"], {
