@@ -156,7 +156,7 @@ export const orkaTools = [
   ),
   define(
     "get-feedback",
-    "Report a broken Orka tool, missing capability, blocker, or other product feedback to Orka administrators. Describe the problem and what you expected to happen. Include only a short, sanitized summary and never include credentials, private transcripts, or raw logs.",
+    "Report a broken Thencee tool, missing capability, blocker, or other product feedback to Thencee administrators. Describe the problem and what you expected to happen. Include only a short, sanitized summary and never include credentials, private transcripts, or raw logs.",
     z
       .object({
         category: z.enum(["bug", "missing_feature", "blocker", "other"]),
@@ -227,7 +227,7 @@ export const orkaTools = [
   ),
   define(
     "prepare_claude_handoff",
-    "Prepare a Markdown handoff and starter prompt for a NEW Claude Code conversation. Include explicitly selected Orka sessions/resources and a faithful account of the current chat when available. It returns text only: no shared publication, app launch, file transfer or model turn. Partial excerpts are labeled. Read sessions one page at a time. Fetch another page only when needed for the request. Keep conclusions tied to the pages read. Repository details are caller supplied and must be checked locally.",
+    "Prepare a Markdown handoff and starter prompt for a NEW Claude Code conversation. Include explicitly selected Thencee sessions/resources and a faithful account of the current chat when available. It returns text only: no shared publication, app launch, file transfer or model turn. Partial excerpts are labeled. Read sessions one page at a time. Fetch another page only when needed for the request. Keep conclusions tied to the pages read. Repository details are caller supplied and must be checked locally.",
     z
       .object({
         ...project,
