@@ -16,6 +16,28 @@ The ZIP is written to `artifacts/thencee-openai-plugin-<version>.zip`. The comma
 
 Reviewers' sign-in details are entered in OpenAI's dashboard. Never put them in this folder.
 
+## Review cases
+
+The cases in `review.draft.json` were checked against the Hosted MCP tool catalog and service code, not run. Each needs this sample data on the reviewers' test account:
+
+- **Review Sample**, a team project with Hosted MCP turned on, chosen when the connection is approved. It holds a published memory about release checks, at least one instruction file and a plan.
+- A second account in Review Sample that has shared at least one session there, for the teammate case.
+- **Review Other**, a project the test account belongs to but does not choose when it approves the connection, for the negative access case.
+- A connection approved with memories, plans and instructions, sessions, and updates (write access), so `create_memory` is offered.
+
+The negative members case relies on the plugin having no member or permission tools. The credentials case relies on the service refusing text that holds a recognized credential format.
+
 ## Before submitting
 
-The package still needs a public customer support page for `supportURL`, the review cases run with a test account that holds sample data, and a recorded walkthrough. The service needs to answer OpenAI's domain check at `https://mcp.thencee.com/.well-known/openai-apps-challenge` and to offer the account's verified email address through an OpenID Connect UserInfo address.
+The package still needs:
+
+- A public customer support page for `supportURL`. `https://www.thencee.com/support` does not exist yet.
+- The review cases run with the reviewers' test account in ChatGPT and Codex, then saved as `review.json`, with `demo_recording_url` for a recorded walkthrough of them.
+- A reviewers' test account that signs in without email codes, magic links or MFA. Thencee Cloud offers GitHub, emailed codes and magic links, and no password sign-in, so this needs a decision first.
+
+The service needs:
+
+- To answer OpenAI's domain check at `https://mcp.thencee.com/.well-known/openai-apps-challenge` with the token the portal shows, as plain text.
+- The OAuth addresses in `openai.json` to match the authorization server metadata. The metadata names `https://api.tryorka.ai/hosted-mcp` as the issuer and its endpoints, while `openai.json` names `api.thencee.com`.
+- To accept ChatGPT's callback, `https://chatgpt.com/connector_platform_oauth_redirect`, for dynamically registered clients. Production's callback list isn't in this repository, so check it before connecting.
+- For ChatGPT Enterprise workspace domain restrictions only: OpenID Connect discovery, the `openid` and `email` scopes, and a UserInfo address that returns the account's `email` with `email_verified: true`. Advertise those scopes only once the server accepts them, because ChatGPT requests every scope the metadata lists.
