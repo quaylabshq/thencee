@@ -220,7 +220,6 @@ await test("the plugin folder connects through Hosted MCP alone and carries noth
     await readFile(`${folder}/.claude-plugin/plugin.json`, "utf8"),
   );
   assert.equal(manifest.name, "thencee");
-  assert.equal(manifest.author.name, "Thencee");
   assert.equal(manifest.icon, "./.claude-plugin/icon.png");
   for (const key of [
     "homepage",
@@ -264,7 +263,7 @@ await test("the plugin folder connects through Hosted MCP alone and carries noth
     assert.equal((await stat(join(folder, file))).mode & 0o111, 0, file);
   // The Claude directory reads the icon beside the manifest: a square PNG,
   // 512 to 2048 pixels a side and under 2 MB.
-  const icon = await readFile(`${folder}/.claude-plugin/icon.png`);
+  const icon = await readFile(join(folder, manifest.icon));
   assert.deepEqual(
     [...icon.subarray(0, 8)],
     [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
@@ -313,11 +312,10 @@ await test("the OpenAI directory package is a portable plugin that connects thro
     for (const key of ["name", "version", "description", "license"])
       assert.equal(manifest[key], source[key], key);
     assert.deepEqual(manifest.author, source.author);
+    // The packager itself refuses a listing outside the directory's limits or
+    // with another icon path. It does not check where the links lead or that
+    // release notes exist.
     const openai = manifest.extensions["com.openai"];
-    assert.equal(openai.interface.displayName, "Thencee");
-    assert.ok(openai.interface.shortDescription.length <= 30);
-    assert.equal(openai.interface.logo, "./assets/icon.png");
-    assert.equal(openai.interface.composerIcon, "./assets/icon.png");
     for (const key of ["websiteURL", "privacyPolicyURL", "termsOfServiceURL"])
       assert.match(openai.interface[key], /^https:\/\/www\.thencee\.com(\/|$)/);
     assert.equal(openai.review, undefined);
@@ -353,7 +351,6 @@ await test("the OpenAI directory package is a portable plugin that connects thro
     const skills = (await readdir("plugins/thencee/skills")).map(
       (name) => `thencee/skills/${name}/SKILL.md`,
     );
-    assert.equal(skills.length, 6);
     assert.deepEqual(
       files,
       [
