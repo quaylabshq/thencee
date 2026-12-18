@@ -26,9 +26,9 @@
     "url": "https://mcp.thencee.com/mcp",
     "auth": {
       "type": "oauth",
-      "authorizationUrl": "https://api.tryorka.ai/hosted-mcp/oauth/authorize",
-      "tokenUrl": "https://api.tryorka.ai/hosted-mcp/oauth/token",
-      "registrationUrl": "https://api.tryorka.ai/hosted-mcp/oauth/register",
+      "authorizationUrl": "https://api.thencee.com/hosted-mcp/oauth/authorize",
+      "tokenUrl": "https://api.thencee.com/hosted-mcp/oauth/token",
+      "registrationUrl": "https://api.thencee.com/hosted-mcp/oauth/register",
       "client": { "mode": "dcr" }
     }
   }

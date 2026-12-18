@@ -127,9 +127,9 @@ if (server.auth.type !== "oauth" || server.auth.client?.mode !== "dcr")
   fail("the server signs in with OAuth and dynamic client registration");
 for (const key of ["authorizationUrl", "tokenUrl", "registrationUrl"])
   url(key, server.auth[key], 2048);
-// One authorization server issues all three. They are the addresses its
-// metadata names: https://api.tryorka.ai/hosted-mcp is the issuer for
-// mcp.thencee.com until the service moves its OAuth authority.
+// One authorization server issues all three: the issuer that the metadata at
+// https://api.thencee.com/.well-known/oauth-authorization-server/hosted-mcp
+// names.
 if (
   new Set(
     ["authorizationUrl", "tokenUrl", "registrationUrl"].map(

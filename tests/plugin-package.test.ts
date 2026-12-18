@@ -335,10 +335,10 @@ await test("the OpenAI directory package is a portable plugin that connects thro
               auth: {
                 type: "oauth",
                 authorizationUrl:
-                  "https://api.tryorka.ai/hosted-mcp/oauth/authorize",
-                tokenUrl: "https://api.tryorka.ai/hosted-mcp/oauth/token",
+                  "https://api.thencee.com/hosted-mcp/oauth/authorize",
+                tokenUrl: "https://api.thencee.com/hosted-mcp/oauth/token",
                 registrationUrl:
-                  "https://api.tryorka.ai/hosted-mcp/oauth/register",
+                  "https://api.thencee.com/hosted-mcp/oauth/register",
                 client: { mode: "dcr" },
               },
             },
@@ -372,9 +372,7 @@ await test("the OpenAI directory package is a portable plugin that connects thro
       assert.doesNotMatch(
         (await run("unzip", ["-p", output, file])).stdout
           .replace(/orka\.(read|write|manage|open_session)\b/g, "")
-          .replace(/orka_type|\.orka\/handoffs\//g, "")
-          // The service's OAuth authority is still on its first address.
-          .replace(/https:\/\/api\.tryorka\.ai\/hosted-mcp\/oauth\//g, ""),
+          .replace(/orka_type|\.orka\/handoffs\//g, ""),
         /orka/i,
         file,
       );
