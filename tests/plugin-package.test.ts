@@ -101,8 +101,6 @@ await test("plugin ZIP ships one desktop bridge and the same skills for Codex, C
       (await run("unzip", ["-p", output, "orka/README.md"])).stdout,
       await readFile("plugins/thencee/README.md", "utf8"),
     );
-    // Thencee desktop installs these files as OpenCode's context plugin and
-    // Pi's context extension.
     for (const host of ["opencode", "pi"]) {
       assert.equal(
         (await run("unzip", ["-p", output, `orka/${host}/index.ts`])).stdout,
@@ -229,8 +227,6 @@ await test("the plugin folder connects through Hosted MCP alone and carries noth
     "termsOfServiceUrl",
   ])
     assert.match(manifest[key], /^https:\/\/www\.thencee\.com(\/|$)/, key);
-  // Sign-in happens in the assistant, so the server entry is a public address
-  // and nothing else: no command, headers or environment.
   assert.deepEqual(JSON.parse(await readFile(`${folder}/.mcp.json`, "utf8")), {
     mcpServers: {
       thencee: { type: "http", url: "https://mcp.thencee.com/mcp" },
@@ -262,8 +258,6 @@ await test("the plugin folder connects through Hosted MCP alone and carries noth
   );
   for (const file of files)
     assert.equal((await stat(join(folder, file))).mode & 0o111, 0, file);
-  // The Claude directory reads the icon beside the manifest: a square PNG,
-  // 512 to 2048 pixels a side and under 2 MB.
   const icon = await readFile(`${folder}/.claude-plugin/icon.png`);
   assert.deepEqual(
     [...icon.subarray(0, 8)],
@@ -296,8 +290,6 @@ await test("the OpenAI directory package is a portable plugin that connects thro
   try {
     const output = join(directory, "thencee.zip");
     const built = await run(process.execPath, [script, output]);
-    // Review cases are drafts until someone runs them with a test account, so
-    // the packager says what the directory still needs.
     assert.match(built.stdout, /Not ready to submit for review/);
     assert.match(built.stdout, /supportURL/);
     const entry = async (path: string) =>
@@ -322,8 +314,6 @@ await test("the OpenAI directory package is a portable plugin that connects thro
       assert.match(openai.interface[key], /^https:\/\/www\.thencee\.com(\/|$)/);
     assert.equal(openai.review, undefined);
     assert.equal(typeof openai.publication.release_notes, "string");
-    // One remote server, signed in to from ChatGPT or Codex: no command,
-    // headers or secrets.
     assert.deepEqual(JSON.parse(await entry("mcp.json")), {
       $schema: "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
       mcpServers: {
@@ -364,8 +354,7 @@ await test("the OpenAI directory package is a portable plugin that connects thro
         ...skills,
       ].sort(),
     );
-    // Nothing in the package runs. Its skills name Orka only in the contract
-    // names the plugin folder's own test allows.
+    // Its skills name Orka only in the contract names the folder's test allows.
     const listing = (await run("unzip", ["-Z", output])).stdout;
     assert.doesNotMatch(listing, /^-rwx/m);
     for (const file of files.filter((path) => /\.(json|md)$/.test(path)))
@@ -386,8 +375,6 @@ await test("the OpenAI directory package is a portable plugin that connects thro
       await readFile("plugins/thencee/.claude-plugin/icon.png"),
     );
 
-    // The drafted review cases have the shape the directory imports, and
-    // hold no sign-in details.
     const draft = JSON.parse(
       await readFile("plugins/thencee-openai/review.draft.json", "utf8"),
     );
@@ -450,8 +437,6 @@ await test("plugin packaging rejects missing or unsafe listing URLs", async () =
     await cp("plugins", join(directory, "plugins"), { recursive: true });
     await cp("LICENSE", join(directory, "LICENSE"));
     await cp("licenses/Orka-MIT.txt", join(directory, "licenses/Orka-MIT.txt"));
-    // The plugin's manifest and Codex's listing details, which the packager
-    // reads from two files.
     type Manifest = {
       homepage?: string;
       author: { url?: string };
