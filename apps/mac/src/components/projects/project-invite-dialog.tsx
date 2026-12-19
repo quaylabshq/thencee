@@ -164,7 +164,7 @@ export function ProjectInviteDialog({
       footer={
         <>
           <Button disabled={busy} onClick={onClose}>
-            {message ? "Close" : "Cancel"}
+            {message || joiningLink ? "Close" : "Cancel"}
           </Button>
           <Button
             type="submit"
