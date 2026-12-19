@@ -1686,6 +1686,7 @@ function WorkspaceApp({
             <>
               {!hasConnectedSource(selectedProject) &&
                 selected?.kind !== "skill" &&
+                selected?.kind !== "memory" &&
                 !(listPage && !selected) && (
                   <FolderConnectionPrompt
                     projectName={projectLabel(selectedProject)}
@@ -1819,6 +1820,7 @@ function WorkspaceApp({
                     }
                     onNotice={setNotice}
                     onError={setError}
+                    connect={connect}
                   />
                 ) : (
                   <ResourceIndex

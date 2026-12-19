@@ -35,6 +35,8 @@ export interface ResourceDetailProps {
   onNotice: (message: string) => void;
   onGovernance?: () => void;
   onError: (message: string) => void;
+  /** Connects this Mac's folder, offered where a memory can't open in the editor. */
+  connect?: { repositories: boolean; busy: boolean; onConnect: () => void };
 }
 
 export function ResourceDetail(props: ResourceDetailProps) {
@@ -120,6 +122,7 @@ export function ResourceDetail(props: ResourceDetailProps) {
         props.user,
       )}
       offline={offline}
+      connect={props.connect}
       onError={props.onError}
     />
   );

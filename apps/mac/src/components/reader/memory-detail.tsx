@@ -40,6 +40,7 @@ export interface MemoryDetailProps {
   view: ResourceView;
   actions: ResourceActionHandlers;
   offline: boolean;
+  connect?: { repositories: boolean; busy: boolean; onConnect: () => void };
   onError: (message: string) => void;
 }
 
@@ -56,6 +57,7 @@ export function MemoryDetail({
   view,
   actions,
   offline,
+  connect,
   onError,
 }: MemoryDetailProps) {
   const layout = useDetailLayout();
@@ -67,12 +69,29 @@ export function MemoryDetail({
   const editorPath = sourcePath(project, resource.sourceId);
   const shared = !resource.local && resource.revision > 0;
   const menuActions = resourceViewMenuActions(view, false);
-  const reconnect = (
-    <Banner>
-      {!editorPath &&
-        "Reconnect the project folder in Settings to open files in your editor."}
-    </Banner>
-  );
+  const reconnect =
+    plan || !connect ? (
+      <Banner>
+        {!editorPath &&
+          "Reconnect the project folder in Settings to open files in your editor."}
+      </Banner>
+    ) : (
+      <Banner
+        action={
+          editorPath
+            ? undefined
+            : {
+                label: connect.repositories
+                  ? "Connect repositories"
+                  : "Connect folder",
+                disabled: connect.busy,
+                onClick: connect.onConnect,
+              }
+        }
+      >
+        {!editorPath && "Connect this Mac to open files in your editor."}
+      </Banner>
+    );
   const note = resource.local
     ? `This ${noun} is on this Mac and hasn’t been shared.`
     : resource.localChanges
