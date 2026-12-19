@@ -1,5 +1,6 @@
 /* Split: a list pane of fixed width beside a detail pane. Each pane scrolls on its own.
-   Panes set size and scrolling only; the list or reading column inside a pane sets its own inset. */
+   Panes set size and scrolling only; the list or reading column inside a pane sets its own inset.
+   The aside modifier puts the fixed-width pane on the right, for facts and actions beside a reading column. */
 
 .th-split {
   display: grid;
@@ -9,8 +10,13 @@
   min-height: 0;
 }
 
+.th-split--aside {
+  grid-template-columns: minmax(0, 1fr) var(--layout-list-width);
+}
+
 .th-split__list,
-.th-split__detail {
+.th-split__detail,
+.th-split__aside {
   min-width: 0;
   min-height: 0;
   overflow: auto;
@@ -21,10 +27,16 @@
   overflow-x: hidden;
 }
 
-:is(.th-split__list, .th-split__detail):is(
+/* The aside insets its content like the reading column beside it, which already holds the gap between them. */
+.th-split__aside {
+  box-sizing: border-box;
+  padding: var(--space-6) var(--space-6) var(--space-6) 0;
+}
+
+:is(.th-split__list, .th-split__detail, .th-split__aside):is(
   :focus-visible,
   [data-force~="focus"]
 ) {
-  outline: var(--focus-width) solid var(--border-focus);
+  outline: var(--focus-ring);
   outline-offset: calc(var(--focus-width) * -1);
 }

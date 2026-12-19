@@ -11,6 +11,7 @@ import type { ItemMenuAction } from "../ui/item-menu.js";
 import { ActionPopover } from "../library/resource-actions.js";
 import { ResourceItemMenu } from "../library/resource-menu.js";
 import { useElementWidth } from "../../hooks/use-element-width.js";
+import { ProseContext } from "./markdown-blocks.js";
 
 export const COMPACT_WIDTH = 840;
 
@@ -54,6 +55,8 @@ export interface DetailLayoutProps {
   bodyClassName?: string;
   children: React.ReactNode;
   overlay?: React.ReactNode;
+  /** Lays the detail out with the package page: a toolbar, a reserved banner slot and a reading column. */
+  page?: { banner: React.ReactNode };
 }
 
 export function DetailLayout({
@@ -85,34 +88,147 @@ export function DetailLayout({
   bodyClassName = "detail-document",
   children,
   overlay,
+  page,
 }: DetailLayoutProps) {
   const { compact } = layout;
   const infoHeadingId = useId();
   const filesHeadingId = useId();
+  const filesPopover = compact && files && (
+    <ActionPopover
+      label="Files"
+      align="end"
+      className="detail-files-popover"
+      trigger={
+        <Button
+          size="sm"
+          variant="tertiary"
+          aria-label={`Files, ${files.count}`}
+        >
+          Files · {files.count}
+        </Button>
+      }
+    >
+      <ul className="detail-file-list">{files.rows}</ul>
+    </ActionPopover>
+  );
+  const reading = page && (
+    <article className="th-reading" ref={readerRef}>
+      <div className="th-stack th-stack--gap-2">
+        <div className="th-page-header">
+          <div className="th-page-header__text">
+            <h2 className="th-page-header__title" title={title}>
+              {title}
+            </h2>
+            {compact && <p className="th-page-header__meta">{meta}</p>}
+          </div>
+          {(status || titleBadge) && (
+            <div className="th-page-header__actions">
+              {status}
+              {titleBadge}
+            </div>
+          )}
+        </div>
+        {summary}
+      </div>
+      {compact && note && (
+        <div className="th-stack th-stack--gap-2">{note}</div>
+      )}
+      {compact && (
+        <div className="th-row th-row--wrap th-row--between">
+          <div className="th-row th-row--wrap">{primaryActions}</div>
+          {infoActions}
+        </div>
+      )}
+      {context}
+      <ProseContext.Provider value>
+        <div className={bodyClassName}>{children}</div>
+      </ProseContext.Provider>
+    </article>
+  );
+  const pageShell = page && (
+    <section
+      ref={layout.ref}
+      className={`th-page ${className}`}
+      data-layout={compact ? "compact" : "wide"}
+      aria-label={`${label} details`}
+    >
+      <div className="th-page__header">
+        <div
+          className="th-toolbar"
+          data-forced-markdown={toolbarForced || undefined}
+          data-unavailable={toolbarUnavailable || undefined}
+        >
+          {toolbar}
+          <span className="th-toolbar__spacer" />
+          {accessRequest}
+          {filesPopover}
+        </div>
+      </div>
+      <div className="th-page__banner">{page.banner}</div>
+      <div className="th-page__body">
+        {compact ? (
+          reading
+        ) : (
+          <div className="th-split th-split--aside">
+            <div className="th-split__detail">{reading}</div>
+            <aside
+              className="th-split__aside"
+              aria-label={`${label} information`}
+            >
+              <section
+                className="th-stack th-stack--gap-3"
+                aria-labelledby={infoHeadingId}
+              >
+                <div className="th-row th-row--between">
+                  <h2 id={infoHeadingId} className="th-page-header__meta">
+                    {infoLabel ?? `${label} info`}
+                  </h2>
+                  {infoActions}
+                </div>
+                <dl className="th-dl">
+                  {facts.map((fact) => (
+                    <div key={fact.label}>
+                      <dt className="th-dl__term">{fact.label}</dt>
+                      <dd className="th-dl__value">{fact.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {note}
+                {primaryActions && (
+                  <div className="th-row th-row--wrap">{primaryActions}</div>
+                )}
+              </section>
+              {files && (
+                <section
+                  className="detail-card detail-files"
+                  aria-labelledby={filesHeadingId}
+                >
+                  <div className="detail-files-heading">
+                    <h2 id={filesHeadingId}>Files</h2>
+                    <span className="detail-files-count">
+                      <span className="sr-only">
+                        {files.count} {files.count === 1 ? "file" : "files"}
+                      </span>
+                      <span aria-hidden="true">{files.count}</span>
+                    </span>
+                  </div>
+                  <ul className="detail-file-list">{files.rows}</ul>
+                </section>
+              )}
+            </aside>
+          </div>
+        )}
+      </div>
+      {overlay}
+    </section>
+  );
   const toolbarEnd = (
     <div className="detail-toolbar-end">
       {accessRequest}
-      {compact && files && (
-        <ActionPopover
-          label="Files"
-          align="end"
-          className="detail-files-popover"
-          trigger={
-            <Button
-              size="sm"
-              variant="tertiary"
-              aria-label={`Files, ${files.count}`}
-            >
-              Files · {files.count}
-            </Button>
-          }
-        >
-          <ul className="detail-file-list">{files.rows}</ul>
-        </ActionPopover>
-      )}
+      {filesPopover}
     </div>
   );
-  const shell = (
+  const shell = pageShell || (
     <section
       ref={layout.ref}
       className={`resource-detail ${className} detail-layout`}

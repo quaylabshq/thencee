@@ -1,3 +1,8 @@
+/* A package page fills the sheet below the window's title bar. */
+.app > main > .th-page {
+  flex: 1 1 0;
+  height: auto;
+}
 .resource-detail.detail-layout {
   display: flex;
   align-items: stretch;

@@ -67,6 +67,12 @@ export function MemoryDetail({
   const editorPath = sourcePath(project, resource.sourceId);
   const shared = !resource.local && resource.revision > 0;
   const menuActions = resourceViewMenuActions(view, false);
+  const reconnect = (
+    <Banner>
+      {!editorPath &&
+        "Reconnect the project folder in Settings to open files in your editor."}
+    </Banner>
+  );
   const note = resource.local
     ? `This ${noun} is on this Mac and hasn’t been shared.`
     : resource.localChanges
@@ -139,12 +145,10 @@ export function MemoryDetail({
           onOpen={(path) => void actions.openEditor(path)}
         />
       }
+      page={plan ? undefined : { banner: reconnect }}
       context={
         <>
-          <Banner>
-            {!editorPath &&
-              "Reconnect the project folder in Settings to open files in your editor."}
-          </Banner>
+          {plan && reconnect}
           {conflicts
             .filter((conflict) => conflict.resourceId === resource.resourceId)
             .map((conflict) => (

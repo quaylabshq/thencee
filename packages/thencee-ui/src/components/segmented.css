@@ -1,4 +1,5 @@
-/* Segmented control. Radix ToggleGroup sets data-state="on" on the chosen item; a radio group sets aria-checked. */
+/* Segmented control. Radix ToggleGroup sets data-state="on" on the chosen item; a radio group sets aria-checked.
+   A label longer than its share of the width truncates; wrap text beside an icon in a <span> so the icon stays. */
 
 .th-segmented {
   display: inline-flex;
@@ -25,14 +26,23 @@
   color: var(--fg-muted);
   font: var(--text-label);
   letter-spacing: var(--text-label-tracking);
+  overflow: hidden;
   white-space: nowrap;
+  text-overflow: ellipsis;
   cursor: default;
   transition-property: background-color, color;
   transition-duration: var(--duration-fast);
   transition-timing-function: var(--ease-out);
 }
 
+.th-segmented__item > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .th-segmented__item svg {
+  flex: none;
   width: var(--icon-sm);
   height: var(--icon-sm);
   stroke-width: var(--icon-stroke);

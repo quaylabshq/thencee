@@ -38,7 +38,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
           ref={ref}
           id={inputId}
           rows={rows}
-          className="th-textarea"
+          className={`th-textarea${size === "sm" ? " th-textarea--sm" : ""}`}
           aria-describedby={description}
           aria-invalid={error ? true : invalid}
         />

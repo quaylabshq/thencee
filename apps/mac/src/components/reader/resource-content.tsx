@@ -11,6 +11,7 @@ import {
   MarkdownCallout,
   MarkdownPre,
   markdownRemarkPlugins,
+  ProseContext,
 } from "./markdown-blocks.js";
 import { LoadingRegion } from "../ui/loading-region.js";
 import { WebLink } from "../ui/web-link.js";
@@ -155,12 +156,16 @@ export function FormattedFileMarkdown({
   content: string;
   showProperties?: boolean;
 }) {
+  const prose = React.useContext(ProseContext);
   const frontmatter = React.useMemo(
     () => (showProperties ? readMarkdownProperties(content) : null),
     [content, showProperties],
   );
   return (
-    <article className="markdown-content" aria-label="Rendered Markdown">
+    <article
+      className={prose ? "th-prose" : "markdown-content"}
+      aria-label="Rendered Markdown"
+    >
       {frontmatter && <MarkdownProperties rows={frontmatter.rows} />}
       <Markdown
         remarkPlugins={markdownRemarkPlugins}

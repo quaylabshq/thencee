@@ -6,6 +6,9 @@ import type { Plugin } from "unified";
 import { CopyLinkButton } from "../ui/copy-link-button.js";
 import { Icon } from "../ui/icon.js";
 import { MermaidDiagram } from "./mermaid-diagram.js";
+
+/** True inside a reader that sets Markdown with the package prose styles. */
+export const ProseContext = React.createContext(false);
 import { useToasts } from "../ui/toasts.js";
 
 const alertMarker =
@@ -106,6 +109,7 @@ export function MarkdownPre({
   children,
   diagrams = true,
 }: React.ComponentProps<"pre"> & { diagrams?: boolean }) {
+  const prose = React.useContext(ProseContext);
   const code = React.Children.toArray(children)[0];
   if (
     !React.isValidElement<{ className?: string; children?: React.ReactNode }>(
@@ -123,8 +127,8 @@ export function MarkdownPre({
     ?.slice("language-".length);
   const label = language ? (languageNames.get(language) ?? language) : "Code";
   const block = (
-    <div className="markdown-code-block">
-      <div className="markdown-code-header">
+    <div className={prose ? "th-prose__code" : "markdown-code-block"}>
+      <div className={prose ? "th-prose__code-header" : "markdown-code-header"}>
         <span>{label}</span>
         <CodeCopyButton source={source} />
       </div>

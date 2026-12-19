@@ -66,8 +66,17 @@
   color: var(--fg-muted);
 }
 
+/* List markers are set here because host resets such as Tailwind's preflight remove them. */
 .th-prose :is(ul, ol) {
   padding-inline-start: var(--space-6);
+}
+
+.th-prose ul {
+  list-style: disc;
+}
+
+.th-prose ol {
+  list-style: decimal;
 }
 
 .th-prose li + li,
@@ -79,13 +88,26 @@
   color: var(--fg-muted);
 }
 
-/* Task lists line their boxes up with the text edge. The boxes are read-only in a reader. */
-.th-prose :is(ul, ol):has(> li > input[type="checkbox"]) {
+/* Task lists line their boxes up with the text edge. The boxes are read-only in a reader.
+   A renderer may wrap the box and its text in a <label>; it keeps the prose type, whatever the host sets for labels. */
+.th-prose
+  :is(ul, ol):has(
+    > li > input[type="checkbox"],
+    > li > label > input[type="checkbox"]
+  ) {
   padding-inline-start: 0;
   list-style: none;
 }
 
-.th-prose li > input[type="checkbox"] {
+.th-prose li > label:has(> input[type="checkbox"]) {
+  display: inline;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.th-prose li > :is(input, label > input)[type="checkbox"] {
   margin: 0 var(--space-2) 0 0;
   vertical-align: middle;
   accent-color: var(--bg-accent);
@@ -111,7 +133,7 @@
 }
 
 .th-prose a:is(:focus-visible, [data-force~="focus"]) {
-  outline: var(--focus-width) solid var(--border-focus);
+  outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
 
@@ -208,7 +230,7 @@
 }
 
 .th-prose :is(pre, table):is(:focus-visible, [data-force~="focus"]) {
-  outline: var(--focus-width) solid var(--border-focus);
+  outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
 

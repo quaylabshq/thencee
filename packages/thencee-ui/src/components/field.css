@@ -117,9 +117,35 @@
   pointer-events: none;
 }
 
+/* Read-only: the value sits on the surface with no well, so it never reads as editable.
+   It keeps the field's size and inset, and still takes focus so the value can be selected and copied. */
+:is(.th-input, .th-textarea):is(
+  [readonly],
+  [data-readonly],
+  :has(> .th-input__control[readonly])
+) {
+  background: transparent;
+  padding-inline: 0;
+}
+
+:is(.th-input, .th-textarea):is(
+    [readonly],
+    [data-readonly],
+    :has(> .th-input__control[readonly])
+  ):is(:hover, [data-force~="hover"]) {
+  background: transparent;
+}
+
 /* Sizes match the button's, so a field lines up with the buttons in the same toolbar. */
 .th-input--sm {
   height: var(--control-sm);
+}
+
+.th-textarea.th-textarea--sm {
+  min-height: calc(var(--control-sm) * 3);
+  padding-block: var(--space-1);
+  font: var(--text-small);
+  letter-spacing: var(--text-small-tracking);
 }
 
 .th-input--lg {
