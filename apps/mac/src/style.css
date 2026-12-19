@@ -657,7 +657,7 @@
   .session-launcher-popover [role="menu"] {
     @apply flex flex-col gap-1;
   }
-  .session-launcher-popover .ui-button {
+  .session-launcher-popover .th-button {
     justify-content: flex-start;
     text-align: left;
   }
@@ -706,7 +706,7 @@
   .session-launcher-host {
     @apply flex items-center justify-between gap-3 px-3 py-2 text-body-xs text-secondary;
   }
-  .ui-button--primary .resume-source-icon--codex {
+  .th-button--primary .resume-source-icon--codex {
     filter: invert(1);
   }
   .resource-detail {
@@ -758,7 +758,7 @@
   .resource-index--floating-action .resource-index-action {
     @apply absolute bottom-5 right-7 z-[5];
   }
-  .resource-index--inline-action .empty-state {
+  .resource-index--inline-action .th-empty {
     padding-bottom: 16px;
   }
   .resource-index--inline-action .resource-index-action {
@@ -784,7 +784,7 @@
   .index-toolbar {
     @apply mb-4 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2;
   }
-  .index-toolbar > .ui-field {
+  .index-toolbar > .th-field {
     @apply min-w-0;
     flex: 1 1 144px;
     max-width: 240px;
@@ -884,13 +884,13 @@
   .resource-actions-popover {
     @apply z-50 flex min-w-48 max-w-[calc(100vw-32px)] flex-col gap-1 rounded-lg bg-raised p-1.5 shadow-2xl;
   }
-  .resource-actions-popover .ui-button {
+  .resource-actions-popover .th-button {
     @apply w-full justify-start;
     background: transparent;
     box-shadow: none;
     transform: none;
   }
-  .resource-actions-popover .ui-button:hover:not(:disabled) {
+  .resource-actions-popover .th-button:hover:not(:disabled) {
     background: var(--state-hover);
     transform: none;
   }
@@ -1120,7 +1120,7 @@
   .service-connection {
     @apply flex flex-col gap-3;
   }
-  .service-connection .segmented-control {
+  .service-connection .th-segmented {
     @apply self-start;
   }
   .service-connection .service-help {
@@ -1156,11 +1156,11 @@
   .modal .actions {
     @apply justify-end;
   }
-  .modal.ui-modal.session-launch-dialog .session-launch-title {
+  .th-dialog.session-launch-dialog .session-launch-title {
     @apply line-clamp-2;
     color: var(--text-primary);
   }
-  .modal.session-launch-dialog .session-launch-alert {
+  .th-dialog.session-launch-dialog .session-launch-alert {
     color: var(--red-text);
   }
   .create-project-form {
@@ -1187,7 +1187,7 @@
   .source-folder-name {
     @apply min-w-0 flex-1 truncate;
   }
-  .modal.ui-modal .create-project-status {
+  .th-dialog .create-project-status {
     @apply m-0 min-w-0 flex-1 text-body-xs text-secondary;
   }
   .setup-error.create-project-connection-error {
@@ -1212,7 +1212,7 @@
   .project-invite-role [data-placeholder] {
     @apply text-muted;
   }
-  .create-project-fields > .ui-field + .ui-field {
+  .create-project-fields > .th-field + .th-field {
     @apply mt-4;
   }
   .project-sharing-choices {
@@ -1221,7 +1221,7 @@
   .project-sharing-choice {
     @apply mb-0 flex flex-row items-center gap-3 px-3 py-2;
   }
-  .project-sharing-choice input:not(.ui-switch) {
+  .project-sharing-choice input:not(.th-switch__input) {
     @apply m-0 h-4 w-4 shrink-0;
     accent-color: var(--text-primary);
   }
@@ -1343,7 +1343,7 @@
   .resource-table {
     --resource-cell-padding: 12px;
   }
-  .index-toolbar > .ui-field {
+  .index-toolbar > .th-field {
     max-width: 200px;
   }
 }
@@ -1366,7 +1366,8 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  *,
+  /* The package spinner keeps turning, slower, because it reports real work. */
+  *:not(.th-spinner),
   *::before,
   *::after {
     transition: none !important;
@@ -1375,7 +1376,7 @@
 }
 
 @layer components {
-  .drawer form > .ui-field {
+  .drawer form > .th-field {
     margin-bottom: 20px;
   }
 }
@@ -1412,7 +1413,7 @@
 .governance-dialog .changes-review-body > p {
   margin: 0;
 }
-.governance-dialog .ui-modal-footer > p {
+.governance-dialog .th-dialog__footer > p {
   margin: 0;
   margin-right: auto;
 }
@@ -1433,7 +1434,7 @@
   max-height: 360px;
   overflow: auto;
 }
-.changes-review-modal .ui-modal-body {
+.changes-review-modal .th-dialog__body {
   padding: 0;
 }
 .changes-review-body {
@@ -1457,7 +1458,7 @@
 .governance-files .diff-lines pre.content {
   overflow-wrap: anywhere;
 }
-.changes-review-modal .ui-modal-footer {
+.changes-review-modal .th-dialog__footer {
   flex-wrap: wrap;
 }
 
