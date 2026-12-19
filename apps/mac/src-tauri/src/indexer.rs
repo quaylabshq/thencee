@@ -1551,20 +1551,17 @@ fn scanned_sources(
     logical: &str,
     native_id: Option<&str>,
 ) -> Result<Value> {
-    let embedded_session = logical.split('/').collect::<Vec<_>>();
-    let session = native_id.or_else(|| {
-        if embedded_session.get(1) == Some(&"sessions") {
-            embedded_session.get(2).copied()
-        } else {
-            None
-        }
-    });
-    if let Some(session) = session {
+    if let Some(session) = native_id {
         return native::session_sources(
             db,
             project["id"].as_str().ok_or("Missing project")?,
             session,
         );
+    }
+    let mut parts = logical.split('/');
+    let tool = parts.next().unwrap_or_default();
+    if let (Some("sessions"), Some(session)) = (parts.next(), parts.next()) {
+        return crate::session_forks::derived_sources(db, project, tool, session);
     }
     let mut sources = db::get(
         db,
@@ -1585,6 +1582,7 @@ fn scanned_sources(
             sources.push(id);
         }
     }
+    crate::session_forks::resolve_local_parents(db, project, tool, &mut sources)?;
     Ok(json!(sources))
 }
 fn collect_plan_file(

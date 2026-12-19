@@ -42,6 +42,25 @@ pub(crate) fn extend_sources(sources: &mut Vec<Value>, inherited: &Value) {
     }
 }
 
+/// Plans and memories inherit the session's shared sources. Keep unpublished
+/// session IDs in local history so they can be checked again on a later share.
+pub(crate) fn derived_sources(
+    db: &Connection,
+    project: &Value,
+    tool: &str,
+    session: &str,
+) -> Result<Value> {
+    let mut sources = crate::native::session_sources(
+        db,
+        project["id"].as_str().ok_or("Missing project")?,
+        session,
+    )?;
+    if let Some(ids) = sources.as_array_mut() {
+        resolve_local_parents(db, project, tool, ids)?;
+    }
+    Ok(sources)
+}
+
 pub(crate) fn resolve_publication_sources(
     db: &Connection,
     project: &Value,
