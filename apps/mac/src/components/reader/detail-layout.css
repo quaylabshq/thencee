@@ -73,7 +73,7 @@
   gap: 16px;
   padding: 16px;
   border-radius: var(--radius-lg);
-  background: rgb(255 255 255 / 2%);
+  background: var(--bg-subtle);
 }
 .detail-layout[data-layout="compact"] .detail-title-card {
   gap: 8px;
@@ -795,7 +795,7 @@
   overflow: hidden;
 }
 .overlay-backdrop:has(+ .review-drawer) {
-  background: rgb(0 0 0 / 60%);
+  background: var(--scrim);
 }
 .review-header {
   display: flex;
@@ -945,8 +945,8 @@
   height: 48px;
   background: linear-gradient(
     to bottom,
-    rgb(18 18 18 / 0%),
-    rgb(18 18 18 / 50%) 55%,
+    transparent,
+    color-mix(in srgb, var(--bg-panel) 50%, transparent) 55%,
     var(--bg-panel)
   );
   opacity: 0;

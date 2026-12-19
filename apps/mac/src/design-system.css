@@ -199,18 +199,19 @@
     --onboarding-shadow-choice-selected: inset 0 0 0 1px var(--border-subtle);
     --onboarding-panel-wash: linear-gradient(
       180deg,
-      rgb(18 18 18 / 60%) 25.178%,
-      rgb(15 27 25 / 60%) 51.724%,
-      rgb(24 42 58 / 60%) 79.945%,
-      rgb(26 54 50 / 60%) 100%
+      color-mix(in srgb, var(--gray-2) 60%, transparent) 25.178%,
+      color-mix(in srgb, var(--verdigris-2) 60%, transparent) 51.724%,
+      color-mix(in srgb, var(--blue-3) 60%, transparent) 79.945%,
+      color-mix(in srgb, var(--verdigris-4) 60%, transparent) 100%
     );
-    --onboarding-headline-stroke: 0.4px rgb(255 255 255 / 0.36);
+    --onboarding-headline-stroke: 0.4px
+      color-mix(in srgb, var(--fg-default) 36%, transparent);
     --onboarding-headline-wash: linear-gradient(
       0deg,
-      rgb(18 18 18 / 60%) 25.178%,
-      rgb(15 27 25 / 60%) 51.724%,
-      rgb(24 42 58 / 60%) 79.945%,
-      rgb(26 54 50 / 60%) 100%
+      color-mix(in srgb, var(--gray-2) 60%, transparent) 25.178%,
+      color-mix(in srgb, var(--verdigris-2) 60%, transparent) 51.724%,
+      color-mix(in srgb, var(--blue-3) 60%, transparent) 79.945%,
+      color-mix(in srgb, var(--verdigris-4) 60%, transparent) 100%
     );
     --onboarding-title-font-size: 28px;
     --onboarding-title-line-height: 40px;
@@ -240,81 +241,82 @@
     --onboarding-radius-chip: var(--radius-sm);
     --onboarding-shimmer-wash: linear-gradient(
       90deg,
-      rgb(115, 115, 115) 0%,
-      rgb(115, 115, 115) 25%,
-      rgb(242, 242, 242) 42%,
-      rgb(115, 115, 115) 60%,
-      rgb(115, 115, 115) 100%
+      var(--gray-9) 0%,
+      var(--gray-9) 25%,
+      var(--gray-12) 42%,
+      var(--gray-9) 60%,
+      var(--gray-9) 100%
     );
     --onboarding-selected-surface: var(--bg-accent-subtle);
     --onboarding-strong-text: var(--fg-default);
     --onboarding-card-wash: linear-gradient(
       180deg,
-      rgb(26 54 50 / 20%) 0%,
-      rgb(24 42 58 / 20%) 20.055%,
-      rgb(15 27 25 / 20%) 48.276%,
-      rgb(18 18 18 / 20%) 74.822%
+      color-mix(in srgb, var(--verdigris-4) 20%, transparent) 0%,
+      color-mix(in srgb, var(--blue-3) 20%, transparent) 20.055%,
+      color-mix(in srgb, var(--verdigris-2) 20%, transparent) 48.276%,
+      color-mix(in srgb, var(--gray-2) 20%, transparent) 74.822%
     );
     --onboarding-flow-halo: 0 0 0 5px var(--bg-accent-subtle);
     --onboarding-list-fade: linear-gradient(
       to bottom,
-      rgb(18 18 18 / 0%) 0%,
-      rgb(18 18 18 / 90%) 70%,
-      #121212 100%
+      transparent 0%,
+      color-mix(in srgb, var(--bg-panel) 90%, transparent) 70%,
+      var(--bg-panel) 100%
     );
     --onboarding-quiet-text: var(--fg-muted);
     --onboarding-sync-shimmer: linear-gradient(
       to right,
-      rgb(96 165 250 / 45%) 0%,
-      #a0d8ff 50%,
-      rgb(96 165 250 / 45%) 100%
+      color-mix(in srgb, var(--blue-11) 45%, transparent) 0%,
+      var(--blue-11) 50%,
+      color-mix(in srgb, var(--blue-11) 45%, transparent) 100%
     );
     --onboarding-spin-duration: var(--duration-spin);
     --onboarding-shimmer-duration: 1.6s;
     --onboarding-welcome-wash:
       linear-gradient(
         180deg,
-        rgb(35 34 34 / 20%) 0.638%,
-        rgb(21 38 35 / 20%) 21.289%,
-        rgb(111 78 46 / 20%) 45.192%,
-        rgb(144 103 74 / 20%) 71.635%,
-        rgb(47 141 128 / 20%) 100%
+        color-mix(in srgb, var(--gray-3) 20%, transparent) 0.638%,
+        color-mix(in srgb, var(--verdigris-3) 20%, transparent) 21.289%,
+        color-mix(in srgb, var(--copper-7) 20%, transparent) 45.192%,
+        color-mix(in srgb, var(--copper-8) 20%, transparent) 71.635%,
+        color-mix(in srgb, var(--verdigris-8) 20%, transparent) 100%
       ),
       var(--onboarding-panel-wash);
     --onboarding-welcome-headline-wash: linear-gradient(
       0deg,
-      rgb(18 18 18) 25.178%,
-      rgb(15 27 25) 51.724%,
-      rgb(24 42 58) 79.945%,
-      rgb(26 54 50) 100%
+      var(--gray-2) 25.178%,
+      var(--verdigris-2) 51.724%,
+      var(--blue-3) 79.945%,
+      var(--verdigris-4) 100%
     );
-    --onboarding-welcome-stroke: 0.4px rgb(255 255 255 / 0.36);
+    --onboarding-welcome-stroke: 0.4px
+      color-mix(in srgb, var(--fg-default) 36%, transparent);
     --onboarding-welcome-font-size: 52px;
     --onboarding-welcome-letter-spacing: -0.26px;
     --onboarding-welcome-card-border: var(--border-subtle);
     --onboarding-radius-welcome-card: var(--radius-xl);
     --onboarding-checklist-wash: linear-gradient(
       180deg,
-      rgb(18 18 18 / 24%) 25.178%,
-      rgb(15 27 25 / 24%) 51.724%,
-      rgb(24 42 58 / 24%) 79.945%,
-      rgb(26 54 50 / 24%) 100%
+      color-mix(in srgb, var(--gray-2) 24%, transparent) 25.178%,
+      color-mix(in srgb, var(--verdigris-2) 24%, transparent) 51.724%,
+      color-mix(in srgb, var(--blue-3) 24%, transparent) 79.945%,
+      color-mix(in srgb, var(--verdigris-4) 24%, transparent) 100%
     );
     --onboarding-hover-overlay: inset 0 0 0 100vmax var(--bg-control-hover);
     --onboarding-pressed-overlay: inset 0 0 0 100vmax var(--bg-control-pressed);
     --onboarding-modal-scrim: var(--scrim);
     --onboarding-background-visual: linear-gradient(
       180deg,
-      rgb(26 54 50) 0%,
-      rgb(24 42 58) 20.055%,
-      rgb(12 40 36) 48.276%,
-      rgb(39 29 22) 74.822%
+      var(--verdigris-4) 0%,
+      var(--blue-3) 20.055%,
+      var(--verdigris-3) 48.276%,
+      var(--copper-3) 74.822%
     );
     --onboarding-background-window: linear-gradient(
       180deg,
-      #121212 0%,
-      #121212 72%,
-      rgb(18 18 18 / 0%) 100%
+      var(--bg-panel) 0%,
+      var(--bg-panel) 72%,
+      transparent 100%
     );
     --onboarding-visual-font-size: 6px;
     --onboarding-radius-visual-window: var(--radius-sm);
