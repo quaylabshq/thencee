@@ -97,22 +97,18 @@
 }
 
 .home-overview-kind--memory {
-  --home-kind-color: var(--blue-11);
   --home-kind-surface: var(--blue-3);
 }
 
 .home-overview-kind--skill {
-  --home-kind-color: var(--amber-11);
   --home-kind-surface: var(--amber-3);
 }
 
 .home-overview-kind--session {
-  --home-kind-color: var(--green-11);
   --home-kind-surface: var(--green-3);
 }
 
 .home-overview-kind--plan {
-  --home-kind-color: var(--red-11);
   --home-kind-surface: var(--red-3);
 }
 

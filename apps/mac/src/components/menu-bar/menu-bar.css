@@ -178,13 +178,11 @@ html[data-system-tray] {
     color-scheme: light;
     --surface-secondary: var(--consent-light-surface);
     --surface-tertiary: var(--consent-light-raised);
-    --border-default: var(--consent-light-border);
     --border-focus: var(--consent-light-focus);
     --text-primary: var(--consent-light-text);
     --text-tertiary: var(--consent-light-muted);
     --text-disabled: var(--consent-light-focus);
     --action-solid: var(--consent-light-action);
-    --action-solid-hover: var(--consent-light-action-hover);
     --text-on-solid: var(--consent-light-on-action);
     --state-hover: var(--consent-light-hover);
     --state-pressed: var(--consent-light-pressed);
