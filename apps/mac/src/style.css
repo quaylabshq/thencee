@@ -577,7 +577,8 @@
     @apply flex items-center justify-between gap-4 px-5 py-4;
   }
   .app > main > .workspace-header {
-    @apply relative flex flex-row items-center border-b border-line bg-transparent px-6 py-0;
+    @apply relative flex flex-row items-center bg-transparent px-6 py-0;
+    border-bottom: 1px solid var(--border-edge);
     height: var(--shell-header-height);
     min-height: var(--shell-header-height);
     padding-left: 28px;

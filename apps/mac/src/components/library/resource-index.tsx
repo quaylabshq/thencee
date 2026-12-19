@@ -13,6 +13,7 @@ import { IconButton } from "../ui/icon-button.js";
 import { Button } from "../ui/button.js";
 import { Icon } from "../ui/icon.js";
 import { EmptyState } from "../ui/empty-state.js";
+import { Banner } from "../ui/banner.js";
 import { AccessPill, IndexAccessDialog } from "./index-access.js";
 import type { RequestAccessProps } from "../access/request-access.js";
 import { useToasts } from "../ui/toasts.js";
@@ -411,6 +412,16 @@ export function ResourceIndex({
       ))}
     </details>
   );
+  // Memories are the design system proof: their discovery notice takes a reserved banner slot
+  // above the list, so it showing or clearing moves nothing.
+  const bannerSlot = kind === "memory";
+  const discoveryNotice =
+    list && discoveryErrors.length > 0 && resources.length > 0;
+  const discoveryTitle = refreshing
+    ? `Checking local ${noun}…`
+    : refreshFailed
+      ? `Couldn’t refresh local ${noun}`
+      : `Some local ${noun} couldn’t be read`;
   return (
     <section
       className={`resource-index${floatingAction && !toolbarAction ? (inlineAction ? " resource-index--inline-action" : " resource-index--floating-action") : ""}`}
@@ -419,6 +430,27 @@ export function ResourceIndex({
       tabIndex={-1}
     >
       {status}
+      {bannerSlot && (
+        <div className="th-page__banner">
+          <Banner
+            tone={refreshing ? "info" : refreshFailed ? "danger" : "warning"}
+            action={
+              refreshFailed && onRefreshLocal
+                ? {
+                    label: refreshing ? "Checking…" : "Try again",
+                    onClick: refreshLocal,
+                    disabled: refreshing,
+                  }
+                : undefined
+            }
+          >
+            {discoveryNotice &&
+              (refreshFailed && !refreshing
+                ? `${discoveryTitle}. ${discoveryErrors.join(" ")}`
+                : discoveryTitle)}
+          </Banner>
+        </div>
+      )}
       <div
         className={`resource-index-body${headShown ? " resource-index-body--sticky-toolbar" : ""}`}
       >
@@ -434,16 +466,12 @@ export function ResourceIndex({
             {visible.length === 1 ? page.title.toLocaleLowerCase() : noun}
           </span>
         )}
-        {list && discoveryErrors.length > 0 && resources.length > 0 && (
+        {!bannerSlot && discoveryNotice && (
           <div className="resource-discovery-status">
             <div role={refreshing ? "status" : "alert"} aria-atomic="true">
               <p className="resource-discovery-title">
                 <Icon icon={TriangleAlertIcon} size="sm" variant="secondary" />
-                {refreshing
-                  ? `Checking local ${noun}…`
-                  : refreshFailed
-                    ? `Couldn’t refresh local ${noun}`
-                    : `Some local ${noun} couldn’t be read`}
+                {discoveryTitle}
               </p>
               {refreshFailed &&
                 !refreshing &&
