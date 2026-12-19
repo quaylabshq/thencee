@@ -488,7 +488,7 @@
   --fg-on-danger: var(--red-contrast);
   --fg-info: var(--blue-11);
   --fg-on-info: var(--blue-contrast);
-  --border-subtle: var(--gray-6);
+  --border-subtle: var(--gray-a2);
   --border-default: var(--gray-7);
   --border-strong: var(--gray-8);
   --border-edge: transparent;
