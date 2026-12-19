@@ -7,8 +7,25 @@ import { CopyLinkButton } from "../ui/copy-link-button.js";
 import { Icon } from "../ui/icon.js";
 import { MermaidDiagram } from "./mermaid-diagram.js";
 
-/** True inside a reader that sets Markdown with the package prose styles. */
-export const ProseContext = React.createContext(false);
+/** Set inside a reader that sets Markdown with the package prose styles, with the title its page header shows. */
+export const ProseContext = React.createContext<{ title: string } | null>(null);
+
+const headingText = (text: string) =>
+  text.replace(/[*_`]/g, "").replace(/\s+/g, " ").trim().toLocaleLowerCase();
+
+/**
+ * Drops a document's opening heading when it repeats the page title, so a reader shows the name once.
+ * Only an ATX heading on the first non-blank line counts, compared without case, emphasis or extra spaces.
+ */
+export function withoutTitleHeading(markdown: string, title: string) {
+  const opening =
+    /^(?:[ \t]*\r?\n)*[ \t]{0,3}#{1,6}[ \t]+(.*?)[ \t#]*(?:\r?\n|$)/.exec(
+      markdown,
+    );
+  return opening && headingText(opening[1]) === headingText(title)
+    ? markdown.slice(opening[0].length)
+    : markdown;
+}
 import { useToasts } from "../ui/toasts.js";
 
 const alertMarker =

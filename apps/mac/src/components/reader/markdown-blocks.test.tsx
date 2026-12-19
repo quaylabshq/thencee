@@ -3,7 +3,10 @@ import { cleanup, render, screen } from "@testing-library/react";
 import React from "react";
 import Markdown from "react-markdown";
 import { afterEach, expect, test } from "vitest";
-import { markdownRemarkPlugins } from "./markdown-blocks.js";
+import {
+  markdownRemarkPlugins,
+  withoutTitleHeading,
+} from "./markdown-blocks.js";
 import { markdownComponents } from "./resource-content.js";
 import { ToastProvider } from "../ui/toasts.js";
 
@@ -64,4 +67,22 @@ test("formats callouts in Markdown files with a leading BOM", () => {
   expect(screen.getByRole("note", { name: "Important" }).textContent).toContain(
     "Verify the build.",
   );
+});
+
+test("a reader drops an opening heading that repeats its page title", () => {
+  expect(
+    withoutTitleHeading("# Design decisions\n\nBody", "Design decisions"),
+  ).toBe("\nBody");
+  expect(
+    withoutTitleHeading(
+      "\n## **Design**  decisions ##\nBody",
+      "design decisions",
+    ),
+  ).toBe("Body");
+  expect(withoutTitleHeading("# Release plan\nBody", "Design decisions")).toBe(
+    "# Release plan\nBody",
+  );
+  expect(
+    withoutTitleHeading("Intro\n# Design decisions", "Design decisions"),
+  ).toBe("Intro\n# Design decisions");
 });

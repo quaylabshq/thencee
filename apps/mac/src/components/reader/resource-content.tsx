@@ -12,6 +12,7 @@ import {
   MarkdownPre,
   markdownRemarkPlugins,
   ProseContext,
+  withoutTitleHeading,
 } from "./markdown-blocks.js";
 import { LoadingRegion } from "../ui/loading-region.js";
 import { WebLink } from "../ui/web-link.js";
@@ -171,7 +172,9 @@ export function FormattedFileMarkdown({
         remarkPlugins={markdownRemarkPlugins}
         components={markdownComponents}
       >
-        {frontmatter?.body ?? content}
+        {prose
+          ? withoutTitleHeading(frontmatter?.body ?? content, prose.title)
+          : (frontmatter?.body ?? content)}
       </Markdown>
     </article>
   );

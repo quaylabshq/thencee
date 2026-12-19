@@ -1,4 +1,4 @@
-import React, { useId } from "react";
+import React, { useId, useMemo } from "react";
 import type {
   HandoffSessionSelection,
   ProjectResource as Resource,
@@ -93,6 +93,7 @@ export function DetailLayout({
 }: DetailLayoutProps) {
   const { compact } = layout;
   const infoHeadingId = useId();
+  const prose = useMemo(() => ({ title }), [title]);
   const filesHeadingId = useId();
   const filesPopover = compact && files && (
     <ActionPopover
@@ -141,7 +142,7 @@ export function DetailLayout({
         </div>
       )}
       {context}
-      <ProseContext.Provider value>
+      <ProseContext.Provider value={prose}>
         <div className={bodyClassName}>{children}</div>
       </ProseContext.Provider>
     </article>
