@@ -7,9 +7,13 @@ import { ContrastReport } from "./contrast.js";
 import { Focus } from "./focus.js";
 import { Foundations } from "./foundations.js";
 import { SampleScreen } from "./sample-screen.js";
+import { sections as added } from "./sections.js";
 import { Shape } from "./shape.js";
 import { Specimens } from "./specimens.js";
 import { Surfaces } from "./surfaces.js";
+import "./layout.js";
+import "./patterns.js";
+import "./memories-proof.js";
 
 type ThemeChoice = Theme | "system";
 type ContrastChoice = "standard" | "more";
@@ -132,11 +136,13 @@ function Gallery() {
           onChange={(value) => set({ contrast: value })}
         />
         <nav className="g-header__nav" aria-label="Sections">
-          {sections.map(([id, label]) => (
-            <a key={id} href={`#${id}`}>
-              {label}
-            </a>
-          ))}
+          {[...sections, ...added.map(({ id, label }) => [id, label])].map(
+            ([id, label]) => (
+              <a key={id} href={`#${id}`}>
+                {label}
+              </a>
+            ),
+          )}
         </nav>
       </header>
 
@@ -160,6 +166,9 @@ function Gallery() {
         <Shape />
         <Specimens />
         <SampleScreen />
+        {added.map(({ id, Section }) => (
+          <Section key={id} />
+        ))}
         <ContrastReport />
       </main>
     </div>
