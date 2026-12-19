@@ -11,6 +11,10 @@ const frame = (page: Page, option: string) =>
   page.locator(`[data-proof="library-${option}"]`);
 
 async function shoot(page: Page, option: string, name: string) {
+  await page.mouse.move(0, 0);
+  await page.evaluate(() =>
+    (globalThis.window.document.activeElement as HTMLElement | null)?.blur(),
+  );
   await frame(page, option).screenshot({ path: `${out}/${name}.png` });
   console.log(`${name}.png`);
 }

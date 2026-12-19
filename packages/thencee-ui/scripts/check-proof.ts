@@ -2,6 +2,7 @@
 // 1. Toggling the banner moves or resizes no other element in the frame.
 // 2. No element overflows its region, in every frame and theme.
 // 3. A frame holds only package classes and icons, and no inline style.
+// Frames with [data-proof-switch] controls are measured again after each switch, and after opening the first row.
 // Usage: bun packages/thencee-ui/scripts/check-proof.ts [gallery url]
 import { chromium, type Page } from "@playwright/test";
 
@@ -133,6 +134,30 @@ function audit(page: Page, frame: string) {
   );
 }
 
+/** Audits a frame as it opens, then after each switch and after opening its first row ([data-proof-open]). */
+async function auditStates(page: Page, frame: string) {
+  const root = page.locator(`[data-proof="${frame}"]`);
+  const problems = await audit(page, frame);
+  let states = 1;
+  const switches = root.locator("[data-proof-switch]");
+  for (let index = 0; index < (await switches.count()); index++) {
+    const control = switches.nth(index);
+    const name = (await control.textContent())?.trim();
+    await control.click();
+    states++;
+    for (const line of await audit(page, frame))
+      problems.push(`${name}: ${line}`);
+    const open = root.locator("[data-proof-open]");
+    if (!(await open.count())) continue;
+    await open.click();
+    states++;
+    for (const line of await audit(page, frame))
+      problems.push(`${name}, row opened: ${line}`);
+    await root.locator("[data-proof-back]").click();
+  }
+  return { problems, states };
+}
+
 const browser = await chromium.launch({ channel: "chrome" });
 const page = await browser.newPage({ viewport: { width: 1760, height: 1100 } });
 let failed = false;
@@ -166,8 +191,10 @@ for (const theme of ["light", "dark"]) {
     nodes.map((node) => (node as HTMLElement).dataset.proof!),
   );
   for (const frame of frames) {
-    const problems = await audit(page, frame);
-    console.log(`${theme}: ${frame}: ${problems.length} problems`);
+    const { problems, states } = await auditStates(page, frame);
+    console.log(
+      `${theme}: ${frame}: ${problems.length} problems in ${states} ${states === 1 ? "state" : "states"}`,
+    );
     for (const line of problems.slice(0, 20)) console.log(`  ${line}`);
     if (problems.length) failed = true;
   }

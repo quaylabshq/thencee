@@ -12,7 +12,7 @@ import {
   House,
   Inbox,
   Layers,
-  Library,
+  Library as LibraryIcon,
   ListChecks,
   ListFilter,
   MessagesSquare,
@@ -616,12 +616,15 @@ function NavItem({
   current,
   trailing,
   onClick,
+  proofSwitch,
 }: {
   icon: LucideIcon;
   label: string;
   current?: boolean;
   trailing?: ReactNode;
   onClick?: () => void;
+  /** Marks the item for check-proof.ts, which clicks each switch and measures the frame again. */
+  proofSwitch?: boolean;
 }) {
   return (
     <button
@@ -629,6 +632,7 @@ function NavItem({
       className="th-sidebar__item"
       aria-current={current ? "page" : undefined}
       onClick={onClick}
+      {...(proofSwitch ? { "data-proof-switch": "" } : {})}
     >
       <Icon />
       <span className="th-sidebar__label">{label}</span>
@@ -655,7 +659,8 @@ function Sidebar({
       label={kinds[kind].label}
       current={current === kind}
       trailing={<span className="th-sidebar__count">{count(kind)}</span>}
-      onClick={() => onKind?.(kind)}
+      onClick={onKind && (() => onKind(kind))}
+      proofSwitch={Boolean(onKind)}
     />
   );
   const canvas = <NavItem icon={Radio} label="Canvas" />;
@@ -693,7 +698,7 @@ function Sidebar({
         {layout === "merged" && (
           <>
             <NavItem
-              icon={Library}
+              icon={LibraryIcon}
               label="Library"
               current={current !== undefined}
             />
@@ -1192,7 +1197,9 @@ function LibraryOptions() {
         <table className="th-table g-table">
           <thead>
             <tr>
-              <th className="th-table__head" scope="col" />
+              <th className="th-table__head" scope="col">
+                Today
+              </th>
               {order.map((kind) => (
                 <th key={kind} className="th-table__head" scope="col">
                   {kinds[kind].label}
