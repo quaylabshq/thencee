@@ -415,8 +415,6 @@ function WorkspaceApp({
     Boolean(menuHintKey && menuHintSeen === menuHintKey),
   );
   const [inboxScope, setInboxScope] = useState<string | null>(null);
-  const [inboxHeaderActions, setInboxHeaderActions] =
-    useState<HTMLDivElement | null>(null);
   const inboxOpen = inboxScope === workspaceScope;
   const firstSync = firstSyncPill(state.onboarding);
   const inboxAccount =
@@ -1585,8 +1583,13 @@ function WorkspaceApp({
                         : "Your projects"
             }
             untitled={Boolean(
+              settings ||
+              (inboxOpen && inboxAccount) ||
               libraryList ||
-              (!settings && !inboxOpen && selectedProject && tab === "home"),
+              (!inboxOpen &&
+                !inactiveProject &&
+                selectedProject &&
+                (tab === "home" || (tab === "reviews" && !review))),
             )}
             collapsed={sidebarCollapsed}
             onToggle={(instant) => {
@@ -1643,9 +1646,6 @@ function WorkspaceApp({
                   onSettings={() => openSettings("sync")}
                   describeAttentionCount={!settings && inboxOpen}
                 />
-                {!settings && inboxOpen && inboxAccount && (
-                  <div ref={setInboxHeaderActions} />
-                )}
               </>
             }
           />
@@ -1698,11 +1698,7 @@ function WorkspaceApp({
               }}
             />
           ) : inboxOpen && inboxAccount ? (
-            <Inbox
-              key={workspaceScope}
-              account={inboxAccount}
-              headerActions={inboxHeaderActions}
-            />
+            <Inbox key={workspaceScope} account={inboxAccount} />
           ) : inactiveProject ? (
             <InactiveProject
               key={inactiveProject.id}
