@@ -37,7 +37,7 @@
   max-width: min(360px, calc(100vw - 20px));
 }
 
-.index-menu-options .item-menu-label {
+.index-menu-options .th-menu__label {
   white-space: nowrap;
 }
 
@@ -177,7 +177,7 @@
   line-height: 20px;
 }
 
-.index-access-dialog .ui-modal-body {
+.index-access-dialog .th-dialog__body {
   gap: 0;
 }
 

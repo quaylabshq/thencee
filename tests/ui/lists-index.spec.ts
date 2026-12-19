@@ -3,7 +3,7 @@ import { listsIndexFixture, type ListsScene } from "./fixtures/lists-index.js";
 import { expectPreviewOf, listBody } from "./fixtures/preview-card.js";
 
 const rows = (page: Page) => page.locator(".index-table tbody tr");
-const pills = (page: Page) => page.locator(".index-status-pill");
+const pills = (page: Page) => page.locator(".th-badge");
 const filter = (page: Page) => page.getByRole("button", { name: /^Filter/ });
 const pick = async (page: Page, category: string, option: string) => {
   await filter(page).click();
@@ -135,9 +135,7 @@ for (const scene of pages) {
         (a, b) => priority.indexOf(a) - priority.indexOf(b),
       ),
     );
-    await expect(rows(page).last().locator(".index-status-pill")).toHaveCount(
-      0,
-    );
+    await expect(rows(page).last().locator(".th-badge")).toHaveCount(0);
   });
 
   test(`${scene.label} drop the person column in a solo project and the repository with one`, async ({
@@ -246,11 +244,11 @@ test("Couldn’t read marks the plan whose own file failed, not one a rescan rep
 }) => {
   await open(page, "Plans");
   const row = (title: string) => rows(page).filter({ hasText: title });
+  await expect(row("Library icon gaps").locator(".th-badge")).toHaveText(
+    "Couldn’t read",
+  );
   await expect(
-    row("Library icon gaps").locator(".index-status-pill"),
-  ).toHaveText("Couldn’t read");
-  await expect(
-    row("Docs redesign table component").locator(".index-status-pill"),
+    row("Docs redesign table component").locator(".th-badge"),
   ).toHaveCount(0);
 });
 
@@ -280,11 +278,8 @@ test("a session whose transcript this Mac cannot read says Couldn’t read, and 
   const row = rows(page).filter({
     hasText: "Request access panel failure states",
   });
-  await expect(row.locator(".index-status-pill")).toHaveText("Couldn’t read");
-  await expect(row.locator(".index-status-pill")).toHaveAttribute(
-    "data-tone",
-    "red",
-  );
+  await expect(row.locator(".th-badge")).toHaveText("Couldn’t read");
+  await expect(row.locator(".th-badge")).toHaveClass(/th-badge--danger/);
   await pick(page, "Status", "Couldn’t read");
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page)).toContainText("Request access panel failure states");
@@ -295,7 +290,7 @@ test("a row in two states shows the more urgent pill, and the Status filter file
 }) => {
   await open(page, "Plans");
   const row = rows(page).filter({ hasText: "Copy pass with Orka guidelines" });
-  await expect(row.locator(".index-status-pill")).toHaveText("Couldn’t read");
+  await expect(row.locator(".th-badge")).toHaveText("Couldn’t read");
   await pick(page, "Status", "Couldn’t read");
   await expect(row).toHaveCount(1);
   await pick(page, "Status", "Couldn’t read");
@@ -847,9 +842,7 @@ test("with nothing on this Mac either, No access offers Request access without a
     page.getByRole("button", { name: "Refresh local items" }),
   ).toHaveCount(0);
   await expect(
-    page
-      .locator(".empty-state")
-      .getByRole("button", { name: "Request access" }),
+    page.locator(".th-empty").getByRole("button", { name: "Request access" }),
   ).toBeVisible();
 });
 
@@ -940,7 +933,7 @@ test("an empty restricted project still offers to connect its folder", async ({
   page,
 }) => {
   await visit(page, "Memories", { access: "hidden", disconnected: true });
-  const empty = page.locator(".empty-state");
+  const empty = page.locator(".th-empty");
   await expect(
     empty.getByRole("button", { name: "Request access" }),
   ).toBeVisible();
@@ -988,11 +981,11 @@ test("Could not load gives the cause and one action, Try again", async ({
   page,
 }) => {
   await visit(page, "Memories", { empty: true, discovery: "failed" });
-  const state = page.locator(".empty-state");
+  const state = page.locator(".th-empty");
   await expect(
     state.getByRole("heading", { name: "Couldn’t load memories" }),
   ).toBeVisible();
-  await expect(state.locator(".empty-state-description")).toHaveText(
+  await expect(state.locator(".th-empty__description")).toHaveText(
     "Thencee couldn’t check this Mac for memories.",
   );
   const cause = state.getByText("Permission denied (os error 13)");
@@ -1081,7 +1074,7 @@ test("no match uses the Skills wording, with both ways out when filters are on t
       name: "No sessions match “deploy” with these filters",
     }),
   ).toBeVisible();
-  const state = page.locator(".empty-state");
+  const state = page.locator(".th-empty");
   await expect(state.getByRole("button")).toHaveText([
     "Clear search",
     "Clear filters",

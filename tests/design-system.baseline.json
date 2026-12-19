@@ -12,7 +12,7 @@
     "apps/mac/src/components/sharing/share-dialog.css": 2,
     "apps/mac/src/components/skills/global-skill-import.css": 11,
     "apps/mac/src/components/sync/sync-menu.css": 5,
-    "apps/mac/src/components/ui/item-menu.css": 4,
+    "apps/mac/src/components/ui/item-menu.css": 3,
     "apps/mac/src/components/workspace/project-home.css": 1,
     "apps/mac/src/style.css": 25
   },
@@ -44,11 +44,10 @@
     "apps/mac/src/components/sharing/share-dialog.css": 12,
     "apps/mac/src/components/skills/global-skill-import.css": 32,
     "apps/mac/src/components/sync/sync-menu.css": 39,
-    "apps/mac/src/components/ui/empty-state.css": 11,
-    "apps/mac/src/components/ui/item-menu.css": 37,
-    "apps/mac/src/components/ui/modal.css": 8,
+    "apps/mac/src/components/ui/empty-state.css": 3,
+    "apps/mac/src/components/ui/item-menu.css": 33,
     "apps/mac/src/components/ui/onboarding/shell.css": 46,
-    "apps/mac/src/components/ui/toasts.css": 6,
+    "apps/mac/src/components/ui/toasts.css": 2,
     "apps/mac/src/components/workspace/project-home.css": 17,
     "apps/mac/src/style.css": 242
   },
@@ -66,8 +65,6 @@
     "apps/mac/src/components/skills/global-skill-import.css": 3,
     "apps/mac/src/components/sync/sync-menu.css": 4,
     "apps/mac/src/components/ui/item-menu.css": 5,
-    "apps/mac/src/components/ui/modal.css": 1,
-    "apps/mac/src/components/ui/toasts.css": 1,
     "apps/mac/src/components/workspace/project-home.css": 2,
     "apps/mac/src/style.css": 229
   },
@@ -125,7 +122,6 @@
     "apps/mac/src/components/sync/sync-menu.tsx": 1,
     "apps/mac/src/components/ui/onboarding/toast.tsx": 1,
     "apps/mac/src/components/ui/switch.tsx": 1,
-    "apps/mac/src/components/ui/toasts.tsx": 1,
     "apps/mac/src/components/workspace/project-home.tsx": 1,
     "apps/mac/src/components/workspace/project-navigation.tsx": 1
   }

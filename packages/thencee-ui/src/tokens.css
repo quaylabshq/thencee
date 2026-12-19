@@ -50,12 +50,14 @@
   --layout-banner-slot: 40px;
   --layout-field-message: 16px;
   --layout-dialog-width: 440px;
+  --layout-dialog-width-compact: 360px;
+  --layout-dialog-width-wide: 640px;
   --layout-toast-width: 360px;
   --z-base: 0;
   --z-sticky: 10;
+  --z-scrim: 20;
+  --z-dialog: 30;
   --z-dropdown: 100;
-  --z-scrim: 200;
-  --z-dialog: 210;
   --z-toast: 300;
   --z-tooltip: 400;
   --opacity-disabled: 0.45;

@@ -1516,17 +1516,15 @@ for (const size of [
     await page.keyboard.press("Escape");
     await expect(menu(page)).toHaveCount(0);
     await expect(more(page)).toBeFocused();
-    await expect
-      .poll(async () => (await fadeOuts()).slice(exits))
-      .toEqual(["More resource actions 0.09s"]);
+    // The package menu has no exit animation, so a closed menu leaves no fading copy.
+    expect((await fadeOuts()).slice(exits)).toEqual([]);
     await more(page).click();
     await expect(menu(page)).toHaveCSS("animation-name", "none");
     exits = (await fadeOuts()).length;
     await page.keyboard.press("Escape");
     await expect(menu(page)).toHaveCount(0);
-    await expect
-      .poll(async () => (await fadeOuts()).slice(exits))
-      .toEqual(["More resource actions 0.09s"]);
+    // The package menu has no exit animation, so a closed menu leaves no fading copy.
+    expect((await fadeOuts()).slice(exits)).toEqual([]);
 
     exits = (await fadeOuts()).length;
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -2004,7 +2002,7 @@ for (const [width, height] of [
     ];
     await expect(
       page
-        .locator(".index-table .index-status-pill")
+        .locator(".index-table .th-badge")
         .filter({ hasText: "Local transcript" }),
     ).toHaveCount(2);
     for (const { id, title, shared } of cases) {

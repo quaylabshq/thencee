@@ -1,10 +1,16 @@
 @import "@thencee/ui/fonts.css";
 @import "@thencee/ui/tokens.css";
+@import "@thencee/ui/components/badge.css";
+@import "@thencee/ui/components/banner.css";
 @import "@thencee/ui/components/button.css";
-@import "@thencee/ui/components/spinner.css";
+@import "@thencee/ui/components/dialog.css";
+@import "@thencee/ui/components/empty-state.css";
 @import "@thencee/ui/components/field.css";
+@import "@thencee/ui/components/menu.css";
 @import "@thencee/ui/components/segmented.css";
+@import "@thencee/ui/components/spinner.css";
 @import "@thencee/ui/components/switch.css";
+@import "@thencee/ui/components/toast.css";
 @import "./design-system.css";
 @import "./components/settings/settings.css";
 @import "./components/connectors/plugin-connections.css";
