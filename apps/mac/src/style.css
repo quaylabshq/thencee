@@ -48,7 +48,7 @@
 
 .collection-skeleton-rows {
   overflow: hidden;
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-surface);
 }
 
@@ -59,7 +59,7 @@
   gap: 32px;
   height: 56px;
   padding: 0 20px;
-  border-bottom: 1px solid var(--border-default);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .collection-skeleton-title {
@@ -74,7 +74,7 @@
   display: block;
   height: 10px;
   border-radius: var(--radius-md);
-  background: var(--border-default);
+  background: var(--border-subtle);
   filter: blur(0.75px);
 }
 
@@ -353,7 +353,7 @@
   .sidebar .project-selector {
     @apply inline-flex h-11 min-w-0 flex-1 items-center gap-2 px-2;
     width: 100%;
-    border: 1px solid var(--border-default);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
     position: relative;
     overflow: hidden;
@@ -481,7 +481,7 @@
     @apply absolute end-0 top-0 px-1 py-0 leading-none;
   }
   .project-menu {
-    @apply z-30 w-[280px] overflow-hidden rounded-lg border border-line bg-raised shadow-2xl;
+    @apply z-30 w-[280px] overflow-hidden rounded-lg border border-edge bg-raised shadow-2xl;
     display: flex;
     flex-direction: column;
     max-width: calc(100vw - 24px);
@@ -635,7 +635,7 @@
   .session-launcher-handoff-pending {
     @apply flex flex-col items-start gap-1 px-2.5 py-2 text-body-xs text-secondary;
     width: 100%;
-    border: 1px solid var(--border-default);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
     background: var(--surface-subtle, transparent);
   }
@@ -690,7 +690,7 @@
     content: "";
     height: 10px;
     border-radius: var(--radius-md);
-    background: var(--border-default);
+    background: var(--border-subtle);
   }
   .session-launcher-skeleton span[aria-hidden]::before {
     width: 14px;
@@ -711,7 +711,7 @@
   .session-launcher-separator {
     @apply mx-2 my-1;
     height: 1px;
-    background: var(--border-default);
+    background: var(--border-subtle);
   }
   .session-launcher-host {
     @apply flex items-center justify-between gap-3 px-3 py-2 text-body-xs text-secondary;
@@ -1029,14 +1029,14 @@
   }
   .markdown-table {
     @apply my-4 max-w-full overflow-x-auto rounded-md border;
-    --table-rule: var(--border-default);
+    --table-rule: var(--border-subtle);
     border-color: var(--table-rule);
   }
   @supports (color: color-mix(in srgb, black, white)) {
     .markdown-table {
       --table-rule: color-mix(
         in srgb,
-        var(--border-default),
+        var(--border-subtle),
         var(--fg-muted) 18%
       );
     }
@@ -1143,7 +1143,7 @@
     overflow-wrap: anywhere;
   }
   .auth {
-    @apply my-auto flex w-full max-w-[440px] shrink-0 flex-col gap-4 border border-line bg-panel p-6;
+    @apply my-auto flex w-full max-w-[440px] shrink-0 flex-col gap-4 border border-edge bg-panel p-6;
     border-radius: var(--radius-overlay);
     box-shadow: var(--shadow-workspace);
   }
@@ -1155,7 +1155,7 @@
     background: var(--state-scrim);
   }
   .modal {
-    @apply fixed left-1/2 top-1/2 z-20 max-h-[90vh] w-[440px] max-w-[calc(100vw-48px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-line bg-panel p-7;
+    @apply fixed left-1/2 top-1/2 z-20 max-h-[90vh] w-[440px] max-w-[calc(100vw-48px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-edge bg-panel p-7;
     box-shadow: var(--shadow-modal);
   }
   .modal h2 {
@@ -1297,7 +1297,7 @@
     @apply font-medium;
   }
   .drawer {
-    @apply fixed bottom-0 right-0 top-0 z-20 w-[380px] max-w-full overflow-y-auto border-l border-line bg-panel p-7;
+    @apply fixed bottom-0 right-0 top-0 z-20 w-[380px] max-w-full overflow-y-auto border-l border-edge bg-panel p-7;
     box-shadow: var(--shadow-drawer);
   }
   .drawer > .actions {
@@ -1406,7 +1406,7 @@
   width: 100%;
   color: var(--text-primary);
   background: var(--surface-tertiary);
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   padding: 8px;
 }
@@ -1518,7 +1518,7 @@
   margin-block: 8px;
 }
 .member-list {
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   margin-block: 16px;
   overflow: hidden;
@@ -1547,7 +1547,7 @@
 }
 .permission-card {
   padding: 20px;
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--surface-secondary);
 }
@@ -1570,7 +1570,7 @@
   padding: 10px 12px;
   background: var(--surface-tertiary);
   color: var(--text-primary);
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   cursor: pointer;
   font: inherit;
@@ -1595,7 +1595,7 @@
   gap: 16px;
 }
 .management-back {
-  outline: 1px solid var(--border-default);
+  outline: 1px solid var(--border-subtle);
   outline-offset: -1px;
   margin-left: auto;
 }
@@ -1613,7 +1613,7 @@
   align-items: flex-start;
   gap: 12px;
   padding-block: 16px;
-  border-bottom: 1px solid var(--border-default);
+  border-bottom: 1px solid var(--border-subtle);
 }
 .management-log-entry > svg {
   flex-shrink: 0;

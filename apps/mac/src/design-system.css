@@ -23,7 +23,7 @@
     --live-input: var(--bg-control-pressed);
     --live-input-glass: color-mix(in srgb, var(--live-input) 88%, transparent);
     --live-input-filter: blur(16px);
-    --live-edge: var(--border-default);
+    --live-edge: var(--border-subtle);
     --live-active: var(--bg-accent);
     --live-bypass: var(--fg-warning);
     --live-editor-radius: var(--radius-xl);
@@ -196,7 +196,7 @@
     --onboarding-scrim: var(--scrim);
     --onboarding-shadow-toast: var(--shadow-md);
     --onboarding-shadow-modal: var(--shadow-lg);
-    --onboarding-shadow-choice-selected: inset 0 0 0 1px var(--border-default);
+    --onboarding-shadow-choice-selected: inset 0 0 0 1px var(--border-subtle);
     --onboarding-panel-wash: linear-gradient(
       180deg,
       rgb(18 18 18 / 60%) 25.178%,

@@ -282,7 +282,7 @@ export const semanticTokens = {
   "fg-on-info": { ref: ["blue", "contrast"], use: "Text on info" },
 
   "border-subtle": {
-    ref: ["gray", 6],
+    ref: ["gray-a", 2],
     use: "The few lines tone cannot replace: a divider between regions that share a tone, a table header rule, a menu separator",
     more: ["gray", 8],
   },
