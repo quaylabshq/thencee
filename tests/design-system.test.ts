@@ -125,7 +125,18 @@ const samples: {
 const report = (check: string, file: string, allowed: number, found: number) =>
   `${check} ${file}: ${allowed} allowed, ${found} found`;
 
-for (const { check, file, violation, allowed = "", also = {} } of samples)
+const locked = new Set(["icon-set"]);
+
+for (const { check, file, violation, allowed = "", also = {} } of samples) {
+  if (locked.has(check)) {
+    await test(`${check} is locked and fails on \`${violation.trim()}\``, () => {
+      assert.equal(run({ [file]: allowed }, {}).status, 0);
+      const added = run({ [file]: allowed + violation }, {});
+      assert.equal(added.status, 1);
+      assert.ok(added.output.includes(report(check, file, 0, 1)), added.output);
+    });
+    continue;
+  }
   await test(`${check} counts \`${violation.trim()}\`, passes at its baseline and fails when one is added or removed`, () => {
     const files = (count: number) => ({
       [file]: allowed + violation.repeat(count),
@@ -154,6 +165,7 @@ for (const { check, file, violation, allowed = "", also = {} } of samples)
       removed.output,
     );
   });
+}
 
 const file = "apps/mac/src/components/sample/sample.css";
 const literal = ".sample { color: #123456; }\n";
@@ -186,6 +198,33 @@ await test("pruning records a check that has no baseline yet", () => {
   const pruned = run({ [file]: literal.repeat(2) }, {}, true);
   assert.equal(pruned.status, 0, pruned.output);
   assert.deepEqual(pruned.baseline["design-literal"], { [file]: 2 });
+});
+
+const icon = "apps/mac/src/components/sample/sample.tsx";
+const iconImport = 'import { CheckIcon } from "@primer/octicons-react";\n';
+
+await test("pruning never records a locked check", () => {
+  const pruned = run({ [icon]: iconImport }, {}, true);
+  assert.equal(pruned.status, 1);
+  assert.ok(
+    pruned.output.includes(report("icon-set", icon, 0, 1)),
+    pruned.output,
+  );
+  assert.equal("icon-set" in pruned.baseline, false);
+});
+
+await test("a baseline entry cannot allow a locked check", () => {
+  const checked = run({ [icon]: iconImport }, { "icon-set": { [icon]: 1 } });
+  assert.equal(checked.status, 1);
+  assert.ok(checked.output.includes("locked at zero"), checked.output);
+  assert.ok(
+    checked.output.includes(report("icon-set", icon, 0, 1)),
+    checked.output,
+  );
+
+  const pruned = run({}, { "icon-set": {} }, true);
+  assert.equal(pruned.status, 0, pruned.output);
+  assert.equal("icon-set" in pruned.baseline, false);
 });
 
 await test("token sources may hold raw values", () => {

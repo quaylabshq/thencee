@@ -68,7 +68,6 @@
     "apps/mac/src/components/workspace/project-home.css": 2,
     "apps/mac/src/style.css": 229
   },
-  "icon-set": {},
   "raw-button": {
     "apps/mac/src/components/account/sign-in.tsx": 2,
     "apps/mac/src/components/inbox/inbox-entry-content.tsx": 1,

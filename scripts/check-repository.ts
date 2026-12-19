@@ -35,9 +35,15 @@ assert.equal(
   "sha512-" + createHash("sha512").update(bytes).digest("base64"),
   protocol.integrity,
 );
+const lockfile = readFileSync("bun.lock", "utf8");
 assert.ok(
-  !readFileSync("bun.lock", "utf8").includes("@portable/server-core"),
+  !lockfile.includes("@portable/server-core"),
   "Keep server dependencies in the separate server workspace, outside the desktop dependency graph.",
+);
+assert.doesNotMatch(
+  lockfile,
+  /"(?:[^"\s]+\/)?(?:tailwind-merge|clsx|class-variance-authority|@tailwindcss\/[^"\s]+)"\s*:/,
+  "Compose class names with plain strings and the CSS in apps/mac/src. Class-merging libraries and Tailwind plugins keep Tailwind's styling model alive.",
 );
 const server = JSON.parse(
   readFileSync("server/source-manifest.json", "utf8"),

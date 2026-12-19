@@ -7,6 +7,8 @@ type Check = {
   id: string;
   description: string;
   count: (root: string) => Counts;
+  /** At zero for good: it has no baseline entry and `--prune` never records one. */
+  locked?: true;
 };
 type Baseline = Record<string, Record<string, number>>;
 
@@ -179,6 +181,7 @@ const checks: Check[] = [
     id: "icon-set",
     description: "Import icons from lucide-react, the only icon set.",
     count: perFile((file) => /\.tsx?$/.test(file), iconImports),
+    locked: true,
   },
   {
     id: "raw-button",
@@ -201,10 +204,14 @@ function total(counts: Counts) {
   return `${values.reduce((sum, count) => sum + count, 0)} in ${values.length} files`;
 }
 
-/** A recorded check only goes down. A check with no record yet is recorded as found. */
+/**
+ * A recorded check only goes down. A check with no record yet is recorded as
+ * found, unless it is locked.
+ */
 function lower(baseline: Baseline, found: Map<Check, Counts>) {
   const lowered: Baseline = {};
   for (const [check, counts] of found) {
+    if (check.locked) continue;
     const allowed = baseline[check.id];
     lowered[check.id] = {};
     for (const file of [...counts.keys()].sort()) {
@@ -230,8 +237,11 @@ if (import.meta.main) {
   const added: string[] = [];
   const stale: string[] = [];
   const advice = new Set<string>();
+  const unlocked = checks
+    .filter((check) => check.locked && check.id in baseline)
+    .map((check) => `  ${check.id}`);
   for (const [check, counts] of found) {
-    const allowed = baseline[check.id] ?? {};
+    const allowed = check.locked ? {} : (baseline[check.id] ?? {});
     for (const file of [
       ...new Set([...Object.keys(allowed), ...counts.keys()]),
     ].sort()) {
@@ -261,7 +271,15 @@ if (import.meta.main) {
         "",
       ].join("\n"),
     );
-  if (added.length || stale.length) process.exit(1);
+  if (unlocked.length)
+    console.error(
+      [
+        `These checks are locked at zero and take no baseline entry. Remove them with \`${pruneCommand}\`:`,
+        ...unlocked,
+        "",
+      ].join("\n"),
+    );
+  if (added.length || stale.length || unlocked.length) process.exit(1);
   console.log(
     `Design system check passed. Baseline: ${[...found]
       .map(([check, counts]) => `${check.id} ${total(counts)}`)
