@@ -57,7 +57,10 @@ for (const scheme of ["dark", "light"] as const)
 
     test("on a list screen's toolbar", async ({ page }) => {
       await listsIndexFixture(page);
-      await page.getByRole("button", { name: /^Memories/ }).click();
+      await page
+        .getByRole("button", { name: /^(Memories|Library)\b/ })
+        .first()
+        .click();
       await expect(page.getByRole("searchbox").first()).toBeVisible();
       expect(await squareControls(page)).toEqual([]);
     });
