@@ -11,6 +11,7 @@ import { Shape } from "./shape.js";
 import { Specimens } from "./specimens.js";
 import "./layout.js";
 import "./patterns.js";
+import "./memories-proof.js";
 
 type ThemeChoice = Theme | "system";
 

@@ -8,6 +8,7 @@ Run these from the repository root.
 
 - `bun run gallery` regenerates the tokens and opens the gallery at `http://127.0.0.1:5180/`. Add `?theme=light` or `?theme=dark` to pin a theme.
 - `bun packages/thencee-ui/scripts/build-tokens.ts` writes `src/tokens.css` from `src/registry.ts` and prints contrast pairs below WCAG AA. Add `--check` to fail when `tokens.css` is stale.
+- `bun packages/thencee-ui/scripts/check-proof.ts <gallery url>` measures the Memories proof frames in a running gallery. It fails when toggling the banner moves any other element, when anything overflows its region, or when a frame uses a class from outside the package.
 
 ## Tokens
 
