@@ -19,7 +19,7 @@ registerCustomTheme("orka-dark", async () => ({
     { scope: ["comment"], settings: { foreground: "var(--text-tertiary)" } },
     {
       scope: ["string", "markup.inline"],
-      settings: { foreground: "var(--brand-copper)" },
+      settings: { foreground: "var(--copper-11)" },
     },
     {
       scope: [
@@ -65,7 +65,7 @@ const options: FileDiffOptions<undefined, undefined> = {
   unsafeCSS: `
     :host {
       --diffs-font-family: var(--font-mono);
-      --diffs-header-font-family: "Inter Variable", sans-serif;
+      --diffs-header-font-family: var(--font-body);
       --diffs-font-size: 14px;
       --diffs-line-height: 26px;
       --diffs-gap-block: 0px;
