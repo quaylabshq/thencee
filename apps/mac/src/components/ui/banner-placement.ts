@@ -26,7 +26,7 @@ export function usePreviewWarning(): {
   useEffect(() => {
     if (preview === null) return;
     const toggle = (event: Event) =>
-      setShown(Boolean((event as CustomEvent<boolean>).detail));
+      setShown((event as CustomEvent<boolean>).detail);
     window.addEventListener("preview-banner", toggle);
     return () => window.removeEventListener("preview-banner", toggle);
   }, []);
