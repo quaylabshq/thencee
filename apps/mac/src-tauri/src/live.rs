@@ -290,6 +290,7 @@ impl Host {
                     context: Vec::new(),
                     stamps: Vec::new(),
                     observed: false,
+                    active_turn: None,
                     mode: None,
                 },
                 room: None,
@@ -366,8 +367,14 @@ impl Host {
         let state = self.lock()?;
         let mut view = state.preview()?;
         view["review"] = json!(Review::issue(&self.id, &state, &view)?);
+        // Only the local owner can request an interruption during a move.
+        if view["control"] == "watch" {
+            view["sourceTurnId"] = json!(state.history.active_turn);
+        }
         if let Some(runtime) = &state.runtime {
             runtime.include_previews(&mut view)?;
+            view["forkedMidTurn"] =
+                json!(runtime.native_id() != self.native && state.history.active_turn.is_some());
             view["timeline"]["modelName"] = view["modelName"].take();
             view["pendingShare"] = json!(state.pending_share);
             if let Some(index) = &state.inventory {
@@ -377,7 +384,6 @@ impl Host {
         view["commands"] = json!(state.outbox.rows(&self.scope.account));
         drop(state);
         view["folder"] = self.source["path"].clone();
-        view["sharedDesktop"] = json!(cfg!(target_os = "macos"));
         view.as_object_mut()
             .unwrap()
             .extend(self.summary()?.as_object().unwrap().clone());
@@ -455,7 +461,14 @@ impl Host {
             if self.lock()?.room.as_deref() != input["roomId"].as_str() {
                 return Err("Sharing changed. Reopen the session before moving it.".into());
             }
-            self.takeover(field(input, "review")?, action == "fork")?;
+            let intent = if action == "fork" {
+                handover::Intent::Fork
+            } else if self.tool == "codex" && input["allowContinuation"] == true {
+                handover::Intent::Continue(input["interruptTurnId"].as_str())
+            } else {
+                handover::Intent::Original
+            };
+            self.connect_original(field(input, "review")?, intent, None)?;
             return self.view();
         }
         if matches!(action, "send" | "cancel-delivery")
@@ -574,15 +587,6 @@ pub(crate) async fn live_command(action: String, input: Value) -> Result<Value> 
     }
     let scope = Scope::from(&input)?;
     match action.as_str() {
-        #[cfg(target_os = "macos")]
-        "launch-desktop" => {
-            return blocking(move || {
-                scope.open()?;
-                crate::session_launcher::launch_with_endpoint(live_runtime::desktop_endpoint)?;
-                Ok(json!({"ok":true}))
-            })
-            .await;
-        }
         "subscribe" => return events::listen(scope, &input),
         "discover" => return directory::discover(scope, input["refresh"] == true).await,
         "start" | "open" => {

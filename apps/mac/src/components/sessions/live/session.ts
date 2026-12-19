@@ -90,7 +90,6 @@ export type PlanQuestion = {
   secret?: boolean;
 };
 export type Local = Connection & {
-  sharedDesktop?: boolean;
   catalog?: import("./live-controls.js").LiveCatalog;
   catalogRevision?: string;
   pendingShare?: boolean;
@@ -101,6 +100,8 @@ export type Local = Connection & {
   running?: boolean;
   folder?: string;
   continued?: boolean;
+  sourceTurnId?: string | null;
+  forkedMidTurn?: boolean;
   connection?: "shared" | "peer" | "queue" | null;
   deliveryPaused?: boolean;
   pendingDelivery?: boolean;
@@ -119,7 +120,6 @@ export function usesOriginalControls(host?: Local) {
 }
 
 export type Directory = {
-  sharedDesktop?: boolean;
   open: Pick<
     Local,
     "localId" | "title" | "source" | "roomId" | "running" | "continued"

@@ -1,5 +1,24 @@
 # Release notes
 
+## 0.3.57
+
+- You can share a session even if a skill it used was later removed. If a
+  required item is missing or restricted, Live explains what to check and
+  keeps your sharing choices for another attempt.
+- **Continue here** moves immediately. If the original app keeps exclusive
+  control, Live opens a fork with the saved messages. The original can keep
+  working in the same folder.
+
+## 0.3.56
+
+- Choose **Continue here** at the bottom of a Live conversation. The button
+  stays in place as you scroll. You can open the original app as usual.
+- Live keeps the original thread when available. If the original app keeps
+  control, Live waits for the current reply to finish or stop, then opens a
+  fork with the saved history in the same folder.
+- Once you have control in Live, you can review requests, change settings
+  and send another message immediately after **Stop**.
+
 ## 0.3.55
 
 - Live lists team sessions first. A person icon marks sessions you share,
