@@ -8,6 +8,7 @@ Run these from the repository root.
 
 - `bun run gallery` regenerates the tokens and opens the gallery at `http://127.0.0.1:5180/`. Add `?theme=light` or `?theme=dark` to pin a theme.
 - `bun packages/thencee-ui/scripts/build-tokens.ts` writes `src/tokens.css` from `src/registry.ts`, prints text contrast pairs below WCAG AA, and prints surface steps too flat to separate without a line. Add `--check` to fail when `tokens.css` is stale.
+- `bun packages/thencee-ui/scripts/check-proof.ts <gallery url>` measures the Memories proof frames in a running gallery. It fails when toggling the banner moves any other element, when anything overflows its region, or when a frame uses a class from outside the package.
 
 The gallery header switches the theme and the contrast mode. `?theme=dark` and `?contrast=more` pin them in the URL. `bun packages/thencee-ui/scripts/check-focus-layout.mjs <gallery url>` focuses every focusable element in the gallery and fails if focus moves any box.
 
@@ -41,6 +42,18 @@ Every component takes its radius from what it is, never from taste. New componen
 - **Rounded**, `--radius-block` (12px): anything taller than one line or holding content. Two-line list rows, cards, textareas, code blocks and banners. Tooltips and inline marks take `--radius-sm`, menus and toasts `--radius-lg`, dialogs `--radius-xl`.
 - A component that can be either defaults to one line and takes a modifier for more, as `.th-list__item--multiline` does. A pill never holds two lines.
 - Nested shapes stay concentric: the outer radius is the inner radius plus the gap. That is why a menu's `--radius-lg` is half of `--control-sm` plus its padding.
+
+## Layout
+
+Layout owns spacing. Regions have fixed sizes, and nothing sets an outer margin, so pieces compose without extra space.
+
+- `th-app` paints the window frame, which the sidebar shares, sizes the sidebar and insets the content region as a sheet on the frame. It also starts the sidebar one toolbar height down, under the title bar.
+- `th-page` fixes the header slot and the banner slot and scrolls the body, on the content surface. The banner slot is reserved when empty, so a warning or error moves nothing.
+- `th-split` fixes the list width and scrolls each pane on its own. Put `th-split` on the header slot as well to line toolbars up with the panes.
+- `th-stack` and `th-row` set the gap between their children from the spacing scale, through `--gap-*` modifiers.
+- `th-reading` sets the measure, centers itself and owns the inset around it and the gap between its blocks.
+- Regions never pad their content. The piece that fills a region insets itself: a toolbar, a list, an empty state or a reading column. Components pad only their own insides.
+- `th-prose` is the one exception that spaces its own children, because Markdown arrives as bare elements.
 
 ## Fonts
 
