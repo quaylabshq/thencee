@@ -3,54 +3,12 @@ import type { Mermaid } from "mermaid";
 let runtime: Promise<Mermaid> | undefined;
 let pending: Promise<unknown> = Promise.resolve();
 let nextId = 0;
+let configuredTheme: string | undefined;
 const MAX_SOURCE_LENGTH = 50_000;
 
 function loadMermaid() {
   runtime ??= import("mermaid")
-    .then(({ default: mermaid }) => {
-      const styles = getComputedStyle(document.documentElement);
-      const token = (name: string) => styles.getPropertyValue(name).trim();
-      mermaid.initialize({
-        startOnLoad: false,
-        securityLevel: "strict",
-        suppressErrorRendering: true,
-        maxTextSize: MAX_SOURCE_LENGTH,
-        maxEdges: 500,
-        htmlLabels: false,
-        flowchart: { htmlLabels: false },
-        theme: "base",
-        look: "classic",
-        fontFamily: getComputedStyle(document.body).fontFamily,
-        themeVariables: {
-          darkMode: true,
-          dropShadow: "none",
-          background: token("--surface-secondary"),
-          primaryColor: token("--surface-tertiary"),
-          primaryTextColor: token("--text-primary"),
-          primaryBorderColor: token("--border-subtle"),
-          secondaryColor: token("--surface-secondary"),
-          tertiaryColor: token("--surface-tertiary"),
-          lineColor: token("--text-secondary"),
-          textColor: token("--text-primary"),
-        },
-        secure: [
-          "secure",
-          "securityLevel",
-          "startOnLoad",
-          "suppressErrorRendering",
-          "maxTextSize",
-          "maxEdges",
-          "htmlLabels",
-          "flowchart",
-          "theme",
-          "themeVariables",
-          "themeCSS",
-          "fontFamily",
-          "look",
-        ],
-      });
-      return mermaid;
-    })
+    .then(({ default: mermaid }) => mermaid)
     .catch((error: unknown) => {
       runtime = undefined;
       throw error;
@@ -58,11 +16,59 @@ function loadMermaid() {
   return runtime;
 }
 
+function configure(mermaid: Mermaid) {
+  const theme = document.documentElement.dataset.theme ?? "";
+  if (theme === configuredTheme) return;
+  configuredTheme = theme;
+  const styles = getComputedStyle(document.documentElement);
+  const token = (name: string) => styles.getPropertyValue(name).trim();
+  mermaid.initialize({
+    startOnLoad: false,
+    securityLevel: "strict",
+    suppressErrorRendering: true,
+    maxTextSize: MAX_SOURCE_LENGTH,
+    maxEdges: 500,
+    htmlLabels: false,
+    flowchart: { htmlLabels: false },
+    theme: "base",
+    look: "classic",
+    fontFamily: getComputedStyle(document.body).fontFamily,
+    themeVariables: {
+      darkMode: theme !== "light",
+      dropShadow: "none",
+      background: token("--surface-secondary"),
+      primaryColor: token("--surface-tertiary"),
+      primaryTextColor: token("--text-primary"),
+      primaryBorderColor: token("--border-subtle"),
+      secondaryColor: token("--surface-secondary"),
+      tertiaryColor: token("--surface-tertiary"),
+      lineColor: token("--text-secondary"),
+      textColor: token("--text-primary"),
+    },
+    secure: [
+      "secure",
+      "securityLevel",
+      "startOnLoad",
+      "suppressErrorRendering",
+      "maxTextSize",
+      "maxEdges",
+      "htmlLabels",
+      "flowchart",
+      "theme",
+      "themeVariables",
+      "themeCSS",
+      "fontFamily",
+      "look",
+    ],
+  });
+}
+
 export function renderMermaid(source: string): Promise<string> {
   if (source.length > MAX_SOURCE_LENGTH)
     return Promise.reject(new Error("Diagram is too large"));
   const result = pending.then(async () => {
     const mermaid = await loadMermaid();
+    configure(mermaid);
     const container = document.createElement("div");
     container.className = "mermaid-measure";
     container.setAttribute("aria-hidden", "true");

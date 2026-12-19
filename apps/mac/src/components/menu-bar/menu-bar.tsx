@@ -8,6 +8,7 @@ import { Button } from "../ui/button.js";
 import { Icon } from "../ui/icon.js";
 import { spring } from "../../lib/springs.js";
 import { useWebViewMenuPolicy } from "../../hooks/use-web-view-menu-policy.js";
+import { useTheme } from "../platform/theme.js";
 import "./menu-bar.css";
 
 export interface MenuBarSnapshot {
@@ -34,6 +35,7 @@ function lastSynced(value?: string) {
 
 export function MenuBar({ systemTray = false }: { systemTray?: boolean }) {
   useWebViewMenuPolicy();
+  const theme = useTheme();
   const [state, setState] = useState<MenuBarSnapshot | null>(null);
   const [readError, setReadError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -180,18 +182,12 @@ export function MenuBar({ systemTray = false }: { systemTray?: boolean }) {
     >
       <header className="menu-bar-heading">
         <h1>
-          <picture>
-            <source
-              media="(prefers-color-scheme: light)"
-              srcSet="/brand/thencee-lockup-ink@2x.png"
-            />
-            <img
-              src="/brand/thencee-lockup-cream@2x.png"
-              width={85}
-              height={18}
-              alt="Thencee"
-            />
-          </picture>
+          <img
+            src={`/brand/thencee-lockup-${theme === "light" ? "ink" : "cream"}@2x.png`}
+            width={85}
+            height={18}
+            alt="Thencee"
+          />
         </h1>
       </header>
       <section className="menu-bar-status" aria-label="Sync overview">

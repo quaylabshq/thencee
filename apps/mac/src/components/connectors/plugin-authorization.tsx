@@ -6,6 +6,7 @@ import { ChevronDownIcon, XIcon } from "lucide-react";
 import { Button } from "../ui/button.js";
 import { IconButton } from "../ui/icon-button.js";
 import { Modal } from "../ui/modal.js";
+import { useTheme } from "../platform/theme.js";
 import "./plugin-authorization.css";
 
 export interface PluginAccount {
@@ -77,21 +78,22 @@ function describeAccess(scopes: string[]) {
 }
 
 function ConsentArtwork({ preview }: { preview: Authorization }) {
+  const theme = useTheme();
   const mark = preview.verified
     ? clientMarks.get(preview.client.name)
     : undefined;
   return (
     <div className="connector-consent-art" aria-hidden="true">
       <div className="connector-consent-marks">
-        <picture className="connector-client-tile" data-generic={!mark}>
-          {mark?.light && (
-            <source
-              media="(prefers-color-scheme: light)"
-              srcSet={consentArt + mark.light}
-            />
-          )}
-          <img src={consentArt + (mark?.image ?? "plug.png")} alt="" />
-        </picture>
+        <div className="connector-client-tile" data-generic={!mark}>
+          <img
+            src={
+              consentArt +
+              ((theme === "light" && mark?.light) || mark?.image || "plug.png")
+            }
+            alt=""
+          />
+        </div>
         <div className="connector-brand-tile">
           <img src={consentArt + "orka.png"} alt="" />
         </div>

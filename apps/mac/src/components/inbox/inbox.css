@@ -589,7 +589,6 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-compose .ui-field .inbox-destination {
-  color-scheme: dark;
   padding-right: var(--field-height);
 }
 

@@ -984,6 +984,12 @@
       }
     },
     {
+      "files": ["apps/mac/public/*.js"],
+      "env": {
+        "browser": true
+      }
+    },
+    {
       "files": ["tests/ui/**/*.ts", "tests/e2e/**/*.ts", "tests/pixel/**/*.ts"],
       "env": {
         "browser": true

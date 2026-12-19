@@ -8,6 +8,7 @@ import {
   UserIcon,
   ShieldUserIcon,
   PlugIcon,
+  SunMoonIcon,
 } from "lucide-react";
 import type { Project } from "../../types.js";
 import { projectLabel } from "../workspace/project-navigation.js";
@@ -20,6 +21,7 @@ export const settingsSections = {
   updates: { label: "Updates", icon: DownloadIcon },
   connections: { label: "Connections", icon: PlugIcon },
   sync: { label: "Sync & startup", icon: RefreshCwIcon },
+  appearance: { label: "Appearance", icon: SunMoonIcon },
   general: { label: "General", icon: FolderIcon },
   members: { label: "Members", icon: UsersIcon },
   permissions: { label: "Permissions", icon: ShieldUserIcon },
@@ -29,7 +31,7 @@ export const settingsSections = {
 export type SettingsSection = keyof typeof settingsSections;
 const groups = {
   Account: ["account", "devices", "projects", "handoffs"],
-  "This Mac": ["sync", "connections", "updates"],
+  "This Mac": ["sync", "appearance", "connections", "updates"],
   Project: ["general", "members", "permissions"],
 } as const;
 export function SettingsNavigation({

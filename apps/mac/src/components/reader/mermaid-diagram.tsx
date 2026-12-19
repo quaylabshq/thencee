@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useTheme } from "../platform/theme.js";
 import { renderMermaid } from "./mermaid-renderer.js";
 
 export function MermaidDiagram({
@@ -13,6 +14,7 @@ export function MermaidDiagram({
     svg?: string;
     failed?: boolean;
   } | null>(null);
+  const theme = useTheme();
   useEffect(() => {
     let active = true;
     void renderMermaid(source).then(
@@ -26,7 +28,7 @@ export function MermaidDiagram({
     return () => {
       active = false;
     };
-  }, [source]);
+  }, [source, theme]);
   const current = result?.source === source ? result : null;
   if (current?.svg)
     return (

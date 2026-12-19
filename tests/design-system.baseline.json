@@ -4,7 +4,7 @@
     "apps/mac/src/components/library/collection-skeleton.css": 1,
     "apps/mac/src/components/library/index-menus.css": 8,
     "apps/mac/src/components/library/index-table.css": 8,
-    "apps/mac/src/components/menu-bar/menu-bar.css": 14,
+    "apps/mac/src/components/menu-bar/menu-bar.css": 8,
     "apps/mac/src/components/reader/detail-layout.css": 41,
     "apps/mac/src/components/settings/settings.css": 3,
     "apps/mac/src/components/sharing/browser-handoff-dialog.css": 1,

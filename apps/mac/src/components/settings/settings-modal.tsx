@@ -33,6 +33,7 @@ import {
   type SettingsSection,
 } from "./settings-navigation.js";
 import { SettingsGeneral, SettingsFolder } from "./settings-sections.js";
+import { SettingsAppearance } from "./settings-appearance.js";
 import { SettingsDanger } from "./settings-danger.js";
 import { SettingsDiagnostics } from "./settings-diagnostics.js";
 import { SettingsDeviceScreen } from "./settings-devices.js";
@@ -746,7 +747,7 @@ export const SettingsModal = forwardRef<
         <DesktopUsageScreen screen="settings_viewed" />
         <DesktopUsageScreen
           screen={
-            section === "handoffs"
+            section === "handoffs" || section === "appearance"
               ? undefined
               : `settings_section_viewed:${section}`
           }
@@ -1149,6 +1150,7 @@ export const SettingsModal = forwardRef<
                     )}
                   </>
                 )}
+                {section === "appearance" && <SettingsAppearance />}
                 {section === "updates" && <SettingsUpdates updates={updates} />}
                 {section === "connections" && (
                   <>

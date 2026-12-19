@@ -41,7 +41,7 @@
 .live-cover .ui-modal-header button {
   align-self: flex-start;
   margin-top: 6px;
-  background: var(--consent-dark-art-scrim);
+  background: color-mix(in srgb, var(--bg-app) 27%, transparent);
 }
 .live-dialog .live-form {
   flex: none;

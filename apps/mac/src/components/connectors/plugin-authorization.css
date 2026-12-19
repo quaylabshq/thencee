@@ -6,36 +6,10 @@
 .modal.toast-host-modal.ui-modal.plugin-authorization--consent {
   width: min(440px, calc(100vw - 48px));
   height: min(456px, calc(100vh - 48px));
-  --consent-tile: var(--consent-dark-tile);
-  --consent-brand-tile: var(--consent-dark-brand-tile);
-  --consent-art-scrim: var(--consent-dark-art-scrim);
-  --consent-tile-shadow: var(--shadow-consent-tile-dark);
-}
-
-@media (prefers-color-scheme: light) {
-  .plugin-authorization {
-    color-scheme: light;
-    --surface-secondary: var(--consent-light-surface);
-    --surface-tertiary: var(--consent-light-raised);
-    --border-default: var(--consent-light-border);
-    --border-focus: var(--consent-light-focus);
-    --text-primary: var(--consent-light-text);
-    --text-secondary: var(--consent-light-secondary);
-    --text-tertiary: var(--consent-light-muted);
-    --text-disabled: var(--consent-light-focus);
-    --action-solid: var(--consent-light-action);
-    --action-solid-hover: var(--consent-light-action-hover);
-    --text-on-solid: var(--consent-light-on-action);
-    --state-hover: var(--consent-light-hover);
-    --state-pressed: var(--consent-light-pressed);
-  }
-
-  .modal.toast-host-modal.ui-modal.plugin-authorization--consent {
-    --consent-tile: var(--consent-light-tile);
-    --consent-brand-tile: var(--consent-light-brand-tile);
-    --consent-art-scrim: var(--consent-light-art-scrim);
-    --consent-tile-shadow: var(--shadow-consent-tile-light);
-  }
+  --consent-tile: var(--bg-control-hover);
+  --consent-brand-tile: var(--bg-control-pressed);
+  --consent-art-scrim: color-mix(in srgb, var(--bg-app) 27%, transparent);
+  --consent-tile-shadow: var(--shadow-md);
 }
 
 .plugin-authorization--consent .ui-modal-header {
@@ -92,10 +66,8 @@
   image-rendering: pixelated;
 }
 
-@media (prefers-color-scheme: light) {
-  .connector-consent-art {
-    background-image: url("/connector-consent/wave-light.png");
-  }
+:root[data-theme="light"] .connector-consent-art {
+  background-image: url("/connector-consent/wave-light.png");
 }
 
 .connector-consent-art::before {
@@ -140,10 +112,8 @@
   filter: brightness(0) invert(0.84);
 }
 
-@media (prefers-color-scheme: light) {
-  .connector-client-tile[data-generic="true"] img {
-    filter: brightness(0) opacity(0.8);
-  }
+:root[data-theme="light"] .connector-client-tile[data-generic="true"] img {
+  filter: brightness(0) opacity(0.8);
 }
 
 .connector-brand-tile img {
