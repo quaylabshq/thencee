@@ -178,7 +178,7 @@ export function DetailLayout({
               aria-label={`${label} information`}
             >
               <section
-                className="th-stack th-stack--gap-3"
+                className="th-stack th-stack--gap-3 detail-info-panel"
                 aria-labelledby={infoHeadingId}
               >
                 <div className="th-row th-row--between">

@@ -1148,3 +1148,15 @@
   font-size: var(--body-xs-font-size);
   line-height: var(--body-xs-line-height);
 }
+
+/* The info panel is one borderless raised fill holding the heading, facts and actions. */
+.detail-info-panel {
+  padding: var(--space-4);
+  border-radius: var(--radius-block);
+  background: var(--bg-raised);
+}
+
+.detail-info-panel > .th-dl {
+  padding: 0;
+  background: none;
+}
