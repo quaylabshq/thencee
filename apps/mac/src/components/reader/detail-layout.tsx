@@ -12,6 +12,7 @@ import { ActionPopover } from "../library/resource-actions.js";
 import { ResourceItemMenu } from "../library/resource-menu.js";
 import { useElementWidth } from "../../hooks/use-element-width.js";
 import { ProseContext } from "./markdown-blocks.js";
+import { bannerSlotClass } from "../ui/banner-placement.js";
 
 export const COMPACT_WIDTH = 840;
 
@@ -164,7 +165,7 @@ export function DetailLayout({
           {filesPopover}
         </div>
       </div>
-      <div className="th-page__banner">{page.banner}</div>
+      <div className={bannerSlotClass}>{page.banner}</div>
       <div className="th-page__body">
         {compact ? (
           reading

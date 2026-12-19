@@ -3,6 +3,7 @@ import { DownloadIcon } from "lucide-react";
 import type { SessionConflict } from "@portable/protocol";
 import type { Project, ProjectResource as Resource } from "../../types.js";
 import { Banner } from "../ui/banner.js";
+import { usePreviewWarning } from "../ui/banner-placement.js";
 import { IconButton } from "../ui/icon-button.js";
 import { ConflictPanel } from "./conflict-panel.js";
 import { CopyLinkButton } from "../ui/copy-link-button.js";
@@ -69,8 +70,13 @@ export function MemoryDetail({
   const editorPath = sourcePath(project, resource.sourceId);
   const shared = !resource.local && resource.revision > 0;
   const menuActions = resourceViewMenuActions(view, false);
+  const previewWarning = usePreviewWarning();
   const reconnect =
-    plan || !connect ? (
+    editorPath && previewWarning ? (
+      <Banner tone="warning" action={previewWarning.action}>
+        {previewWarning.text}
+      </Banner>
+    ) : plan || !connect ? (
       <Banner>
         {!editorPath &&
           "Reconnect the project folder in Settings to open files in your editor."}

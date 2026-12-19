@@ -14,6 +14,7 @@ import { Button } from "../ui/button.js";
 import { Icon } from "../ui/icon.js";
 import { EmptyState } from "../ui/empty-state.js";
 import { Banner } from "../ui/banner.js";
+import { bannerSlotClass, usePreviewWarning } from "../ui/banner-placement.js";
 import { AccessPill, IndexAccessDialog } from "./index-access.js";
 import type { RequestAccessProps } from "../access/request-access.js";
 import { useToasts } from "../ui/toasts.js";
@@ -415,6 +416,7 @@ export function ResourceIndex({
   // Memories are the design system proof: their discovery notice takes a reserved banner slot
   // above the list, so it showing or clearing moves nothing.
   const bannerSlot = kind === "memory";
+  const previewWarning = usePreviewWarning();
   const discoveryNotice =
     list && discoveryErrors.length > 0 && resources.length > 0;
   const discoveryTitle = refreshing
@@ -431,24 +433,30 @@ export function ResourceIndex({
     >
       {status}
       {bannerSlot && (
-        <div className="th-page__banner">
-          <Banner
-            tone={refreshing ? "info" : refreshFailed ? "danger" : "warning"}
-            action={
-              refreshFailed && onRefreshLocal
-                ? {
-                    label: refreshing ? "Checking…" : "Try again",
-                    onClick: refreshLocal,
-                    disabled: refreshing,
-                  }
-                : undefined
-            }
-          >
-            {discoveryNotice &&
-              (refreshFailed && !refreshing
-                ? `${discoveryTitle}. ${discoveryErrors.join(" ")}`
-                : discoveryTitle)}
-          </Banner>
+        <div className={bannerSlotClass}>
+          {discoveryNotice || !previewWarning ? (
+            <Banner
+              tone={refreshing ? "info" : refreshFailed ? "danger" : "warning"}
+              action={
+                refreshFailed && onRefreshLocal
+                  ? {
+                      label: refreshing ? "Checking…" : "Try again",
+                      onClick: refreshLocal,
+                      disabled: refreshing,
+                    }
+                  : undefined
+              }
+            >
+              {discoveryNotice &&
+                (refreshFailed && !refreshing
+                  ? `${discoveryTitle}. ${discoveryErrors.join(" ")}`
+                  : discoveryTitle)}
+            </Banner>
+          ) : (
+            <Banner tone="warning" action={previewWarning.action}>
+              {previewWarning.text}
+            </Banner>
+          )}
         </div>
       )}
       <div
