@@ -38,6 +38,14 @@
   stroke-width: var(--icon-stroke);
 }
 
+/* A count after the label, such as the number of items behind a type. */
+.th-segmented__count {
+  color: var(--fg-muted);
+  font: var(--text-small);
+  letter-spacing: var(--text-small-tracking);
+  font-variant-numeric: tabular-nums;
+}
+
 .th-segmented__item:is(:hover, [data-force~="hover"]) {
   color: var(--fg-default);
 }

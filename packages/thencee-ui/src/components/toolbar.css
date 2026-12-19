@@ -21,6 +21,11 @@
   text-overflow: ellipsis;
 }
 
+/* A search field beside other controls keeps a readable width and gives up space first. */
+.th-toolbar__search {
+  flex: 0 1 calc(var(--space-16) * 4);
+}
+
 .th-toolbar__spacer {
   flex: 1;
 }

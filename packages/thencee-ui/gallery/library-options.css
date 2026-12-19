@@ -1,0 +1,58 @@
+/* Gallery chrome for the Library options section. Nothing here is used inside a frame. */
+
+.g-options-recommendation {
+  max-width: calc(var(--layout-reading-width) * 1.6);
+  margin: var(--space-4) 0 0;
+  font: var(--text-body);
+  letter-spacing: var(--text-body-tracking);
+}
+
+.g-options-facts {
+  max-width: calc(var(--layout-sidebar-width) * 5);
+}
+
+.g-options-sidebars {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+}
+
+.g-options-sidebar {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.g-options-sidebar__frame {
+  display: grid;
+  width: var(--layout-sidebar-width);
+  height: calc(var(--space-16) * 10);
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  background: var(--bg-app);
+  box-shadow:
+    var(--shadow-lg),
+    0 0 0 1px var(--border-subtle);
+}
+
+.g-options-notes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-6);
+  max-width: calc(var(--layout-sidebar-width) * 5);
+  margin: 0 0 var(--space-4);
+}
+
+.g-options-notes__term {
+  margin-bottom: var(--space-1);
+  color: var(--fg-default);
+  font: var(--text-label);
+  letter-spacing: var(--text-label-tracking);
+}
+
+.g-options-notes__line {
+  margin: 0 0 var(--space-1);
+  color: var(--fg-muted);
+  font: var(--text-small);
+  letter-spacing: var(--text-small-tracking);
+}

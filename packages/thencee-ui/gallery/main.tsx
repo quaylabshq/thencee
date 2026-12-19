@@ -14,6 +14,7 @@ import { Surfaces } from "./surfaces.js";
 import "./layout.js";
 import "./patterns.js";
 import "./memories-proof.js";
+import "./library-options.js";
 
 type ThemeChoice = Theme | "system";
 type ContrastChoice = "standard" | "more";

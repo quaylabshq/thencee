@@ -32,6 +32,23 @@
   color: var(--fg-muted);
 }
 
+/* Column widths for a <col>. The name column takes no modifier and keeps what is left. */
+.th-table__col--sm {
+  width: calc(var(--space-16) * 1.5);
+}
+
+.th-table__col--md {
+  width: calc(var(--space-16) * 2);
+}
+
+.th-table__col--lg {
+  width: calc(var(--space-16) * 2.5);
+}
+
+.th-table__col--xl {
+  width: calc(var(--space-16) * 3);
+}
+
 .th-table__row {
   cursor: default;
   transition: background-color var(--duration-fast) var(--ease-out);
