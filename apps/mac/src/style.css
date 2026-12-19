@@ -1112,7 +1112,8 @@
     @apply mr-2 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-secondary text-label-2xs;
   }
   .conflict {
-    @apply my-6 rounded-lg bg-raised p-4 text-xs;
+    @apply my-6 rounded-lg p-4 text-xs;
+    background: var(--bg-subtle);
   }
   .conflict > strong {
     @apply flex items-center gap-2 text-label-sm;

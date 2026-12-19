@@ -3,6 +3,11 @@
   flex: 1 1 0;
   height: auto;
 }
+
+/* The reading column owns the gap between its blocks. */
+.th-reading > .conflict {
+  margin: 0;
+}
 .resource-detail.detail-layout {
   display: flex;
   align-items: stretch;
