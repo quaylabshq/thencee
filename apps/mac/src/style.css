@@ -217,8 +217,7 @@
   p {
     @apply leading-[inherit];
   }
-  small,
-  .muted {
+  small {
     @apply text-secondary;
   }
   svg {
@@ -1099,10 +1098,6 @@
   .empty {
     @apply mx-auto flex max-w-md flex-col items-center justify-center px-6 py-16 text-center text-secondary;
   }
-  .sign-in {
-    @apply flex flex-col items-center overflow-y-auto p-8;
-    height: var(--app-viewport-height, 100vh);
-  }
   .service-connection {
     @apply flex flex-col gap-3;
   }
@@ -1111,19 +1106,6 @@
   }
   .service-connection .service-help {
     @apply m-0 text-body-xs text-secondary;
-  }
-  .auth .auth-status {
-    @apply m-0 bg-tint p-3 text-body-sm text-secondary;
-    border-radius: var(--radius-surface);
-    overflow-wrap: anywhere;
-  }
-  .auth {
-    @apply my-auto flex w-full max-w-[440px] shrink-0 flex-col gap-4 border border-edge bg-panel p-6;
-    border-radius: var(--radius-overlay);
-    box-shadow: var(--shadow-workspace);
-  }
-  .auth .setup-error {
-    @apply m-0;
   }
   .overlay-backdrop {
     @apply fixed inset-0 z-10;
@@ -1290,15 +1272,6 @@
   }
   .drawer .path {
     @apply text-muted;
-  }
-  .device {
-    @apply flex flex-col gap-1.5 border-b border-line py-3 text-xs;
-  }
-  .device small {
-    @apply text-body-xs text-muted;
-  }
-  .device strong {
-    @apply text-label-xs;
   }
 }
 
@@ -1491,34 +1464,6 @@
 .members-page p,
 .reviews-page .permission-card p {
   margin-block: 8px;
-}
-.member-list {
-  border: 1px solid var(--border-card);
-  border-radius: var(--radius-md);
-  margin-block: 16px;
-  overflow: hidden;
-}
-.member-row {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  gap: 16px;
-  padding: 16px;
-  text-align: left;
-  background: var(--bg-card);
-}
-.member-row:hover {
-  background-image: linear-gradient(var(--bg-tint), var(--bg-tint));
-}
-.member-row > span:first-of-type {
-  display: grid;
-  flex: 1;
-  gap: 4px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.member-row strong {
-  @apply text-label-sm;
 }
 .permission-card {
   padding: 20px;

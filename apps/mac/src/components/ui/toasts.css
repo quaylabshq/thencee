@@ -33,9 +33,6 @@
     height: fit-content;
     transform: none;
   }
-  .modal.settings-modal.toast-host-modal {
-    height: 620px;
-  }
   .toast-stack {
     position: relative;
     width: min(440px, calc(100% - 32px));

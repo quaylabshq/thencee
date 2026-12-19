@@ -362,12 +362,6 @@
   overflow-wrap: anywhere;
 }
 
-.live-bypass {
-  display: block;
-  color: var(--text-primary);
-  margin-top: 4px;
-}
-
 .live-catchup {
   max-height: 28%;
   overflow: auto;
