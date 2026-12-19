@@ -11,10 +11,13 @@
   max-width: calc(var(--layout-sidebar-width) * 5);
 }
 
+/* Sized to its frames and padded, so a screenshot of it keeps their shadows. */
 .g-options-sidebars {
   display: flex;
   align-items: flex-start;
   gap: var(--space-6);
+  width: max-content;
+  padding: var(--space-4);
 }
 
 .g-options-sidebar {
