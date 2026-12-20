@@ -12,7 +12,6 @@ export type SwitchProps = Omit<
   "type" | "role" | "size"
 >;
 const travel = 16;
-const thumbSize = 20;
 
 export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
   { className = "", ...props },
@@ -22,8 +21,6 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
   useImperativeHandle(ref, () => input.current!, []);
   const reducedMotion = useReducedMotion();
   const keyboard = useRef(false);
-  const hovered = useRef(false);
-  const pressed = useRef(false);
   const gesture = useRef<{
     pointerId: number;
     startX: number;
@@ -36,33 +33,20 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
   const resetFrame = useRef(0);
   const initialPosition = (props.checked ?? props.defaultChecked) ? travel : 0;
   const x = useSpring(initialPosition, spring.moderate);
-  const y = useSpring(0, spring.moderate);
-  const scaleX = useSpring(1, spring.moderate);
-  const scaleY = useSpring(1, spring.moderate);
 
   function updateThumb(direct = false) {
     const element = input.current;
     if (!element) return;
     const still =
       reducedMotion || keyboard.current || element.matches(":disabled");
-    const extra = still ? 0 : pressed.current ? 4 : hovered.current ? 2 : 0;
-    const shrink = !still && pressed.current ? 4 : 0;
     const checked = props.checked ?? element.checked;
     const position = gesture.current?.dragged
       ? gesture.current.position
       : checked
         ? travel
         : 0;
-    const values = [
-      [x, Math.min(position, travel - extra)],
-      [y, shrink / 2],
-      [scaleX, (thumbSize + extra) / thumbSize],
-      [scaleY, (thumbSize - shrink) / thumbSize],
-    ] as const;
-    for (const [value, target] of values) {
-      if (still || direct) value.jump(target);
-      else value.set(target);
-    }
+    if (still || direct) x.jump(position);
+    else x.set(position);
   }
 
   useLayoutEffect(() => updateThumb());
@@ -97,7 +81,6 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
     if (!active) return;
     suppressDragClick();
     gesture.current = null;
-    pressed.current = false;
     if (input.current?.hasPointerCapture(active.pointerId)) {
       input.current.releasePointerCapture(active.pointerId);
     }
@@ -131,19 +114,11 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
           props.onKeyDown?.(event);
           suppressClick.current = false;
           keyboard.current = true;
-          hovered.current = false;
           updateThumb(true);
         }}
         onPointerEnter={(event) => {
           props.onPointerEnter?.(event);
-          hovered.current = event.pointerType === "mouse";
           keyboard.current = false;
-          updateThumb();
-        }}
-        onPointerLeave={(event) => {
-          props.onPointerLeave?.(event);
-          hovered.current = false;
-          updateThumb();
         }}
         onPointerDown={(event) => {
           props.onPointerDown?.(event);
@@ -155,7 +130,6 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
             return;
           suppressClick.current = false;
           keyboard.current = false;
-          pressed.current = true;
           const position = event.currentTarget.checked ? travel : 0;
           gesture.current = {
             pointerId: event.pointerId,
@@ -185,7 +159,6 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
           const active = gesture.current;
           if (!active || active.pointerId !== event.pointerId) return;
           gesture.current = null;
-          pressed.current = false;
           if (active.dragged) {
             if (
               !event.defaultPrevented &&
@@ -215,10 +188,7 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
         }}
       />
       <span className="ui-switch-track" aria-hidden="true">
-        <motion.span
-          className="ui-switch-thumb"
-          style={{ x, y, scaleX, scaleY }}
-        />
+        <motion.span className="ui-switch-thumb" style={{ x }} />
       </span>
     </span>
   );

@@ -115,7 +115,13 @@
     @apply border-t border-line;
   }
   .repository-folder-option label {
-    @apply m-0 block text-label-xs;
+    @apply m-0 block text-label-sm text-foreground;
+  }
+  .repository-folder-option > div > p {
+    margin: 0;
+    font-size: var(--body-xs-font-size);
+    line-height: var(--body-xs-line-height);
+    color: var(--text-secondary);
   }
   .repository-folder-option .ui-switch-control,
   .repository-connection-folder > button {

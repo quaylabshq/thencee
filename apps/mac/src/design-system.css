@@ -337,8 +337,7 @@
     width: 20px;
     height: 20px;
     border-radius: var(--radius-full);
-    background: var(--text-secondary);
-    transform-origin: top left;
+    background: var(--text-primary);
     transition: background-color var(--switch-color-duration) ease-out;
   }
   .ui-switch:checked + .ui-switch-track {
@@ -350,12 +349,21 @@
   .ui-switch:disabled {
     cursor: not-allowed;
   }
-  .ui-switch:disabled + .ui-switch-track {
-    opacity: 0.5;
+  .ui-switch:disabled + .ui-switch-track,
+  :is(label, .repository-folder-option, .project-sharing-choice):has(
+    > .ui-switch-control > .ui-switch:disabled
+  ) {
+    opacity: var(--opacity-disabled);
+  }
+  :is(label, .repository-folder-option, .project-sharing-choice)
+    > .ui-switch-control
+    > .ui-switch:disabled
+    + .ui-switch-track {
+    opacity: 1;
   }
   .ui-switch:focus-visible + .ui-switch-track {
-    outline: var(--focus-width) solid var(--border-focus);
-    outline-offset: var(--focus-offset);
+    outline: 1px solid var(--border-default);
+    outline-offset: 2px;
   }
   .ui-switch:focus-visible + .ui-switch-track,
   .ui-switch:focus-visible + .ui-switch-track .ui-switch-thumb {
