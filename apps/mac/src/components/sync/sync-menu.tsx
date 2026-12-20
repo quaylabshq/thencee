@@ -113,7 +113,7 @@ function ChipGlyph({ indicator }: { indicator: ChipIndicator }) {
       {indicator.kind === "dot" ? (
         <span className="sync-status-dot" />
       ) : indicator.icon === "ring" ? null : (
-        <Icon icon={glyphs[indicator.icon]} size="xs" />
+        <Icon icon={glyphs[indicator.icon]} size="sm" />
       )}
     </span>
   );
@@ -158,8 +158,22 @@ export function SyncMenu({
   );
   const currentStatus =
     status.scope === syncStatusScope(state) ? status : emptySyncStatus;
-  const queue = syncStatus ? currentStatus.queue : suppliedQueue;
-  const progress = syncStatus ? currentStatus.progress : state.syncProgress;
+  const disconnected = useMemo(
+    () =>
+      new Set(state.managedProjects?.filter((p) => p.hidden).map((p) => p.id)),
+    [state.managedProjects],
+  );
+  const jobs = syncStatus ? currentStatus.queue : suppliedQueue;
+  const queue = useMemo(
+    () =>
+      disconnected.size
+        ? jobs.filter((job) => !disconnected.has(job.projectId))
+        : jobs,
+    [disconnected, jobs],
+  );
+  const current = syncStatus ? currentStatus.progress : state.syncProgress;
+  const progress =
+    current?.projectId && disconnected.has(current.projectId) ? null : current;
   const reviewUpload = useQueuedUploadReview();
   const recoveryReview = useSessionRecoveryReview(state);
   const [recoveryResult, setRecoveryResult] = useState<

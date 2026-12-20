@@ -40,7 +40,6 @@ import {
   InboxThread,
 } from "./inbox-thread.js";
 import {
-  InboxBackIcon,
   InboxCloseIcon,
   InboxComposeIcon,
   InboxPrivateIcon,
@@ -91,7 +90,7 @@ function MessageScope({ message }: { message: InboxMessage }) {
     >
       <Icon
         icon={message.projectId ? InboxTeamIcon : InboxPrivateIcon}
-        size="xs"
+        size="sm"
       />
       <span>{label}</span>
     </span>
@@ -305,8 +304,11 @@ function MessageReader({
               title="Back to Inbox"
               onClick={onBack}
             >
-              <Icon icon={focused ? InboxBackIcon : InboxCloseIcon} size="sm" />
-              {focused && "Inbox"}
+              {focused ? (
+                "Back to Inbox"
+              ) : (
+                <Icon icon={InboxCloseIcon} size="sm" />
+              )}
             </Button>
             {readable && <MessageScope message={readable} />}
             <IconButton

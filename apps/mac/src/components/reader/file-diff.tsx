@@ -1,5 +1,5 @@
-import { CodeIcon, FileIcon, TableIcon } from "lucide-react";
-import { MarkdownMarkIcon, type IconGlyph } from "../ui/icons.js";
+import { CodeIcon, FileIcon, FileTextIcon, TableIcon } from "lucide-react";
+import type { IconGlyph } from "../ui/icons.js";
 import React, { lazy, Suspense, useMemo } from "react";
 import { Icon } from "../ui/icon.js";
 import {
@@ -54,7 +54,7 @@ export function fileKind(path: string): FileKind {
   const extension = /\.([^./]+)$/.exec(path)?.[1]?.toLowerCase() ?? "";
   if (["md", "markdown", "mdown"].includes(extension))
     return {
-      icon: MarkdownMarkIcon,
+      icon: FileTextIcon,
       listIcon: FileIcon,
       label: "Markdown",
       language: "markdown",

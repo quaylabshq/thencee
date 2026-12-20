@@ -156,7 +156,12 @@ pub fn snapshot() -> Result<Value> {
         "reviewRequests":db::rows(&db,&format!("SELECT json_each.value FROM meta,json_each(meta.value) WHERE meta.key LIKE 'requests:%' AND json_each.type='object' AND substr(meta.key,10) IN ({visible})"),&[])?,
         "activity":db::rows(&db,&format!("SELECT value FROM activity WHERE json_extract(value,'$.resourceId') IN (SELECT id FROM resources WHERE project IN ({visible})) ORDER BY rowid DESC LIMIT 30"),&[])?,
         "outbox":outbox, "receipts":receipts,
-        "errors":db::rows(&db,&format!("SELECT json_object('source',source,'error',error) FROM errors WHERE source IN ({visible}) OR source NOT IN (SELECT id FROM projects)"),&[])?,
+        "errors":db::rows(&db,&format!(
+            "SELECT json_object('source',e.source,'error',e.error) FROM errors e
+             LEFT JOIN resources r ON r.id=e.source
+             WHERE coalesce(r.project,substr(e.source,1,instr(e.source||':',':')-1))
+               NOT IN (SELECT id FROM projects WHERE NOT ({}))", projects::ACTIVE
+        ),&[])?,
         "sync":db::get(&db,"sync")?, "syncProgress":sync::current_progress(&db,daemon["running"]==true)?,
         "daemon":daemon, "devices":crate::device_metadata::devices(&db,&db::get(&db,"devices")?)?, "deviceId":db::device(&db)?, "localHardwareFamily":crate::device_metadata::local_family(&db)?, "background":background,
         "memoryNewestEditWins": crate::settings::memory_newest_edit_wins(&db)?,
@@ -1481,6 +1486,7 @@ pub async fn retry_uploads(project_id: Option<String>) -> Result<()> {
         db.execute(
             "UPDATE outbox SET error=NULL WHERE
                 (?1 IS NULL OR project=?1) AND ((?1 IS NULL AND path<>?4) OR error IS NULL OR error NOT GLOB '4[0-9][0-9]:*' OR substr(error,1,3) IN ('401','408','429'))
+                AND project NOT IN (SELECT id FROM projects WHERE json_extract(value,'$.hidden')=1)
                 AND (path<>'/v2/sessions/resolve' OR error IS NULL OR error NOT IN (?2,?3,?8))
                 AND (error IS NULL OR error NOT IN (?5,?6,?7) OR path NOT IN ('/v2/sync/push','/local/context-share',?4)
                   OR json_extract(value,'$.resource.kind') IS NOT 'memory' OR json_extract(value,'$.resource.deleted') IS 1

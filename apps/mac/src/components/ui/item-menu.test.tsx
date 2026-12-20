@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { BookOpenIcon, CopyIcon, TrashIcon } from "lucide-react";
+import { BookOpenIcon, CopyIcon, FileCodeIcon, TrashIcon } from "lucide-react";
 import {
   act,
   cleanup,
@@ -18,7 +18,6 @@ import {
   ItemMenuButton,
   type ItemMenuAction,
 } from "./item-menu.js";
-import { MarkdownMarkIcon } from "./icons.js";
 import {
   ResourceItemMenu,
   ResourceMenuProvider,
@@ -103,7 +102,7 @@ test.each(Object.entries(menus))(
       menu([
         action("Open", { group: "open" }),
         action("Copy link", { group: "copy", icon: CopyIcon }),
-        action("Show Markdown", { icon: MarkdownMarkIcon }),
+        action("Show Markdown", { icon: FileCodeIcon }),
         action("Delete", { group: "remove", icon: TrashIcon }),
       ]),
     );
@@ -172,7 +171,7 @@ const resourceMenu = (
   >
     <ResourceItemMenu
       resource={resource}
-      extraActions={[action("Show Markdown", { icon: MarkdownMarkIcon })]}
+      extraActions={[action("Show Markdown", { icon: FileCodeIcon })]}
     >
       {() => <button type="button">Item</button>}
     </ResourceItemMenu>
@@ -212,7 +211,7 @@ const sharedSessionMenu = (
   >
     <ResourceItemMenu
       resource={sharedSession}
-      extraActions={[action("Show Markdown", { icon: MarkdownMarkIcon })]}
+      extraActions={[action("Show Markdown", { icon: FileCodeIcon })]}
     >
       {() => <button type="button">Session item</button>}
     </ResourceItemMenu>

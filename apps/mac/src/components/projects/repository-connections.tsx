@@ -1,4 +1,6 @@
 import {
+  CircleCheckIcon,
+  CircleDashedIcon,
   CopyIcon,
   ExternalLinkIcon,
   FolderIcon,
@@ -8,14 +10,10 @@ import {
   PlusIcon,
   RefreshCwIcon,
   TrashIcon,
+  TriangleAlertIcon,
   UnplugIcon,
   XIcon,
 } from "lucide-react";
-import {
-  CircleCheckFilledIcon,
-  DotFilledIcon,
-  TriangleAlertFilledIcon,
-} from "../ui/icons.js";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { invoke } from "../platform/product-command.js";
 import { fileManagerAction } from "../platform/file-manager.js";
@@ -384,10 +382,10 @@ export function RepositoryConnections({
                   ? "Connect GitHub to verify access"
                   : "Could not check GitHub access";
           const StatusIcon = ready
-            ? CircleCheckFilledIcon
+            ? CircleCheckIcon
             : value
-              ? TriangleAlertFilledIcon
-              : DotFilledIcon;
+              ? TriangleAlertIcon
+              : CircleDashedIcon;
           const actions: ItemMenuAction[] = [];
           if (active && job.state !== "connecting")
             actions.push({
@@ -694,7 +692,6 @@ export function RepositoryConnections({
                 disabled={disabled}
                 onClick={() => setDialog({ kind: "folders" })}
               >
-                <FolderIcon size={16} aria-hidden="true" />
                 Add local folders
               </Button>
             )}
@@ -705,7 +702,6 @@ export function RepositoryConnections({
                 loading
               >
                 <Button className="settings-add-folder" variant="tertiary">
-                  <PlusIcon size={16} aria-hidden="true" />
                   Connect repository
                 </Button>
               </LoadingRegion>

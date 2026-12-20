@@ -69,7 +69,7 @@ export function Field({
       <div
         className={`ui-field__control${multiline ? " ui-field__control--multiline" : ""}${trailing ? " ui-field__control--trailing" : ""}`}
       >
-        {icon && <Icon icon={icon} size={size} />}
+        {icon && <Icon icon={icon} size={size === "lg" ? "md" : size} />}
         {children}
         {trailing && <span className="ui-field__trailing">{trailing}</span>}
       </div>

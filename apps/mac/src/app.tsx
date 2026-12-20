@@ -1,6 +1,5 @@
 import {
   ArchiveIcon,
-  ArrowLeftIcon,
   FolderIcon,
   FolderOpenIcon,
   LinkIcon,
@@ -64,7 +63,6 @@ import {
 import { RequestAccess } from "./components/access/request-access.js";
 import { GovernanceDialog } from "./components/access/governance-dialog.js";
 import { SkillReviewOverlay } from "./components/skills/skill-review-overlay.js";
-import { Icon } from "./components/ui/icon.js";
 import { Button } from "./components/ui/button.js";
 import { ProjectHome } from "./components/workspace/project-home.js";
 import {
@@ -1575,7 +1573,7 @@ function WorkspaceApp({
                   variant="tertiary"
                   onClick={() => setReview(null)}
                 >
-                  <Icon icon={ArrowLeftIcon} /> Back to Reviews
+                  Back to Reviews
                 </Button>
               ) : !settings && !inboxOpen && inactiveProject ? (
                 <Button
@@ -1592,11 +1590,11 @@ function WorkspaceApp({
                   variant="tertiary"
                   onClick={() => openSettings("projects")}
                 >
-                  <Icon icon={ArrowLeftIcon} /> Back to Projects
+                  Back to Projects
                 </Button>
               ) : !settings && !inboxOpen && selected ? (
                 <Button size="sm" variant="tertiary" onClick={closeDetail}>
-                  <Icon icon={ArrowLeftIcon} /> Back to {collectionLabel}
+                  Back to {collectionLabel}
                 </Button>
               ) : undefined
             }

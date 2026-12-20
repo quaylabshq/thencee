@@ -595,12 +595,21 @@ function itemRow(
     )
       return false;
     if (!missingFolders.length || !isFolderError(issue.error)) return true;
+    const folder = issue.source.startsWith(projectId + ":")
+      ? /^(?:source|memory-index):([^:]+)$/.exec(
+          issue.source.slice(projectId.length + 1),
+        )
+      : null;
     const sourceId =
-      scanTarget(projectId, issue.source)?.sourceId ?? item.sourceId;
+      scanTarget(projectId, issue.source)?.sourceId ??
+      item.sourceId ??
+      folder?.[1];
     return !missingFolders.some(
       ({ action }) =>
         action?.kind === "reconnect" &&
-        (!sourceId || action.sourceId === sourceId),
+        (!sourceId ||
+          action.sourceId === sourceId ||
+          (!action.sourceId && sourceId === "default")),
     );
   });
   const [onlyMe] = issues;

@@ -94,6 +94,52 @@ fn write_draft_in(db: &rusqlite::Connection, value: &Value) -> Result<()> {
     }
     db::set(db, "onboarding", value)
 }
+// Pause these rows without changing their saved project or folder. Reconnect
+// lets setup resume with the same selection and recheck the destination.
+fn setup_destination<'a>(saved: &'a Value, row: &'a Value) -> Option<&'a str> {
+    let path = row["path"].as_str()?;
+    row["projectId"]
+        .as_str()
+        .or_else(|| {
+            saved["draft"]["choices"][path]
+                .as_str()
+                .filter(|id| !id.is_empty() && *id != "new")
+        })
+        .or_else(|| saved["connected"][db::digest(path.as_bytes())].as_str())
+}
+
+fn paused_paths(db: &rusqlite::Connection, saved: &Value) -> Result<Vec<Value>> {
+    let hidden = db::rows(
+        db,
+        "SELECT json_quote(id) FROM projects WHERE json_extract(value,'$.hidden')=1",
+        &[],
+    )?;
+    if hidden.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(saved["draft"]["projects"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| {
+            setup_destination(saved, row).is_some_and(|id| hidden.iter().any(|value| value == id))
+        })
+        .map(|row| row["path"].clone())
+        .collect())
+}
+
+fn connected_setup(db: &rusqlite::Connection, saved: &Value) -> Result<Value> {
+    let paused = paused_paths(db, saved)?;
+    let mut draft = saved["draft"].clone();
+    if let Some(rows) = draft["projects"].as_array_mut() {
+        rows.retain(|row| !paused.contains(&row["path"]));
+    }
+    if let Some(selected) = draft["selected"].as_array_mut() {
+        selected.retain(|path| !paused.contains(path));
+    }
+    Ok(draft)
+}
+
 pub fn snapshot(db: &rusqlite::Connection) -> Result<Value> {
     let user = db::get(db, "user")?;
     let config = db::get(db, "config")?;
@@ -117,18 +163,41 @@ pub fn snapshot(db: &rusqlite::Connection) -> Result<Value> {
         first
     };
     let draft = &saved["draft"];
-    let setup = if matches
-        && completed
-        && draft["deferred"] != true
-        && ["syncing", "retrying", "offline", "sync-error"]
-            .contains(&draft["step"].as_str().unwrap_or(""))
-    {
-        draft.clone()
+    let mut visible = if matches && completed && draft["deferred"] != true {
+        connected_setup(db, &saved)?
     } else {
         Value::Null
     };
-    let home = if matches && completed && draft["at"].is_string() && draft["deferred"] != true {
-        draft.clone()
+    // The Home badge reads the overall step as well as individual rows.
+    // Keep account errors and pending setup work on connected projects visible.
+    if visible["selected"] != draft["selected"]
+        && matches!(
+            visible["step"].as_str(),
+            Some("sync-error" | "syncing" | "retrying")
+        )
+        && !visible["error"].is_string()
+        && visible["projects"].as_array().is_some_and(|rows| {
+            rows.iter().all(|row| {
+                !visible["selected"]
+                    .as_array()
+                    .is_some_and(|paths| paths.contains(&row["path"]))
+                    || matches!(row["status"].as_str(), Some("synced" | "skipped"))
+            })
+        })
+    {
+        visible["step"] = json!("ready");
+    }
+    let setup = if matches!(
+        visible["step"].as_str(),
+        Some("syncing" | "retrying" | "offline" | "sync-error")
+    ) && !visible["selected"].as_array().is_some_and(Vec::is_empty)
+    {
+        visible.clone()
+    } else {
+        Value::Null
+    };
+    let home = if visible["at"].is_string() {
+        visible
     } else {
         Value::Null
     };
@@ -340,8 +409,14 @@ fn apply_share(draft: &Value, path: &str, id: &str) -> Result<()> {
     let Some((sharing, private)) = chosen_sharing(draft, path) else {
         return Ok(());
     };
-    let db = db::open()?;
-    if let Some(mut project) = db::rows(&db, "SELECT value FROM projects WHERE id=?", &[&id])?
+    let mut db = db::open()?;
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| e.to_string())?;
+    if !projects::is_active(&tx, id)? {
+        return Ok(());
+    }
+    if let Some(mut project) = db::rows(&tx, "SELECT value FROM projects WHERE id=?", &[&id])?
         .into_iter()
         .next()
     {
@@ -351,10 +426,11 @@ fn apply_share(draft: &Value, path: &str, id: &str) -> Result<()> {
         }
         if next != project["sharing"] {
             project["sharing"] = next;
-            db::upsert(&db, "projects", id, id, &project)?;
+            db::upsert(&tx, "projects", id, id, &project)?;
         }
     }
-    crate::private_cloud::choose(&db, id, &private)
+    crate::private_cloud::choose(&tx, id, &private)?;
+    tx.commit().map_err(|e| e.to_string())
 }
 
 fn adjust(scope: (&str, &str), input: &Value) -> Result<Value> {
@@ -920,21 +996,38 @@ pub fn sync_running() -> Result<bool> {
         Err(error) => Err(error.to_string()),
     }
 }
-fn folder_bound(db: &rusqlite::Connection, id: &str, path: &Value) -> Result<bool> {
+#[derive(PartialEq)]
+enum SetupFolder {
+    Connected,
+    Disconnected,
+    Changed,
+}
+
+fn setup_folder(db: &rusqlite::Connection, id: &str, path: &Value) -> Result<SetupFolder> {
     let projects = db::rows(
         db,
         &format!(
-            "SELECT value FROM projects WHERE id=? AND ({})",
+            "SELECT value FROM projects WHERE id=? AND (({}) OR json_extract(value,'$.hidden')=1)",
             crate::projects::ACTIVE
         ),
         &[&id],
     )?;
-    Ok(projects.first().is_some_and(|project| {
-        crate::sources::views(project)
-            .iter()
-            .any(|view| &view["path"] == path)
-    }))
+    let Some(project) = projects.first() else {
+        return Ok(SetupFolder::Changed);
+    };
+    if project["hidden"] == true {
+        return Ok(SetupFolder::Disconnected);
+    }
+    if crate::sources::views(project)
+        .iter()
+        .any(|view| &view["path"] == path)
+    {
+        Ok(SetupFolder::Connected)
+    } else {
+        Ok(SetupFolder::Changed)
+    }
 }
+
 async fn batch_sync(
     retry: bool,
     connections_only: bool,
@@ -1008,8 +1101,14 @@ async fn batch_sync(
     }) {
         ensure_scope(&db::open()?, scope)?;
         let path = project["path"].as_str().ok_or("Missing project folder")?;
+        let folder = setup_destination(&saved, project)
+            .map(|id| setup_folder(&db::open()?, id, &project["path"]))
+            .transpose()?;
+        if folder == Some(SetupFolder::Disconnected) {
+            continue;
+        }
         if let Some(id) = project["projectId"].as_str().filter(|_| retry) {
-            let change = if folder_bound(&db::open()?, id, &project["path"])? {
+            let change = if folder == Some(SetupFolder::Connected) {
                 match apply_share(&scoped_draft(scope)?["draft"], path, id) {
                     Ok(()) => {
                         json!({"status":"scanning","error":null,"issues":[],"syncStartedAt":chrono::Utc::now().timestamp_millis()})
@@ -1078,7 +1177,7 @@ async fn batch_sync(
         }
     }
     if connections_only {
-        let draft = scoped_draft(scope)?["draft"].clone();
+        let draft = connected_setup(&db::open()?, &scoped_draft(scope)?)?;
         if draft["projects"]
             .as_array()
             .into_iter()
@@ -1106,7 +1205,7 @@ async fn batch_sync(
     }
     loop {
         ensure_scope(&db::open()?, scope)?;
-        let d = scoped_draft(scope)?["draft"].clone();
+        let d = connected_setup(&db::open()?, &scoped_draft(scope)?)?;
         let mut ids = vec![];
         for p in d["projects"].as_array().into_iter().flatten().filter(|p| {
             d["selected"]
@@ -1173,7 +1272,7 @@ async fn batch_sync(
             }
             continue;
         }
-        let draft = scoped_draft(scope)?["draft"].clone();
+        let draft = connected_setup(&db::open()?, &scoped_draft(scope)?)?;
         return finish_first_sync(scope, &draft).await;
     }
 }
@@ -1211,15 +1310,15 @@ async fn finish_first_sync(scope: (&str, &str), draft: &Value) -> Result<Value> 
     )
 }
 
-fn pending_connections(saved: &Value) -> bool {
-    saved["draft"]["completedAt"].is_string()
-        && saved["draft"]["reviewed"] == true
-        && saved["draft"]["projects"]
+fn pending_connections(draft: &Value) -> bool {
+    draft["completedAt"].is_string()
+        && draft["reviewed"] == true
+        && draft["projects"]
             .as_array()
             .into_iter()
             .flatten()
             .any(|project| {
-                saved["draft"]["selected"]
+                draft["selected"]
                     .as_array()
                     .is_some_and(|selected| selected.contains(&project["path"]))
                     && !project["projectId"].is_string()
@@ -1229,7 +1328,9 @@ fn pending_connections(saved: &Value) -> bool {
 }
 pub async fn resume_pending_connections() -> Result<()> {
     let saved = read_draft()?;
-    if !pending_connections(&saved) {
+    if !pending_connections(&saved["draft"])
+        || !pending_connections(&connected_setup(&db::open()?, &saved)?)
+    {
         return Ok(());
     }
     let owner = saved["owner"].as_str().ok_or("Sign in first")?;
@@ -1243,6 +1344,7 @@ pub async fn resume_pending_connections() -> Result<()> {
 pub(crate) fn reconcile_workspace_sync(
     db: &rusqlite::Connection,
     sync_error: Option<&str>,
+    failed_project: Option<&str>,
 ) -> Result<()> {
     let lock = sync_lock()?;
     match lock.try_lock_exclusive() {
@@ -1257,6 +1359,7 @@ pub(crate) fn reconcile_workspace_sync(
     {
         return Ok(());
     }
+    let paused = paused_paths(db, &saved)?;
     let draft = &mut saved["draft"];
     if !draft["completedAt"].is_string() || draft["reviewed"] != true {
         return Ok(());
@@ -1268,11 +1371,17 @@ pub(crate) fn reconcile_workspace_sync(
     let mut unfinished = false;
     let mut failed = false;
     for project in projects.iter_mut().filter(|p| {
-        selected.contains(&p["path"]) && !matches!(p["status"].as_str(), Some("synced" | "skipped"))
+        selected.contains(&p["path"])
+            && !paused.contains(&p["path"])
+            && !matches!(p["status"].as_str(), Some("synced" | "skipped"))
     }) {
         unfinished = true;
         if let Some(id) = project["projectId"].as_str() {
-            if !folder_bound(db, id, &project["path"])? {
+            let folder = setup_folder(db, id, &project["path"])?;
+            if folder == SetupFolder::Disconnected {
+                continue;
+            }
+            if folder == SetupFolder::Changed {
                 project["projectId"] = Value::Null;
                 project["status"] = json!("error");
                 project["error"] = json!(DESTINATION_CHANGED);
@@ -1280,7 +1389,14 @@ pub(crate) fn reconcile_workspace_sync(
                 failed = true;
                 continue;
             }
-            let status = project_sync_status(db, id, sync_error)?;
+            let error = sync_error.filter(|_| failed_project.is_none_or(|failed| failed == id));
+            let mut status = project_sync_status(db, id, error)?;
+            if let Some(error) =
+                error.filter(|_| failed_project.is_some() && status["error"].is_null())
+            {
+                status["status"] = json!("error");
+                status["error"] = json!(error);
+            }
             for field in [
                 "status",
                 "syncStartsAt",
@@ -1304,8 +1420,12 @@ pub(crate) fn reconcile_workspace_sync(
     }
     let pending = projects.iter().any(|p| {
         selected.contains(&p["path"])
+            && !paused.contains(&p["path"])
             && matches!(p["status"].as_str(), Some("syncing" | "scheduled"))
     });
+    // Project failures belong to their row. Only an account-wide failure
+    // should follow the user after that project disconnects.
+    let sync_error = sync_error.filter(|_| failed_project.is_none());
     draft["step"] = json!(match sync_error {
         Some(error) if offline_error(error) => "offline",
         Some(_) => "sync-error",
@@ -1931,21 +2051,66 @@ mod tests {
         assert_eq!(check_discovered_folder(&offline), Some(false));
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn disconnect_project_pauses_failed_setup_choices_and_create_receipts() {
+        let f = crate::tests::Fixture::new();
+        let id = f.project["id"].as_str().unwrap();
+        let mut hidden = f.project.clone();
+        hidden["hidden"] = json!(true);
+        db::upsert(&f.db, "projects", id, id, &hidden).unwrap();
+        let mut saved = json!({"draft":{"completedAt":"done","reviewed":true,
+            "selected":["/chosen","/created"],"choices":{"/chosen":id,"/created":"new"},
+            "projects":[{"path":"/chosen","status":"error"},{"path":"/created","status":"error"}],
+            "share":{"session":{"on":true,"to":"team"}}}});
+        saved["connected"] = json!({(db::digest(b"/created")):id});
+        let visible = connected_setup(&f.db, &saved).unwrap();
+        assert_eq!(visible["projects"], json!([]));
+        assert!(!pending_connections(&visible));
+        saved["draft"]["at"] = json!("welcome");
+        saved["draft"]["step"] = json!("sync-error");
+        write_draft_in(&f.db, &saved).unwrap();
+        let state = snapshot(&f.db).unwrap();
+        assert!(state["setup"].is_null());
+        assert_eq!(state["home"]["step"], "ready");
+        assert_eq!(state["home"]["projects"], json!([]));
+        let mut mixed = saved.clone();
+        mixed["draft"]["projects"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"path":"/active","status":"error"}));
+        mixed["draft"]["selected"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!("/active"));
+        write_draft_in(&f.db, &mixed).unwrap();
+        let state = snapshot(&f.db).unwrap();
+        assert_eq!(state["home"]["step"], "sync-error");
+        assert_eq!(state["setup"]["projects"][0]["path"], "/active");
+        apply_share(&saved["draft"], "/chosen", id).unwrap();
+        assert!(!projects::is_active(&f.db, id).unwrap());
+        assert!(crate::private_cloud::onboarding_kinds(&f.db).unwrap()[id].is_null());
+        db::upsert(&f.db, "projects", id, id, &f.project).unwrap();
+        let visible = connected_setup(&f.db, &saved).unwrap();
+        assert_eq!(visible, saved["draft"]);
+        assert!(pending_connections(&visible));
+    }
+
     #[test]
     fn dismissed_setup_only_retries_reviewed_unconnected_selected_folders() {
         let mut saved = json!({"draft":{"completedAt":"done","reviewed":true,"selected":["/selected"],"projects":[{"path":"/selected","status":"error"},{"path":"/other","status":"error"}]}});
-        assert!(pending_connections(&saved));
+        assert!(pending_connections(&saved["draft"]));
         saved["draft"]["projects"][0]["projectId"] = json!("connected");
-        assert!(!pending_connections(&saved));
+        assert!(!pending_connections(&saved["draft"]));
         saved["draft"]["projects"][0]["projectId"] = Value::Null;
         saved["draft"]["projects"][0]["status"] = json!("skipped");
-        assert!(!pending_connections(&saved));
+        assert!(!pending_connections(&saved["draft"]));
         saved["draft"]["projects"][0]["status"] = json!("error");
         saved["draft"]["reviewed"] = json!(false);
-        assert!(!pending_connections(&saved));
+        assert!(!pending_connections(&saved["draft"]));
         saved["draft"]["reviewed"] = json!(true);
         saved["draft"]["completedAt"] = Value::Null;
-        assert!(!pending_connections(&saved));
+        assert!(!pending_connections(&saved["draft"]));
     }
     #[test]
     fn project_review_excludes_inactive_catalog_entries_and_suggestions() {

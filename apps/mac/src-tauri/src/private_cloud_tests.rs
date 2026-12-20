@@ -151,6 +151,53 @@ async fn automatic_capture_never_scans_before_the_notice_and_rechecks_opt_out_be
 }
 
 #[tokio::test]
+async fn disconnect_project_during_capture_stops_the_pending_post() {
+    let f = local_only();
+    let service = Service::start(&f).await;
+    write_capture_skill(
+        &f,
+        "---\nname: only-me\ndescription: A local skill.\n---\n\nTest",
+    );
+    let (owner, origin) = (service.owner, service.origin);
+    let scope = json!({"projectId":f.project["id"],"accountId":owner,"serviceOrigin":origin});
+    let server = async {
+        for (i, (route, _, status, body)) in [
+            automatic_capabilities(),
+            automatic_settings(true, true),
+            (
+                "GET /v2/cloud/private-items?limit=100&cursor=",
+                Value::Null,
+                200,
+                json!({"items":[]}),
+            ),
+            automatic_settings(true, true),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut socket = tokio::io::BufReader::new(service.listener.accept().await.unwrap().0);
+            assert_eq!(read_request(&mut socket).await.0, route);
+            if i == 3 {
+                crate::projects::project_command("disconnect".into(), scope.clone())
+                    .await
+                    .unwrap();
+            }
+            respond(socket, status, &body).await;
+        }
+        drop(service.listener);
+    };
+    let (saved, ()) = tokio::join!(private_cloud::capture::save_due(&owner, &origin), server);
+    saved.unwrap();
+    assert!(db::rows(
+        &service.db,
+        "SELECT value FROM meta WHERE key LIKE 'private-capture:%'",
+        &[]
+    )
+    .unwrap()
+    .is_empty());
+}
+
+#[tokio::test]
 async fn automatic_capture_stops_before_post_when_a_skill_contains_a_credential() {
     let f = local_only();
     let service = Service::start(&f).await;
@@ -2695,6 +2742,61 @@ async fn a_folder_connected_since_the_last_listing_gets_its_skills_at_the_next_s
         .unwrap();
     finished(server).await;
     assert_eq!(copies(), [false, false]);
+}
+
+#[tokio::test]
+async fn disconnect_project_keeps_existing_private_skills_without_installing_updates() {
+    for revoked in [false, true] {
+        let f = Fixture::new();
+        let service = Service::start(&f).await;
+        let (notes, read_notes) = only_me_skill(&f.project, "notes", skill_files("notes"));
+        let (another, _) = only_me_skill(&f.project, "another", skill_files("another"));
+        let (owner, origin) = (service.owner.clone(), service.origin.clone());
+        let mut updated = notes.clone();
+        updated["revision"] = json!(2);
+        let mut requests = vec![
+            listed(vec![notes]),
+            reads_allowed(true),
+            read_notes,
+            listed(vec![updated.clone(), another]),
+            reads_allowed(true),
+        ];
+        if !revoked {
+            requests.push(reads_allowed(false));
+        }
+        let (db, server) = service.expect(requests);
+        let one_space = capabilities(true).3;
+        private_cloud::reconcile(&db, &one_space, &owner, &origin)
+            .await
+            .unwrap();
+        let scope = json!({"accountId":owner,"serviceOrigin":origin,"projectId":f.project["id"]});
+        crate::projects::project_command("disconnect".into(), scope)
+            .await
+            .unwrap();
+        private_cloud::reconcile(&db, &one_space, &owner, &origin)
+            .await
+            .unwrap();
+        let files = [".agents", ".claude"].map(|folder| f.root.join(folder).join("skills"));
+        for folder in &files {
+            assert_eq!(
+                fs::read_to_string(folder.join("notes/SKILL.md")).unwrap(),
+                skill_text("notes")
+            );
+            assert!(!folder.join("another").exists());
+        }
+        if revoked {
+            db.execute(
+                "UPDATE projects SET value=json_set(value,'$.revoked',json('true'))",
+                [],
+            )
+            .unwrap();
+        }
+        private_cloud::delivery::deliver(&owner, &origin, &[updated])
+            .await
+            .unwrap();
+        finished(server).await;
+        assert!(files.iter().all(|folder| !folder.join("notes").exists()));
+    }
 }
 
 /// Signs another account in on this Mac, with `project` in its own database.

@@ -447,18 +447,20 @@ impl SyncQueue {
     }
 
     pub(crate) fn cancel(db: &Connection, project: &str) -> Result<()> {
+        let tx = rusqlite::Transaction::new_unchecked(db, rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
+        Self::cancel_in(&tx, project)?;
+        tx.commit().map_err(|e| e.to_string())
+    }
+
+    /// Disconnect uses the same cancellation in the transaction that stops new syncs.
+    pub(crate) fn cancel_in(tx: &rusqlite::Transaction<'_>, project: &str) -> Result<()> {
         if project == WORKSPACE {
             return Err("The workspace sync cannot be cancelled".into());
         }
-        let tx = rusqlite::Transaction::new_unchecked(db, rusqlite::TransactionBehavior::Immediate)
-            .map_err(|e| e.to_string())?;
-        let queued = Self::queued(&tx, project)?;
-        if Self::running(&tx, project)? {
-            db::set(
-                &tx,
-                &cancel_key(project),
-                &db::get(&tx, &claim_key(project))?,
-            )?;
+        let queued = Self::queued(tx, project)?;
+        if Self::running(tx, project)? {
+            db::set(tx, &cancel_key(project), &db::get(tx, &claim_key(project))?)?;
             sql(tx.execute(
                 "UPDATE sync_queue SET not_before=?1 WHERE project=?2",
                 params![RUNNING, project],
@@ -468,9 +470,9 @@ impl SyncQueue {
             sql(tx.execute("DELETE FROM meta WHERE key=?", [cancel_key(project)]))?;
         }
         if queued {
-            db::set(&tx, &cancelled_at_key(project), &json!(Self::now()))?;
+            db::set(tx, &cancelled_at_key(project), &json!(Self::now()))?;
         }
-        tx.commit().map_err(|e| e.to_string())
+        Ok(())
     }
 
     /// The state of each project's job. Ready jobs come in the order `next`
@@ -484,7 +486,9 @@ impl SyncQueue {
                  SELECT 1 FROM meta claim JOIN meta cancel ON cancel.value=claim.value
                  WHERE claim.key='syncClaim:'||project AND cancel.key='syncCancel:'||project
                  AND json_type(claim.value)='text') FROM sync_queue
-                 WHERE project<>:workspace AND project NOT IN (SELECT id FROM projects WHERE {})
+                 WHERE project<>:workspace AND project NOT IN (
+                     SELECT id FROM projects WHERE json_extract(value,'$.hidden')=1 OR ({})
+                 )
                  ORDER BY {RANKING}",
                 crate::projects::CAPTURE_ONLY
             ))

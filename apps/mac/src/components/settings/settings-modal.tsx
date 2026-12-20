@@ -13,7 +13,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { invoke } from "../platform/product-command.js";
 import { listen } from "@tauri-apps/api/event";
 import { forgetShapes } from "skullet";
-import type { ProjectSharing, Snapshot } from "../../types.js";
+import type { Project, ProjectSharing, Snapshot } from "../../types.js";
 import { Button } from "../ui/button.js";
 import { Modal } from "../ui/modal.js";
 import { Switch } from "../ui/switch.js";
@@ -35,6 +35,7 @@ import {
 } from "./settings-navigation.js";
 import { SettingsGeneral, SettingsFolder } from "./settings-sections.js";
 import { SettingsDanger } from "./settings-danger.js";
+import { projectLabel } from "../workspace/project-navigation.js";
 import { SettingsDiagnostics } from "./settings-diagnostics.js";
 import { SettingsDeviceScreen } from "./settings-devices.js";
 import { SettingsHandoffs } from "./settings-handoffs.js";
@@ -181,6 +182,7 @@ export const SettingsModal = forwardRef<
           "disconnect" | "remove-source" | "reset-source-remote" | "signout";
         sourceId?: string;
       }
+    | { action: "disconnect-project"; project: Project }
     | { action: "merge-source"; sourceId: string; targetSourceId: string }
     | null
   >(null);
@@ -225,6 +227,11 @@ export const SettingsModal = forwardRef<
     () => state.outbox.filter((item) => item.project === projectId).length,
     [state.outbox, projectId],
   );
+  const disconnecting =
+    confirmation?.action === "disconnect-project" ? confirmation.project : null;
+  const disconnectTarget =
+    disconnecting &&
+    state.projects.find((item) => item.id === disconnecting.id);
   const queuedForConfirmation =
     confirmation?.action === "disconnect" && confirmation.sourceId
       ? (project?.sources?.find((source) => source.id === confirmation.sourceId)
@@ -681,8 +688,43 @@ export const SettingsModal = forwardRef<
     }
     return false;
   }
+  function disconnectProject(target: Project) {
+    request(() => {
+      setNameDraft(null);
+      setError("");
+      setConfirmation({ action: "disconnect-project", project: target });
+    });
+  }
+
+  function changeConnection(id: string, action: "disconnect" | "show") {
+    return invoke("project_command", {
+      action,
+      input: {
+        projectId: id,
+        accountId: state.user,
+        serviceOrigin: state.config?.apiUrl,
+      },
+    });
+  }
+
   async function confirm() {
-    if (confirmation?.action === "signout") {
+    if (confirmation?.action === "disconnect-project") {
+      if (!disconnectTarget) return;
+      const { id } = disconnectTarget;
+      let disconnected = false;
+      await run(async () => {
+        await changeConnection(id, "disconnect");
+        disconnected = true;
+      });
+      if (!disconnected || !active.current) return;
+      setConfirmation(null);
+      selectSection(
+        projectId === id
+          ? (state.projects.find((item) => item.id !== id)?.id ?? "")
+          : projectId,
+        "projects",
+      );
+    } else if (confirmation?.action === "signout") {
       if (await run(() => invoke("sign_out"))) onSignedOut();
     } else if (confirmation) {
       if (folderChangeBlocked) {
@@ -733,10 +775,13 @@ export const SettingsModal = forwardRef<
       }
     }
   }
+  const folderConfirmation =
+    confirmation?.action !== "signout" && !disconnecting;
   const confirmationLabel =
     confirmation &&
     {
       disconnect: "Disconnect folder",
+      "disconnect-project": "Disconnect on this Mac",
       "remove-source": "Remove source folder",
       "merge-source": "Merge source folders",
       "reset-source-remote": "Reset Git repository",
@@ -1016,6 +1061,24 @@ export const SettingsModal = forwardRef<
                         </div>
                       )}
                     </section>
+                    <section className="settings-group settings-lifecycle-actions">
+                      <div className="settings-row">
+                        <div>
+                          <h3>Disconnect on this Mac</h3>
+                          <p>
+                            Stop syncing this project here. Other devices keep
+                            syncing.
+                          </p>
+                        </div>
+                        <Button
+                          size="sm"
+                          disabled={busy || folderBusy}
+                          onClick={() => disconnectProject(project)}
+                        >
+                          Disconnect project
+                        </Button>
+                      </div>
+                    </section>
                   </>
                 )}
                 {section === "sync" && (
@@ -1233,6 +1296,11 @@ export const SettingsModal = forwardRef<
                   state,
                   onManage: (id) =>
                     request({ section: "general", projectId: id }),
+                  onDisconnect: disconnectProject,
+                  onReconnect: async (id) => {
+                    await changeConnection(id, "show");
+                    if (active.current && !availableProject) setProjectId(id);
+                  },
                   onViewInactive: (id) =>
                     request(() => onViewInactiveProject(id)),
                 }}
@@ -1353,36 +1421,57 @@ export const SettingsModal = forwardRef<
                 disabled={busy || folderBusy}
                 onClick={() => setConfirmation(null)}
               >
-                Stay
+                {disconnecting ? "Cancel" : "Stay"}
               </Button>
               <Button
                 size="sm"
                 variant="primary"
+                aria-busy={saving || folderBusy}
                 disabled={
                   busy ||
                   folderBusy ||
-                  (confirmation.action !== "signout" && folderChangeBlocked)
+                  (folderConfirmation && folderChangeBlocked) ||
+                  Boolean(disconnecting && !disconnectTarget)
                 }
                 onClick={() => void confirm()}
               >
                 {(saving || folderBusy) && <ActivityIndicator />}
-                {confirmationLabel}
+                {disconnecting ? "Disconnect" : confirmationLabel}
               </Button>
             </>
           }
         >
-          <p>
-            {confirmation.action === "disconnect"
-              ? "Disconnect this folder on this Mac? Local files and shared content are kept."
-              : confirmation.action === "remove-source"
-                ? `Remove ${project?.sources?.find((source) => source.id === confirmation.sourceId)?.name ?? "this source folder"} from the project? It will stop syncing on all Macs. Local files and previously shared content are kept.`
-                : confirmation.action === "reset-source-remote"
-                  ? "Clear the saved Git repository on all Macs? Disconnect any unwanted checkouts first. The next validated folder that syncs or connects can set the repository again. Local files and GitHub links are kept."
-                  : confirmation.action === "merge-source"
-                    ? `History from ${project?.sources?.find((source) => source.id === confirmation.sourceId)?.name ?? "the original source"} will appear under ${project?.sources?.find((source) => source.id === confirmation.targetSourceId)?.name ?? "the destination source"}. Existing access stays the same. New work uses the destination source.`
-                    : "Projects and queued changes are kept. Sign in to this account again to resume sync. Assistants that connect through Hosted MCP are signed out too, so restart any that are open. Settings → Connections lists any you need to sign out yourself."}
-          </p>
-          {confirmation.action !== "signout"
+          {disconnecting ? (
+            <>
+              <div className="project-lifecycle-target">
+                <span>{projectLabel(disconnectTarget ?? disconnecting)}</span>
+              </div>
+              {!disconnectTarget && (
+                <p role="alert">This project is no longer available.</p>
+              )}
+              <p>
+                This Mac will stop syncing the project and showing its sync
+                warnings. Other devices and team members are unaffected.
+              </p>
+              <p>
+                Your files and queued changes stay here. Reconnect in Settings →
+                Projects to resume sync.
+              </p>
+            </>
+          ) : (
+            <p>
+              {confirmation.action === "disconnect"
+                ? "Disconnect this folder on this Mac? Local files and shared content are kept."
+                : confirmation.action === "remove-source"
+                  ? `Remove ${project?.sources?.find((source) => source.id === confirmation.sourceId)?.name ?? "this source folder"} from the project? It will stop syncing on all Macs. Local files and previously shared content are kept.`
+                  : confirmation.action === "reset-source-remote"
+                    ? "Clear the saved Git repository on all Macs? Disconnect any unwanted checkouts first. The next validated folder that syncs or connects can set the repository again. Local files and GitHub links are kept."
+                    : confirmation.action === "merge-source"
+                      ? `History from ${project?.sources?.find((source) => source.id === confirmation.sourceId)?.name ?? "the original source"} will appear under ${project?.sources?.find((source) => source.id === confirmation.targetSourceId)?.name ?? "the destination source"}. Existing access stays the same. New work uses the destination source.`
+                      : "Projects and queued changes are kept. Sign in to this account again to resume sync. Assistants that connect through Hosted MCP are signed out too, so restart any that are open. Settings → Connections lists any you need to sign out yourself."}
+            </p>
+          )}
+          {folderConfirmation
             ? folderError && <p role="alert">{folderError}</p>
             : error && <p role="alert">{error}</p>}
         </Modal>

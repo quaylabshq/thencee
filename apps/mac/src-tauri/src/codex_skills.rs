@@ -31,17 +31,22 @@ pub fn queue(db: &Connection, project: &Value, changed: bool) -> Result<()> {
 
 #[cfg(test)]
 pub fn refresh(db: &Connection) -> Result<()> {
-    refresh_scoped(db, None)
+    refresh_pending(db, &pending(db, None)?)
 }
 
-fn refresh_scoped(db: &Connection, project: Option<&str>) -> Result<()> {
-    let pending = db::rows(
+fn pending(db: &Connection, project: Option<&str>) -> Result<Vec<Value>> {
+    db::rows(
         db,
         "SELECT json_set(value,'$.key',key) FROM meta WHERE key LIKE 'codex-skill-refresh:%'
          AND json_extract(value,'$.pending')=1
+         AND json_extract(value,'$.projectId') NOT IN
+             (SELECT id FROM projects WHERE json_extract(value,'$.hidden')=1)
          AND (?1 IS NULL OR json_extract(value,'$.projectId')=?1)",
         &[&project],
-    )?;
+    )
+}
+
+fn refresh_pending(db: &Connection, pending: &[Value]) -> Result<()> {
     if pending.is_empty() || native::binary("codex").is_err() || !native::codex_home()?.is_dir() {
         return Ok(());
     }
@@ -71,6 +76,27 @@ fn complete(db: &Connection, key: &str, request: Option<&str>) -> Result<()> {
 }
 
 #[test]
+fn disconnect_project_holds_pending_reader_refresh_until_reconnected() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch(
+        "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+         CREATE TABLE projects(id TEXT PRIMARY KEY,value TEXT NOT NULL);
+         INSERT INTO projects VALUES('disconnected','{\"hidden\":true}'),('other','{}');",
+    )
+    .unwrap();
+    for id in ["disconnected", "other"] {
+        queue(&db, &json!({"id":id,"path":id}), true).unwrap();
+    }
+    assert!(pending(&db, Some("disconnected")).unwrap().is_empty());
+    let visible = pending(&db, None).unwrap();
+    assert_eq!(visible.len(), 1);
+    assert_eq!(visible[0]["projectId"], "other");
+    db.execute("UPDATE projects SET value='{}' WHERE id='disconnected'", [])
+        .unwrap();
+    assert_eq!(pending(&db, Some("disconnected")).unwrap().len(), 1);
+}
+
+#[test]
 fn late_reader_reply_preserves_a_newer_refresh() {
     let db = Connection::open_in_memory().unwrap();
     db.execute_batch("CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
@@ -96,18 +122,21 @@ pub(crate) fn retry_project(db: &Connection, project: &str) -> Result<()> {
 }
 
 fn retry_scoped(db: &Connection, project: Option<&str>) -> Result<()> {
-    let projects = db::rows(db, "SELECT DISTINCT json_quote(json_extract(value,'$.projectId')) FROM meta WHERE key LIKE 'codex-skill-refresh:%' AND json_extract(value,'$.pending')=1", &[])?.into_iter().filter(|value|project.is_none_or(|id|value==id)).collect::<Vec<_>>();
-    if projects.is_empty() {
+    let requests = pending(db, project)?;
+    if requests.is_empty() {
         return Ok(());
     }
-    let result = refresh_scoped(db, project)
+    let projects = requests
+        .iter()
+        .map(|item| item["projectId"].as_str().ok_or("Missing refresh project"))
+        .collect::<std::result::Result<std::collections::BTreeSet<_>, _>>()?;
+    let result = refresh_pending(db, &requests)
         .map_err(|error| format!("Codex skill refresh pending: {error}"));
     // The watcher and a sync can finish in either order. Only a remaining
     // request can have a failure, and only the last success clears one.
     let tx = rusqlite::Transaction::new_unchecked(db, rusqlite::TransactionBehavior::Immediate)
         .map_err(|e| e.to_string())?;
-    for project in projects {
-        let id = project.as_str().ok_or("Missing refresh project")?;
+    for id in projects {
         let pending: bool = tx
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM meta WHERE key LIKE 'codex-skill-refresh:%'

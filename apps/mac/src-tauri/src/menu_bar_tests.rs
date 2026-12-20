@@ -235,3 +235,23 @@ fn menu_bar_resize_stays_inside_the_visible_screen_near_its_bottom() {
     assert_eq!(next.origin.y, 8.0);
     assert_eq!(next.size.height, 384.0);
 }
+
+#[test]
+fn menu_bar_groups_blocked_writes_by_source_and_preserves_independent_issues() {
+    let f = Fixture::new();
+    let project = f.project["id"].as_str().unwrap();
+    for (id, folder) in [("first", "a"), ("second", "a"), ("third", "b")] {
+        db::upsert(&f.db, "resources", id, project, &json!({"sourceId":folder})).unwrap();
+        sync::record_result(&f.db, id, Err(crate::sources::SOURCE_UNAVAILABLE.into())).unwrap();
+    }
+    for (key, error) in [
+        ("source:a", indexer::FOLDER_UNAVAILABLE),
+        ("source:b", indexer::FOLDER_CHANGED),
+        ("memory-index:a", crate::sources::SOURCE_UNAVAILABLE),
+        ("a:scan:other", "File permissions changed"),
+    ] {
+        sync::record_result(&f.db, &format!("{project}:{key}"), Err(error.into())).unwrap();
+    }
+    assert_eq!(sync::Summary::read(&f.db, true).unwrap().issues, 3);
+    assert_eq!(sync::project_failures(&f.db, project).unwrap().len(), 7);
+}

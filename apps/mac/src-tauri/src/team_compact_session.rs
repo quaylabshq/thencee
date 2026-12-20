@@ -45,6 +45,8 @@ pub(crate) fn prepare(
     Ok(())
 }
 
+pub(crate) const TOO_LARGE: &str = "This conversation exceeds the limit for compact team sharing.";
+
 fn transcript_bytes(mut content: Value, limit: usize) -> Result<Vec<u8>> {
     let encode = |value: &Value| serde_json::to_vec(value).map_err(|error| error.to_string());
     let mut bytes = encode(&content)?;
@@ -57,7 +59,7 @@ fn transcript_bytes(mut content: Value, limit: usize) -> Result<Vec<u8>> {
         bytes = encode(&content)?;
     }
     if bytes.len() > limit {
-        return Err("This conversation exceeds the limit for compact team sharing.".into());
+        return Err(TOO_LARGE.into());
     }
     Ok(bytes)
 }
@@ -250,7 +252,10 @@ mod tests {
             transcript_bytes(with_files.clone(), original.len()).unwrap(),
             original
         );
-        assert!(transcript_bytes(with_files, original.len() - 1).is_err());
+        assert_eq!(
+            transcript_bytes(with_files, original.len() - 1).unwrap_err(),
+            TOO_LARGE
+        );
         assert_eq!(
             transcript_bytes(conversation, original.len()).unwrap(),
             original

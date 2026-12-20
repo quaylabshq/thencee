@@ -71,6 +71,8 @@ const renderDanger = (
           archivedProjects: options.archivedProjects,
         },
         onManage: vi.fn(),
+        onDisconnect: vi.fn(),
+        onReconnect: vi.fn(),
         onViewInactive: vi.fn(),
       }}
       members={options.members ?? null}

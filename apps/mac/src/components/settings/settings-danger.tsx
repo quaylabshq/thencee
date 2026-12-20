@@ -6,7 +6,6 @@ import {
   FolderIcon,
   LogOutIcon,
   PauseIcon,
-  PlusIcon,
   RotateCcwIcon,
   Trash2Icon,
 } from "lucide-react";
@@ -51,7 +50,7 @@ type ProjectCatalog = Pick<
 
 const projectGroups = [
   { id: "active", label: "Active projects", icon: FolderIcon },
-  { id: "disabled", label: "Disabled on this Mac", icon: PauseIcon },
+  { id: "disabled", label: "Disconnected on this Mac", icon: PauseIcon },
   { id: "archived", label: "Archived projects", icon: ArchiveIcon },
   { id: "deleted", label: "Recently deleted", icon: Trash2Icon },
   { id: "unavailable", label: "Unavailable projects", icon: FolderIcon },
@@ -99,6 +98,8 @@ export function SettingsDanger({
   catalog?: {
     state: ProjectCatalog;
     onManage: (id: string) => void;
+    onDisconnect: (project: Project) => void;
+    onReconnect: (id: string) => Promise<unknown>;
     onViewInactive: (id: string) => void;
   };
   serviceUrl?: string;
@@ -243,17 +244,14 @@ export function SettingsDanger({
     try {
       await run(() =>
         action === "show"
-          ? invoke("project_command", {
-              action,
-              input: { projectId: target.id },
-            })
+          ? catalog!.onReconnect(target.id)
           : changeProjectArchive(target, action),
       );
       setNotice(
         {
           archive: "Project archived.",
           restore: "Project restored.",
-          show: "Project added to this Mac.",
+          show: "Project reconnected on this Mac.",
         }[action],
       );
       onComplete?.();
@@ -451,6 +449,15 @@ export function SettingsDanger({
                           <Icon icon={icon} variant="tertiary" />
                           <div className="settings-project-summary">
                             <strong title={name}>{name}</strong>
+                            {id === "disabled" &&
+                              Boolean(item.pendingChanges) && (
+                                <p>
+                                  {item.pendingChanges} queued{" "}
+                                  {item.pendingChanges === 1
+                                    ? "change"
+                                    : "changes"}
+                                </p>
+                              )}
                             {id === "archived" && <p>Sync paused</p>}
                             {id === "deleted" && (
                               <p>
@@ -478,13 +485,22 @@ export function SettingsDanger({
                               </Button>
                             )}
                             {id === "active" && (
-                              <Button
-                                size="sm"
-                                disabled={disabled}
-                                onClick={() => catalog.onManage(item.id)}
-                              >
-                                Manage
-                              </Button>
+                              <>
+                                <Button
+                                  size="sm"
+                                  disabled={disabled}
+                                  onClick={() => catalog.onDisconnect(item)}
+                                >
+                                  Disconnect on this Mac
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  disabled={disabled}
+                                  onClick={() => catalog.onManage(item.id)}
+                                >
+                                  Manage
+                                </Button>
+                              </>
                             )}
                             {(id === "disabled" ||
                               (owner &&
@@ -503,17 +519,9 @@ export function SettingsDanger({
                                 {lifecycleProjectId === item.id ? (
                                   <ActivityIndicator />
                                 ) : (
-                                  <Icon
-                                    icon={
-                                      id === "disabled"
-                                        ? PlusIcon
-                                        : RotateCcwIcon
-                                    }
-                                  />
+                                  <Icon icon={RotateCcwIcon} />
                                 )}
-                                {id === "disabled"
-                                  ? "Add to this Mac"
-                                  : "Restore"}
+                                {id === "disabled" ? "Reconnect" : "Restore"}
                               </Button>
                             )}
                             {id === "deleted" && owner && (

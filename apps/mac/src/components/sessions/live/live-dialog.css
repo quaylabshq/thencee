@@ -205,9 +205,6 @@
   padding: 6px 10px;
   font-size: var(--body-sm-font-size);
 }
-.live-dialog .live-setting .permission-select-trigger:hover:enabled {
-  background: var(--state-pressed);
-}
 .live-dialog .live-setting .permission-select-trigger > span {
   text-align: left;
 }

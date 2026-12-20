@@ -457,7 +457,7 @@
   background: var(--bg-tint);
 }
 .live-create:disabled {
-  opacity: 0.45;
+  opacity: var(--opacity-disabled);
 }
 .live-option[aria-current] {
   background: var(--bg-tint);
@@ -549,7 +549,6 @@
   align-self: center;
   min-inline-size: 150px;
   margin-block-end: var(--space-6);
-  border-radius: var(--radius-full);
   box-shadow: var(--shadow-workspace);
 }
 .live-dock-wrap:has(> .session-dock:empty) {

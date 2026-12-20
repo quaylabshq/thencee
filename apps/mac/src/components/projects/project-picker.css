@@ -143,6 +143,11 @@ label.project-picker__row > input {
   white-space: nowrap;
 }
 
+.project-picker__row--selected .project-picker__path,
+.project-picker__row--selected .project-picker__activity {
+  color: var(--text-secondary);
+}
+
 .project-picker__badge {
   font-size: var(--label-badge-font-size);
   font-weight: var(--font-weight-medium);

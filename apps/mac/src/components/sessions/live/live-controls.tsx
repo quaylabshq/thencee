@@ -12,7 +12,6 @@ import {
   ArrowDown,
   Check,
   ChevronRight,
-  CornerDownRight,
   Ellipsis,
   FileText,
   ListEnd,
@@ -33,6 +32,7 @@ import {
 } from "lucide-react";
 import { effortLabel, ModelPicker } from "./model-picker.js";
 import { Button } from "../../ui/button.js";
+import { IconButton } from "../../ui/icon-button.js";
 import { Modal } from "../../ui/modal.js";
 import type { Provider } from "./session.js";
 import { modes, modeDescription } from "./session-settings.js";
@@ -285,29 +285,36 @@ export function QueueLine({
         {status && <> · {status}</>}
       </small>
       {(steer || steerReason) && (
-        <button disabled={busy || !steer} title={steerReason} onClick={steer}>
-          <CornerDownRight size={15} />
+        <Button
+          size="sm"
+          variant="tertiary"
+          disabled={busy || !steer}
+          title={steerReason}
+          onClick={steer}
+        >
           {steerLabel}
-        </button>
+        </Button>
       )}
       {cancel && (
-        <button
+        <IconButton
+          icon={Trash2}
+          size="sm"
+          variant="tertiary"
           disabled={busy}
           onClick={cancel}
           aria-label="Cancel"
           title="Cancel"
-        >
-          <Trash2 size={15} />
-        </button>
+        />
       )}
-      <button
+      <IconButton
+        icon={Ellipsis}
+        size="sm"
+        variant="tertiary"
         title="Prompt options"
         aria-label="Prompt options"
         aria-expanded={menu}
         onClick={() => show(!menu)}
-      >
-        <Ellipsis size={16} />
-      </button>
+      />
       {menu && (
         <div className="session-actions">
           <span>{text}</span>
@@ -764,9 +771,10 @@ export function Composer({
           }}
         />
         <div className="session-buttons">
-          <button
-            type="button"
-            className="session-plus"
+          <Button
+            size="sm"
+            variant="tertiary"
+            className="ui-icon-button session-plus"
             aria-label="Attach files, skills or MCP tools"
             disabled={disabled}
             aria-expanded={
@@ -778,7 +786,7 @@ export function Composer({
             onClick={() => void open("add")}
           >
             <Plus size={20} />
-          </button>
+          </Button>
           {options && (
             <>
               {" "}
@@ -812,20 +820,23 @@ export function Composer({
             </>
           )}
           {canStop && (
-            <button
-              className="session-send"
-              type="button"
+            <Button
+              className="ui-icon-button session-send"
+              variant="primary"
+              size="sm"
               aria-label="Interrupt"
               title="Stop generating"
               disabled={disabled}
               onClick={stop}
             >
               <Square size={13} fill="currentColor" />
-            </button>
+            </Button>
           )}
           {(!canStop || payload.trim()) && (
-            <button
-              className="session-send"
+            <Button
+              className="ui-icon-button session-send"
+              variant="primary"
+              size="sm"
               type="submit"
               title={action}
               aria-label={action}
@@ -836,7 +847,7 @@ export function Composer({
               ) : (
                 <ArrowUp size={20} />
               )}
-            </button>
+            </Button>
           )}
         </div>
         {menu && (
@@ -895,9 +906,9 @@ export function Composer({
                   {menu === "model" ? "models" : names[menu].toLowerCase()} from
                   the local agent.
                 </small>
-                <button type="button" onClick={() => void open(menu, true)}>
+                <Button size="sm" onClick={() => void open(menu, true)}>
                   Try again
-                </button>
+                </Button>
               </>
             ) : menu === "permission" ? (
               <>
@@ -911,16 +922,21 @@ export function Composer({
                         {modeDescription(confirm, source)} This changes the mode
                         for everyone in this session.
                       </small>
-                      <button
-                        type="button"
+                      <Button
+                        size="sm"
+                        variant="primary"
                         disabled={busy}
                         onClick={() => void choose("permission", confirm)}
                       >
                         Confirm change
-                      </button>
-                      <button type="button" onClick={() => ask("")}>
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="tertiary"
+                        onClick={() => ask("")}
+                      >
                         Cancel
-                      </button>
+                      </Button>
                     </>
                   ) : (
                     modes(source).map((mode) => (

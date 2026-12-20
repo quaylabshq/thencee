@@ -79,6 +79,7 @@ pub(crate) fn consumer_refusal(project: &Value) -> String {
 }
 pub(crate) const EXACT_REVISION_CONFLICT: &str =
     "409: Resource changed; refresh and review the exact version again";
+const INCOMING_STAGED: &str = "Local changes are queued; incoming version staged";
 const PLAN_REVIEW_PENDING: &str = "Queued plan upload needs review";
 pub(crate) const DESKTOP_VERSION_HEADER: &str = "X-Orka-Desktop-Version";
 
@@ -601,6 +602,27 @@ pub(crate) fn queue_automatic_session(
     } else {
         if !rows.is_empty() {
             return Err("A session is already queued; local work was preserved".into());
+        }
+        // A permissions refresh may discard the binding for an unpublished
+        // session. Rebuild it without sending the same retained snapshot again.
+        let retained: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM drafts WHERE project=?1
+             AND json_extract(value,'$.resource.resourceId')=?2
+             AND json_extract(value,'$.status')='retained'
+             AND json_extract(value,'$.retainedUpload.value.baseRevision')=?3
+             AND json_extract(value,'$.resource.files')=?4)",
+                params![
+                    project,
+                    resource,
+                    change["baseRevision"].as_i64(),
+                    current["files"].to_string()
+                ],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        if retained {
+            return Ok(());
         }
         indexer::queue(&tx, project, path, change)?;
     }
@@ -1181,6 +1203,44 @@ fn automatic_team_session(queued: &Value) -> bool {
         && queued["value"]["resource"]["deleted"] != true
 }
 
+enum AutomaticSession {
+    Ready,
+    Accepted(Value),
+    Retain(String),
+}
+
+// Keep the exact request and its blob references in the same transaction
+// that retires it. Leave lastSeenHash in place so a later turn can queue a
+// new snapshot, while rescanning this one does nothing.
+fn retain_session(tx: &Transaction<'_>, queued: &Value, reason: &str) -> Result<()> {
+    let project = queued["project"].as_str().ok_or("Missing project")?;
+    let request = queued["id"].as_str().ok_or("Missing request ID")?;
+    let change = &queued["value"];
+    let resource = &change["resource"];
+    let id = resource["resourceId"].as_str().ok_or("Missing session")?;
+    let current = db::rows(
+        tx,
+        "SELECT value FROM outbox WHERE project=? AND id=? AND path='/v2/sync/push'",
+        &[&project, &request],
+    )?;
+    if change["projectId"] != project || change["id"] != request || current.first() != Some(change)
+    {
+        return Err("The queued session changed; retry was preserved".into());
+    }
+    let binding = indexer::binding(tx, id)?;
+    let draft = uuid::Uuid::new_v4().to_string();
+    db::upsert(
+        tx,
+        "drafts",
+        &draft,
+        project,
+        &json!({
+            "id": draft, "projectId": project, "status": "retained", "createdAt": db::now(),
+            "resource": resource, "paths": binding["paths"], "retainedUpload": queued, "reason": reason,
+        }),
+    )
+}
+
 async fn prepare_automatic_team_session(
     db: &rusqlite::Connection,
     owner: &str,
@@ -1188,12 +1248,12 @@ async fn prepare_automatic_team_session(
     project: &Value,
     queued: &mut Value,
     caps: &Value,
-) -> Result<Option<Value>> {
+) -> Result<AutomaticSession> {
     if caps["teamCompactSessions"] != 1 {
         if crate::team_compact_session::compact(&queued["value"]["resource"]) {
             return Err("409: The service does not accept compact team sessions.".into());
         }
-        return Ok(None);
+        return Ok(AutomaticSession::Ready);
     }
     let include_tools = if crate::host::get().standalone_project().is_some() {
         false
@@ -1209,7 +1269,7 @@ async fn prepare_automatic_team_session(
         include_tools,
         include_files,
     )? {
-        return Ok(None);
+        return Ok(AutomaticSession::Ready);
     }
     if caps["sessionUploadReconcile"] != 1 {
         return Err("409: The service cannot reconcile queued team sessions.".into());
@@ -1223,12 +1283,25 @@ async fn prepare_automatic_team_session(
     } else {
         None
     };
-    crate::team_compact_session::prepare(
+    // Only these local preparation failures depend on the contents of
+    // this snapshot. Never treat a read, network or service error as one.
+    let retain = match crate::team_compact_session::prepare(
         &mut replacement["resource"],
         &records,
         include_tools,
         source.as_ref().map(|source| (db, source)),
-    )?;
+    ) {
+        Ok(()) => None,
+        Err(error)
+            if matches!(
+                error.as_str(),
+                crate::private_cloud::NO_CONVERSATION | crate::team_compact_session::TOO_LARGE
+            ) =>
+        {
+            Some(error)
+        }
+        Err(error) => return Err(error),
+    };
 
     // Reconcile the old bytes before replacing their immutable request ID.
     // A lost response to the reconcile call can be retried with the same ID.
@@ -1241,11 +1314,14 @@ async fn prepare_automatic_team_session(
     )
     .await?;
     match outcome["status"].as_str() {
-        Some("accepted") => Ok(Some(outcome["receipt"].clone())),
+        Some("accepted") => Ok(AutomaticSession::Accepted(outcome["receipt"].clone())),
         Some("cancelled") => {
+            if let Some(reason) = retain {
+                return Ok(AutomaticSession::Retain(reason));
+            }
             db::set(db, &outbox_redaction_key(id), &json!({"value":replacement}))?;
             if replace_redacted_outbox(db, queued)? {
-                Ok(None)
+                Ok(AutomaticSession::Ready)
             } else {
                 Err("The queued team session changed; retry was preserved.".into())
             }
@@ -1734,7 +1810,7 @@ fn materialize_install(
         return Err(PLAN_REVIEW_PENDING.into());
     }
     if pending || b["needsCopy"] == true {
-        return Err("Local changes are queued; incoming version staged".into());
+        return Err(INCOMING_STAGED.into());
     }
     let has_conflict: bool = db
         .query_row(
@@ -1752,6 +1828,9 @@ fn materialize_install(
     if kind == "session" && resource["deleted"] != true {
         // Sync keeps snapshots in Orka. Only an explicit launch creates native history.
         match resource["source"].as_str() {
+            Some("claude" | "codex") if crate::team_compact_session::compact(resource) => {
+                crate::history::resource_records(resource)?;
+            }
             Some("claude") => {
                 let records = crate::history::resource_records(resource)?;
                 native::validate_session_import("claude", &records)?;
@@ -2082,11 +2161,23 @@ impl Summary {
             db,
             &format!(
                 "SELECT json_object('pending',(SELECT count(*) FROM outbox WHERE project=p.id),\
-                 'issues',(SELECT count(*) FROM outbox WHERE project=p.id AND error IS NOT NULL AND error<>?1)+(SELECT count(*) FROM conflicts WHERE project=p.id)+(SELECT count(*) FROM errors WHERE source=p.id OR substr(source,1,length(p.id)+1)=p.id||':' OR source IN (SELECT id FROM resources WHERE project=p.id)))\
+                 'issues',(SELECT count(*) FROM outbox WHERE project=p.id AND error IS NOT NULL AND error<>?1)+(SELECT count(*) FROM conflicts WHERE project=p.id)+(SELECT count(DISTINCT CASE
+                     WHEN e.error IN (?2,?3,?4) THEN 'folder:' || CASE
+                       WHEN e.source GLOB p.id||':source:*' THEN substr(e.source,length(p.id||':source:')+1)
+                       WHEN e.source GLOB p.id||':memory-index:*' THEN substr(e.source,length(p.id||':memory-index:')+1)
+                       ELSE coalesce(json_extract(r.value,'$.sourceId'),'default') END
+                     ELSE 'issue:' || e.source END)
+                   FROM errors e LEFT JOIN resources r ON r.id=e.source AND r.project=p.id
+                   WHERE e.source=p.id OR substr(e.source,1,length(p.id)+1)=p.id||':' OR r.id IS NOT NULL))\
                  FROM projects p WHERE {} AND json_extract(p.value,'$.removedAt') IS NULL AND CASE WHEN json_type(p.value,'$.sources')='array' THEN EXISTS(SELECT 1 FROM json_each(p.value,'$.sources') WHERE json_extract(json_each.value,'$.removedAt') IS NULL AND coalesce(json_extract(json_each.value,'$.path'),'')<>'') ELSE coalesce(json_extract(p.value,'$.path'),'')<>'' END",
                 crate::projects::ACTIVE
             ),
-            &[&crate::selective_sharing::OWNER_DECISION_PENDING],
+            &[
+                &crate::selective_sharing::OWNER_DECISION_PENDING,
+                &crate::sources::SOURCE_UNAVAILABLE,
+                &indexer::FOLDER_UNAVAILABLE,
+                &indexer::FOLDER_CHANGED,
+            ],
         )?;
         let pending = projects
             .iter()
@@ -2485,6 +2576,7 @@ async fn workspace_cycle(
         let _ = crate::onboarding::reconcile_workspace_sync(
             &db,
             result.as_ref().err().map(String::as_str),
+            None,
         );
     }
     result
@@ -3488,6 +3580,7 @@ impl<'a> SyncPass<'a> {
             // Whether the project's cached catalog answered for the upload, a
             // skill proposal the service already lists, so it wasn't sent.
             let mut cached = false;
+            let mut retain = None;
             let result = async {
                 if let Some(dispatch) = &dispatched {
                     return send_intake_dispatch(owner, &origin, dispatch)
@@ -3563,11 +3656,22 @@ impl<'a> SyncPass<'a> {
                         return Ok(None);
                     }
                     let old_id = q["id"].clone();
-                    if let Some(receipt) =
-                        prepare_automatic_team_session(db, owner, &origin, p, &mut q, capabilities)
-                            .await?
+                    match prepare_automatic_team_session(
+                        db,
+                        owner,
+                        &origin,
+                        p,
+                        &mut q,
+                        capabilities,
+                    )
+                    .await?
                     {
-                        return Ok(Some(receipt));
+                        AutomaticSession::Ready => {}
+                        AutomaticSession::Accepted(receipt) => return Ok(Some(receipt)),
+                        AutomaticSession::Retain(reason) => {
+                            retain = Some(reason);
+                            return Ok(None);
+                        }
                     }
                     if q["id"] != old_id {
                         deferred.remove(&old_id);
@@ -3734,6 +3838,9 @@ impl<'a> SyncPass<'a> {
                 }
                 Ok(receipt) => {
                     let tx = db.transaction().map_err(|e| e.to_string())?;
+                    if let Some(reason) = retain {
+                        retain_session(&tx, &q, &reason)?;
+                    }
                     if let Some(receipt) = receipt {
                         let intake_push =
                             (intake || queue_dispatch) && q["path"] == "/v2/sync/push";
@@ -4413,6 +4520,16 @@ fn failed_status(previous: &Value, error: &str) -> Value {
     json!({"online":false,"lastSync":previous["lastSync"],"error":error,"reason":reason,"updatedAt":db::now()})
 }
 
+fn job_failure(previous: &Value, project: &str, error: &str) -> Value {
+    let mut status = failed_status(previous, error);
+    let local = matches!(SyncError(error).status(), Some(408 | 429))
+        || (!service_error(error) && !signed_out(error));
+    if project != WORKSPACE && local {
+        status["projectId"] = json!(project);
+    }
+    status
+}
+
 pub(crate) async fn run_job(
     db: &mut rusqlite::Connection,
     job: &crate::sync_queue::Job,
@@ -4434,7 +4551,7 @@ pub(crate) async fn run_job(
             record_result(db, &job.project, Err(error.clone()))?;
             previous
         }
-        Err(error) => failed_status(&previous, error),
+        Err(error) => job_failure(&previous, &job.project, error),
     };
     db::set(db, "sync", &status)?;
     let more = SyncQueue::next(db, SyncQueue::now())?.is_some();
@@ -4448,7 +4565,8 @@ pub(crate) async fn run_job(
         )
     {
         let error = result.as_ref().err().map(String::as_str);
-        let _ = crate::onboarding::reconcile_workspace_sync(db, error);
+        let _ =
+            crate::onboarding::reconcile_workspace_sync(db, error, status["projectId"].as_str());
     }
     result
 }
@@ -4569,7 +4687,22 @@ fn project_errors(db: &rusqlite::Connection, project: &str) -> Result<Vec<String
 }
 
 fn project_has_retryable_errors(db: &rusqlite::Connection, project: &str) -> Result<bool> {
-    Ok(!project_errors(db, project)?.is_empty())
+    // A new scan still checks for moved folders, new history and resolved
+    // collisions. These diagnostics alone should not keep a retry job alive.
+    Ok(project_errors(db, project)?.iter().any(|error| {
+        !matches!(
+            error.as_str(),
+            crate::sources::SOURCE_UNAVAILABLE
+                | indexer::FOLDER_UNAVAILABLE
+                | indexer::FOLDER_CHANGED
+                | crate::history::HISTORY_SIZE_ERROR
+                | crate::history::SESSION_SIZE_ERROR
+                | crate::history::ANCESTOR_MISSING
+                | crate::history::ANCESTOR_BOUNDARY_UNAVAILABLE
+                | crate::shared_skills::SHARED_FOLDER_IN_USE
+                | INCOMING_STAGED
+        ) && !error.starts_with(crate::shared_skills::ALIAS_IN_USE)
+    }))
 }
 
 /// Cuts `text` to at most `limit` UTF-16 code units, the length orka-api's
@@ -5005,9 +5138,17 @@ impl Presence {
         Ok(bodies)
     }
 
-    async fn send(bodies: Vec<Value>, post: impl AsyncFn(Value) -> Result<()>) -> Result<()> {
+    async fn send(
+        db: rusqlite::Connection,
+        bodies: Vec<Value>,
+        post: impl AsyncFn(Value) -> Result<()>,
+    ) -> Result<()> {
         for body in bodies {
-            let _ = post(body).await;
+            // A preceding request can finish after a local disconnect.
+            let id = body["projectId"].as_str().ok_or("Missing project")?;
+            if crate::projects::is_active(&db, id)? {
+                let _ = post(body).await;
+            }
         }
         Ok(())
     }
@@ -5021,7 +5162,7 @@ async fn heartbeat() -> Result<()> {
     if crate::projects::foreground_waiting()? {
         return Ok(());
     }
-    let (owner, origin, bodies) = {
+    let (owner, origin, bodies, db) = {
         let _lock = crate::projects::wait_for_shared_lock(Duration::ZERO)?
             .ok_or("A sync or account change is in progress")?;
         let db = db::open()?;
@@ -5031,9 +5172,9 @@ async fn heartbeat() -> Result<()> {
             .as_str()
             .ok_or("Configure the service")?
             .to_owned();
-        (owner, origin, Presence::bodies(&db)?)
+        (owner, origin, Presence::bodies(&db)?, db)
     };
-    Presence::send(bodies, async |body| {
+    Presence::send(db, bodies, async |body| {
         api_at(&owner, &origin, "POST", "/v2/presence", Some(&body))
             .await
             .map(|_| ())
@@ -5560,6 +5701,51 @@ mod queue_tests {
     }
 
     #[test]
+    fn job_failures_attribute_timeouts_without_hiding_account_errors() {
+        for error in [
+            "408: Request timed out",
+            "429: Too many requests",
+            "Folder unavailable",
+        ] {
+            assert_eq!(job_failure(&Value::Null, "a", error)["projectId"], "a");
+            assert!(job_failure(&Value::Null, WORKSPACE, error)["projectId"].is_null());
+        }
+        for error in [
+            "401: Sign in required",
+            "503: Service unavailable",
+            "Cloud unavailable; local work stays queued",
+        ] {
+            assert!(job_failure(&Value::Null, "a", error)["projectId"].is_null());
+        }
+    }
+
+    #[test]
+    fn persistent_local_diagnostics_wait_for_the_next_scan_without_forcing_backoff() {
+        let (_root, db) = outbox_db(&["a"]);
+        let messages = [
+            crate::sources::SOURCE_UNAVAILABLE,
+            indexer::FOLDER_UNAVAILABLE,
+            indexer::FOLDER_CHANGED,
+            crate::history::HISTORY_SIZE_ERROR,
+            crate::shared_skills::SHARED_FOLDER_IN_USE,
+            crate::history::SESSION_SIZE_ERROR,
+            crate::history::ANCESTOR_MISSING,
+            crate::history::ANCESTOR_BOUNDARY_UNAVAILABLE,
+            INCOMING_STAGED,
+            "Another global skill already uses /skills/example. Existing files were preserved.",
+        ];
+        for (index, error) in messages.iter().enumerate() {
+            record_result(&db, &format!("a:scan:{index}"), Err((*error).into())).unwrap();
+        }
+        assert_eq!(project_failures(&db, "a").unwrap(), messages);
+        assert!(!project_has_retryable_errors(&db, "a").unwrap());
+        record_result(&db, "a:pull", Err("Blob download failed".into())).unwrap();
+        assert!(project_has_retryable_errors(&db, "a").unwrap());
+        record_result(&db, "a:pull", Ok(())).unwrap();
+        assert!(!project_has_retryable_errors(&db, "a").unwrap());
+    }
+
+    #[test]
     fn review_only_items_do_not_schedule_failure_backoff_or_hide_other_errors() {
         let (_root, db) = outbox_db(&["a", "b"]);
         for (source, error) in [
@@ -5645,23 +5831,34 @@ mod queue_tests {
     async fn the_presence_heartbeat_continues_past_a_project_error() {
         let home = tempfile::tempdir().unwrap();
         std::env::set_var("ORKA_TEST_HOME", home.path());
-        db::open().unwrap();
-        let bodies = ["a", "b", "c"]
+        let db = db::open().unwrap();
+        for id in ["a", "b", "c", "d"] {
+            db::upsert(&db, "projects", id, id, &json!({"id":id})).unwrap();
+        }
+        let bodies = ["a", "b", "c", "d"]
             .into_iter()
             .map(|id| json!({"projectId":id}))
             .collect();
         let seen = std::sync::Mutex::new(Vec::new());
-        Presence::send(bodies, async |body| {
+        Presence::send(db, bodies, async |body| {
             let id = body["projectId"].as_str().unwrap().to_string();
             seen.lock().unwrap().push(id.clone());
             if id == "a" {
+                db::upsert(
+                    &db::open().unwrap(),
+                    "projects",
+                    "b",
+                    "b",
+                    &json!({"id":"b", "hidden":true}),
+                )
+                .unwrap();
                 return Err("403: project_deleted: Project is deleted".into());
             }
             Ok(())
         })
         .await
         .unwrap();
-        assert_eq!(*seen.lock().unwrap(), ["a", "b", "c"]);
+        assert_eq!(*seen.lock().unwrap(), ["a", "c", "d"]);
     }
 
     #[test]

@@ -831,6 +831,22 @@ const states: Record<string, State> = {
       return dialog;
     },
   },
+  "settings: disconnect project on this Mac": {
+    kind: "dialog",
+    trapFocus: true,
+    opener: (page) =>
+      page.getByRole("button", { name: "Disconnect project", exact: true }),
+    open: async (page) => {
+      const settings = await settingsFixture(page, {
+        role: "member",
+        queued: true,
+      });
+      await settings
+        .getByRole("button", { name: "Disconnect project", exact: true })
+        .click();
+      return page.getByRole("dialog", { name: "Disconnect on this Mac?" });
+    },
+  },
   "settings: merge source folders": {
     kind: "dialog",
     trapFocus: true,

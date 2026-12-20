@@ -23,7 +23,7 @@ import {
   readInboxImages,
   useInboxImageSelection,
 } from "./inbox-image-picker.js";
-import { InboxAgentIcon, InboxDestinationIcon } from "./inbox-icons.js";
+import { InboxAgentIcon } from "./inbox-icons.js";
 import {
   inboxAccessLost,
   inboxFailure,
@@ -368,7 +368,6 @@ export function InboxThread({
                 void replies.fetchNextPage();
             }}
           >
-            <Icon icon={InboxDestinationIcon} size="xs" />
             {showEarlier ? "Hide earlier replies" : earlierLabel}
           </Button>
         )}
