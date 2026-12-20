@@ -1013,9 +1013,14 @@ export function Conversation({
                 editing && (
                   <>
                     Editing queued prompt
-                    <button type="button" disabled={busy} onClick={discardEdit}>
+                    <Button
+                      size="sm"
+                      variant="tertiary"
+                      disabled={busy}
+                      onClick={discardEdit}
+                    >
                       Discard edit
-                    </button>
+                    </Button>
                   </>
                 )
               }
