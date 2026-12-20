@@ -124,6 +124,10 @@ label.project-picker__row > input {
   white-space: nowrap;
 }
 
+.project-picker__row--selected .project-picker__path {
+  color: var(--text-secondary);
+}
+
 .project-picker__meta {
   display: flex;
   align-items: center;
