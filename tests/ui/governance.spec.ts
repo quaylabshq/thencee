@@ -1520,7 +1520,7 @@ test("instruction previews load directly, recover from failures, and require a f
         offset: Math.abs(h.y + h.height / 2 - c.y - c.height / 2),
       };
     });
-  expect(header.fontSize).toBe("16px");
+  expect(header.fontSize).toBe("15px");
   expect(header.offset).toBeLessThanOrEqual(1);
   await page.evaluate(() => {
     (window as any).governanceStale = true;

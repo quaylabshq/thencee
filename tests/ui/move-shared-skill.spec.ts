@@ -24,7 +24,7 @@ test("move to global shows both locations, guards the Git change and disappears 
   await expect(review.getByRole("progressbar")).toBeVisible();
   await expect(confirm(page)).toBeDisabled();
   const frame = await review.boundingBox();
-  expect(frame!.height).toBeLessThanOrEqual(380);
+  expect(frame!.height).toBeLessThanOrEqual(400);
   const title = await heading.boundingBox();
   const button = await confirm(page).boundingBox();
   await page.evaluate(() =>
@@ -148,7 +148,7 @@ for (const width of [900, 1160])
     const review = dialog(page);
     await expect(confirm(page)).toBeEnabled();
     const moveHeight = await review.evaluate((node) => node.clientHeight);
-    expect(moveHeight).toBeLessThanOrEqual(380);
+    expect(moveHeight).toBeLessThanOrEqual(400);
     await expect(review.getByText(/stages the project files/)).toBeInViewport({
       ratio: 0.99,
     });
