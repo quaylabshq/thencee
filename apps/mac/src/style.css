@@ -339,7 +339,7 @@
     @apply inline-flex h-11 min-w-0 flex-1 items-center gap-2 px-2;
     width: 100%;
     border: 1px solid var(--border-edge);
-    border-radius: var(--radius-md);
+    border-radius: var(--field-radius);
     position: relative;
     overflow: hidden;
     white-space: nowrap;
@@ -362,10 +362,10 @@
   }
   .project-selector-symbol {
     @apply grid h-8 w-8 shrink-0 place-items-center bg-tint;
-    border-radius: var(--radius-md);
+    border-radius: var(--field-trailing-radius);
   }
   .project-selector-chevron {
-    @apply shrink-0 text-muted;
+    @apply shrink-0 text-secondary;
   }
   .sidebar.sidebar-collapsed .project-selector {
     justify-content: center;
@@ -398,7 +398,7 @@
     transform: scale(0.97);
   }
   .sidebar[data-motion="instant"],
-  .sidebar[data-motion="instant"] *:not(.project-section-highlight) {
+  .sidebar[data-motion="instant"] * {
     transition: none !important;
   }
   .sidebar-window-controls {
@@ -413,28 +413,13 @@
     background: var(--bg-tint-strong);
   }
   .project-sections {
-    @apply relative grid overflow-y-auto;
-    isolation: isolate;
+    @apply grid overflow-y-auto;
     grid-auto-rows: var(--sidebar-item-height);
     gap: var(--sidebar-item-gap);
   }
-  .project-section-highlight {
-    position: absolute;
-    inset: 0 0 auto;
-    z-index: 0;
-    height: var(--sidebar-item-height);
-    border-radius: var(--radius-sm);
-    background: var(--bg-tint);
-    pointer-events: none;
-    top: calc(
-      var(--active-index) *
-        (var(--sidebar-item-height) + var(--sidebar-item-gap))
-    );
-  }
   .project-section {
-    @apply relative inline-flex items-center justify-start gap-2 bg-transparent text-label-sm text-muted;
-    border-radius: var(--radius-sm);
-    z-index: 1;
+    @apply relative inline-flex items-center justify-start gap-2 bg-transparent text-label-sm text-foreground;
+    border-radius: var(--radius-control);
     height: var(--sidebar-item-height);
     padding: 0 10px;
   }
@@ -447,20 +432,24 @@
   .project-section:focus-visible {
     outline-offset: -2px;
   }
-  .project-section[aria-current="page"] {
-    @apply text-foreground;
+  .project-section:hover:not(:disabled),
+  .navigation-action:hover {
+    background: var(--bg-tint);
+  }
+  .project-section[aria-current="page"],
+  .navigation-action[aria-current="page"] {
+    background: var(--bg-tint-strong);
   }
   .project-section-total {
     @apply ml-auto font-sans text-body-2xs tabular-nums text-muted;
   }
   .project-section-badge {
     @apply ml-auto rounded-full px-2 py-0.5 text-label-badge tabular-nums;
-    background: var(--action-solid);
-    color: var(--text-on-solid);
+    background: var(--bg-tint-strong);
+    color: var(--text-primary);
   }
-  .project-section-badge[data-status="pending"] {
-    background: var(--bg-warning-subtle);
-    color: var(--fg-warning);
+  .sidebar.sidebar-collapsed .project-section {
+    overflow: visible;
   }
   .sidebar-collapsed .project-section-badge {
     @apply absolute end-0 top-0 px-1 py-0 leading-none;
@@ -483,21 +472,22 @@
     outline: 1px solid var(--border-focus);
     outline-offset: -1px;
   }
-  .project-section:hover:not(:disabled),
-  .project-section:hover:not(:disabled) .project-section-total,
-  .navigation-action:hover:not(:disabled) {
+  .project-section:hover:not(:disabled) .project-section-total {
     @apply text-foreground;
   }
-  .sidebar .project-selector:disabled,
-  .project-section:disabled {
+  .sidebar .project-selector:disabled {
     color: var(--text-disabled);
+  }
+  .project-section:disabled {
+    opacity: var(--opacity-disabled);
   }
   .sidebar-footer {
     @apply mt-auto grid;
     gap: var(--sidebar-item-gap);
   }
   .sidebar-bottom {
-    @apply relative grid gap-2 text-xs text-secondary;
+    @apply relative grid text-xs text-secondary;
+    gap: var(--sidebar-item-gap);
   }
   .sidebar .sidebar-update-trigger {
     @apply text-foreground;
@@ -542,7 +532,8 @@
     animation: sync-activity-spin 1.2s linear infinite;
   }
   .navigation-action {
-    @apply relative z-10 inline-flex h-9 w-full shrink-0 items-center justify-start gap-2 overflow-hidden rounded-lg bg-transparent px-2.5 py-2 text-label-sm text-muted;
+    @apply relative z-10 inline-flex h-9 w-full shrink-0 items-center justify-start gap-2 overflow-hidden bg-transparent px-2.5 py-2 text-label-sm text-foreground;
+    border-radius: var(--radius-control);
   }
   main {
     @apply min-w-0 flex-1;
@@ -1547,37 +1538,41 @@
   opacity: var(--opacity-disabled);
   cursor: default;
 }
-.permission-select-menu {
-  --permission-select-surface: var(--surface-secondary);
+.project-menu {
+  --permission-select-surface: var(--bg-subtle);
   --permission-select-fade: calc(var(--space-10) + var(--space-1));
-  min-width: var(--radix-select-trigger-width);
-  max-height: min(320px, var(--radix-select-content-available-height));
-  z-index: 100;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background:
     linear-gradient(var(--bg-tint), var(--bg-tint)),
     var(--permission-select-surface);
 }
+.permission-select-menu {
+  --permission-select-surface: var(--surface-secondary);
+  min-width: var(--radix-select-trigger-width);
+  max-height: min(320px, var(--radix-select-content-available-height));
+  z-index: 100;
+}
 body:has(.modal[data-state="open"]) .permission-select-menu {
   --permission-select-surface: var(--bg-panel);
 }
-.permission-select-menu .project-menu-item {
+.project-menu .project-menu-item {
   justify-content: space-between;
   border-radius: var(--field-radius);
 }
 .permission-select-menu .project-menu-item > span + span {
   flex: none;
 }
-.permission-select-menu .project-menu-item[aria-selected="true"],
-.permission-select-menu .project-menu-item[data-state="checked"] {
+.project-menu .project-menu-item[aria-selected="true"],
+.project-menu .project-menu-item[data-state="checked"] {
   background: transparent;
 }
-.permission-select-menu .project-menu-item[data-highlighted] {
+.project-menu .project-menu-item[data-highlighted],
+.project-menu .project-menu-item:focus-visible {
   background: var(--bg-tint);
   color: var(--text-primary);
 }
-.permission-select-menu .project-menu-item:focus-visible {
+.project-menu .project-menu-item:focus-visible {
   outline: none;
 }
 .permission-select-menu .project-menu-item[data-disabled] {
@@ -1610,7 +1605,8 @@ body:has(.modal[data-state="open"]) .permission-select-menu {
   }
 }
 @supports (animation-timeline: scroll()) {
-  .permission-select-menu [data-radix-select-viewport] {
+  .permission-select-menu [data-radix-select-viewport],
+  .project-menu-options {
     mask-image: linear-gradient(
       to bottom,
       transparent,
@@ -1668,11 +1664,6 @@ body:has(.modal[data-state="open"]) .permission-select-menu {
   pointer-events: none;
   background: var(--state-hover);
 }
-.project-hover-highlight {
-  z-index: 0;
-  border-radius: var(--radius-sm);
-  background: var(--bg-tint);
-}
 .project-menu-options {
   min-height: 0;
   flex: 1;
@@ -1683,7 +1674,7 @@ body:has(.modal[data-state="open"]) .permission-select-menu {
   isolation: isolate;
 }
 .project-menu-hover {
-  border-radius: var(--radius-sm);
+  border-radius: var(--field-radius);
 }
 .project-menu-item > span {
   @apply truncate;
@@ -1693,9 +1684,6 @@ body:has(.modal[data-state="open"]) .permission-select-menu {
 .project-menu-recent {
   flex: none;
   color: var(--text-secondary);
-}
-.project-menu-item:focus-visible {
-  outline-offset: -2px;
 }
 .inactive-project {
   display: flex;

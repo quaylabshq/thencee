@@ -2,7 +2,7 @@
   :root {
     --shell-header-height: var(--layout-toolbar-height);
     --sidebar-item-height: 36px;
-    --sidebar-item-gap: var(--space-2);
+    --sidebar-item-gap: var(--space-1);
     --workspace-inset: var(--space-2);
     --resource-detail-max-width: 870px;
     --shadow-workspace: var(--shadow-md);

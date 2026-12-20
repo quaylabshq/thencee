@@ -13,10 +13,8 @@ import {
 } from "lucide-react";
 import React from "react";
 import * as Popover from "@radix-ui/react-popover";
-import { motion, useReducedMotion } from "motion/react";
 import type { Project, ProjectPage } from "../../types.js";
 import { displayText } from "../library/resource-presentation.js";
-import { spring } from "../../lib/springs.js";
 import {
   useFluidHover,
   useRegisterFluidHoverItem,
@@ -347,32 +345,25 @@ export function ProjectPicker({
 
 function Section({
   item,
-  index,
   liveScope,
   queueCount,
   selected,
   collapsed,
   disabled,
-  registerItem,
   onNavigate,
 }: {
   item: NavigationSection;
   liveScope?: Scope;
-  index: number;
   queueCount?: QueueCount;
   selected: boolean;
   collapsed: boolean;
   disabled: boolean;
-  registerItem: RegisterItem;
-  onNavigate: (kind: SidebarPage, keyboard: boolean) => void;
+  onNavigate: (kind: SidebarPage) => void;
 }) {
-  const ref = React.useRef<HTMLButtonElement>(null);
   const descriptionId = React.useId();
-  useRegisterFluidHoverItem(registerItem, index, ref);
   const Icon = item.icon;
   return (
     <button
-      ref={ref}
       type="button"
       className="project-section"
       title={
@@ -388,7 +379,7 @@ function Section({
       aria-describedby={queueCount ? descriptionId : undefined}
       aria-current={selected ? "page" : undefined}
       disabled={disabled}
-      onClick={(event) => onNavigate(item.kind, event.detail === 0)}
+      onClick={() => onNavigate(item.kind)}
     >
       <Icon
         className="project-section-icon"
@@ -440,20 +431,13 @@ export function ProjectNavigation({
   onNavigate: (kind: SidebarPage) => void;
   collapsed: boolean;
 }) {
-  const reduced = useReducedMotion(),
-    selected = projects.find((project) => project.id === projectId);
+  const selected = projects.find((project) => project.id === projectId);
   const visibleSections = sections.filter(
     (item) =>
       (liveScope || item.kind !== "live") &&
       (inbox || item.kind !== "inbox") &&
       (reviewCount !== undefined || item.kind !== "reviews"),
   );
-  const [instant, setInstant] = React.useState(true);
-  const listRef = React.useRef<HTMLElement>(null);
-  const hover = useFluidHover(listRef, {
-    axis: "y",
-    isItemDisabled: (el) => el.matches(":disabled"),
-  });
   const activeIndex = visibleSections.findIndex(
     ({ kind }) => kind === activeKind && (kind === "inbox" || selected),
   );
@@ -475,30 +459,12 @@ export function ProjectNavigation({
     }),
   };
   return (
-    <nav
-      ref={listRef}
-      className="project-sections"
-      aria-label="Sidebar navigation"
-      style={
-        { "--active-index": Math.max(0, activeIndex) } as React.CSSProperties
-      }
-      {...hover.handlers}
-    >
-      <motion.div
-        className="project-section-highlight"
-        layout="position"
-        layoutDependency={activeIndex}
-        transition={reduced || instant ? { duration: 0 } : spring.moderate}
-        aria-hidden="true"
-        hidden={activeIndex < 0}
-      />
-      <FluidHoverHighlight hover={hover} className="project-hover-highlight" />
+    <nav className="project-sections" aria-label="Sidebar navigation">
       {visibleSections.map((item, index) => (
         <Section
           key={item.kind}
           liveScope={liveScope}
           item={item}
-          index={index}
           queueCount={
             item.kind === "inbox" || item.kind === "reviews"
               ? queueCounts[item.kind]
@@ -507,11 +473,7 @@ export function ProjectNavigation({
           selected={activeIndex === index}
           collapsed={collapsed}
           disabled={item.kind !== "inbox" && !selected}
-          registerItem={hover.registerItem}
-          onNavigate={(kind, keyboard) => {
-            setInstant(keyboard);
-            onNavigate(kind);
-          }}
+          onNavigate={onNavigate}
         />
       ))}
     </nav>

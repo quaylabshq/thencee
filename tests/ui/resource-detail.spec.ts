@@ -3830,16 +3830,8 @@ test("reduced motion keeps navigation aligned and Settings keyboard focus intact
   const memories = page.getByRole("button", { name: "Library", exact: true });
   await memories.focus();
   await page.keyboard.press("Enter");
-  const highlight = page.locator(".project-section-highlight");
-  await expect
-    .poll(async () => {
-      const [marker, row] = await Promise.all([
-        highlight.boundingBox(),
-        memories.boundingBox(),
-      ]);
-      return Math.abs(marker!.y - row!.y);
-    })
-    .toBeLessThan(1);
+  await expect(memories).toHaveAttribute("aria-current", "page");
+  await expect(memories).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   const settings = page.getByRole("button", { name: "Settings", exact: true });
   await settings.focus();
   await page.keyboard.press("Enter");

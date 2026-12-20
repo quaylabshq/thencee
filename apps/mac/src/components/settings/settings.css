@@ -226,10 +226,6 @@
     }
   }
 
-  .sidebar .navigation-action[aria-current="page"] {
-    background: var(--surface-tertiary);
-    color: var(--text-primary);
-  }
   .settings-workspace {
     @apply grid min-h-0 flex-1;
     grid-template-columns: 239px minmax(0, 1fr);

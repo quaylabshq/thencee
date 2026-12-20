@@ -1,19 +1,11 @@
 import { CirclePlusIcon, SettingsIcon, UserPlusIcon } from "lucide-react";
 import { type IconGlyph } from "../ui/icons.js";
-import React from "react";
-import {
-  useFluidHover,
-  useRegisterFluidHoverItem,
-} from "../../hooks/use-fluid-hover.js";
-import { FluidHoverHighlight } from "../ui/fluid-hover-highlight.js";
 
 function QuickAction({
   icon: Icon,
   text,
   label,
   run,
-  index,
-  registerItem,
   collapsed,
   selected,
 }: {
@@ -21,16 +13,11 @@ function QuickAction({
   text: string;
   label: string;
   run: () => void;
-  index: number;
-  registerItem: ReturnType<typeof useFluidHover>["registerItem"];
   collapsed: boolean;
   selected?: boolean;
 }) {
-  const ref = React.useRef<HTMLButtonElement>(null);
-  useRegisterFluidHoverItem(registerItem, index, ref);
   return (
     <button
-      ref={ref}
       type="button"
       className="navigation-action"
       aria-label={label}
@@ -60,8 +47,6 @@ export function SidebarQuickAccess({
   onCreate: () => void;
   onJoin: () => void;
 }) {
-  const ref = React.useRef<HTMLDivElement>(null);
-  const hover = useFluidHover(ref, { axis: "y" });
   const entries = [
     {
       label: "Settings",
@@ -83,14 +68,11 @@ export function SidebarQuickAccess({
     },
   ];
   return (
-    <div ref={ref} className="sidebar-bottom" {...hover.handlers}>
-      <FluidHoverHighlight hover={hover} className="project-hover-highlight" />
-      {entries.map((entry, index) => (
+    <div className="sidebar-bottom">
+      {entries.map((entry) => (
         <QuickAction
           key={entry.label}
           {...entry}
-          index={index}
-          registerItem={hover.registerItem}
           collapsed={collapsed}
           selected={entry.label === "Settings" && settingsActive}
         />

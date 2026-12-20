@@ -155,12 +155,12 @@ for (const motion of ["no-preference", "reduce"] as const)
   }) => {
     await page.emulateMedia({ reducedMotion: motion });
     await skillsIndexFixture(page);
-    const nav = page.getByRole("navigation", { name: "Sidebar navigation" });
-    const highlight = nav.locator('[data-slot="fluid-hover-highlight"]');
-    // The fixture leaves the pointer on the Skills item, so start from outside the list.
+    await page.getByRole("combobox", { name: "Select project" }).click();
+    const list = page.getByRole("listbox", { name: "Projects" });
+    const highlight = list.locator('[data-slot="fluid-hover-highlight"]');
     await page.mouse.move(600, 400);
     await expect(highlight).toHaveCount(0);
-    await nav.evaluate((element) => {
+    await list.evaluate((element) => {
       const log: { opacity: string; exit: unknown } = {
         opacity: "",
         exit: null,
@@ -201,7 +201,7 @@ for (const motion of ["no-preference", "reduce"] as const)
           (window as unknown as { log: { opacity: string; exit: unknown } })
             .log,
       );
-    await nav.getByRole("button", { name: "Library", exact: true }).hover();
+    await list.getByRole("option").first().hover();
     // Two frames after it appears, an 80ms fade-in would still be part way.
     await expect.poll(async () => (await log()).opacity).toBe("1");
     await page.mouse.move(600, 400);

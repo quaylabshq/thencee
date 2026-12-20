@@ -235,36 +235,33 @@ test("Figma shell geometry, fluid gap selection, collapse reversal and keyboard 
   boxes.forEach((box, index) =>
     expect(box).toMatchObject({
       x: 12,
-      y: 60 + index * 44,
+      y: 60 + index * 40,
       width: 216,
       height: 36,
     }),
   );
   const library = boxes[2];
-  await page.mouse.move(library.x + 30, library.y - 1);
-  const hover = nav.locator('[data-slot="fluid-hover-highlight"]');
-  await expect(hover).toHaveCount(1);
-  await expect
-    .poll(async () => Math.round((await hover.boundingBox())!.y))
-    .toBe(library.y);
-  await page.mouse.click(library.x + 30, library.y - 1);
-  await expect(nav.getByRole("button", { name: "Library" })).toHaveAttribute(
-    "aria-current",
-    "page",
+  const libraryItem = nav.getByRole("button", { name: "Library" });
+  const clear = "rgba(0, 0, 0, 0)";
+  const text = await libraryItem.evaluate(
+    (element) => getComputedStyle(element).color,
   );
+  await expect(libraryItem).toHaveCSS("background-color", clear);
+  await page.mouse.move(library.x + 30, library.y + 10);
+  await expect(libraryItem).not.toHaveCSS("background-color", clear);
+  await expect(libraryItem).toHaveCSS("color", text);
+  await page.mouse.click(library.x + 30, library.y + 10);
+  await expect(libraryItem).toHaveAttribute("aria-current", "page");
   await page.mouse.move(400, 400);
-  await expect(hover).toHaveCount(0);
+  await expect(libraryItem).not.toHaveCSS("background-color", clear);
+  await expect(libraryItem).toHaveCSS("color", text);
   const home = nav.getByRole("button", { name: "Home" });
+  await expect(home).toHaveCSS("background-color", clear);
+  await expect(home).toHaveCSS("color", text);
   await home.focus();
   await home.press("Enter");
   await expect(home).toHaveAttribute("aria-current", "page");
-  await expect
-    .poll(async () =>
-      Math.round(
-        (await nav.locator(".project-section-highlight").boundingBox())!.y,
-      ),
-    )
-    .toBe(boxes[0].y);
+  await expect(home).not.toHaveCSS("background-color", clear);
   await page
     .getByRole("button", { name: "Collapse sidebar", exact: true })
     .click();
