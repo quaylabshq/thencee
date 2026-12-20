@@ -24,6 +24,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+[aria-selected="true"] > .library-tab-count {
+  color: inherit;
+}
+
 .index-toolbar-group .index-toolbar-actions {
   margin-inline-start: 0;
 }
