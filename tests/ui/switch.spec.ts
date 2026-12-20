@@ -69,7 +69,7 @@ test("drag commits exactly once; a short drag and a cancelled gesture preserve t
   await expect(page.getByLabel("Changes")).toHaveText("3");
 });
 
-test("pointer feedback stays within the track, rapid reversals settle, and keyboard/Discard stay in sync", async ({
+test("the knob keeps its shape under the pointer, rapid reversals settle, and keyboard/Discard stay in sync", async ({
   page,
 }) => {
   await fixture(page);
@@ -77,16 +77,16 @@ test("pointer feedback stays within the track, rapid reversals settle, and keybo
   await input.hover();
   await expect
     .poll(() => thumb(input))
-    .toEqual({ x: 2, width: 22, height: 20 });
+    .toEqual({ x: 2, width: 20, height: 20 });
   await page.mouse.down();
   await expect
     .poll(() => thumb(input))
-    .toEqual({ x: 2, width: 24, height: 16 });
+    .toEqual({ x: 2, width: 20, height: 20 });
   await page.mouse.up();
   await expect(input).toBeChecked();
   await expect
     .poll(() => thumb(input))
-    .toEqual({ x: 16, width: 22, height: 20 });
+    .toEqual({ x: 18, width: 20, height: 20 });
   await input.click();
   await input.click();
   await input.click();
@@ -138,9 +138,7 @@ test("native labels, reset, forwarded focus and disabled fieldsets keep their be
   await expect(disabled).not.toBeChecked();
 });
 
-test("reduced motion snaps directly between states and has no hover/press deformation", async ({
-  page,
-}) => {
+test("reduced motion snaps directly between states", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await fixture(page);
   const input = page.getByRole("switch", { name: "Controlled", exact: true });
