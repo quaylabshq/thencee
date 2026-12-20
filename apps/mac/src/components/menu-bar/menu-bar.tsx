@@ -269,7 +269,7 @@ export function MenuBar({ systemTray = false }: { systemTray?: boolean }) {
       <footer className="menu-bar-footer">
         {!openInStatus && (
           <Button variant="tertiary" size="sm" onClick={open} disabled={busy}>
-            Open Thencee <Icon icon={ArrowUpRightIcon} size="sm" />
+            Open Thencee
           </Button>
         )}
         <Button

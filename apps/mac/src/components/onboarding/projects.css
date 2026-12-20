@@ -42,39 +42,9 @@
   letter-spacing: var(--onboarding-body-letter-spacing);
   color: var(--text-tertiary);
 }
-.ob-pill {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 32px;
-  padding: 10px 16px;
-  border: 0;
+.ob-pill.ui-button {
   border-radius: var(--onboarding-radius-pill);
-  background: var(--surface-tertiary);
-  font-family: inherit;
-  font-size: var(--onboarding-small-font-size);
-  line-height: 1.2;
-  letter-spacing: var(--onboarding-pill-letter-spacing);
-  font-weight: var(--font-weight-medium);
-  color: var(--text-secondary);
-  white-space: nowrap;
-  cursor: pointer;
 }
-.ob-pill--row {
-  padding-inline: 14px;
-}
-.ob-pill > span {
-  text-align: left;
-}
-.ob-pill:hover:not(:disabled) {
-  background: var(--state-hover);
-}
-.ob-pill:disabled {
-  cursor: default;
-}
-.ob-pill:focus-visible,
 .ob-projects__row input:focus-visible + .ob-check {
   outline: 2px solid var(--border-focus);
   outline-offset: 2px;

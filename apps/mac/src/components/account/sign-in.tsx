@@ -1,10 +1,7 @@
 import {
-  ArrowLeftIcon,
   KeyRoundIcon,
   LockIcon,
   MailIcon,
-  PencilIcon,
-  RefreshCwIcon,
   ServerOffIcon,
   UserPlusIcon,
   UserXIcon,
@@ -401,7 +398,6 @@ function SignInScreen({ account, run, error, invite }: SignInProps) {
             leave("entry");
           }}
         >
-          <ArrowLeftIcon size={16} strokeWidth={1.75} aria-hidden="true" />
           Back to sign-in
         </OnboardingGhost>
       </OnboardingCentred>,
@@ -494,7 +490,6 @@ function SignInScreen({ account, run, error, invite }: SignInProps) {
       >
         <OnboardingButton
           variant="secondary"
-          className="ob-button--hug"
           disabled={busy}
           onClick={() => {
             used("connect_server");
@@ -533,7 +528,6 @@ function SignInScreen({ account, run, error, invite }: SignInProps) {
             leave("entry");
           }}
         >
-          <ArrowLeftIcon size={16} strokeWidth={1.75} aria-hidden="true" />
           Back
         </OnboardingGhost>
       </OnboardingCentred>,
@@ -562,14 +556,12 @@ function SignInScreen({ account, run, error, invite }: SignInProps) {
           <div className="signin-code-actions">
             <OnboardingGhost
               small
-              strong
               disabled={busy}
               onClick={() => {
                 used("resend_code");
                 begin("magic-link");
               }}
             >
-              <RefreshCwIcon size={12} strokeWidth={1.75} aria-hidden="true" />
               Resend code
             </OnboardingGhost>
             <OnboardingGhost
@@ -580,7 +572,6 @@ function SignInScreen({ account, run, error, invite }: SignInProps) {
                 leave("entry");
               }}
             >
-              <PencilIcon size={12} strokeWidth={1.75} aria-hidden="true" />
               Use a different email
             </OnboardingGhost>
           </div>

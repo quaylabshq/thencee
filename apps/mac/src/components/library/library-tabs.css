@@ -19,15 +19,6 @@
   max-width: 300px;
 }
 
-.segmented-control.library-tabs .ui-button {
-  border-radius: var(--radius-sm);
-}
-
-.library-tabs .ui-button[aria-selected="true"] {
-  background: var(--state-pressed);
-  color: var(--text-primary);
-}
-
 .library-tab-count {
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;

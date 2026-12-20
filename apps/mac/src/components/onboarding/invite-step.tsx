@@ -13,6 +13,7 @@ import {
   onboardingEvents,
   useOnboardingStep,
 } from "../platform/onboarding-events.js";
+import { Button } from "../ui/button.js";
 import {
   OnboardingButton,
   OnboardingFooter,
@@ -522,14 +523,15 @@ export function InviteStep({
                     Sending
                   </span>
                 ) : (
-                  <button
-                    type="button"
+                  <Button
+                    variant="primary"
+                    size="lg"
                     className="ob-invite__send"
                     disabled={!ready}
                     onClick={send}
                   >
                     {count > 1 ? `Send ${count} invites` : "Send invite"}
-                  </button>
+                  </Button>
                 ))}
             </div>
           </div>
