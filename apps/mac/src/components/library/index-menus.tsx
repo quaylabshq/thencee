@@ -7,9 +7,7 @@ import {
 } from "lucide-react";
 import React, { useRef } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Button } from "../ui/button.js";
 import { IconButton } from "../ui/icon-button.js";
-import { Icon } from "../ui/icon.js";
 import type { IconGlyph } from "../ui/icons.js";
 import "../ui/item-menu.css";
 import "./index-menus.css";
@@ -45,20 +43,21 @@ export function FilterMenu({
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger asChild>
-        <Button
+        <IconButton
+          icon={ListFilterIcon}
           size="sm"
           variant="secondary"
-          className="ui-icon-button index-menu-trigger"
+          className="index-menu-trigger"
           aria-label={count ? `Filter, ${count} applied` : "Filter"}
           title={count ? `Filter: ${count} applied` : "Filter"}
-        >
-          <Icon icon={ListFilterIcon} size="sm" />
-          {count > 0 && (
-            <span className="index-menu-count" aria-hidden="true">
-              {count}
-            </span>
-          )}
-        </Button>
+          badge={
+            count > 0 && (
+              <span className="index-menu-count" aria-hidden="true">
+                {count}
+              </span>
+            )
+          }
+        />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
