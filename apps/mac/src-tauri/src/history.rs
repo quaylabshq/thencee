@@ -21,6 +21,7 @@ pub(crate) const INVALID_SEGMENT_METADATA: &str = "Invalid native segment metada
 pub(crate) const ANCESTOR_MISSING: &str =
     "Inherited Codex history is missing. Sync this session again from the original device.";
 pub(crate) const ANCESTOR_BOUNDARY_UNAVAILABLE: &str = "Inherited Codex history is missing or has an invalid boundary. Sync this session again from the original device.";
+pub(crate) const HISTORY_SIZE_ERROR: &str = "Complete session history exceeds the sync limit";
 pub(crate) const SESSION_SIZE_ERROR: &str = "Session exceeds 128 MB; source preserved";
 pub(crate) const UNATTRIBUTED_SESSION_PREFIX: &str = "history:unattributed:";
 pub(crate) const UNATTRIBUTED_SESSION_ERROR: &str =
@@ -419,7 +420,7 @@ fn segment_stamp_matches(path: &Path, before: &FileStamp, header_hash: &str) -> 
 
 const INDEXED_UUID_LENGTHS: [usize; 2] = [36, 32];
 
-fn candidate_uuids(name: &str) -> Vec<&str> {
+pub(crate) fn candidate_uuids(name: &str) -> Vec<&str> {
     let name = name.strip_suffix(".zst").unwrap_or(name);
     let Some(stem) = name.strip_suffix(".jsonl") else {
         return Vec::new();
@@ -1005,7 +1006,7 @@ pub(crate) fn visit_stored_transcript(
     let mut total = 0_u64;
     loop {
         if seen.len() >= 200 {
-            return Err("Complete session history exceeds the sync limit".into());
+            return Err(HISTORY_SIZE_ERROR.into());
         }
         let mut header = None;
         let mut next_ordinal: Option<u64> = None;
@@ -1046,7 +1047,7 @@ pub(crate) fn visit_stored_transcript(
         let (id, base) = header.ok_or("Missing initial Codex session metadata")?;
         total += length;
         if total > MAX_TOTAL as u64 {
-            return Err("Complete session history exceeds the sync limit".into());
+            return Err(HISTORY_SIZE_ERROR.into());
         }
         if let Some(parent) = expected.take() {
             if id != parent.id
@@ -1099,9 +1100,7 @@ impl History {
         loop {
             total += bytes_len;
             if bytes_len as u64 > MAX_FILE || total > MAX_TOTAL || rollouts.len() >= 200 {
-                return Err(SessionReadError::unavailable(
-                    "Complete session history exceeds the sync limit",
-                ));
+                return Err(SessionReadError::unavailable(HISTORY_SIZE_ERROR));
             }
             let id = session_identity("codex", &records)?.to_owned();
             if expected

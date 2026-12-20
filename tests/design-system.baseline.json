@@ -47,7 +47,7 @@
     "apps/mac/src/components/ui/onboarding/shell.css": 38,
     "apps/mac/src/components/ui/toasts.css": 6,
     "apps/mac/src/components/workspace/project-home.css": 17,
-    "apps/mac/src/style.css": 242
+    "apps/mac/src/style.css": 241
   },
   "apply-usage": {
     "apps/mac/src/components/connectors/plugin-authorization.css": 29,

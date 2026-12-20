@@ -458,7 +458,7 @@ fn session_home(tool: &str) -> Result<PathBuf> {
     }
 }
 
-fn codex_home_location(home: &Path, path: &Path) -> Result<(PathBuf, PathBuf)> {
+pub(crate) fn codex_home_location(home: &Path, path: &Path) -> Result<(PathBuf, PathBuf)> {
     let relative = path
         .strip_prefix(home)
         .map_err(|_| "Item path is outside its source")?;
@@ -866,7 +866,21 @@ pub(crate) fn live_entry(
     db: &Connection,
     project: &Value,
     resource: &str,
+    preview: Option<&Value>,
 ) -> Result<(Value, Value)> {
+    // A catalog entry always wins, even when it would deny access.
+    if let Some(entry) = preview.filter(|e| e["livePreview"] == true) {
+        let indexed: bool = db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM local_resources WHERE id=?)",
+                [resource],
+                |r| r.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        if !indexed {
+            return checked_preview(db, project, resource, entry);
+        }
+    }
     let (owner_project, entry) =
         local_entry(db, resource)?.ok_or("Refresh the list of sessions.")?;
     if owner_project["id"] != project["id"] {
@@ -874,6 +888,44 @@ pub(crate) fn live_entry(
     }
     let current = normalize(db, project, &entry)?.ok_or("Session unavailable.")?;
     Ok((current, entry))
+}
+
+// The account, binding or sharing policy can change after discovery.
+#[cfg(feature = "desktop")]
+fn checked_preview(
+    db: &Connection,
+    project: &Value,
+    resource: &str,
+    entry: &Value,
+) -> Result<(Value, Value)> {
+    let input = &entry["resource"];
+    let mut source =
+        sources::for_resource(project, input).ok_or("Reconnect the project folder.")?;
+    let tool = input["source"].as_str().ok_or("Missing provider")?;
+    let native = entry["nativeId"].as_str().ok_or("Missing session")?;
+    let logical = input["logicalPath"]
+        .as_str()
+        .ok_or("Missing session path")?;
+    source["catalogOnly"] = json!(true);
+    let binding = indexer::binding(db, resource)?;
+    let origin = origin(db, &source, "session", tool, logical, Some(native))?;
+    let user = db::get(db, "user")?;
+    let current = normalize(db, project, entry)?.ok_or("Session unavailable.")?;
+    if input["resourceId"] != resource
+        || indexer::agent_session_id(db, &source, tool, native, logical)? != resource
+        || [&binding["base"]["owner"], &origin["owner"]]
+            .into_iter()
+            .any(|owner| owner.is_string() && owner != &user)
+        || binding["base"]["access"]["mode"] == "hidden"
+        || binding["base"]["deleted"] == true
+        || shared(db, resource)?.is_some_and(|r| r["deleted"] == true)
+        || current["projectId"] != project["id"]
+        || current["source"] != tool
+        || current["sourceId"] != source["sourceId"]
+    {
+        return Err("Session unavailable.".into());
+    }
+    Ok((current, entry.clone()))
 }
 
 pub(crate) fn live_session(
@@ -1056,15 +1108,24 @@ pub(crate) fn launch_folder(
     let Some((project, entry)) = local_entry(db, id)? else {
         return Ok(None);
     };
+    entry_launch_folder(db, &project, &entry, snapshot_records)
+}
+
+pub(crate) fn entry_launch_folder(
+    db: &Connection,
+    project: &Value,
+    entry: &Value,
+    snapshot_records: Option<&[Value]>,
+) -> Result<Option<LocalLaunchFolder>> {
     if entry["resource"]["nativeSession"] != true {
         return Ok(None);
     }
-    let session = resolve_session(db, &project, &entry, false)?;
+    let session = resolve_session(db, project, entry, false)?;
     // A removed worktree only keeps its attribution; its folder is gone.
     let Some(checkout) = session.scope else {
         return Ok(None);
     };
-    let source = sources::for_resource(&project, &entry["resource"])
+    let source = sources::for_resource(project, &entry["resource"])
         .ok_or("Connect this session's repository")?;
     let root = Path::new(source["path"].as_str().ok_or("Missing source")?);
     let sources = worktrees::session_sources(db, &source)?;

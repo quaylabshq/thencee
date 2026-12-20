@@ -804,10 +804,6 @@
   .settings-seat-knowledge-role {
     @apply inline-flex min-w-[7.5rem] justify-end text-body-xs;
   }
-  .settings-panel .settings-member-controls .permission-select-trigger {
-    background: var(--bg-tint);
-    border: 1px solid var(--border-edge);
-  }
   .settings-add-member {
     background: var(--state-hover);
   }

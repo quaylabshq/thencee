@@ -566,3 +566,22 @@ test("the status subscription updates a closed chip and keeps live progress when
   expect(nowBlock().textContent).toContain("4 of 8");
   expect(screen.getByRole("button", { name: /Stop/ })).toBeTruthy();
 });
+
+test("disconnect hides a previous poll's progress and retries immediately", () => {
+  render(
+    menu(
+      {
+        ...uploading,
+        projects: state.projects.slice(1),
+        managedProjects: [
+          { ...state.projects[0], hidden: true },
+          ...state.projects.slice(1),
+        ],
+      },
+      [entry("one", { state: "running" })],
+    ),
+  );
+  expect(nowBlock().textContent).toContain("Up to date");
+  expect(screen.queryByText("Uploading changes")).toBeNull();
+  expect(screen.queryByRole("tablist")).toBeNull();
+});

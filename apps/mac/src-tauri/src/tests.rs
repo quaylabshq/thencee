@@ -3910,7 +3910,7 @@ fn dismissed_setup_stays_visible_until_the_reconnected_project_syncs() {
     db::set(&f.db, "config", &json!({"apiUrl":service})).unwrap();
     let id = f.project["id"].as_str().unwrap();
     let draft = json!({"owner":db::get(&f.db,"user").unwrap(),"service":service,"active":false,
-        "draft":{"step":"retrying","completedAt":"done","reviewed":true,"selected":[f.root],
+        "draft":{"step":"retrying","at":"welcome","completedAt":"done","reviewed":true,"selected":[f.root],
                  "projects":[{"path":f.root,"name":"test","projectId":id,"status":"scanning"}]}});
     fs::write(
         db::root().unwrap().join("onboarding.json"),
@@ -3918,21 +3918,41 @@ fn dismissed_setup_stays_visible_until_the_reconnected_project_syncs() {
     )
     .unwrap();
 
-    crate::onboarding::reconcile_workspace_sync(&f.db, None).unwrap();
+    crate::onboarding::reconcile_workspace_sync(&f.db, None, None).unwrap();
     let setup =
         |db: &rusqlite::Connection| crate::onboarding::snapshot(db).unwrap()["setup"].clone();
     assert_eq!(setup(&f.db)["step"], "syncing");
     assert_eq!(setup(&f.db)["projects"][0]["status"], "syncing");
 
     db::set(&f.db, &format!("firstScan:{id}"), &json!(db::now())).unwrap();
+    let limited = "429: Too many requests";
+    crate::onboarding::reconcile_workspace_sync(&f.db, Some(limited), Some(id)).unwrap();
+    assert_eq!(setup(&f.db)["projects"][0]["error"], limited);
+    assert!(setup(&f.db)["error"].is_null());
+    let mut paused = f.project.clone();
+    paused["hidden"] = json!(true);
+    db::upsert(&f.db, "projects", id, id, &paused).unwrap();
+    assert_eq!(
+        crate::onboarding::snapshot(&f.db).unwrap()["home"]["step"],
+        "ready"
+    );
+    db::upsert(&f.db, "projects", id, id, &f.project).unwrap();
     let resource = format!("{id}:scan:skills/broken");
     sync::record_result(&f.db, &resource, Err("Package contains symlink".into())).unwrap();
-    crate::onboarding::reconcile_workspace_sync(&f.db, None).unwrap();
+    crate::onboarding::reconcile_workspace_sync(&f.db, None, None).unwrap();
     assert_eq!(setup(&f.db)["step"], "sync-error");
     assert_eq!(setup(&f.db)["projects"][0]["issues"][0]["item"], resource);
 
+    let mut paused = f.project.clone();
+    paused["hidden"] = json!(true);
+    db::upsert(&f.db, "projects", id, id, &paused).unwrap();
+    crate::onboarding::reconcile_workspace_sync(&f.db, None, None).unwrap();
+    assert!(setup(&f.db).is_null());
+    db::upsert(&f.db, "projects", id, id, &f.project).unwrap();
+    assert_eq!(setup(&f.db)["projects"][0]["projectId"], id);
+
     sync::record_result(&f.db, &resource, Ok(())).unwrap();
-    crate::onboarding::reconcile_workspace_sync(&f.db, None).unwrap();
+    crate::onboarding::reconcile_workspace_sync(&f.db, None, None).unwrap();
     assert!(setup(&f.db).is_null());
 }
 
@@ -3955,7 +3975,7 @@ fn completed_setup_keeps_a_disconnected_folder_visible_despite_an_old_scan() {
     )
     .unwrap();
 
-    crate::onboarding::reconcile_workspace_sync(&f.db, None).unwrap();
+    crate::onboarding::reconcile_workspace_sync(&f.db, None, None).unwrap();
     let setup = crate::onboarding::snapshot(&f.db).unwrap()["setup"].clone();
     assert_eq!(setup["step"], "sync-error");
     assert!(setup["projects"][0]["projectId"].is_null());

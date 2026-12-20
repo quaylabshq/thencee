@@ -248,11 +248,6 @@ pub fn lock() -> Result<File> {
     try_lock()?.ok_or_else(|| LOCK_BUSY.into())
 }
 
-#[cfg(feature = "desktop")]
-pub(crate) fn discovery_lock_file() -> Result<File> {
-    lock_file("workspace.lock")
-}
-
 pub fn try_lock() -> Result<Option<File>> {
     try_lock_file("workspace.lock", false)
 }
@@ -444,15 +439,23 @@ fn lifecycle_paused(project: &Value) -> bool {
 }
 
 fn wake_restored_project(db: &Connection, id: &str, priority: Priority) -> Result<()> {
-    if !is_active(db, id)? {
-        return Ok(());
-    }
+    let active = is_active(db, id)?;
+    // A cloud restore can release a lifecycle refusal without reconnecting
+    // the project on this Mac. Leave other disconnected requests untouched.
     db.execute(
-        "UPDATE outbox SET error=NULL WHERE project=? AND error LIKE '403:%' AND (path!=? OR error GLOB '403: project_archived:*' OR error GLOB '403: project_deleted:*')",
-        [id, crate::selective_sharing::QUEUE_PATH],
+        "UPDATE outbox SET error=NULL WHERE project=?1 AND error LIKE '403:%'
+         AND (error GLOB '403: project_archived:*' OR error GLOB '403: project_deleted:*'
+              OR (path!=?2 AND (?3 OR error=?4)))
+         AND (?3 OR EXISTS (SELECT 1 FROM projects WHERE id=?1 AND json_extract(value,'$.hidden')=1
+              AND coalesce(json_extract(value,'$.revoked'),0)=0
+              AND json_extract(value,'$.archivedAt') IS NULL AND json_extract(value,'$.deletedAt') IS NULL))",
+        rusqlite::params![id, crate::selective_sharing::QUEUE_PATH, active, LEGACY_DENIED],
     )
     .map_err(|e| e.to_string())?;
-    SyncQueue::request(db, id, priority, "restore")
+    if active {
+        SyncQueue::request(db, id, priority, "restore")?;
+    }
+    Ok(())
 }
 
 pub(crate) fn apply_restore_receipt(db: &Connection, id: &str, receipt: &Value) -> Result<()> {
@@ -472,13 +475,14 @@ pub(crate) fn apply_restore_receipt(db: &Connection, id: &str, receipt: &Value) 
         project["archivedAt"] = receipt["archivedAt"].clone();
         project["deletedAt"] = Value::Null;
         project["purgeAfter"] = Value::Null;
-        project["hidden"] = json!(false);
         project["revoked"] = json!(false);
         project["detachedAt"] = Value::Null;
         project["lifecycleRevision"] = receipt["lifecycleRevision"].clone();
         db::upsert(&tx, "projects", id, id, &project)?;
         if resumed {
             wake_restored_project(&tx, id, Priority::User)?;
+        }
+        if resumed || project["hidden"] == true {
             return tx.commit().map_err(|e| e.to_string());
         }
     }
@@ -815,6 +819,53 @@ async fn set_sharing_kind(id: &str, input: &Value) -> Result<Value> {
     Ok(sharing)
 }
 
+/// Disconnect only this installation. Keep the checkout identities, queued
+/// requests, and their local snapshots intact for a later reconnect.
+async fn set_local_connection(id: &str, input: &Value, connected: bool) -> Result<()> {
+    let _lock = wait_for_lock_async(FOREGROUND_LOCK_WAIT).await?;
+    let scope = db::CacheScope::current()?;
+    let account = input["accountId"].as_str().ok_or("Sign in first")?;
+    let origin = input["serviceOrigin"].as_str().ok_or("Choose a service")?;
+    if !scope.matches_account(account, origin) {
+        return Err("Your account or service changed. Reopen Settings and try again.".into());
+    }
+    let db = scope.open()?;
+    let tx = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)
+        .map_err(|e| e.to_string())?;
+    if db::get(&tx, "user")? != account {
+        return Err("Sign in first".into());
+    }
+    if !connected {
+        active(&tx, id)?;
+    }
+    let changed = tx
+        .execute(
+            "UPDATE projects SET value=json_set(value,'$.hidden',json(?2))
+             WHERE id=?1 AND coalesce(json_extract(value,'$.hidden'),0)=?3",
+            rusqlite::params![id, (!connected).to_string(), connected],
+        )
+        .map_err(|e| e.to_string())?;
+    if changed == 0 {
+        return Err("The project connection changed. Reopen Settings and try again.".into());
+    }
+    if connected {
+        active(&tx, id)?;
+        SyncQueue::request(&tx, id, Priority::User, "project")?;
+    } else {
+        SyncQueue::cancel_in(&tx, id)?;
+        tx.execute(
+            "UPDATE meta SET value=json_remove(json_set(value,'$.online',json('true')),
+               '$.error','$.reason','$.projectId')
+             WHERE key='sync' AND json_extract(value,'$.projectId')=?",
+            [id],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    tx.commit().map_err(|e| e.to_string())?;
+    crate::onboarding::discovery::invalidate_cache();
+    Ok(())
+}
+
 pub async fn project_command(action: String, input: Value) -> Result<Value> {
     if matches!(action.as_str(), "capabilities" | "list") {
         let db = db::open()?;
@@ -835,6 +886,10 @@ pub async fn project_command(action: String, input: Value) -> Result<Value> {
     let uuid = uuid::Uuid::parse_str(id).map_err(|_| "Invalid project")?;
     let canonical = (action == "delete").then(|| uuid.to_string());
     let id = canonical.as_deref().unwrap_or(id);
+    if matches!(action.as_str(), "disconnect" | "show") {
+        set_local_connection(id, &input, action == "show").await?;
+        return Ok(json!({"ok":true}));
+    }
     if action == "local_name" {
         let db = db::open()?;
         db::get(&db, "user")?.as_str().ok_or("Sign in first")?;
@@ -989,17 +1044,6 @@ pub async fn project_command(action: String, input: Value) -> Result<Value> {
             db::upsert(&db, "projects", id, id, &project)?;
         }
         "remove" => remove_local(&db, id)?,
-        "show" => {
-            let mut project = db::rows(&db, "SELECT value FROM projects WHERE id=?", &[&id])?
-                .into_iter()
-                .next()
-                .ok_or("Project not found")?;
-            if project["revoked"] == true || !project["archivedAt"].is_null() {
-                return Err("Restore cloud access before adding this project to this Mac".into());
-            }
-            project["hidden"] = json!(false);
-            db::upsert(&db, "projects", id, id, &project)?;
-        }
         "leave" => {
             active(&db, id)?;
             db.require_no_pending_work(id, false, "leaving this project")?;

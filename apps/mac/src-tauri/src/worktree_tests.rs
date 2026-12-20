@@ -37,6 +37,16 @@ pub(super) fn worktree(root: &Path, path: &Path) {
     git(root, &["worktree", "add", "-qd", path.to_str().unwrap()]);
 }
 
+#[cfg(feature = "desktop")]
+impl Fixture {
+    pub(crate) fn linked_worktree(&self) -> PathBuf {
+        init(&self.root);
+        let tree = crate::worktrees::home().unwrap().join("linked");
+        worktree(&self.root, &tree);
+        tree
+    }
+}
+
 fn write(path: &Path, bytes: impl AsRef<[u8]>) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, bytes).unwrap();
@@ -390,6 +400,101 @@ fn removed_checkout_routes_capture_but_not_hooks_and_direct_root_wins_ties() {
             .is_empty(),
         "hook must not move the pinned app session to the root source"
     );
+}
+
+#[tokio::test]
+async fn disconnect_project_reserves_its_linked_checkout_for_sessions_and_hooks() {
+    let mut f = Fixture::new();
+    let account = db::get(&f.db, "user").unwrap();
+    let origin = "https://fixture.invalid";
+    db::set(&f.db, "config", &json!({"apiUrl":origin})).unwrap();
+    db::profile(account.as_str().unwrap()).unwrap();
+    f.db = db::open().unwrap();
+    db::set(&f.db, "user", &account).unwrap();
+    set_project(&f, &f.project);
+    init(&f.root);
+    let home = crate::worktrees::home().unwrap();
+    let linked = home.join("linked");
+    let other = home.join("other");
+    worktree(&f.root, &linked);
+    worktree(&f.root, &other);
+    let cwd = linked.join("app");
+    let (tool, hook) = native::Hooks::FILES[0];
+    let sources = crate::worktrees::active_sources(&f.db).unwrap();
+    let original = Resolver::new(&sources, &home)
+        .resolve(&cwd)
+        .unwrap()
+        .observed
+        .unwrap();
+    original.remember(&f.db).unwrap();
+    original.pin(&f.db, tool, "old").unwrap();
+
+    let id = uuid::Uuid::new_v4().to_string();
+    let project = json!({"id":id,"sources":[{"id":"explicit","path":linked}]});
+    set_project(&f, &project);
+    let scope = json!({"projectId":id,"accountId":account,"serviceOrigin":origin});
+    crate::projects::project_command("disconnect".into(), scope.clone())
+        .await
+        .unwrap();
+    worktree_integration::reconcile(&f.db, Path::new("/fixture/application")).unwrap();
+    assert!(!linked.join(hook).exists());
+    assert!(other.join(hook).is_file());
+    let session = uuid::Uuid::new_v4().to_string();
+    native::hook(tool, json!({"cwd":cwd,"session_id":session})).unwrap();
+    assert!(crate::worktrees::pinned_session(&f.db, tool, &session)
+        .unwrap()
+        .is_none());
+    let main =
+        crate::worktrees::SessionScope::new(&f.db, &f.project, &f.root, &sources, &home).unwrap();
+    assert!(main.for_session(tool, "old", &cwd).unwrap().is_none());
+    assert!(main.checkout_scope(&other).is_some());
+    write_worktree_session(&cwd, &session);
+    indexer::scan(&f.db, &f.project).unwrap();
+    assert!(f
+        .outbox()
+        .iter()
+        .all(|entry| entry["resource"]["kind"] != "session"));
+
+    crate::projects::project_command("show".into(), scope)
+        .await
+        .unwrap();
+    indexer::scan(&f.db, &project).unwrap();
+    let sessions: Vec<_> = f
+        .outbox()
+        .into_iter()
+        .filter(|entry| entry["resource"]["kind"] == "session")
+        .collect();
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0]["projectId"], id);
+    assert_eq!(sessions[0]["resource"]["sourceId"], "explicit");
+}
+
+#[test]
+fn disconnect_project_reserves_only_saved_worktree_folders() {
+    let f = Fixture::new();
+    init(&f.root);
+    let home = crate::worktrees::home().unwrap();
+    let tree = home.join("linked");
+    worktree(&f.root, &tree);
+    let app = tree.join("app");
+    let docs = tree.join("docs");
+    let mut project = json!({"id":"linked","hidden":true,"archivedAt":"later","sources":[
+        {"id":"app","path":app},{"id":"docs","path":docs,"removedAt":"earlier"}
+    ]});
+    set_project(&f, &project);
+    let sources = crate::worktrees::active_sources(&f.db).unwrap();
+    let resolver = Resolver::for_account(&f.db, &sources, &home).unwrap();
+    assert!(resolver.resolve(&app).is_none());
+    assert_eq!(
+        resolver.resolve(&docs).unwrap().source["id"],
+        f.project["id"]
+    );
+    project["sources"][0]["path"] = Value::Null;
+    set_project(&f, &project);
+    assert!(Resolver::for_account(&f.db, &sources, &home)
+        .unwrap()
+        .resolve(&app)
+        .is_some());
 }
 
 #[test]
@@ -873,6 +978,17 @@ fn pruning_a_registration_cleans_surviving_worktree_files() {
     assert!(!tree.join(".claude/settings.local.json").exists());
 }
 
+fn write_worktree_session(cwd: &Path, id: &str) {
+    write(
+        &native::claude_home()
+            .unwrap()
+            .join(format!("projects/test/{id}.jsonl")),
+        native::encode(&[
+            json!({"type":"user","cwd":cwd,"sessionId":id,"version":"2.1.286","message":{"role":"user","content":"fixture"}}),
+        ]),
+    );
+}
+
 #[test]
 fn both_provider_transcripts_sync_under_the_existing_monorepo_source() {
     let f = Fixture::new();
@@ -896,14 +1012,7 @@ fn both_provider_transcripts_sync_under_the_existing_monorepo_source() {
             json!({"type":"session_meta","payload":{"id":codex_id,"cwd":cwd,"cli_version":"0.159.2","history_mode":"legacy","source":"cli"}}),
         ]),
     );
-    write(
-        &native::claude_home()
-            .unwrap()
-            .join(format!("projects/test/{claude_id}.jsonl")),
-        native::encode(&[
-            json!({"type":"user","cwd":cwd,"sessionId":claude_id,"version":"2.1.286","message":{"role":"user","content":"fixture"}}),
-        ]),
-    );
+    write_worktree_session(&cwd, &claude_id);
     indexer::scan(&f.db, &project).unwrap();
     let captures: Vec<_> = f
         .outbox()

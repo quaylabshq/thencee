@@ -239,6 +239,7 @@ export async function settingsFixture(
     }[];
     projectRestoreWindowDays?: number;
     restoreError?: string;
+    deferDisconnect?: boolean;
     /** Holds restore answers until the test calls `settingsControls.finishRestore()`. */
     deferRestore?: boolean;
     /** The Mac starts offline. */
@@ -570,7 +571,15 @@ export async function settingsFixture(
           finishRestore = resolve;
         })
       : undefined;
+    let finishDisconnect = () => {};
+    const pendingDisconnect = options.deferDisconnect
+      ? new Promise<void>((resolve) => {
+          finishDisconnect = resolve;
+        })
+      : undefined;
     const controls = {
+      disconnectError: "",
+      finishDisconnect,
       codexTrust: options.codexTrust,
       restoreError: options.restoreError ?? "",
       failDeletionCapabilities: options.failDeletionCapabilities ?? false,
@@ -709,6 +718,9 @@ export async function settingsFixture(
               throw new Error("Workspace refresh unavailable");
             return clone({
               ...state,
+              outbox: state.outbox.filter((entry) =>
+                projects.some((item) => item.id === entry.project),
+              ),
               inactive: [...archivedProjects, ...deletedProjects],
               managedProjects: [
                 ...projects,
@@ -1859,6 +1871,23 @@ export async function settingsFixture(
               };
             }
             if (args.action === "list") return { projects: clone(projects) };
+            if (args.action === "disconnect") {
+              await pendingDisconnect;
+              if (controls.disconnectError)
+                throw new Error(controls.disconnectError);
+              const index = projects.findIndex(
+                (item) => item.id === args.input.projectId,
+              );
+              if (index < 0) throw new Error("Project not found");
+              const [target] = projects.splice(index, 1);
+              disabledProjects.push({
+                ...(target as Project),
+                pendingChanges: state.outbox.filter(
+                  (item) => item.project === target.id,
+                ).length,
+              });
+              return { ok: true };
+            }
             if (args.action === "show") {
               const index = disabledProjects.findIndex(
                 (item) => item.id === args.input.projectId,
