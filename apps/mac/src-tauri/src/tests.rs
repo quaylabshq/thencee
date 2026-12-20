@@ -3931,6 +3931,14 @@ fn dismissed_setup_stays_visible_until_the_reconnected_project_syncs() {
     assert_eq!(setup(&f.db)["step"], "sync-error");
     assert_eq!(setup(&f.db)["projects"][0]["issues"][0]["item"], resource);
 
+    let mut paused = f.project.clone();
+    paused["hidden"] = json!(true);
+    db::upsert(&f.db, "projects", id, id, &paused).unwrap();
+    crate::onboarding::reconcile_workspace_sync(&f.db, None).unwrap();
+    assert!(setup(&f.db).is_null());
+    db::upsert(&f.db, "projects", id, id, &f.project).unwrap();
+    assert_eq!(setup(&f.db)["projects"][0]["projectId"], id);
+
     sync::record_result(&f.db, &resource, Ok(())).unwrap();
     crate::onboarding::reconcile_workspace_sync(&f.db, None).unwrap();
     assert!(setup(&f.db).is_null());

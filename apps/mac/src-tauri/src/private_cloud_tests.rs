@@ -151,6 +151,53 @@ async fn automatic_capture_never_scans_before_the_notice_and_rechecks_opt_out_be
 }
 
 #[tokio::test]
+async fn disconnect_project_during_capture_stops_the_pending_post() {
+    let f = local_only();
+    let service = Service::start(&f).await;
+    write_capture_skill(
+        &f,
+        "---\nname: only-me\ndescription: A local skill.\n---\n\nTest",
+    );
+    let (owner, origin) = (service.owner, service.origin);
+    let scope = json!({"projectId":f.project["id"],"accountId":owner,"serviceOrigin":origin});
+    let server = async {
+        for (i, (route, _, status, body)) in [
+            automatic_capabilities(),
+            automatic_settings(true, true),
+            (
+                "GET /v2/cloud/private-items?limit=100&cursor=",
+                Value::Null,
+                200,
+                json!({"items":[]}),
+            ),
+            automatic_settings(true, true),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut socket = tokio::io::BufReader::new(service.listener.accept().await.unwrap().0);
+            assert_eq!(read_request(&mut socket).await.0, route);
+            if i == 3 {
+                crate::projects::project_command("disconnect".into(), scope.clone())
+                    .await
+                    .unwrap();
+            }
+            respond(socket, status, &body).await;
+        }
+        drop(service.listener);
+    };
+    let (saved, ()) = tokio::join!(private_cloud::capture::save_due(&owner, &origin), server);
+    saved.unwrap();
+    assert!(db::rows(
+        &service.db,
+        "SELECT value FROM meta WHERE key LIKE 'private-capture:%'",
+        &[]
+    )
+    .unwrap()
+    .is_empty());
+}
+
+#[tokio::test]
 async fn automatic_capture_stops_before_post_when_a_skill_contains_a_credential() {
     let f = local_only();
     let service = Service::start(&f).await;

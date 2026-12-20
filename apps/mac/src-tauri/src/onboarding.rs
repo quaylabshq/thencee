@@ -94,6 +94,37 @@ fn write_draft_in(db: &rusqlite::Connection, value: &Value) -> Result<()> {
     }
     db::set(db, "onboarding", value)
 }
+// Pause these rows without changing their saved project or folder. Reconnect
+// lets setup resume with the same selection and recheck the destination.
+fn disconnected(db: &rusqlite::Connection) -> Result<Vec<Value>> {
+    db::rows(
+        db,
+        "SELECT json_quote(id) FROM projects WHERE json_extract(value,'$.hidden')=1",
+        &[],
+    )
+}
+
+fn connected_setup(db: &rusqlite::Connection, mut draft: Value) -> Result<Value> {
+    let hidden = disconnected(db)?;
+    if hidden.is_empty() {
+        return Ok(draft);
+    }
+    if let Some(rows) = draft["projects"].as_array_mut() {
+        let mut paused = Vec::new();
+        rows.retain(|row| {
+            if hidden.contains(&row["projectId"]) {
+                paused.push(row["path"].clone());
+                return false;
+            }
+            true
+        });
+        if let Some(selected) = draft["selected"].as_array_mut() {
+            selected.retain(|path| !paused.contains(path));
+        }
+    }
+    Ok(draft)
+}
+
 pub fn snapshot(db: &rusqlite::Connection) -> Result<Value> {
     let user = db::get(db, "user")?;
     let config = db::get(db, "config")?;
@@ -123,7 +154,12 @@ pub fn snapshot(db: &rusqlite::Connection) -> Result<Value> {
         && ["syncing", "retrying", "offline", "sync-error"]
             .contains(&draft["step"].as_str().unwrap_or(""))
     {
-        draft.clone()
+        let visible = connected_setup(db, draft.clone())?;
+        if visible["selected"].as_array().is_some_and(Vec::is_empty) {
+            Value::Null
+        } else {
+            visible
+        }
     } else {
         Value::Null
     };
@@ -1000,8 +1036,10 @@ async fn batch_sync(
             }),
         )?;
     }
+    let hidden = disconnected(&db::open()?)?;
     for project in projects.iter().filter(|p| {
         selected.contains(&p["path"])
+            && !hidden.contains(&p["projectId"])
             && (!connections_only
                 || (!p["projectId"].is_string() && p["error"] != DESTINATION_CHANGED))
             && !["synced", "skipped"].contains(&p["status"].as_str().unwrap_or(""))
@@ -1106,7 +1144,7 @@ async fn batch_sync(
     }
     loop {
         ensure_scope(&db::open()?, scope)?;
-        let d = scoped_draft(scope)?["draft"].clone();
+        let d = connected_setup(&db::open()?, scoped_draft(scope)?["draft"].clone())?;
         let mut ids = vec![];
         for p in d["projects"].as_array().into_iter().flatten().filter(|p| {
             d["selected"]
@@ -1173,7 +1211,7 @@ async fn batch_sync(
             }
             continue;
         }
-        let draft = scoped_draft(scope)?["draft"].clone();
+        let draft = connected_setup(&db::open()?, scoped_draft(scope)?["draft"].clone())?;
         return finish_first_sync(scope, &draft).await;
     }
 }
@@ -1265,10 +1303,13 @@ pub(crate) fn reconcile_workspace_sync(
     let Some(projects) = draft["projects"].as_array_mut() else {
         return Ok(());
     };
+    let hidden = disconnected(db)?;
     let mut unfinished = false;
     let mut failed = false;
     for project in projects.iter_mut().filter(|p| {
-        selected.contains(&p["path"]) && !matches!(p["status"].as_str(), Some("synced" | "skipped"))
+        selected.contains(&p["path"])
+            && !hidden.contains(&p["projectId"])
+            && !matches!(p["status"].as_str(), Some("synced" | "skipped"))
     }) {
         unfinished = true;
         if let Some(id) = project["projectId"].as_str() {
@@ -1304,6 +1345,7 @@ pub(crate) fn reconcile_workspace_sync(
     }
     let pending = projects.iter().any(|p| {
         selected.contains(&p["path"])
+            && !hidden.contains(&p["projectId"])
             && matches!(p["status"].as_str(), Some("syncing" | "scheduled"))
     });
     draft["step"] = json!(match sync_error {

@@ -603,6 +603,27 @@ pub(crate) fn queue_automatic_session(
         if !rows.is_empty() {
             return Err("A session is already queued; local work was preserved".into());
         }
+        // A permissions refresh may discard the binding for an unpublished
+        // session. Rebuild it without sending the same retained snapshot again.
+        let retained: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM drafts WHERE project=?1
+             AND json_extract(value,'$.resource.resourceId')=?2
+             AND json_extract(value,'$.status')='retained'
+             AND json_extract(value,'$.retainedUpload.value.baseRevision')=?3
+             AND json_extract(value,'$.resource.files')=?4)",
+                params![
+                    project,
+                    resource,
+                    change["baseRevision"].as_i64(),
+                    current["files"].to_string()
+                ],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        if retained {
+            return Ok(());
+        }
         indexer::queue(&tx, project, path, change)?;
     }
     db::set(
@@ -4498,6 +4519,16 @@ fn failed_status(previous: &Value, error: &str) -> Value {
     json!({"online":false,"lastSync":previous["lastSync"],"error":error,"reason":reason,"updatedAt":db::now()})
 }
 
+fn job_failure(previous: &Value, project: &str, error: &str) -> Value {
+    let mut status = failed_status(previous, error);
+    let local = matches!(SyncError(error).status(), Some(408 | 429))
+        || (!service_error(error) && !signed_out(error));
+    if project != WORKSPACE && local {
+        status["projectId"] = json!(project);
+    }
+    status
+}
+
 pub(crate) async fn run_job(
     db: &mut rusqlite::Connection,
     job: &crate::sync_queue::Job,
@@ -4519,13 +4550,7 @@ pub(crate) async fn run_job(
             record_result(db, &job.project, Err(error.clone()))?;
             previous
         }
-        Err(error) => {
-            let mut status = failed_status(&previous, error);
-            if job.project != WORKSPACE && !service_error(error) && !signed_out(error) {
-                status["projectId"] = json!(job.project);
-            }
-            status
-        }
+        Err(error) => job_failure(&previous, &job.project, error),
     };
     db::set(db, "sync", &status)?;
     let more = SyncQueue::next(db, SyncQueue::now())?.is_some();
@@ -4668,6 +4693,7 @@ fn project_has_retryable_errors(db: &rusqlite::Connection, project: &str) -> Res
             crate::sources::SOURCE_UNAVAILABLE
                 | indexer::FOLDER_UNAVAILABLE
                 | indexer::FOLDER_CHANGED
+                | crate::history::HISTORY_SIZE_ERROR
                 | crate::history::SESSION_SIZE_ERROR
                 | crate::history::ANCESTOR_MISSING
                 | crate::history::ANCESTOR_BOUNDARY_UNAVAILABLE
@@ -5665,12 +5691,33 @@ mod queue_tests {
     }
 
     #[test]
+    fn job_failures_attribute_timeouts_without_hiding_account_errors() {
+        for error in [
+            "408: Request timed out",
+            "429: Too many requests",
+            "Folder unavailable",
+        ] {
+            assert_eq!(job_failure(&Value::Null, "a", error)["projectId"], "a");
+            assert!(job_failure(&Value::Null, WORKSPACE, error)["projectId"].is_null());
+        }
+        for error in [
+            "401: Sign in required",
+            "503: Service unavailable",
+            "Cloud unavailable; local work stays queued",
+        ] {
+            assert!(job_failure(&Value::Null, "a", error)["projectId"].is_null());
+        }
+    }
+
+    #[test]
     fn persistent_local_diagnostics_wait_for_the_next_scan_without_forcing_backoff() {
         let (_root, db) = outbox_db(&["a"]);
         let messages = [
             crate::sources::SOURCE_UNAVAILABLE,
             indexer::FOLDER_UNAVAILABLE,
             indexer::FOLDER_CHANGED,
+            crate::history::HISTORY_SIZE_ERROR,
+            crate::shared_skills::SHARED_FOLDER_IN_USE,
             crate::history::SESSION_SIZE_ERROR,
             crate::history::ANCESTOR_MISSING,
             crate::history::ANCESTOR_BOUNDARY_UNAVAILABLE,

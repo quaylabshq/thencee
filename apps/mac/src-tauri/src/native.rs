@@ -1373,7 +1373,7 @@ fn hook_project(
         (crate::projects::CAPTURE_ONLY, true),
     ] {
         let views = crate::worktrees::source_views(db, predicate)?;
-        let resolver = crate::worktrees::Resolver::new(&views, &home);
+        let resolver = crate::worktrees::Resolver::for_account(db, &views, &home)?;
         if let Some(route) = resolver.resolve(Path::new(cwd)) {
             if worktree_only && (route.observed.is_none() || capture_only) {
                 return Ok(None);

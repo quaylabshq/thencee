@@ -1714,7 +1714,8 @@ fn folder_in_use(db: &rusqlite::Connection, root: &Path) -> Result<bool> {
     // folder only. Same rule as worktree reconcile.
     let sources = crate::worktrees::active_sources(db)?;
     let home = crate::worktrees::home()?;
-    Ok(crate::worktrees::Resolver::new(&sources, &home)
+    let resolver = crate::worktrees::Resolver::for_account(db, &sources, &home)?;
+    Ok(resolver
         .resolve(root)
         .and_then(|route| {
             let source = Path::new(route.source["path"].as_str()?)

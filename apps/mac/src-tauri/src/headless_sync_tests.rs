@@ -994,6 +994,10 @@ fn a_session_without_dialogue_stays_local_and_does_not_block_the_next_upload() {
     let reopened = db::open().unwrap();
     crate::indexer::scan(&reopened, &f.project).unwrap();
     assert!(outbox().is_empty());
+    crate::governance::reset(&reopened, f.project["id"].as_str().unwrap(), &json!([])).unwrap();
+    assert!(crate::indexer::binding(&reopened, id).unwrap()["lastSeenHash"].is_null());
+    crate::indexer::scan(&reopened, &f.project).unwrap();
+    assert!(outbox().is_empty());
     let turn = json!({"type":"user","sessionId":native,"cwd":f.root,"message":{"role":"user","content":"Review the changes"}});
     fs::write(&path, crate::native::encode(&[metadata, turn])).unwrap();
     crate::indexer::scan(&reopened, &f.project).unwrap();
