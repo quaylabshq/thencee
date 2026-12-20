@@ -217,6 +217,15 @@ impl Host {
         let restored = local_resources::live_session(&db, &project, entry)?;
         let actual = mailbox::conversation(&restored.redacted_records, &self.native);
         let context = self.session_context(&db, &self.native)?;
+        // Directory reads also need the host mutex. Wait for a database writer
+        // before taking it, and store the snapshot and fork references together.
+        let save_snapshot = runtime.is_some() && source["livePreview"] == true;
+        let writer = (save_snapshot || fork)
+            .then(|| {
+                rusqlite::Transaction::new_unchecked(&db, rusqlite::TransactionBehavior::Immediate)
+            })
+            .transpose()
+            .map_err(|error| error.to_string())?;
         let mut state = self.lock()?;
         if state.room != transfer.room
             || state.ending
@@ -239,7 +248,7 @@ impl Host {
         }
         // A writer can briefly disappear during transfer. Keep its validated
         // snapshot for reopening and for checking the parent of a private fork.
-        if runtime.is_some() && source["livePreview"] == true {
+        if save_snapshot {
             let mut snapshot = source;
             snapshot.as_object_mut().unwrap().remove("livePreview");
             snapshot["resource"]["files"] = json!(restored.content.manifest());
@@ -249,7 +258,7 @@ impl Host {
                 [&self.resource, &self.scope.project, &snapshot.to_string()],
             ).map_err(|e| e.to_string())?;
         }
-        if fork {
+        let references = if fork {
             let runtime = runtime.as_ref().ok_or("Missing fork.")?;
             let mut refs = state.history.context.clone();
             let parent = json!(self.resource);
@@ -268,6 +277,14 @@ impl Host {
             // A parent may still be waiting for its first upload. Keep the
             // local link, but send only the sources that apply at review time.
             crate::session_forks::resolve_local_parents(&db, &self.source, &self.tool, &mut refs)?;
+            Some(refs)
+        } else {
+            None
+        };
+        if let Some(writer) = writer {
+            writer.commit().map_err(|error| error.to_string())?;
+        }
+        if let Some(refs) = references {
             state.history.context = refs;
         } else if let (Intent::Continue(Some(turn)), Some(joined)) = (intent, &runtime) {
             // The owner may have started another turn during the handoff.

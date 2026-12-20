@@ -52,7 +52,7 @@ pub(super) fn find(
                 if !file.file_type().is_file() {
                     continue;
                 }
-                let Some(("claude", id)) = transcript_id(file.path()) else {
+                let Some(id) = registry_id(file.path()) else {
                     continue;
                 };
                 if let Some(slot) = wanted.get_mut(id) {

@@ -419,7 +419,7 @@ fn segment_stamp_matches(path: &Path, before: &FileStamp, header_hash: &str) -> 
 
 const INDEXED_UUID_LENGTHS: [usize; 2] = [36, 32];
 
-fn candidate_uuids(name: &str) -> Vec<&str> {
+pub(crate) fn candidate_uuids(name: &str) -> Vec<&str> {
     let name = name.strip_suffix(".zst").unwrap_or(name);
     let Some(stem) = name.strip_suffix(".jsonl") else {
         return Vec::new();

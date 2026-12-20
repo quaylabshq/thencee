@@ -487,49 +487,50 @@ pub(super) fn invalidate(scope: &Scope, change: Change) {
     }
 }
 
-// The initial record may only describe transport. A later append can supply
-// the first usable message without creating a new file or changing the registry.
-fn transcript_id(path: &std::path::Path) -> Option<(&'static str, &str)> {
-    if path.extension()? != "jsonl" {
-        return None;
-    }
-    let stem = path.file_stem()?.to_str()?;
-    let (tool, id) = if stem.starts_with("rollout-") {
-        ("codex", stem.get(stem.len().checked_sub(36)?..)?)
-    } else {
-        ("claude", stem)
-    };
+fn registry_id(path: &std::path::Path) -> Option<&str> {
+    let id = path.file_name()?.to_str()?.strip_suffix(".jsonl")?;
     Uuid::parse_str(id).ok()?;
-    Some((tool, id))
+    Some(id)
 }
 
+// The initial record may only describe transport. A later append can supply
+// the first usable message without creating a new file or changing the registry.
 pub(super) fn appended(scope: &Scope, paths: &[PathBuf]) {
     let Some(job) = directories().get(scope).cloned() else {
         return;
     };
+    let mut refresh = false;
     for path in paths {
-        let Some((tool, id)) = transcript_id(path) else {
+        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
             continue;
         };
-        let (unresolved, known) = {
-            let state = state(&job);
-            (
-                state.missing.contains(&(tool.into(), id.into())),
-                state.providers.writers.contains(id),
-            )
+        let (tool, ids) = if name.starts_with("rollout-") && name.ends_with(".jsonl") {
+            // A segmented file can end with the segment UUID.
+            ("codex", crate::history::candidate_uuids(name))
+        } else if let Some(id) = registry_id(path) {
+            ("claude", vec![id])
+        } else {
+            continue;
         };
-        if unresolved {
-            state(&job)
-                .appended
-                .insert((tool.into(), id.into()), path.clone());
-            schedule(scope, job, Change::default());
-            return;
+        for id in ids {
+            let key = (tool.to_owned(), id.to_owned());
+            let known = {
+                let mut state = state(&job);
+                if state.missing.contains(&key) {
+                    state.appended.insert(key, path.clone());
+                    refresh = true;
+                    continue;
+                }
+                state.providers.writers.contains(id)
+            };
+            // Reopening an existing lock does not necessarily modify the file.
+            if tool == "codex" && !known && live_runtime::active(tool, id).unwrap_or(false) {
+                refresh = true;
+            }
         }
-        // Reopening an existing lock does not necessarily modify the file.
-        if tool == "codex" && !known && live_runtime::active(tool, id).unwrap_or(false) {
-            schedule(scope, job, Change::default());
-            return;
-        }
+    }
+    if refresh {
+        schedule(scope, job, Change::default());
     }
 }
 
@@ -831,7 +832,7 @@ mod tests {
         let _lock = lock_writer(&id);
         let home = native::codex_home()?.join("sessions");
         std::fs::create_dir_all(&home).unwrap();
-        let path = home.join(format!("rollout-{id}.jsonl"));
+        let path = home.join(format!("rollout-{id}_{}.jsonl", Uuid::new_v4()));
         let bytes = native::encode(&[
             json!({"type":"session_meta","payload":{"id":id,"cwd":tree,"source":"cli",
                 "instructions":"x".repeat(crate::history::MAX_ATTRIBUTION_PREFIX as usize)}}),
