@@ -163,23 +163,41 @@ pub fn snapshot(db: &rusqlite::Connection) -> Result<Value> {
         first
     };
     let draft = &saved["draft"];
-    let setup = if matches
-        && completed
-        && draft["deferred"] != true
-        && ["syncing", "retrying", "offline", "sync-error"]
-            .contains(&draft["step"].as_str().unwrap_or(""))
-    {
-        let visible = connected_setup(db, &saved)?;
-        if visible["selected"].as_array().is_some_and(Vec::is_empty) {
-            Value::Null
-        } else {
-            visible
-        }
+    let mut visible = if matches && completed && draft["deferred"] != true {
+        connected_setup(db, &saved)?
     } else {
         Value::Null
     };
-    let home = if matches && completed && draft["at"].is_string() && draft["deferred"] != true {
-        draft.clone()
+    // The Home badge reads the overall step as well as individual rows.
+    // Keep account errors and pending setup work on connected projects visible.
+    if visible["selected"] != draft["selected"]
+        && matches!(
+            visible["step"].as_str(),
+            Some("sync-error" | "syncing" | "retrying")
+        )
+        && !visible["error"].is_string()
+        && visible["projects"].as_array().is_some_and(|rows| {
+            rows.iter().all(|row| {
+                !visible["selected"]
+                    .as_array()
+                    .is_some_and(|paths| paths.contains(&row["path"]))
+                    || matches!(row["status"].as_str(), Some("synced" | "skipped"))
+            })
+        })
+    {
+        visible["step"] = json!("ready");
+    }
+    let setup = if matches!(
+        visible["step"].as_str(),
+        Some("syncing" | "retrying" | "offline" | "sync-error")
+    ) && !visible["selected"].as_array().is_some_and(Vec::is_empty)
+    {
+        visible.clone()
+    } else {
+        Value::Null
+    };
+    let home = if visible["at"].is_string() {
+        visible
     } else {
         Value::Null
     };
@@ -2037,6 +2055,26 @@ mod tests {
         let visible = connected_setup(&f.db, &saved).unwrap();
         assert_eq!(visible["projects"], json!([]));
         assert!(!pending_connections(&visible));
+        saved["draft"]["at"] = json!("welcome");
+        saved["draft"]["step"] = json!("sync-error");
+        write_draft_in(&f.db, &saved).unwrap();
+        let state = snapshot(&f.db).unwrap();
+        assert!(state["setup"].is_null());
+        assert_eq!(state["home"]["step"], "ready");
+        assert_eq!(state["home"]["projects"], json!([]));
+        let mut mixed = saved.clone();
+        mixed["draft"]["projects"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"path":"/active","status":"error"}));
+        mixed["draft"]["selected"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!("/active"));
+        write_draft_in(&f.db, &mixed).unwrap();
+        let state = snapshot(&f.db).unwrap();
+        assert_eq!(state["home"]["step"], "sync-error");
+        assert_eq!(state["setup"]["projects"][0]["path"], "/active");
         apply_share(&saved["draft"], "/chosen", id).unwrap();
         assert!(!projects::is_active(&f.db, id).unwrap());
         assert!(crate::private_cloud::onboarding_kinds(&f.db).unwrap()[id].is_null());
