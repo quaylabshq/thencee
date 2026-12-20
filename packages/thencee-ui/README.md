@@ -84,7 +84,7 @@ Import `@thencee/ui/index.css`, or import `@thencee/ui/fonts.css`, `@thencee/ui/
 | Error          | `[aria-invalid=true]`                                          |
 | Loading        | `[aria-busy=true]`                                             |
 
-A ghost button with a label never takes an icon; it is text only. With no fill at rest, an icon beside the label gives it the weight of a secondary button, and a disabled one nearly disappears. An action that needs an icon is secondary. An icon-only button (`.th-button--icon`) may be ghost, as dialog close and toolbar actions are. The app's Button calls ghost `tertiary`, and `bun run check:design-system` counts every labeled one that holds an icon as `ghost-icon`.
+A ghost button with a label never takes an icon; it is text only. With no fill at rest, an icon beside the label gives it the weight of a secondary button, and a disabled one nearly disappears. An action that needs an icon is secondary. An icon-only button (`.th-button--icon`) may be ghost, as dialog close and toolbar actions are. A menu row built on a button (`role="menuitem"`) is a menu item, so it keeps its icon. The app's Button calls ghost `tertiary`, and `bun run check:design-system` counts every labeled one that holds an icon as `ghost-icon`.
 
 The gallery shows every state at once with `data-force="hover"`, `data-force="active"`, or `data-force="focus"`. Use it only in the gallery.
 

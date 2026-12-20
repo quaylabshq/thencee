@@ -1,4 +1,4 @@
-import { FolderIcon, SearchIcon } from "lucide-react";
+import { FolderIcon } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 import { invoke } from "../platform/product-command.js";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -137,7 +137,6 @@ export function SourceFolders({
           variant="tertiary"
           onClick={() => run(selection.scan)}
         >
-          <SearchIcon size={16} />
           Scan parent folder
         </Button>
       </div>

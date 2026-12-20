@@ -518,9 +518,6 @@ export function ResourceIndex({
                 onClick={refreshLocal}
                 disabled={refreshing}
               >
-                <span className={refreshing ? "sync-activity-icon" : ""}>
-                  <Icon icon={RefreshCwIcon} size="sm" />
-                </span>
                 {refreshing ? "Checking…" : "Try again"}
               </Button>
             )}

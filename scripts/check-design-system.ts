@@ -146,6 +146,7 @@ const openingTag = /<([A-Za-z][\w.]*)/g;
 const ghostVariant = /\bvariant="(?:ghost|tertiary)"/;
 const ghostClass = /\bth-button--ghost\b/;
 const iconOnlyClass = /\bth-button--icon\b/;
+const menuItem = /\brole="menuitem"/;
 const lucideImport = /import\s*\{([^}]*)\}\s*from\s*["']lucide-react["']/g;
 const iconMark = "\0";
 
@@ -187,7 +188,8 @@ function labeledGhostIcons(text: string) {
         ? ghostVariant.test(tag)
         : ghostClass.test(tag) && !iconOnlyClass.test(tag);
     const close = text.indexOf(`</${name}>`, end);
-    if (!ghost || tag.endsWith("/>") || close < 0) continue;
+    if (!ghost || menuItem.test(tag) || tag.endsWith("/>") || close < 0)
+      continue;
 
     let children = "";
     let from = end;
@@ -265,7 +267,7 @@ const checks: Check[] = [
   {
     id: "ghost-icon",
     description:
-      "A ghost or tertiary button with a label takes no icon. Drop the icon, or make it secondary. Icon-only ghost buttons are fine.",
+      "A ghost or tertiary button with a label takes no icon. Drop the icon, or make it secondary. Icon-only ghost buttons and menu items are fine.",
     count: perFile(tsx, labeledGhostIcons),
   },
   {

@@ -1,5 +1,5 @@
 import React, { type MouseEvent } from "react";
-import { FileIcon, GitCompareIcon, PencilIcon } from "lucide-react";
+import { PencilIcon } from "lucide-react";
 import type { Inspection, ProjectResource as Resource } from "../../types.js";
 import { Button } from "../ui/button.js";
 import { Icon } from "../ui/icon.js";
@@ -281,7 +281,6 @@ export function EditorActions({
           aria-pressed={view.changes}
           onClick={() => view.setChanges((value) => !value)}
         >
-          <Icon icon={view.changes ? FileIcon : GitCompareIcon} />
           {view.changes ? "Show content" : "View changes"}
         </Button>
       )}

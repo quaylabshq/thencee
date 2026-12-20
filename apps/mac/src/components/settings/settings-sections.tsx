@@ -4,7 +4,6 @@ import {
   FolderSearchIcon,
   GitMergeIcon,
   LinkIcon,
-  PlusIcon,
   TrashIcon,
   UnplugIcon,
   XIcon,
@@ -491,7 +490,6 @@ export function SettingsFolder({
                   disabled={busy}
                   onClick={onConnect}
                 >
-                  <Icon icon={PlusIcon} />
                   <span className="settings-add-folder-label">Add Folder</span>
                 </Button>
               </div>
