@@ -468,7 +468,7 @@ export function SyncMenu({
           ) : (
             <>
               <ChipGlyph indicator={chip.indicator} />
-              <span className="sync-status-label">{chip.label}</span>
+              <span>{chip.label}</span>
               {chip.count > 0 && (
                 <span className="sync-status-count" aria-hidden="true">
                   {chip.count > 99 ? "99+" : chip.count}

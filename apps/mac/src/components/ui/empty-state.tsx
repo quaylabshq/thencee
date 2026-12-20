@@ -44,7 +44,7 @@ export function EmptyState({
           <Icon icon={icon} variant="secondary" />
         </span>
       )}
-      <div className="empty-state-copy" role={announce ? "status" : undefined}>
+      <div role={announce ? "status" : undefined}>
         <Heading className="empty-state-title">{title}</Heading>
         {description && (
           <p className="empty-state-description">{description}</p>

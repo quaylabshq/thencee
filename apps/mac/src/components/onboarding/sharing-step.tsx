@@ -256,7 +256,7 @@ function Types({
             </span>
             <span className="ob-share__label">{label}</span>
             {only ? (
-              <span className="ob-chooser ob-chooser--one">
+              <span className="ob-chooser">
                 <span className="ob-chooser__option" data-chosen>
                   {React.createElement(places[only].icon, {
                     size: 12,

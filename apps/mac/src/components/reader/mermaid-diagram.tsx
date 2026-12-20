@@ -39,7 +39,7 @@ export function MermaidDiagram({
       />
     );
   return (
-    <div className="mermaid-fallback">
+    <div>
       {current?.failed ? (
         <>
           <p className="mermaid-status" role="status">

@@ -104,13 +104,7 @@ function ProjectOption({
         <FolderIcon size={16} aria-hidden="true" />
         <span>{projectLabel(project)}</span>
         {recent && <small className="project-menu-recent">Last opened</small>}
-        {selected && (
-          <CheckIcon
-            className="project-menu-selected"
-            size={16}
-            aria-hidden="true"
-          />
-        )}
+        {selected && <CheckIcon size={16} aria-hidden="true" />}
       </button>
     </ItemContextMenu>
   );

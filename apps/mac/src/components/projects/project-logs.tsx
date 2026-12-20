@@ -141,7 +141,7 @@ export function ProjectLogs({ call }: { call: ProjectCall }) {
       {!busy && !error && !next && items.length === 0 && (
         <p>No activity recorded yet.</p>
       )}
-      <div className="management-log-list">
+      <div>
         {items.map((entry) => (
           <article key={entry.id} className="management-log-entry">
             <HistoryIcon size={16} aria-hidden="true" />

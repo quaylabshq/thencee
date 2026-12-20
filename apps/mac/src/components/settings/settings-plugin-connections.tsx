@@ -252,12 +252,7 @@ export function SettingsPluginConnections({ state }: { state: Snapshot }) {
               </Skeleton>
             )}
           </div>
-          <Button
-            className="connector-action-button"
-            size="sm"
-            disabled={checking}
-            onClick={() => check.current()}
-          >
+          <Button size="sm" disabled={checking} onClick={() => check.current()}>
             {checking ? "Checking…" : "Check connection"}
           </Button>
         </div>
@@ -343,7 +338,6 @@ export function SettingsPluginConnections({ state }: { state: Snapshot }) {
           </ol>
         </div>
         <Button
-          className="connector-action-button"
           size="sm"
           onClick={() => {
             setSetupError("");

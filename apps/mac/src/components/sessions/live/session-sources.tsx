@@ -185,7 +185,7 @@ function FileSource({
   const [expanded, expand] = useState(false);
   const split = path.lastIndexOf("/");
   return (
-    <div className="live-file">
+    <div>
       <div className="live-file-head">
         <button
           type="button"

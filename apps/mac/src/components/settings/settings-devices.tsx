@@ -37,7 +37,7 @@ export function DeviceRows({
   localHardwareFamily?: string | null;
 }) {
   return (
-    <ul className="settings-group settings-device-list">
+    <ul className="settings-group">
       {devices.map((device) => {
         const family =
           device.id === deviceId && families.has(localHardwareFamily ?? "")

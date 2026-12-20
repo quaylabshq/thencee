@@ -305,7 +305,6 @@ export function RepositoryRecovery({
                   primary !== "Choose folder" && (
                     <Button
                       size="sm"
-                      className="repository-source-options"
                       aria-label="Change folder"
                       disabled={busy}
                       onClick={() => void run(chooseFolder)}

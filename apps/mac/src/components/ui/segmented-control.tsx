@@ -32,7 +32,6 @@ export function SegmentedControl<T extends string>({
           key={option.value}
           size="sm"
           variant="tertiary"
-          className="segmented-control-option"
           aria-pressed={value === option.value}
           disabled={disabled}
           onClick={() => onChange(option.value)}

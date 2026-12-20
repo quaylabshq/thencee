@@ -127,11 +127,7 @@ export function SettingsHostedConnections({ state }: { state: Snapshot }) {
           <p>Assistants appear here once they sign in through Hosted MCP.</p>
         </div>
         {manageUrl && (
-          <Button
-            className="connector-action-button"
-            size="sm"
-            onClick={() => manage(manageUrl)}
-          >
+          <Button size="sm" onClick={() => manage(manageUrl)}>
             Manage
             <Icon icon={ExternalLinkIcon} />
           </Button>

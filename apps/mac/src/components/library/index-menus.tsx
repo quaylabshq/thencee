@@ -166,7 +166,7 @@ export function ActiveFilters({
         return (
           <span key={category.id} className="index-filter-chip">
             <category.icon size={12} aria-hidden="true" />
-            <span className="index-filter-chip-name">{category.label}</span>
+            <span>{category.label}</span>
             <span className="index-filter-chip-value" title={values}>
               {values}
             </span>

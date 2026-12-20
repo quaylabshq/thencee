@@ -597,7 +597,6 @@ export function SettingsPluginUpdates({ service }: { service?: string }) {
         </span>
         {entry.removable && status !== "default_profile_required" && (
           <Button
-            className="connector-action-button"
             size="sm"
             disabled={pending !== null || failed === "check"}
             aria-label={
@@ -613,7 +612,6 @@ export function SettingsPluginUpdates({ service }: { service?: string }) {
         )}
         {(status === "not_installed" || status === "install_error") && (
           <Button
-            className="connector-action-button"
             size="sm"
             disabled={pending !== null || failed === "check"}
             aria-label={
@@ -657,7 +655,6 @@ export function SettingsPluginUpdates({ service }: { service?: string }) {
           </p>
         </div>
         <Button
-          className="connector-action-button"
           size="sm"
           disabled={
             pending !== null ||
@@ -727,7 +724,6 @@ export function SettingsPluginUpdates({ service }: { service?: string }) {
           >
             <p role="status">{signOutNotices[host]}</p>
             <Button
-              className="connector-action-button"
               size="sm"
               aria-label={`Done signing ${hostNames[host]} out of Thencee`}
               onClick={() => void dismissSignOut(host)}

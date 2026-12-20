@@ -176,7 +176,7 @@ export function SessionDetail({
       shell={{
         layout,
         label: "Session",
-        className: "resource-detail--session session-view",
+        className: "session-view",
         resource: resource.deleted ? undefined : resource,
         file: view.file,
         sessionSelection,

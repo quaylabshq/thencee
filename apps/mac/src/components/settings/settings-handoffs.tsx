@@ -37,10 +37,7 @@ interface ScopedHandoffs {
 
 function HandoffsSkeleton() {
   return (
-    <div
-      className="settings-group settings-handoff-skeleton"
-      aria-hidden="true"
-    >
+    <div className="settings-group" aria-hidden="true">
       <div className="settings-handoff-row">
         <div className="settings-handoff-summary">
           <span className="settings-handoff-skeleton-title" />
@@ -90,7 +87,7 @@ function HandoffRows({
   onRevoke: (handoff: ActiveHandoff) => void;
 }) {
   return (
-    <ul className="settings-group settings-handoff-list">
+    <ul className="settings-group">
       {handoffs.map((handoff) => {
         const title = handoff.title?.trim() || "Untitled session";
         const meta = handoffMeta(handoff);

@@ -194,7 +194,7 @@ function ReviewSection({
                 row.onOpen();
               }}
             >
-              <th scope="row" className="resource-table-title">
+              <th scope="row">
                 <div className="resource-table-title-content">
                   <row.icon
                     className="review-kind"
