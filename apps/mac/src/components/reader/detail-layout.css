@@ -235,14 +235,9 @@
 .detail-toolbar .segmented-control .ui-button[aria-pressed="true"] {
   color: var(--text-primary);
 }
-.detail-toolbar .segmented-control .ui-button:disabled {
-  color: var(--text-disabled);
-}
-.detail-toolbar[data-unavailable] .segmented-control .ui-button:disabled {
-  background: transparent;
-}
 .detail-toolbar[data-forced-markdown] .segmented-control .ui-button:disabled {
   color: var(--text-primary);
+  opacity: 1;
 }
 .detail-toolbar[data-forced-markdown]
   .segmented-control
@@ -810,9 +805,6 @@
 }
 .review-drawer--empty .review-header {
   padding-block: 16px;
-}
-.review-header .ui-icon-button:disabled {
-  background: var(--surface-tertiary);
 }
 .review-drawer--empty .review-body {
   padding: 0;

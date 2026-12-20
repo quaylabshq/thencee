@@ -1552,7 +1552,7 @@
   font-size: 14px;
 }
 .permission-select-trigger:disabled {
-  opacity: 0.5;
+  opacity: var(--opacity-disabled);
   cursor: default;
 }
 .permission-select-menu {

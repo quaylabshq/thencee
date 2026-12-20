@@ -448,14 +448,9 @@
     background: var(--state-pressed);
   }
   .ui-button:disabled {
-    color: var(--text-disabled);
-    background: var(--surface-tertiary);
-    box-shadow: none;
+    opacity: var(--opacity-disabled);
     transform: none;
     cursor: not-allowed;
-  }
-  .ui-button--tertiary:disabled {
-    background: transparent;
   }
   .ui-button:focus-visible {
     outline: var(--focus-width) solid var(--border-focus);

@@ -296,7 +296,7 @@ button.ob-invite__project {
   color: var(--text-on-solid);
 }
 .ob-invite__send:disabled {
-  opacity: 0.4;
+  opacity: var(--opacity-disabled);
   cursor: default;
 }
 .ob-invite__sending {

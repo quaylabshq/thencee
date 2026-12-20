@@ -502,10 +502,6 @@ main[data-inbox] .workspace-header .sync-status-count {
   @apply ml-auto shrink-0;
 }
 
-.inbox-reply-actions > .ui-button:disabled {
-  @apply border border-edge bg-content text-muted opacity-100;
-}
-
 .inbox-image-picker {
   @apply grid min-w-0 justify-items-start gap-2;
 }
