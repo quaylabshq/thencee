@@ -211,8 +211,7 @@ export function QueuedUploadReview({
         <h3>{preview?.title ?? title}</h3>
         {stale ? (
           <p role="alert">
-            This item or account changed. Close this review and open the upload
-            again.
+            This item or account changed. Close and open the upload again.
           </p>
         ) : (
           <>

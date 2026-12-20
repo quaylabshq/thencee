@@ -239,9 +239,8 @@ export function RepositoryRecovery({
         ? "Waiting for a project owner to confirm this repository."
         : "Ask a project owner to confirm this repository. They’ll see its GitHub name.";
     if (confirm)
-      return "Use this repository for the existing source? It will keep its shared history and queued changes.";
-    if (share)
-      return "Linking shares the repository name with the project and keeps its history.";
+      return "Use this repository for the existing source? It keeps its history and queued changes.";
+    if (share) return "Linking shares the repository name with the project.";
     if (state === "different")
       return (
         verification?.message ??
@@ -250,8 +249,7 @@ export function RepositoryRecovery({
     if (state === "needs-owner")
       return "Choose a matching folder or update the server to confirm a move.";
     if (signIn) return "Sign in to GitHub to connect this folder.";
-    if (checkAccess)
-      return "Allow access on GitHub. We’ll resume when you return.";
+    if (checkAccess) return "Allow access on GitHub, then come back.";
     if (state === "unavailable")
       return "Couldn’t verify this folder. Try again.";
     return "";

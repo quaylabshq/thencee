@@ -399,7 +399,7 @@ test("archiving asks first, names what restoring won’t bring back, and Cancel 
   await archive();
   const confirm = page.getByRole("dialog", { name: "Archive Website?" });
   await expect(confirm).toContainText(
-    "Pending invites and public links will be removed and won’t come back if you restore.",
+    "Pending invites and public links are removed for good.",
   );
   await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(confirm).toHaveCount(0);
