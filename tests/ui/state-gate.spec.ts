@@ -275,7 +275,7 @@ test("automatic sharing waits for the upgraded account to acknowledge file paths
   const dialog = page.getByRole("dialog", {
     name: "File paths in automatic sharing",
   });
-  await expect(dialog.getByText(/project-relative file paths/)).toBeVisible();
+  await expect(dialog.getByText(/project file paths/)).toBeVisible();
   await dialog.getByRole("button", { name: "Later" }).click();
   await expect(dialog).toHaveCount(0);
   const noticePending = () =>

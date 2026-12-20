@@ -143,7 +143,7 @@ export function ArtifactLinkDialog({
       setNotice("Link copied.");
       setError("");
     } catch {
-      setError("Couldn’t copy the link. Select it and copy it manually.");
+      setError("Couldn’t copy the link. Select it and copy it.");
     }
   };
   return (

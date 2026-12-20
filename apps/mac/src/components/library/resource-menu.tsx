@@ -1543,8 +1543,7 @@ function ResourceCommandDialog({
       >
         {stale && (
           <p role="alert">
-            This item or account changed. Close this review and open the item’s
-            actions again.
+            This item or account changed. Close and open its actions again.
           </p>
         )}
         {error && <p role="alert">{error}</p>}

@@ -556,8 +556,7 @@ export function ShareDialog({
             </label>
             {toolsNudge === "treatment" && (
               <p className="share-dialog-scope-note" id={toolDetailsId}>
-                Turn this on to share tool calls, their inputs, and their
-                results with your team.
+                Shares tool calls with their inputs and results.
               </p>
             )}
           </>

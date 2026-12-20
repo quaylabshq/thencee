@@ -233,7 +233,7 @@ export function ProjectInviteDialog({
                 value={email}
                 disabled={busy}
                 onChange={(event) => setEmail(event.target.value)}
-                hint="They’ll sign in with this address. Expires in 24 hours."
+                hint="They sign in with this address. Expires in 24 hours."
               />
               {roleField}
             </>
@@ -241,7 +241,7 @@ export function ProjectInviteDialog({
             <>
               <p>
                 {emailAvailable
-                  ? "Anyone with the link can join once. Expires in 24 hours."
+                  ? "Works once. Expires in 24 hours."
                   : "Email is unavailable. Share a one-use link that expires in 24 hours."}
               </p>
               {roleField}

@@ -63,9 +63,8 @@ export function SessionFilesNotice({
       }
     >
       <p>
-        Automatic session sharing will include project-relative file paths that
-        teammates can see. Conversation sync continues while this notice is
-        pending.
+        Automatically shared sessions include project file paths, which
+        teammates can see. Sharing continues either way.
       </p>
     </Modal>
   );
