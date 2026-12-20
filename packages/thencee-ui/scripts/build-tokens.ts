@@ -69,6 +69,7 @@ function fixed() {
     row,
     curveInset,
     radius,
+    fieldRadius,
     motion,
   } = foundations;
   return [
@@ -108,6 +109,8 @@ function fixed() {
     ...Object.entries(radiusRoles).map(
       ([role, { step }]) => `--radius-${role}: var(--radius-${step});`,
     ),
+    `--radius-field: ${px(fieldRadius)};`,
+    "--radius-field-inset: calc(var(--radius-field) - var(--space-1));",
     `--duration-fast: ${motion.fast}ms;`,
     `--duration-base: ${motion.base}ms;`,
     `--duration-slow: ${motion.slow}ms;`,
