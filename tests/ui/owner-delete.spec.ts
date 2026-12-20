@@ -31,12 +31,19 @@ test("Settings lists active and disconnected projects and can reconnect on this 
     name: "Select project",
     exact: true,
   });
+  const openSettings = page.getByRole("button", {
+    name: "Settings",
+    exact: true,
+  });
+  await page.keyboard.press("Escape");
   await picker.click();
   await expect(
     page.getByRole("option", { name: "Notes", exact: true }),
   ).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(picker).toBeFocused();
+  await openSettings.click();
+  await projects.click();
 
   await disabled
     .getByRole("button", { name: "Reconnect", exact: true })
@@ -46,11 +53,14 @@ test("Settings lists active and disconnected projects and can reconnect on this 
   await expect(
     settings.getByRole("heading", { name: "Projects", exact: true }),
   ).toBeFocused();
+  await page.keyboard.press("Escape");
   await picker.click();
   await expect(
     page.getByRole("option", { name: "Notes", exact: true }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
+  await openSettings.click();
+  await projects.click();
   await active
     .getByRole("listitem")
     .filter({ hasText: "Notes" })
@@ -62,6 +72,8 @@ test("Settings lists active and disconnected projects and can reconnect on this 
   await expect(
     settings.getByRole("button", { name: "Leave project", exact: true }),
   ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
   await expect(picker).toContainText("Orka");
   expect(
     (await settingsCalls(page)).find((call) => call.args.action === "show")
@@ -235,12 +247,15 @@ test("account recovery remains reachable without active projects", async ({
     name: "Select project",
     exact: true,
   });
+  await page.keyboard.press("Escape");
   await expect(picker).toBeDisabled();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   await projects.click();
   const recent = settings.getByRole("region", { name: "Recently deleted" });
   await expect(recent).toContainText("Owned project");
   await recent.getByRole("button", { name: "Restore", exact: true }).click();
   await expect(recent).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await expect(picker).toBeEnabled();
 });
 
@@ -276,8 +291,8 @@ test("account recovery is independent of selected project role and fits long nam
     expect(box!.x + box!.width).toBeLessThanOrEqual(bounds!.x + bounds!.width);
   }
   const deadline = await recent.getByText(/Restorable until/).boundingBox();
-  expect(deadline!.y + deadline!.height).toBeLessThanOrEqual(
-    (await restore.boundingBox())!.y,
+  expect(deadline!.x + deadline!.width).toBeLessThanOrEqual(
+    (await restore.boundingBox())!.x,
   );
 });
 

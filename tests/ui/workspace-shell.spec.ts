@@ -384,8 +384,9 @@ test("project menu keeps project selection, keyboard navigation and focus intact
   await expect(project).toBeFocused();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(
-    page.getByRole("region", { name: "Settings", exact: true }),
+    page.getByRole("dialog", { name: "Settings", exact: true }),
   ).toBeVisible();
+  await page.keyboard.press("Escape");
   const sync = page.locator(".workspace-header .sync-status");
   await expect(sync).toContainText("Up to date");
   await sync.click();

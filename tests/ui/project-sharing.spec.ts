@@ -524,7 +524,7 @@ for (const browserInvites of [true, false]) {
   }) => {
     await fixture(page, false, browserInvites);
     await page.getByRole("button", { name: "Settings", exact: true }).click();
-    const settings = page.getByRole("region", {
+    const settings = page.getByRole("dialog", {
       name: "Settings",
       exact: true,
     });

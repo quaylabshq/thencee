@@ -14,7 +14,7 @@ async function projectMenu(page: Page, name: string) {
 test("project option context menus target the clicked project without selecting it", async ({
   page,
 }) => {
-  await settingsFixture(page);
+  await settingsFixture(page, { openSettings: false });
   const picker = page.getByRole("combobox", {
     name: "Select project",
     exact: true,
@@ -47,6 +47,7 @@ test("project option context menus target the clicked project without selecting 
   await expect(
     page.getByRole("textbox", { name: "Project name", exact: true }),
   ).toHaveValue("Website");
+  await page.keyboard.press("Escape");
   await expect(picker).toContainText("Orka");
 });
 
@@ -57,6 +58,7 @@ test("Source folders opens at its section from Profile and from General", async 
   const settings = await settingsFixture(page);
   await settings.getByRole("button", { name: "Profile", exact: true }).click();
   for (const project of ["Website", "Orka"]) {
+    await page.keyboard.press("Escape");
     const menu = await projectMenu(page, project);
     await menu.getByRole("menuitem", { name: "Source folders…" }).click();
     await expect(
@@ -69,35 +71,6 @@ test("Source folders opens at its section from Profile and from General", async 
     await expect(target).toBeFocused();
     await expect(target).toBeInViewport();
   }
-});
-
-test("the Source folders shortcut preserves drafts through Stay and focuses the target after Discard", async ({
-  page,
-}) => {
-  const settings = await settingsFixture(page);
-  const name = settings.getByRole("textbox", {
-    name: "Project name",
-    exact: true,
-  });
-  await name.fill("Unsaved Orka name");
-  const menu = await projectMenu(page, "Website");
-  await menu.getByRole("menuitem", { name: "Source folders…" }).press("Enter");
-  const guard = page.getByRole("dialog", { name: "Save your changes?" });
-  await guard.getByRole("button", { name: "Stay", exact: true }).press("Enter");
-  await expect(name).toHaveValue("Unsaved Orka name");
-  await expect(
-    page.getByRole("combobox", { name: "Select project", exact: true }),
-  ).toBeFocused();
-
-  const retry = await projectMenu(page, "Website");
-  await retry.getByRole("menuitem", { name: "Source folders…" }).press("Enter");
-  await guard
-    .getByRole("button", { name: "Discard", exact: true })
-    .press("Enter");
-  await expect(name).toHaveValue("Website");
-  await expect(
-    settings.getByRole("heading", { name: "Source Folder" }),
-  ).toBeFocused();
 });
 
 test("source context and ellipsis menus share actions and bind native reveal to the chosen source", async ({
@@ -201,40 +174,6 @@ test("source context and ellipsis menus share actions and bind native reveal to 
   ).toBeVisible();
 });
 
-test("project context navigation preserves a settings draft until explicitly discarded", async ({
-  page,
-}) => {
-  const settings = await settingsFixture(page);
-  const name = settings.getByRole("textbox", {
-    name: "Project name",
-    exact: true,
-  });
-  await name.fill("Unsaved Orka name");
-  const menu = await projectMenu(page, "Website");
-  await menu
-    .getByRole("menuitem", { name: "Project settings…", exact: true })
-    .click();
-  const guard = page.getByRole("dialog", {
-    name: "Save your changes?",
-    exact: true,
-  });
-  await expect(guard).toBeVisible();
-  await guard.getByRole("button", { name: "Stay", exact: true }).click();
-  await expect(name).toHaveValue("Unsaved Orka name");
-  await expect(
-    page.getByRole("combobox", { name: "Select project", exact: true }),
-  ).toContainText("Orka");
-  const retryMenu = await projectMenu(page, "Website");
-  await retryMenu
-    .getByRole("menuitem", { name: "Project settings…", exact: true })
-    .click();
-  await guard.getByRole("button", { name: "Discard", exact: true }).click();
-  await expect(name).toHaveValue("Website");
-  expect(
-    (await settingsCalls(page)).some((call) => call.args.action === "rename"),
-  ).toBe(false);
-});
-
 test("sharing autosave and a guarded rename both target the original project", async ({
   page,
 }) => {
@@ -257,13 +196,15 @@ test("sharing autosave and a guarded rename both target the original project", a
   ).toBeDisabled();
   await name.fill("Renamed workspace");
 
-  const menu = await projectMenu(page, "Website");
-  await menu.getByRole("menuitem", { name: "Members…", exact: true }).click();
+  await page.keyboard.press("Escape");
   const guard = page.getByRole("dialog", {
     name: "Save your changes?",
     exact: true,
   });
   await guard.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(settings).toHaveCount(0);
+  const menu = await projectMenu(page, "Website");
+  await menu.getByRole("menuitem", { name: "Members…", exact: true }).click();
   await expect(
     settings.getByRole("heading", { name: "Members", exact: true }),
   ).toBeVisible();
@@ -288,6 +229,7 @@ test("sharing autosave and a guarded rename both target the original project", a
   await settings.getByRole("button", { name: "General", exact: true }).click();
   await expect(name).toHaveValue("Website");
   await expect(sessions).toContainText("Only when asked");
+  await page.keyboard.press("Escape");
   await expect(
     page.getByRole("combobox", { name: "Select project", exact: true }),
   ).toContainText("Renamed workspace");
@@ -459,6 +401,7 @@ test("archiving from the picker removes the option until an owner restores it in
   await expect(archived).toContainText("Website");
   await archived.getByRole("button", { name: "Restore", exact: true }).click();
   await expect(archived).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await expect(picker).toContainText("Orka");
   await picker.click();
   await expect(
@@ -594,98 +537,4 @@ test("project deletion from the selected picker respects service compatibility",
   await expect(
     dialog.getByRole("button", { name: "Delete project", exact: true }),
   ).toBeDisabled();
-});
-
-test("archiving from the picker respects the unsaved settings guard", async ({
-  page,
-}) => {
-  const settings = await settingsFixture(page);
-  const name = settings.getByRole("textbox", {
-    name: "Project name",
-    exact: true,
-  });
-  await name.fill("Unsaved project name");
-  const menu = await projectMenu(page, "Orka");
-  await menu
-    .getByRole("menuitem", { name: "Archive project", exact: true })
-    .click();
-  await page
-    .getByRole("dialog", { name: "Save your changes?" })
-    .getByRole("button", { name: "Stay" })
-    .click();
-  await expect(name).toHaveValue("Unsaved project name");
-  expect(
-    (await settingsCalls(page)).some((call) => call.args.action === "archive"),
-  ).toBe(false);
-
-  await (
-    await projectMenu(page, "Orka")
-  )
-    .getByRole("menuitem", { name: "Archive project", exact: true })
-    .click();
-  await page
-    .getByRole("dialog", { name: "Save your changes?" })
-    .getByRole("button", { name: "Save", exact: true })
-    .click();
-  await page
-    .getByRole("dialog", { name: "Archive project?" })
-    .getByRole("button", { name: "Archive project", exact: true })
-    .click();
-  await expect(
-    page.getByText("Project archived", { exact: true }),
-  ).toBeVisible();
-  const calls = await settingsCalls(page);
-  expect(
-    calls
-      .filter((call) => ["rename", "archive"].includes(call.args.action))
-      .map((call) => call.args),
-  ).toMatchObject([
-    { action: "rename", input: { projectId: "one", expectedRevision: 1 } },
-    { action: "archive", input: { projectId: "one", expectedRevision: 2 } },
-  ]);
-});
-
-test("keyboard focus follows the choice made in the settings guard for delete", async ({
-  page,
-}) => {
-  const settings = await settingsFixture(page, { websiteRole: "owner" });
-  const picker = page.getByRole("combobox", { name: "Select project" });
-  const name = settings.getByRole("textbox", {
-    name: "Project name",
-    exact: true,
-  });
-  await name.fill("Unsaved project name");
-  const guard = page.getByRole("dialog", { name: "Save your changes?" });
-
-  const openGuard = async (fromRow: boolean) => {
-    if (fromRow) await picker.press("End");
-    const target = fromRow
-      ? page.getByRole("option", { name: "Website", exact: true })
-      : picker;
-    await target.press("Shift+F10");
-    await page
-      .getByRole("menuitem", { name: "Delete project…" })
-      .press("Enter");
-  };
-  for (const fromRow of [false, true]) {
-    await openGuard(fromRow);
-    await guard
-      .getByRole("button", { name: "Stay", exact: true })
-      .press("Enter");
-    await expect(guard).toHaveCount(0);
-    await expect(picker).toBeFocused();
-    await expect(name).toHaveValue("Unsaved project name");
-  }
-
-  await openGuard(true);
-  await guard.getByRole("button", { name: "Save", exact: true }).press("Enter");
-  const dialog = page.getByRole("dialog", { name: "Delete project?" });
-  const confirmation = dialog.getByRole("textbox", { name: "Project name" });
-  await expect(confirmation).toBeFocused();
-  await page.keyboard.type("Website", { delay: 35 });
-  await expect(confirmation).toHaveValue("Website");
-  await expect(confirmation).toBeFocused();
-  expect(
-    (await settingsCalls(page)).some((call) => call.args.action === "delete"),
-  ).toBe(false);
 });

@@ -53,6 +53,7 @@ test("the expanded sidebar shows the compact update card in Settings and across 
   const sidebar = page.locator(".sidebar");
   const review = sidebar.getByRole("region", { name: "Available update" });
   await expect(settings).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(review).toBeVisible();
   await expect(
     review.getByText("Thencee v0.3.1", { exact: true }),
@@ -115,6 +116,7 @@ test("the collapsed sidebar anchors the review beside its icon and shows install
     update: available,
     updateInstallError: "The download could not be verified.",
   });
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
   const trigger = page.getByRole("button", { name: "Update available" });
   await trigger.click();
@@ -158,6 +160,7 @@ test("an update shows download progress, verification, restart, and a retry afte
     updateInstallError:
       "Quit Thencee and finish any running sync, then try again.",
   });
+  await page.keyboard.press("Escape");
   const review = page.getByRole("region", { name: "Available update" });
   await review.getByRole("button", { name: "Update and Restart" }).click();
   await expect(review.getByRole("status")).toHaveText("Preparing update…");
@@ -313,24 +316,29 @@ test("early access is labeled and cleared when the release is no longer offered"
   await settings.getByRole("button", { name: "Updates", exact: true }).click();
   const review = page.getByRole("region", { name: "Available update" });
   const panel = updatesPanel(page);
+  await expect(panel.getByText(/^Early access update/)).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(
     review.getByText("Early access update", { exact: true }),
   ).toBeVisible();
-  await expect(panel.getByText(/^Early access update/)).toBeVisible();
   await page.screenshot({
     path: info.outputPath("early-access-update.png"),
     animations: "disabled",
   });
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await settings.getByRole("button", { name: "Updates", exact: true }).click();
   await page.evaluate(() => {
     (window as any).settingsControls.update = { installedVersion: "0.3.0" };
   });
   await panel
     .getByRole("button", { name: "Check for Updates", exact: true })
     .click();
-  await expect(review).toHaveCount(0);
   await expect(
     panel.getByText("Thencee is up to date", { exact: true }),
   ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
+  await expect(review).toHaveCount(0);
 });
 
 test("an installed release keeps its verified notes without offering an installation", async ({
@@ -387,6 +395,7 @@ for (const failure of ["native status", "bridge rejection"] as const)
       panel.getByText("Thencee 0.3.1 is available", { exact: true }),
     ).toBeVisible();
     await expect(panel.getByRole("alert")).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await expect(
       page.getByRole("region", { name: "Available update" }),
     ).toBeVisible();
@@ -414,6 +423,7 @@ test("the app-menu action opens Updates and checks immediately from the workspac
   page,
 }) => {
   await settingsFixture(page);
+  await page.keyboard.press("Escape");
   await page
     .locator(".sidebar")
     .getByRole("button", { name: "Home", exact: true })
@@ -528,12 +538,13 @@ test("Settings and sidebar share installation progress across navigation", async
     panel.getByText("Downloading… 42%", { exact: true }),
   ).toBeVisible();
   await expect(panel.getByRole("progressbar")).toHaveAttribute("value", "42");
-  await settings.getByRole("button", { name: "Devices", exact: true }).click();
+  await page.keyboard.press("Escape");
   const review = page.getByRole("region", { name: "Available update" });
   await expect(review.getByRole("status")).toHaveText("Downloading… 42%");
   await expect(
     review.getByRole("button", { name: "Updating…", exact: true }),
   ).toBeDisabled();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   await settings.getByRole("button", { name: "Updates", exact: true }).click();
   await expect(panel.getByRole("progressbar")).toHaveAttribute("value", "42");
   expect(

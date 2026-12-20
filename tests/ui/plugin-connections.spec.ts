@@ -278,7 +278,7 @@ test("a verified first connection opens consent from Home", async ({
   await confirmation.getByRole("button", { name: "Close connection" }).click();
   await expect(confirmation).toHaveCount(0);
   await expect(
-    page.getByRole("region", { name: "Settings", exact: true }),
+    page.getByRole("dialog", { name: "Settings", exact: true }),
   ).toHaveCount(0);
   await expect(page.locator("[data-orka-toast]")).toHaveCount(0);
 });

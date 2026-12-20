@@ -116,14 +116,11 @@ test("reports every committed settings change, including two in the same visit",
   ).length;
   await page.keyboard.press("Escape");
   await expect(settings).toBeHidden();
-  await expect
-    .poll(
-      async () =>
-        (await usageSignals(page)).filter((event) => event.includes("_viewed"))
-          .length,
-    )
-    .toBeGreaterThan(screenCount);
-  expect(await settingsSaveCount(page)).toBe(2);
+  expect(
+    (await usageSignals(page)).filter((event) => event.includes("_viewed"))
+      .length,
+  ).toBe(screenCount);
+  await expect.poll(() => settingsSaveCount(page)).toBe(2);
 
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await settings
@@ -1453,9 +1450,9 @@ for (const [width, height] of [
         await expect(
           settings.getByRole("list").getByText("This Mac", { exact: true }),
         ).toBeVisible();
-      await expect(settings.locator('[aria-hidden="true"][inert]')).toHaveCount(
-        0,
-      );
+      await expect(
+        settings.locator('.settings-panel [aria-hidden="true"][inert]'),
+      ).toHaveCount(0);
       if (initialPermissionGeometry) {
         const loadedTitle = await settings
           .getByRole("heading", { name: "Permissions", exact: true })
@@ -1513,7 +1510,7 @@ for (const [width, height] of [
       ).toBeLessThanOrEqual(width);
     }
     expect(
-      (await new AxeBuilder({ page }).include(".settings-workspace").analyze())
+      (await new AxeBuilder({ page }).include(".settings-frame").analyze())
         .violations,
     ).toEqual([]);
     const diagnostic = await settingsFixture(page, {
@@ -1533,7 +1530,7 @@ for (const [width, height] of [
         ),
       });
       await expect(
-        diagnostic.locator('[aria-hidden="true"][inert]'),
+        diagnostic.locator('.settings-panel [aria-hidden="true"][inert]'),
       ).toHaveCount(0);
       await page.screenshot({
         path: info.outputPath(`debug-${section.toLowerCase()}-${width}.png`),
@@ -1637,10 +1634,14 @@ test("delayed policy responses cannot grant Owner controls in a different projec
 }) => {
   const settings = await settingsFixture(page, { delay: 700 });
   await button(settings, "Permissions").click();
-  await page
-    .getByRole("combobox", { name: "Select project", exact: true })
+  await button(settings, "Projects").click();
+  await settings
+    .getByRole("region", { name: "Active projects" })
+    .getByRole("listitem")
+    .filter({ hasText: "Website" })
+    .getByRole("button", { name: "Manage", exact: true })
     .click();
-  await page.getByRole("option", { name: "Website", exact: true }).click();
+  await button(settings, "Permissions").click();
   await expect(button(settings, "Save changes")).toHaveCount(0);
   await expect(
     settings.getByRole("heading", { name: "Permissions", exact: true }),
@@ -1991,9 +1992,9 @@ test("slow loading stays inert, announces once, permits navigation, and ignores 
   await expect(settings.getByRole("status")).toHaveText("Loading members…");
   await expect(button(settings, "Invite teammate")).toHaveCount(0);
   await expect(settings.getByRole("listitem")).toHaveCount(0);
-  await expect(settings.locator('[aria-hidden="true"][inert]')).not.toHaveCount(
-    0,
-  );
+  await expect(
+    settings.locator('.settings-panel [aria-hidden="true"][inert]'),
+  ).not.toHaveCount(0);
   await page.screenshot({
     path: info.outputPath("members-reduced-motion-loading.png"),
   });

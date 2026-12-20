@@ -19,7 +19,7 @@ function observeOverlays(changed: () => void) {
 
 function activeOverlay() {
   const overlays = document.querySelectorAll<HTMLElement>(
-    '.modal[data-state="open"], .drawer[data-state="open"]',
+    '.modal[data-state="open"], .drawer[data-state="open"], .settings-frame[data-state="open"]',
   );
   return overlays[overlays.length - 1] ?? null;
 }

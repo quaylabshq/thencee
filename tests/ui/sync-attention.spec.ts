@@ -433,7 +433,7 @@ test("a row that leaves the panel respects a Settings draft", async ({
   page,
 }) => {
   await addTeamRequest(page);
-  const settings = page.getByRole("region", { name: "Settings", exact: true });
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   const openSettings = page.getByRole("button", {
     name: "Settings",
     exact: true,
@@ -455,15 +455,17 @@ test("a row that leaves the panel respects a Settings draft", async ({
       .press("Enter");
   };
   const guard = page.getByRole("dialog", { name: "Save your changes?" });
-  await openRequests();
+  await page.keyboard.press("Escape");
   await guard.getByRole("button", { name: "Stay", exact: true }).press("Enter");
   await expect(interval).toHaveAttribute("aria-pressed", "true");
-  await expect(chip(page)).toBeFocused();
+  await expect(interval).toBeFocused();
 
-  await openRequests();
+  await page.keyboard.press("Escape");
   await guard
     .getByRole("button", { name: "Discard", exact: true })
     .press("Enter");
+  await expect(settings).toHaveCount(0);
+  await openRequests();
   await expect(viewButton(page, "Open")).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -476,7 +478,7 @@ test("a row that leaves the panel respects a Settings draft", async ({
 test("signing in preserves a Settings draft until the user chooses Save", async ({
   page,
 }) => {
-  const settings = page.getByRole("region", { name: "Settings", exact: true });
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await settings
     .getByRole("button", { name: "Sync & startup", exact: true })
@@ -508,18 +510,19 @@ test("signing in preserves a Settings draft until the user chooses Save", async 
       ),
     );
   const guard = page.getByRole("dialog", { name: "Save your changes?" });
-  await signIn();
+  await page.keyboard.press("Escape");
   await guard.getByRole("button", { name: "Stay", exact: true }).press("Enter");
   await expect(interval).toHaveAttribute("aria-pressed", "true");
   expect(await writes()).toEqual([]);
-  await expect(chip(page)).toBeFocused();
-  await signIn();
+  await expect(interval).toBeFocused();
+  await page.keyboard.press("Escape");
   await guard.getByRole("button", { name: "Save", exact: true }).press("Enter");
+  await expect(settings).toHaveCount(0);
+  await signIn();
   await expect.poll(writes).toMatchObject([
     { name: "configure", args: { config: { syncMinutes: 5 } } },
     { name: "sign_out", args: { signInAgain: true } },
   ]);
-  await expect(settings).toHaveCount(0);
 });
 
 test("View details explains a failed Sign in and keeps cached project rows hidden", async ({
@@ -690,7 +693,7 @@ test("account diagnostics live in Settings, not in the panel", async ({
   await expect(dialog).not.toContainText("no matching account");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  const settings = page.getByRole("region", { name: "Settings", exact: true });
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   await settings
     .getByRole("button", { name: "Sync & startup", exact: true })
     .click();

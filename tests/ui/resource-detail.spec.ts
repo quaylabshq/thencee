@@ -682,7 +682,7 @@ for (const [action, row, title] of [
   }) => {
     await detailFixture(page, { memberCatalog: "cached" });
     await page.getByRole("button", { name: "Settings", exact: true }).click();
-    const settings = page.getByRole("region", {
+    const settings = page.getByRole("dialog", {
       name: "Settings",
       exact: true,
     });
@@ -705,13 +705,14 @@ for (const [action, row, title] of [
       name: "Save your changes?",
       exact: true,
     });
-    await openSession();
+    await page.mouse.click(12, 400);
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Stay", exact: true }).click();
     await expect(name).toHaveValue("Unsaved project name");
-    await openSession();
+    await page.mouse.click(12, 400);
     await dialog.getByRole("button", { name: "Discard", exact: true }).click();
     await expect(settings).toHaveCount(0);
+    await openSession();
     await expect(
       page
         .locator(".session-view")
@@ -989,7 +990,7 @@ for (const [width, height, memberCatalog] of [
     await page.getByRole("button", { name: "Members", exact: true }).click();
     await expect(
       page
-        .getByRole("region", { name: "Settings", exact: true })
+        .getByRole("dialog", { name: "Settings", exact: true })
         .getByRole("list"),
     ).toContainText("Saket Rao");
   });
@@ -3835,7 +3836,7 @@ test("reduced motion keeps navigation aligned and Settings keyboard focus intact
   const settings = page.getByRole("button", { name: "Settings", exact: true });
   await settings.focus();
   await page.keyboard.press("Enter");
-  const dialog = page.getByRole("region", { name: "Settings", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
   await expect(dialog).toBeVisible();
   await expect(dialog).toHaveCSS("opacity", "1");
   expect(

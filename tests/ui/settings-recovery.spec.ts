@@ -37,19 +37,22 @@ for (const section of ["General", "Profile"])
       name: "Save your changes?",
       exact: true,
     });
+    const leave = () => page.mouse.click(12, 400);
     await name.fill("Saved from header navigation");
-    await openRequests();
+    await leave();
     await expect(dialog).toBeVisible();
     await button(dialog, "Stay").click();
     await expect(name).toHaveValue("Saved from header navigation");
-    await openRequests();
+    await leave();
     await button(dialog, "Save").click();
+    await openRequests();
     await expect(reviews).toBeVisible();
     await returnToSection();
     await expect(name).toHaveValue("Saved from header navigation");
     await name.fill("Discarded from header navigation");
-    await openRequests();
+    await leave();
     await button(dialog, "Discard").click();
+    await openRequests();
     await expect(reviews).toBeVisible();
     await returnToSection();
     await expect(name).toHaveValue("Saved from header navigation");

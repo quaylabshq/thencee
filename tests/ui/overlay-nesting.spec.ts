@@ -17,14 +17,6 @@ import {
 
 const button = (scope: Locator | Page, name: string) =>
   scope.getByRole("button", { name, exact: true });
-/**
- * An outer layer. A modal layer above it hides it from the accessibility
- * tree, so it is found by role including hidden elements; visibility is
- * still checked on screen.
- */
-const outer = (page: Page, role: "dialog" | "region", name: string) =>
-  page.getByRole(role, { name, exact: true, includeHidden: true });
-const settingsRegion = (page: Page) => outer(page, "region", "Settings");
 
 /**
  * Where `upper` overlaps `lower`, whether `upper` is the layer hit at the
@@ -50,10 +42,10 @@ async function paintsOver(upper: Locator, lower: Locator) {
   );
 }
 
-test("a project's context menu inside the project list unwinds menu, list, then Settings with Escape", async ({
+test("a project's context menu inside the project list unwinds menu, then list with Escape", async ({
   page,
 }) => {
-  await settingsFixture(page);
+  await settingsFixture(page, { openSettings: false });
   const picker = page.getByRole("combobox", {
     name: "Select project",
     exact: true,
@@ -76,13 +68,9 @@ test("a project's context menu inside the project list unwinds menu, list, then 
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
   await expect(projects).toBeVisible();
-  await expect(settingsRegion(page)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(projects).toHaveCount(0);
-  await expect(settingsRegion(page)).toBeVisible();
   await expect(picker).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(settingsRegion(page)).toHaveCount(0);
 });
 
 test("a row's context menu paints over an active toast, and Escape closes the menu but keeps the toast", async ({

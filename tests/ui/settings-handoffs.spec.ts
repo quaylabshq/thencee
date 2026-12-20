@@ -228,7 +228,7 @@ test("Manage links from receipt opens Settings -> Handoff links", async ({
     .click();
   await expect(ready).toBeHidden();
 
-  const settings = page.getByRole("region", { name: "Settings", exact: true });
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   await expect(
     settings.getByRole("heading", { name: "Handoff links", exact: true }),
   ).toBeVisible();
@@ -303,7 +303,7 @@ for (const viewport of [
     ).toBe(true);
 
     const axe = await new AxeBuilder({ page })
-      .include('section[aria-label="Settings"]')
+      .include(".settings-frame")
       .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
       .analyze();
     expect(axe.violations).toEqual([]);
