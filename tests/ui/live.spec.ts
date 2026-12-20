@@ -386,14 +386,14 @@ test("source access errors preserve sharing choices for a retry", async ({
   await page.getByRole("button", { name: "Move session", exact: true }).click();
   await page.getByRole("button", { name: "Share live" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByText("Watch-only exceptions").click();
-  await dialog.getByText("Mira", { exact: true }).click();
-  const share = dialog.getByRole("button", { name: "Share live" });
+  await dialog.getByText("Options", { exact: true }).click();
+  await dialog.getByRole("checkbox", { name: "Mira" }).check();
+  const share = dialog.getByRole("button", { name: "Share session" });
   await share.click();
   await expect(
     dialog.getByText(/A linked item is missing or restricted/),
   ).toBeVisible();
-  await expect(dialog.getByRole("switch", { name: "Mira" })).toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: "Mira" })).toBeChecked();
   await expect(dialog).not.toContainText("403:");
   await share.click();
   await expect(dialog).toHaveCount(0);
