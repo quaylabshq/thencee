@@ -1,3 +1,4 @@
+import { FolderIcon } from "lucide-react";
 import type { Project } from "../../types.js";
 import { Button } from "../ui/button.js";
 import { Modal } from "../ui/modal.js";
@@ -16,25 +17,22 @@ export function ArchiveProjectDialog({
 }) {
   return (
     <Modal
-      title={`Archive ${projectLabel(project)}?`}
+      title="Archive project?"
+      subject={{ icon: FolderIcon, name: projectLabel(project) }}
+      closeLabel="Cancel"
       className="settings-confirm project-lifecycle-confirm"
       size="compact"
       onClose={onClose}
       onCloseAutoFocus={onCloseAutoFocus}
       footer={
-        <>
-          <Button size="sm" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            className="project-lifecycle-danger"
-            onClick={onArchive}
-          >
-            Archive
-          </Button>
-        </>
+        <Button
+          size="sm"
+          variant="secondary"
+          className="project-lifecycle-danger"
+          onClick={onArchive}
+        >
+          Archive project
+        </Button>
       }
     >
       <p>Pending invites and public links are removed for good.</p>

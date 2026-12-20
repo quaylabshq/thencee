@@ -289,7 +289,7 @@ test("automatic sharing waits for the upgraded account to acknowledge file paths
     );
   expect(await noticePending()).toBe(true);
   await page.reload();
-  await dialog.getByRole("button", { name: "Got it" }).click();
+  await dialog.getByRole("button", { name: "Don’t show again" }).click();
   await expect(dialog).toHaveCount(0);
   expect(await noticePending()).toBe(false);
 });
@@ -433,9 +433,9 @@ const states: Record<string, State> = {
       const dialog = page.getByRole("dialog", {
         name: "File paths in automatic sharing",
       });
-      await dialog.getByRole("button", { name: "Got it" }).click();
+      await dialog.getByRole("button", { name: "Don’t show again" }).click();
       await expect(dialog.getByRole("alert")).toContainText(
-        "Couldn’t save your acknowledgment",
+        "Couldn’t save. Try again.",
       );
       return dialog;
     },
