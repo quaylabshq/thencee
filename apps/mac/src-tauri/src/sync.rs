@@ -2576,6 +2576,7 @@ async fn workspace_cycle(
         let _ = crate::onboarding::reconcile_workspace_sync(
             &db,
             result.as_ref().err().map(String::as_str),
+            None,
         );
     }
     result
@@ -4564,7 +4565,8 @@ pub(crate) async fn run_job(
         )
     {
         let error = result.as_ref().err().map(String::as_str);
-        let _ = crate::onboarding::reconcile_workspace_sync(db, error);
+        let _ =
+            crate::onboarding::reconcile_workspace_sync(db, error, status["projectId"].as_str());
     }
     result
 }

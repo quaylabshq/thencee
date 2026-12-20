@@ -1344,6 +1344,7 @@ pub async fn resume_pending_connections() -> Result<()> {
 pub(crate) fn reconcile_workspace_sync(
     db: &rusqlite::Connection,
     sync_error: Option<&str>,
+    failed_project: Option<&str>,
 ) -> Result<()> {
     let lock = sync_lock()?;
     match lock.try_lock_exclusive() {
@@ -1388,7 +1389,14 @@ pub(crate) fn reconcile_workspace_sync(
                 failed = true;
                 continue;
             }
-            let status = project_sync_status(db, id, sync_error)?;
+            let error = sync_error.filter(|_| failed_project.is_none_or(|failed| failed == id));
+            let mut status = project_sync_status(db, id, error)?;
+            if let Some(error) =
+                error.filter(|_| failed_project.is_some() && status["error"].is_null())
+            {
+                status["status"] = json!("error");
+                status["error"] = json!(error);
+            }
             for field in [
                 "status",
                 "syncStartsAt",
@@ -1415,6 +1423,9 @@ pub(crate) fn reconcile_workspace_sync(
             && !paused.contains(&p["path"])
             && matches!(p["status"].as_str(), Some("syncing" | "scheduled"))
     });
+    // Project failures belong to their row. Only an account-wide failure
+    // should follow the user after that project disconnects.
+    let sync_error = sync_error.filter(|_| failed_project.is_none());
     draft["step"] = json!(match sync_error {
         Some(error) if offline_error(error) => "offline",
         Some(_) => "sync-error",
