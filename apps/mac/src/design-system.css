@@ -54,6 +54,9 @@
     --brand-copper-light: var(--copper-11);
     --field-radius: 8px;
     --field-trailing-inset: var(--space-1);
+    --field-trailing-radius: calc(
+      var(--field-radius) - var(--field-trailing-inset)
+    );
     --field-lg-icon-gap: var(--space-3);
     --field-md-icon-gap: var(--space-3);
     --field-sm-icon-gap: var(--space-2);
@@ -676,7 +679,7 @@
     --control-height: calc(
       var(--field-height) - var(--field-trailing-inset) * 2
     );
-    border-radius: calc(var(--field-radius) - var(--field-trailing-inset));
+    border-radius: var(--field-trailing-radius);
   }
   .ui-field__control--multiline {
     align-items: flex-start;
