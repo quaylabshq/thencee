@@ -83,12 +83,12 @@ func TestSessionContextRestrictions(t *testing.T) {
 	}
 	removed := f.removedSource("skill")
 	_, err := f.store.transaction(t.Context(), func(q *Queries) any {
-		target := Object{"resourceId": newID(), "kind": "memory", "contextSources": []string{removed}}
+		target := Object{"resourceId": newID(), "kind": "plan", "contextSources": []string{removed}}
 		f.store.sourcePermissions(q, f.owner, f.project, target, nil, false)
 		return nil
 	})
 	if err == nil {
-		t.Fatal("non-session writes still require a current source")
+		t.Fatal("plan writes still require a current source")
 	}
 }
 
@@ -154,5 +154,90 @@ func TestSelectedSessionRemovedSkill(t *testing.T) {
 		return nil
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRetiredSkillSuggestion(t *testing.T) {
+	for _, kind := range []string{"skill", "memory"} {
+		t.Run(kind, func(t *testing.T) {
+			f := newLiveFixture(t)
+			parent := f.removedSource("skill")
+			skill := f.removedSource("skill", parent)
+			f.restrictSource(parent, f.reader)
+			path := "content.md"
+			if kind == "skill" {
+				path = "SKILL.md"
+			}
+			body := []byte("# Shared instructions\n")
+			hash := bytesHash(body)
+			if _, err := f.store.transaction(t.Context(), func(q *Queries) any {
+				f.store.putBlob(q, f.project, body)
+				q.Exec("insert into orka.blobs(project_id,hash,size) values($1,$2,$3)", f.project, hash, len(body))
+				q.Exec("insert into orka.blob_uploads values($1,$2,$3)", f.project, hash, f.owner)
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			resource := cliResource(kind, newID(), Object{"path": path, "hash": hash, "size": len(body), "executable": false})
+			resource["contextSources"] = []string{skill}
+			change := cliChange(f.project, f.device, resource)
+			action := func(user, name string, input Object, status int) Object {
+				t.Helper()
+				payload := Object{"action": name, "input": merge(input, Object{"projectId": f.project})}
+				res := authRequest(f.api, http.MethodPost, "/v2/governance/action", string(jsonBytes(payload)), http.Header{
+					"Authorization": {"Bearer " + user}, "X-Orka-Governance": {"1"},
+				})
+				decoded, err := decode(res.Body.Bytes())
+				if res.Code != status || err != nil {
+					t.Fatalf("%s: got %d, want %d: %s", name, res.Code, status, res.Body)
+				}
+				return object(decoded)
+			}
+			for range 2 {
+				got := action(f.owner, "submit", Object{"change": change}, 200)
+				if got["id"] != change["id"] || got["status"] != "pending" {
+					t.Fatal("lost the original review request")
+				}
+			}
+			input := Object{"id": change["id"]}
+			view := action(f.writer, "request", input, 200)
+			if !slices.Equal(stringsOf(field(field(view["content"], "resource"), "contextSources")), []string{skill}) ||
+				!slices.Contains(stringsOf(view["audience"]), f.writer) || slices.Contains(stringsOf(view["audience"]), f.reader) {
+				t.Fatal("the suggestion must preserve its source and restricted audience")
+			}
+			f.restrictSource(parent, f.writer)
+			action(f.writer, "request", input, 403)
+			if _, err := f.store.read(t.Context(), func(q *Queries) any {
+				if f.store.canRead(q, f.owner, f.project, skill) || f.store.canUseSource(q, f.writer, f.project, resource, skill) {
+					t.Error("deleted content or a restricted dependency became accessible")
+				}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestRetiredSkillContextRestrictions(t *testing.T) {
+	f := newLiveFixture(t)
+	for _, path := range []string{"/v2/instance", "/v2/projects/capabilities"} {
+		if number(f.request(t, http.MethodGet, path, f.owner, nil, 200)["historicalSkillContext"]) != 1 {
+			t.Fatalf("%s did not advertise support for retired skill references", path)
+		}
+	}
+	hidden := f.removedSource("skill")
+	f.restrictSource(hidden, f.writer)
+	denied := []string{newID(), hidden, f.removedSource("memory"), f.removedSource("session"), f.removedSource("skill", newID())}
+	for _, kind := range []string{"skill", "memory"} {
+		for _, source := range denied {
+			_, err := f.store.transaction(t.Context(), func(q *Queries) any {
+				f.store.sourcePermissions(q, f.writer, f.project, Object{"kind": kind, "resourceId": newID(), "contextSources": []string{source}}, nil, false)
+				return nil
+			})
+			if err == nil {
+				t.Fatalf("%s accepted inaccessible context", kind)
+			}
+		}
 	}
 }

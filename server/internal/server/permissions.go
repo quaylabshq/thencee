@@ -410,17 +410,23 @@ func (s *Store) canRead(q *Queries, user, project, id string) bool {
 	return s.canUseSource(q, user, project, nil, id)
 }
 
-// A session can already contain context from a retired skill. Keep its ID
-// and enforce the marker's current permissions and dependencies, just as
-// canReadContext does for saved sessions. Direct reads still require a live item.
+// Captured work can contain context from a retired skill. Keep the marker
+// and check its current permissions and dependencies, as canReadContext
+// does for saved work. Direct reads still require a live item.
 func (s *Store) canUseSource(q *Queries, user, project string, target Object, id string) bool {
 	source := s.resource(q, project, id)
 	if source == nil {
 		return false
 	}
-	historicalSkill := target["kind"] == "session" && source["kind"] == "skill"
-	if flag(source["deleted"]) && !historicalSkill {
-		return false
+	if flag(source["deleted"]) {
+		if source["kind"] != "skill" {
+			return false
+		}
+		switch target["kind"] {
+		case "session", "memory", "skill":
+		default:
+			return false
+		}
 	}
 	return accessRanks[text(s.access(q, user, project, source)["mode"])] >= 1
 }

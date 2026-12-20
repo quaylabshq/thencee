@@ -356,6 +356,13 @@ pub fn open_at(root: &Path) -> Result<Connection> {
          CREATE INDEX IF NOT EXISTS installed_global_skills ON bindings(project)
          WHERE json_valid(value) AND json_extract(value,'$.globalSkillInstalled')=1;
          CREATE INDEX IF NOT EXISTS outbox_project ON outbox(project);
+         CREATE TRIGGER IF NOT EXISTS clear_historical_skill_retry AFTER DELETE ON outbox BEGIN
+           DELETE FROM meta WHERE key='historical-skill-retry:'||OLD.id;
+         END;
+         CREATE TRIGGER IF NOT EXISTS clear_replaced_skill_retry AFTER UPDATE OF id ON outbox
+         WHEN OLD.id<>NEW.id BEGIN
+           DELETE FROM meta WHERE key='historical-skill-retry:'||OLD.id;
+         END;
          CREATE TRIGGER IF NOT EXISTS clear_reviewed_memory_push AFTER DELETE ON outbox BEGIN
            DELETE FROM meta WHERE key='reviewed-memory-push:'||OLD.id;
          END;

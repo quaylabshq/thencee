@@ -3376,6 +3376,7 @@ impl<'a> SyncPass<'a> {
             .ok_or("Configure the service")?
             .to_string();
         let capabilities = register_device(owner, &origin, &device).await?;
+        crate::context_sharing::remember_service(db, &origin, &capabilities)?;
         crate::agent_sessions::remember_service(db, &origin, &capabilities)?;
         crate::intake_receipts::remember_service(db, &origin, capabilities["intake"] == 1)?;
         let standalone_project = crate::host::get().standalone_project();
@@ -3496,12 +3497,13 @@ impl<'a> SyncPass<'a> {
         }
         let blocked_projects = &mut self.blocked;
         let tried = self.tried.entry(project.to_owned()).or_default();
-        let mut outbox = ProjectOutbox::open(db, project)?;
-        let mut queued = outbox.eligible(db, p)?;
         let origin = db::get(db, "config")?["apiUrl"]
             .as_str()
             .unwrap_or("")
             .to_owned();
+        crate::context_sharing::retry_historical_skills(db, project, &origin)?;
+        let mut outbox = ProjectOutbox::open(db, project)?;
+        let mut queued = outbox.eligible(db, p)?;
         let intake = crate::intake_receipts::supported(db, &origin)?;
         let queued_intake = intake && crate::intake_receipts::queue_supported(db, &origin)?;
         let mut checked_intake_queue = None;

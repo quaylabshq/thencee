@@ -1,5 +1,15 @@
 # Release notes
 
+## 0.3.60
+
+- Sync automatically retries skills and memories blocked by a removed skill
+  once the service supports those references. Your queued edits and review
+  requests keep their original contents and access requirements.
+- Disconnect a project on this Mac to pause sync and its warnings here.
+  Reconnect to resume queued changes. Other devices stay connected.
+- Sessions, memories, skills and plans now share one Library with separate
+  tabs. Running sessions can open while background sync continues.
+
 ## 0.3.59
 
 - You can share a session fork while the original is private or waiting for

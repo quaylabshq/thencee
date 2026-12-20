@@ -10,6 +10,63 @@ use uuid::Uuid;
 
 pub const QUEUE_PATH: &str = "/local/context-share";
 
+const HISTORICAL_SKILL_SERVICE: &str = "historicalSkillContextService";
+
+/// Project jobs run separately from the workspace job that registers the device.
+pub(crate) fn remember_service(db: &Connection, origin: &str, capabilities: &Value) -> Result<()> {
+    let service = if capabilities["historicalSkillContext"] == 1 {
+        json!(origin)
+    } else {
+        Value::Null
+    };
+    if db::get(db, HISTORICAL_SKILL_SERVICE)? != service {
+        db::set(db, HISTORICAL_SKILL_SERVICE, &service)?;
+    }
+    Ok(())
+}
+
+/// Older services rejected even a readable skill marker. Give the frozen
+/// request one more attempt on an upgraded service. A second refusal can mean
+/// a real permission loss, so it must remain visible across restarts.
+pub(crate) fn retry_historical_skills(db: &Connection, project: &str, origin: &str) -> Result<()> {
+    if origin.is_empty() || db::get(db, HISTORICAL_SKILL_SERVICE)? != origin {
+        return Ok(());
+    }
+    let tx = db.unchecked_transaction().map_err(|e| e.to_string())?;
+    let ids = db::rows(
+        &tx,
+        "SELECT json_object('id',o.id) FROM outbox o
+         WHERE o.project=?1 AND o.error='403: Source context is unavailable'
+           AND o.path IN (?2,?3,?4,'/v2/sync/push')
+           AND json_extract(o.value,'$.id')=o.id AND json_extract(o.value,'$.projectId')=o.project
+           AND json_extract(o.value,'$.resource.kind') IN ('memory','skill')
+           AND json_extract(o.value,'$.resource.deleted')=0
+           AND NOT EXISTS(SELECT 1 FROM meta WHERE key='historical-skill-retry:'||o.id)
+           AND EXISTS(
+             SELECT 1 FROM json_each(o.value,'$.resource.contextSources') ref
+             JOIN resources r ON r.id=ref.value AND r.project=o.project
+             WHERE json_extract(r.value,'$.kind')='skill' AND json_extract(r.value,'$.deleted')=1
+               AND json_extract(r.value,'$.revision')>0
+           )",
+        &[
+            &project,
+            &QUEUE_PATH,
+            &crate::global_skills::IMPORT_PATH,
+            &crate::selective_sharing::QUEUE_PATH,
+        ],
+    )?;
+    for row in ids {
+        let id = row["id"].as_str().ok_or("Missing queued change ID")?;
+        db::set(&tx, &format!("historical-skill-retry:{id}"), &json!(true))?;
+        tx.execute(
+            "UPDATE outbox SET error=NULL WHERE id=? AND project=?",
+            [id, project],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    tx.commit().map_err(|e| e.to_string())
+}
+
 /// Keep automatic publication metadata on the draft. Older desktops forward
 /// unknown fields from the outbox body as part of the strict change contract.
 pub(crate) fn automatic_skill_request(db: &Connection, queued: &Value) -> Result<bool> {

@@ -1745,3 +1745,104 @@ fn member_add_only_memory_does_not_auto_queue_edits_after_first_publish() {
     indexer::scan(&f.db, &f.project).unwrap();
     assert!(f.outbox().is_empty());
 }
+
+#[test]
+fn historical_skill_retry_preserves_requests_and_stops_after_another_refusal() {
+    let f = fixture("suggest");
+    let project = f.project["id"].as_str().unwrap();
+    let origin = "https://service.example.test";
+    let refused = "403: Source context is unavailable";
+    let service = json!({"historicalSkillContext":1});
+    let hash = db::blob(b"saved").unwrap();
+    for (id, kind, deleted, scope) in [
+        ("retired", "skill", true, project),
+        ("live", "skill", false, project),
+        ("other", "skill", true, "another-project"),
+        ("removed-memory", "memory", true, project),
+    ] {
+        db::upsert(
+            &f.db,
+            "resources",
+            id,
+            scope,
+            &json!({"kind":kind,"resourceId":id,"projectId":scope,"deleted":deleted,"revision":7}),
+        )
+        .unwrap();
+    }
+    for (id, source, kind, error) in [
+        ("import", "retired", "skill", refused),
+        ("learned", "retired", "memory", refused),
+        ("permitted", "live", "skill", refused),
+        ("different-project", "other", "memory", refused),
+        ("missing", "unknown", "skill", refused),
+        ("wrong-kind", "removed-memory", "memory", refused),
+        (
+            "unrelated",
+            "retired",
+            "skill",
+            "403: Project access denied",
+        ),
+    ] {
+        let mut change = json!({"version":2,"id":id,"projectId":project,"deviceId":"device","baseRevision":0,
+            "resource":{"kind":kind,"resourceId":format!("resource-{id}"),"deleted":false,"contextSources":[source],
+            "files":[{"path":"content.md","hash":hash,"size":5,"executable":false}]}});
+        db::upsert(&f.db,"drafts",id,project,&json!({"id":id,"requestId":id,"submission":change,"resource":change["resource"],"status":"local"})).unwrap();
+        let path = if kind == "skill" {
+            change["skillImport"] = json!(id);
+            crate::global_skills::IMPORT_PATH
+        } else {
+            change["contextDraft"] = json!(id);
+            context_sharing::QUEUE_PATH
+        };
+        change["reviewRequired"] = json!(true);
+        indexer::queue(&f.db, project, path, &change).unwrap();
+        f.db.execute("UPDATE outbox SET error=? WHERE id=?", [error, id])
+            .unwrap();
+    }
+    let saved = || {
+        db::rows(&f.db,"SELECT json_object('sequence',o.rowid,'body',o.value,'path',o.path,'draft',d.value) FROM outbox o JOIN drafts d ON d.id=o.id ORDER BY o.rowid",&[]).unwrap()
+    };
+    let ready = || {
+        db::rows(
+            &f.db,
+            "SELECT json_object('id',id) FROM outbox WHERE error IS NULL ORDER BY rowid",
+            &[],
+        )
+        .unwrap()
+    };
+    let original = saved();
+    context_sharing::remember_service(&f.db, origin, &json!({})).unwrap();
+    context_sharing::retry_historical_skills(&f.db, project, origin).unwrap();
+    context_sharing::remember_service(&f.db, origin, &service).unwrap();
+    context_sharing::retry_historical_skills(&f.db, project, "https://other.example.test").unwrap();
+    context_sharing::retry_historical_skills(&f.db, "another-project", origin).unwrap();
+    assert!(ready().is_empty());
+    f.db.execute_batch("CREATE TRIGGER interrupt_retry BEFORE UPDATE OF error ON outbox WHEN OLD.id='learned' BEGIN SELECT RAISE(ABORT,'interrupted'); END;").unwrap();
+    assert!(context_sharing::retry_historical_skills(&f.db, project, origin).is_err());
+    assert!(ready().is_empty());
+    f.db.execute_batch("DROP TRIGGER interrupt_retry").unwrap();
+    context_sharing::retry_historical_skills(&f.db, project, origin).unwrap();
+    assert_eq!(
+        ready(),
+        vec![json!({"id":"import"}), json!({"id":"learned"})]
+    );
+    assert_eq!(saved(), original);
+    assert_eq!(db::blob_read(&hash).unwrap(), b"saved");
+    f.db.execute("UPDATE outbox SET error=? WHERE error IS NULL", [refused])
+        .unwrap();
+    let reopened = db::open().unwrap();
+    context_sharing::retry_historical_skills(&reopened, project, origin).unwrap();
+    assert!(ready().is_empty());
+    assert_eq!(saved(), original);
+    reopened
+        .execute("DELETE FROM outbox WHERE id='import'", [])
+        .unwrap();
+    reopened
+        .execute("UPDATE outbox SET id='replacement' WHERE id='learned'", [])
+        .unwrap();
+    for id in ["import", "learned"] {
+        assert!(db::get(&reopened, &format!("historical-skill-retry:{id}"))
+            .unwrap()
+            .is_null());
+    }
+}

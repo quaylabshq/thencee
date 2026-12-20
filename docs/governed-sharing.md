@@ -131,11 +131,16 @@ for its first upload. The fork keeps the access requirements of the shared
 items it inherited. If the original was already shared, those who open the fork
 also need access to the original.
 
-A session can still be shared after a skill it used is deleted. The service
-keeps the reference and checks the skill’s permissions and its sources for
-each participant, including during Live updates. This does not restore the skill
-or its files. If the reference is missing or your access was revoked, check
-project permissions before sharing again.
+Sessions, skills and memories can still be shared after a skill they used
+is deleted. The service keeps the reference and checks the skill’s permissions
+and its sources for each participant, including during Live updates. The
+deleted skill and its files stay unavailable.
+
+When the service advertises `historicalSkillContext: 1`, sync retries a
+previously refused skill or memory upload once if its saved context includes
+a removed skill from that project. The original files, request ID and review
+route stay intact. If a reference is missing or your access was revoked,
+check project permissions before trying again.
 
 ## Native agent bridge
 

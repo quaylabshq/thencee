@@ -190,6 +190,7 @@ func (a *API) handle(w http.ResponseWriter, r *http.Request) (any, bool, error) 
 		instance[intakeCapability] = 1
 		instance[intakeQueueCapability] = 1
 		instance[skillMergeCapability] = 1
+		instance["historicalSkillContext"] = 1
 		instance[connectionRevertCapability] = 1
 		instance[itemCaptureCapability] = 1
 		instance[automaticItemCaptureCapability] = 1
@@ -559,6 +560,7 @@ func (a *API) handle(w http.ResponseWriter, r *http.Request) (any, bool, error) 
 			capabilities[intakeCapability] = 1
 			capabilities[intakeQueueCapability] = 1
 			capabilities[skillMergeCapability] = 1
+			capabilities["historicalSkillContext"] = 1
 			capabilities[itemCaptureCapability] = 1
 			capabilities[automaticItemCaptureCapability] = 1
 			// Advice to desktops. Validation accepts these plans either way.
