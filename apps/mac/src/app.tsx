@@ -1299,11 +1299,11 @@ function WorkspaceApp({
     resourceLabel.charAt(0).toUpperCase() + resourceLabel.slice(1);
   const listPage = isLibraryKind(tab);
   const libraryList =
-    !settings && !inboxOpen && !inactiveProject && !selected
-      ? isLibraryKind(tab)
-        ? tab
-        : undefined
-      : undefined;
+    !settings &&
+    !inboxOpen &&
+    !inactiveProject &&
+    !selected &&
+    isLibraryKind(tab);
   const repositoryProject = activeSources(selectedProject?.sources).some(
     (source) => source.repository,
   );

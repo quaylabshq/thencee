@@ -53,20 +53,14 @@ export function LibraryTabs({
 }) {
   const move = (event: React.KeyboardEvent, index: number) => {
     const last = libraryTabs.length - 1;
-    const next =
-      event.key === "ArrowRight"
-        ? index === last
-          ? 0
-          : index + 1
-        : event.key === "ArrowLeft"
-          ? index === 0
-            ? last
-            : index - 1
-          : event.key === "Home"
-            ? 0
-            : event.key === "End"
-              ? last
-              : undefined;
+    const next = (
+      {
+        ArrowRight: index === last ? 0 : index + 1,
+        ArrowLeft: index === 0 ? last : index - 1,
+        Home: 0,
+        End: last,
+      } as Record<string, number | undefined>
+    )[event.key];
     if (next === undefined) return;
     event.preventDefault();
     const target = libraryTabs[next].kind;

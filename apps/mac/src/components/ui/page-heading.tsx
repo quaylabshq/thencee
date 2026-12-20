@@ -117,10 +117,19 @@ function HeadingWarnings({
   const [attempt, setAttempt] = useState<Attempt[] | null>(null);
   const [only] = warnings;
   const single = warnings.length === 1;
-  const retries = warnings.filter((warning) => warning.action?.retry);
+  const retries = single
+    ? []
+    : warnings.filter((warning) => warning.action?.retry);
   const others = warnings.filter(
-    (warning) => warning.action && !warning.action.retry,
+    (warning) => warning.action && (single || !warning.action.retry),
   );
+  const items = single
+    ? (only.details ?? []).map((detail) => ({ key: detail, hint: detail }))
+    : warnings.map((warning) => ({
+        key: warning.id,
+        title: warning.title,
+        hint: warning.description,
+      }));
   const busy = (id: string) =>
     Boolean(warnings.find((warning) => warning.id === id)?.action?.busy);
   const present = (id: string) => warnings.some((warning) => warning.id === id);
@@ -177,61 +186,31 @@ function HeadingWarnings({
           footer={
             <>
               <Button onClick={close}>Close</Button>
-              {single && only.action ? (
+              {retries.length > 0 && (
                 <Button
-                  variant="primary"
-                  data-autofocus
-                  disabled={only.action.busy}
-                  onClick={() => run(only)}
+                  variant={others.length ? "secondary" : "primary"}
+                  data-autofocus={others.length ? undefined : true}
+                  aria-disabled={waiting || undefined}
+                  onClick={tryAll}
                 >
-                  {only.action.label}
+                  {retries.length > 1 ? "Try all" : "Try again"}
                 </Button>
-              ) : (
-                <>
-                  {retries.length > 0 && (
-                    <Button
-                      variant={others.length ? "secondary" : "primary"}
-                      data-autofocus={others.length ? undefined : true}
-                      aria-disabled={waiting || undefined}
-                      onClick={tryAll}
-                    >
-                      {retries.length > 1 ? "Try all" : "Try again"}
-                    </Button>
-                  )}
-                  {others.map((warning, index) => (
-                    <Button
-                      key={warning.id}
-                      variant="primary"
-                      data-autofocus={index === others.length - 1 || undefined}
-                      disabled={warning.action!.busy}
-                      onClick={() => run(warning)}
-                    >
-                      {warning.action!.label}
-                    </Button>
-                  ))}
-                </>
               )}
+              {others.map((warning, index) => (
+                <Button
+                  key={warning.id}
+                  variant="primary"
+                  data-autofocus={index === others.length - 1 || undefined}
+                  disabled={warning.action!.busy}
+                  onClick={() => run(warning)}
+                >
+                  {warning.action!.label}
+                </Button>
+              ))}
             </>
           }
         >
-          {single ? (
-            only.details?.length ? (
-              <WarningList
-                items={only.details.map((detail) => ({
-                  key: detail,
-                  hint: detail,
-                }))}
-              />
-            ) : null
-          ) : (
-            <WarningList
-              items={warnings.map((warning) => ({
-                key: warning.id,
-                title: warning.title,
-                hint: warning.description,
-              }))}
-            />
-          )}
+          {items.length > 0 && <WarningList items={items} />}
         </Modal>
       )}
     </>
