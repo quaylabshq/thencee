@@ -39,12 +39,17 @@ const stateLabel: Record<string, string> = {
   disabled: "Disabled",
   loading: "Loading",
   error: "Error",
+  filled: "Filled",
+  "focus-error": "Focus, error",
+  readonly: "Read only",
 };
 
 const force = (state: string) =>
   state === "hover" || state === "focus" || state === "active"
     ? { "data-force": state }
-    : {};
+    : state === "focus-error"
+      ? { "data-force": "focus" }
+      : {};
 
 function Button({
   variant,
@@ -111,9 +116,20 @@ function Matrix<State extends string>({
   );
 }
 
-const fieldStates = ["default", "focus", "error", "disabled"] as const;
+const fieldStates = [
+  "default",
+  "filled",
+  "focus",
+  "error",
+  "focus-error",
+  "disabled",
+  "readonly",
+] as const;
+const failed = (state: string) => state === "error" || state === "focus-error";
 const invalid = (state: string) =>
-  state === "error" ? { "aria-invalid": true as const } : {};
+  failed(state) ? { "aria-invalid": true as const } : {};
+const overflowingNote =
+  "Run the native smoke test before tagging. Check the Keychain prompt on a clean account, the menu bar panel after sleep, and the sync queue with the network off. Then confirm the release notes list every change since the last tag.";
 
 function TextField({ state }: { state: string }) {
   return (
@@ -127,11 +143,12 @@ function TextField({ state }: { state: string }) {
         defaultValue={state === "default" ? "" : "Release checklist"}
         placeholder="Name this memory"
         disabled={state === "disabled"}
+        readOnly={state === "readonly"}
         {...invalid(state)}
         {...force(state)}
       />
       <span className="th-field__message">
-        {state === "error" ? "A memory with this title already exists." : ""}
+        {failed(state) ? "A memory with this title already exists." : ""}
       </span>
     </div>
   );
@@ -146,12 +163,24 @@ function SearchField({ state }: { state: string }) {
           className="th-input__control"
           placeholder="Search memories"
           aria-label="Search memories"
+          defaultValue={state === "default" ? "" : "release"}
           disabled={state === "disabled"}
+          readOnly={state === "readonly"}
           {...invalid(state)}
         />
+        {state !== "default" && (
+          <button
+            type="button"
+            className="th-button th-button--ghost th-button--icon"
+            aria-label="Clear search"
+            disabled={state === "disabled"}
+          >
+            <X />
+          </button>
+        )}
       </label>
       <span className="th-field__message">
-        {state === "error" ? "Search is unavailable offline." : ""}
+        {failed(state) ? "Search is unavailable offline." : ""}
       </span>
     </div>
   );
@@ -167,15 +196,14 @@ function TextArea({ state }: { state: string }) {
         id={`note-${state}`}
         className="th-textarea"
         placeholder="What should teammates know?"
-        defaultValue={
-          state === "default" ? "" : "Run the native smoke test before tagging."
-        }
+        defaultValue={state === "default" ? "" : overflowingNote}
         disabled={state === "disabled"}
+        readOnly={state === "readonly"}
         {...invalid(state)}
         {...force(state)}
       />
       <span className="th-field__message">
-        {state === "error" ? "Keep notes under 2,000 characters." : ""}
+        {failed(state) ? "Keep notes under 2,000 characters." : ""}
       </span>
     </div>
   );
@@ -200,7 +228,7 @@ function SelectTrigger({ state }: { state: string }) {
         <ChevronsUpDown />
       </button>
       <span className="th-field__message">
-        {state === "error" ? "Choose a project to share with." : ""}
+        {failed(state) ? "Choose a project to share with." : ""}
       </span>
     </div>
   );
