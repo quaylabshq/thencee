@@ -1,8 +1,7 @@
-// Dialogs: the closed set of types, the content rules, the pieces they need in every state, and the app's
-// real dialogs rebuilt from package classes beside their screenshots.
+// Dialogs: the pieces they need in every state, and the app's real dialogs rebuilt from package classes.
 import "./dialogs.css";
 import { ChevronRight, Copy, SlidersHorizontal } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import {
   Button,
   Choice,
@@ -14,114 +13,6 @@ import {
 import { specs, type Spec } from "./dialog-specs.js";
 import { addSection } from "./sections.js";
 import { type Row, state, States } from "./patterns.js";
-
-const types: readonly (readonly [string, string, string, string, string])[] = [
-  [
-    "Confirm",
-    "Ask before an action that loses something or is hard to undo",
-    "sm, 380",
-    "A question title. A subject when the action targets one thing. One sentence: what is lost and for whom.",
-    "Cancel, then the title’s verb. Danger only when it destroys.",
-  ],
-  [
-    "Notice",
-    "One fact to acknowledge",
-    "sm, 380",
-    "A statement title and at most two sentences. No body region.",
-    "One verb, or Close and one verb.",
-  ],
-  [
-    "Form",
-    "Make or change one thing, including picking from a list",
-    "md, 440",
-    "A task title. Five controls at most, facts as a plain list, one disclosure at most. A long list scrolls inside itself.",
-    "Cancel, then one primary. A second path goes in the aside.",
-  ],
-  [
-    "Share",
-    "Decide who can see something, then get the link",
-    "md, 440",
-    "A subject naming what is shared. Visible to, then what is included. Once created, the link as a path and the facts as a plain list.",
-    "Cancel, then Create or Share. Once created: Close, then Copy link.",
-  ],
-  [
-    "Review",
-    "Read longer content, then decide",
-    "lg, 640",
-    "The only body that scrolls as a whole: diffs, permissions, questions.",
-    "Cancel, then the decision.",
-  ],
-];
-
-const rules: readonly (readonly [string, string])[] = [
-  [
-    "Paths and URLs",
-    "One line, mono. The head truncates so the end stays visible. The full value is on hover; a path you may copy gets a Copy button. Shown once per screen.",
-  ],
-  [
-    "Facts and decisions",
-    "A fact is plain text in th-dl--plain, a muted term and no fill. A decision is a filled control. A fact you can change gets a ghost button beside it, not a field.",
-  ],
-  [
-    "Disclosure",
-    "Only for controls most people never change. The summary states their current values. The body never repeats a fact shown above it. One per dialog.",
-  ],
-  [
-    "Actions",
-    "One primary, last in the footer. Cancel, or Close when nothing can be cancelled, before it. No close button in the header: Cancel and Escape close.",
-  ],
-  [
-    "Errors and progress",
-    "The footer’s status line, one line, reserved when empty, so the dialog never changes size. A busy button keeps its width; the status line names what is happening. Field errors take the field’s message slot.",
-  ],
-  [
-    "Length",
-    "A confirm or notice says at most two sentences. A form holds five controls at most, and neither a form nor a share body scrolls. When one would, it belongs on a page or in a review.",
-  ],
-  [
-    "Long lists",
-    "th-choice--scroll shows four and a half rows and scrolls inside itself. The dialog never grows past the window.",
-  ],
-  [
-    "Titles and names",
-    "A title is one line and never holds a name the person typed. The subject does, and truncates.",
-  ],
-  [
-    "Copy",
-    "The twelve rules in copy-cuts.md, section 1. scripts/check-dialogs.ts checks every string in these frames against them.",
-  ],
-];
-
-function Table({
-  head,
-  rows,
-}: {
-  head: readonly string[];
-  rows: readonly (readonly string[])[];
-}) {
-  return (
-    <table className="g-table">
-      <thead>
-        <tr>
-          {head.map((cell) => (
-            <th key={cell}>{cell}</th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row[0]}>
-            {row.map((cell, index) => (
-              <td key={head[index]} className="g-wrap">
-                {cell}
-              </td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
 
 const longUrl =
   "https://share.thencee.app/projects/thencee-desktop-and-service-release-coordination/sessions/7Qm2vX9kLp4RtN8sWc3yZ";
@@ -347,21 +238,8 @@ const footerRows: readonly Row[] = [
   ),
 ];
 
-/** Words a reader meets: tokens with a letter or digit, so “·” doesn’t count. */
-export function countWords(text: string) {
-  return text.split(/\s+/).filter((token) => /[\p{L}\p{N}]/u.test(token))
-    .length;
-}
-
 function Compare({ spec }: { spec: Spec }) {
   const [mode, setMode] = useState<Mode>("default");
-  const light = useRef<HTMLDivElement>(null);
-  const [after, setAfter] = useState<number | null>(null);
-  useEffect(() => {
-    if (mode !== "default" || !light.current) return;
-    setAfter(countWords(light.current.innerText));
-  }, [mode]);
-  const before = countWords(spec.before.text.join(" "));
   const modes: readonly { mode: Mode; label: string }[] = [
     { mode: "default", label: "Default" },
     { mode: "error", label: "Error" },
@@ -373,9 +251,6 @@ function Compare({ spec }: { spec: Spec }) {
       <div className="g-dialog__head">
         <h3 className="g-dialog__name">{spec.name}</h3>
         <span className="th-badge">{spec.kind}</span>
-        <span className="g-muted" data-words={`${before}:${after ?? ""}`}>
-          {before} words before, {after ?? "…"} after
-        </span>
         <div
           className="th-segmented g-dialog__modes"
           role="radiogroup"
@@ -397,23 +272,12 @@ function Compare({ spec }: { spec: Spec }) {
         </div>
       </div>
       <div className="g-dialog__compare">
-        <figure className="g-dialog__figure">
-          <figcaption className="g-specimen__title">
-            Before · {spec.before.caption}
-          </figcaption>
-          <img
-            className="g-dialog__before"
-            src={`./before/${spec.before.image}.png`}
-            alt={`${spec.name} before the redesign`}
-          />
-        </figure>
         {(["light", "dark"] as const).map((theme) => (
           <figure key={theme} className="g-dialog__figure">
             <figcaption className="g-specimen__title">
-              After · {theme}
+              {theme === "light" ? "Light" : "Dark"}
             </figcaption>
             <div
-              ref={theme === "light" ? light : undefined}
               className="g-dialog-stage"
               data-theme={theme}
               data-proof-frame={`${spec.id}-${theme}`}
@@ -444,27 +308,6 @@ function Compare({ spec }: { spec: Spec }) {
           </figure>
         ))}
       </div>
-      <table className="g-table g-dialog__removed">
-        <thead>
-          <tr>
-            <th>Removed</th>
-            <th>What still tells the person</th>
-          </tr>
-        </thead>
-        <tbody>
-          {spec.removed.map(([gone, kept]) => (
-            <tr key={gone}>
-              <td className="g-wrap">{gone}</td>
-              <td className="g-wrap">{kept}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {spec.behavior && (
-        <p className="g-muted g-dialog__behavior">
-          Behavior change: {spec.behavior}
-        </p>
-      )}
     </div>
   );
 }
@@ -474,22 +317,9 @@ function Dialogs() {
     <section id="dialogs" className="g-section">
       <h2 className="g-section__title">Dialogs</h2>
       <p className="g-muted">
-        Five types, each with fixed regions: a header that names the task and
-        its subject, a body that holds the decision, and a footer with a
-        reserved status line above the actions. The real dialogs below are built
-        from package classes only, with their real copy.
+        The rules are in the package README. Below are the pieces in every
+        state, then the app’s dialogs built from package classes only.
       </p>
-      <Table
-        head={["Type", "Job", "Width", "Header and body", "Footer"]}
-        rows={types}
-      />
-      <p className="g-muted">
-        Not dialogs: a Settings section opened in a modal (Updates, Connections)
-        belongs on its page, and an image preview is a viewer.
-      </p>
-
-      <h3 className="g-subtitle">Content rules</h3>
-      <Table head={["Rule", "What it says"]} rows={rules} />
 
       <h3 className="g-subtitle">Path</h3>
       <States rows={pathRows} />
@@ -500,7 +330,7 @@ function Dialogs() {
       <h3 className="g-subtitle">Dialog footer</h3>
       <States rows={footerRows} />
 
-      <h3 className="g-subtitle">The app’s dialogs, before and after</h3>
+      <h3 className="g-subtitle">The app’s dialogs</h3>
       <div className="th-stack th-stack--gap-8">
         {specs.map((spec) => (
           <Compare key={spec.id} spec={spec} />

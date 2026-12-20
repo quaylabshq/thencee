@@ -31,11 +31,7 @@ export type Spec = {
   kind: Kind;
   /** Modes beyond default, error and loading that this dialog has. */
   extra?: readonly Extra[];
-  before: { image: string; caption: string; text: readonly string[] };
   render: (mode: Mode) => ReactNode;
-  removed: readonly (readonly [string, string])[];
-  /** Behavior the app must change, beyond markup, to ship this design. */
-  behavior?: string;
   /** Why the long-content state doesn’t apply, when the dialog shows no variable text. */
   longNote?: string;
 };
@@ -576,98 +572,14 @@ export const specs: readonly Spec[] = [
     id: "connect-repository",
     name: "Connect repository",
     kind: "Form",
-    before: {
-      image: "connect-repository",
-      caption: "Settings, General. Linked repository, Change location open.",
-      text: [
-        "Connect repository",
-        "GitHub connected",
-        "@fixture-owner",
-        "fixtures/private-repo",
-        "Clone to /Projects/long-workspace-…/private-repo",
-        "Change location",
-        "Workspace location",
-        "/Projects/long-workspace-…",
-        "Choose folder",
-        "Checkout folder name",
-        "Connect repository",
-      ],
-    },
     render: connectRepository,
-    removed: [
-      [
-        "“GitHub connected” and the account picker",
-        "The Repository row names the linked repository. The account picker stays in the step where you choose a repository, where the account decides what is listed.",
-      ],
-      [
-        "The second copy of the path under “Workspace location”",
-        "Clone to shows the path once, on one line, with the folder name at its end visible. The full path is on hover.",
-      ],
-      [
-        "The “Change location” disclosure and “Choose folder”",
-        "Change beside the path opens one macOS save panel that picks the folder and names it.",
-      ],
-      [
-        "The “Checkout folder name” field",
-        "The last segment of the Clone to path is the folder name; the save panel renames it.",
-      ],
-    ],
-    behavior:
-      "Change calls the Tauri save dialog with the current path as its default, then splits the result into the folder and the name. Today it calls open() for the folder and a text field for the name.",
   },
   {
     id: "share-link",
     name: "Share link",
     kind: "Share",
     extra: [{ mode: "done", label: "Link ready" }],
-    before: {
-      image: "share-link",
-      caption: "Sessions, item menu, Share handoff link. Team selected.",
-      text: [
-        "Share handoff link",
-        "Private session notes",
-        "Codex",
-        "Includes 5 messages",
-        "Project memories",
-        "No project memories available to attach.",
-        "Project skills",
-        "Skill attachments are unavailable on this service.",
-        "Handoff note (optional)",
-        "Include tool calls",
-        "1 tool call available. Inputs and outputs are redacted and size-capped.",
-        "Who can view and download this redacted copy?",
-        "Expires in 7 days",
-        "Project members",
-        "Sign in to Library",
-        "Anyone with the link",
-        "Unlisted · No sign-in required",
-        "Cancel",
-        "Create handoff link",
-      ],
-    },
     render: shareLink,
-    removed: [
-      [
-        "The two empty boxes: “No project memories available to attach.” and “Skill attachments are unavailable on this service.”",
-        "Nothing needs to. A list with nothing to attach offers no choice, so it doesn’t show. When memories or skills exist, each is one checkbox list.",
-      ],
-      [
-        "“Who can view and download this redacted copy?”",
-        "The Visible to label; the options name the audiences (approved cut).",
-      ],
-      [
-        "“Unlisted” and “Sign in to Library”",
-        "The hints “No sign-in required” and “Sign-in required”. The project is in the title tooltip.",
-      ],
-      [
-        "“handoff” in the title, the note label and the button",
-        "“Share link”, “Note (optional)” and “Create link” (glossary: link).",
-      ],
-      [
-        "On the ready step: the link field with its own Copy link button, and “Only current members of {project} can open this link.”",
-        "The link shows once as a path; Copy link is the footer’s primary action; Visible to: Team says who can open it.",
-      ],
-    ],
   },
   {
     id: "file-paths",
@@ -675,170 +587,31 @@ export const specs: readonly Spec[] = [
     kind: "Notice",
     longNote:
       "Doesn’t apply: the notice shows no name, path or count that can grow.",
-    before: {
-      image: "file-paths",
-      caption: "Home, the first time a project shares sessions automatically.",
-      text: [
-        "File paths in automatic sharing",
-        "Automatic session sharing will include project-relative file paths that teammates can see. Conversation sync continues while this notice is pending.",
-        "Later",
-        "Got it",
-      ],
-    },
     render: fileNotice,
-    removed: [
-      [
-        "“Conversation sync continues while this notice is pending.”",
-        "“Sharing continues either way.” Same consequence, without “pending”.",
-      ],
-      [
-        "“Later” and “Got it”",
-        "The close button hides it for this launch; “Don’t show again” saves the choice.",
-      ],
-    ],
   },
   {
     id: "archive-project",
     name: "Archive project",
     kind: "Confirm",
-    before: {
-      image: "archive-project",
-      caption:
-        "No dialog today: one click archives, then a toast offers only Dismiss.",
-      text: [],
-    },
     render: archiveProject,
-    removed: [
-      [
-        "Nothing; this dialog is new",
-        "Archive acted on one click while Delete asked first. Now both confirm, and only Delete asks you to type the name.",
-      ],
-    ],
-    behavior:
-      "Archive project in Settings and in the project picker opens this confirm before it calls changeProjectArchive. Whether archiving hides the project for teammates is still open (copy draft, clarification 9), so the sentence says only what the code shows.",
   },
   {
     id: "create-project",
     name: "Create project",
     kind: "Form",
-    before: {
-      image: "create-project",
-      caption: "Sidebar, Add project. No recent projects found.",
-      text: [
-        "Create project",
-        "Project name",
-        "Recent projects",
-        "No recent projects found. Browse folders to choose any folder on this Mac.",
-        "Browse folders",
-        "Scan parent folder",
-        "Share from this Mac",
-        "Share individual snapshots from an item’s menu or with the Thencee plugin.",
-        "Memories",
-        "Share automatically",
-        "Sessions",
-        "Only when asked",
-        "Plans",
-        "Only when asked",
-        "Skills",
-        "Share automatically",
-        "Cancel",
-        "Create project",
-      ],
-    },
     render: createProject,
-    removed: [
-      [
-        "The search field over an empty list",
-        "Nothing needs to. With few folders the list is short; a long list scrolls inside itself. Search returns when there are more than ten folders.",
-      ],
-      [
-        "“No recent projects found. Browse folders to choose any folder on this Mac.”",
-        "“No recent projects”, with Add folder and Scan for projects beside the Folders label (empty-state rule).",
-      ],
-      [
-        "“Share from this Mac” and its sentence",
-        "A Sharing label over the four selects, each as wide as its longest option at the end of its row.",
-      ],
-      [
-        "The folder icon inside the name field, and “Project name”",
-        "“Name”; the title says it is a project.",
-      ],
-    ],
-    behavior:
-      "The search field shows only above ten folders. The sharing selects keep their values and what they save.",
   },
   {
     id: "invite",
     name: "Invite teammate",
     kind: "Form",
-    before: {
-      image: "invite",
-      caption: "Settings, Members, Invite member. Email chosen.",
-      text: [
-        "Invite member",
-        "Invite a teammate to Orka.",
-        "Email",
-        "Link",
-        "Email address",
-        "They’ll sign in with this address. Expires in 24 hours.",
-        "Role",
-        "Choose a role",
-        "Done",
-        "Send invite",
-      ],
-    },
     render: invite,
-    removed: [
-      [
-        "“Invite a teammate to Orka.”",
-        "The title says it; the subject names the project.",
-      ],
-      [
-        "The Role select with “Contributor: can publish to the team” and “Consumer: reads, and posts in the Inbox”",
-        "Access: View or Edit, each with a one-line hint. Contributor and Consumer are retired.",
-      ],
-      ["“Done”", "The close button and Escape."],
-    ],
   },
   {
     id: "canvas-share",
     name: "Share session (Canvas)",
     kind: "Share",
     extra: [{ mode: "options", label: "Options open" }],
-    before: {
-      image: "canvas-share",
-      caption: "Canvas, Share live, with full access on.",
-      text: [
-        "Share live",
-        "Claude",
-        "Review the migration",
-        "Your project team can follow the redacted conversation and new replies. A copy stays in Sessions until removed.",
-        "Allow project writers to prompt",
-        "Writers use your account and local tools even when you’re away. Commands and file edits can run without approval. You have eight seconds to cancel a steer.",
-        "Watch-only exceptions",
-        "Sharing options",
-        "Preview conversation",
-        "Cancel",
-        "Share live",
-      ],
-    },
     render: canvasShare,
-    removed: [
-      ["The cover artwork", "Nothing needs to: it carried no information."],
-      [
-        "“Allow project writers to prompt” and the paragraph under it",
-        "One switch, “Let teammates with Edit access prompt”, with the consequence as its hint.",
-      ],
-      [
-        "Three disclosures: Watch-only exceptions, Sharing options, Preview conversation",
-        "One Options disclosure whose summary states what differs from the default. Preview is a button in the footer.",
-      ],
-      [
-        "“Live” in the title and the button",
-        "“Share session” (Live is renamed Canvas; the button repeats the title).",
-      ],
-    ],
-    behavior:
-      "Preview conversation becomes a footer button that swaps the body for the redacted preview, with Back. Watch-only teammates move into Options as a checkbox list; the data sent on Share doesn’t change.",
   },
 ];

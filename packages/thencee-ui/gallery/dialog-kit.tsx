@@ -122,7 +122,6 @@ export function Dialog({
   description,
   children,
   status,
-  aside,
   actions,
 }: {
   id: string;
@@ -132,7 +131,6 @@ export function Dialog({
   description?: string;
   children?: ReactNode;
   status: Status;
-  aside?: ReactNode;
   actions: ReactNode;
 }) {
   return (
@@ -173,10 +171,7 @@ export function Dialog({
       )}
       <div className="th-dialog__footer">
         <StatusLine status={status} />
-        <div className="th-dialog__actions">
-          {aside && <div className="th-dialog__aside">{aside}</div>}
-          {actions}
-        </div>
+        <div className="th-dialog__actions">{actions}</div>
       </div>
     </div>
   );

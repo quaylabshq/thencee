@@ -178,15 +178,6 @@
   padding: var(--space-4);
 }
 
-/* A footer with a secondary path at its start needs the whole row, so its status line goes above. */
-.th-dialog__footer:has(.th-dialog__aside) {
-  display: grid;
-}
-
-.th-dialog__footer:has(.th-dialog__aside) > .th-dialog__actions {
-  flex: initial;
-}
-
 /* The line always holds its place. Empty, it keeps its height. */
 .th-dialog__status {
   flex: 1 1 0;
@@ -233,19 +224,11 @@
   text-overflow: ellipsis;
 }
 
-/* The way out, then the one primary action, at the end. A secondary path sits in the aside at the start. */
+/* The way out, then the one primary action, at the end. */
 .th-dialog__actions {
   flex: none;
   display: flex;
   justify-content: flex-end;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.th-dialog__aside {
-  display: flex;
-  flex: 1;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;

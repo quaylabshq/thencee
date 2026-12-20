@@ -37,12 +37,6 @@
   margin: 0;
 }
 
-.g-dialog__before {
-  display: block;
-  max-width: 100%;
-  border-radius: var(--radius-lg);
-}
-
 /* The dialog sits in flow so the stage takes its size; the scrim over the content sheet stands in for the app. */
 .g-dialog-stage {
   display: grid;
@@ -60,15 +54,6 @@
   left: auto;
   z-index: auto;
   transform: none;
-}
-
-.g-dialog__removed {
-  max-width: calc(var(--layout-reading-width) * 2);
-}
-
-.g-dialog__behavior {
-  max-width: 72ch;
-  margin: 0;
 }
 
 .g-measure-sm {
