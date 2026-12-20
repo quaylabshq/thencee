@@ -5,6 +5,7 @@ import {
   previewCard as peek,
   tab,
 } from "./fixtures/preview-card.js";
+import { openLibrary } from "./support/library.js";
 
 const title = (page: Page, name: string) =>
   page.locator(".index-table").getByRole("button", { name, exact: true });
@@ -23,7 +24,7 @@ const reveal = async (page: Page, row: Locator) => {
 
 const open = async (page: Page, label: string, scene: ListsScene = {}) => {
   await listsIndexFixture(page, scene);
-  await page.getByRole("button", { name: new RegExp(`^${label}`) }).click();
+  await openLibrary(page, label);
   await expect(page.locator(".index-table tbody th").first()).toBeVisible();
 };
 
@@ -238,14 +239,14 @@ test("Tab from the scrolled toolbar leaves a previously focused row behind", asy
 }) => {
   await open(page, "Sessions", { sessions: 300 });
   const first = page.locator('.index-table-open[data-resource-id="session-0"]');
-  const refresh = page.getByRole("button", { name: "Refresh local items" });
+  const sort = page.getByRole("button", { name: /^Sort/ });
   await first.focus();
   await body(page).evaluate((element) => {
     element.scrollTop = element.scrollHeight / 2;
   });
   await expect(first).toBeFocused();
   await expect(first).not.toBeInViewport();
-  await refresh.focus();
+  await sort.focus();
   await expect(first).toHaveCount(0);
   await tab(page, browserName);
   await expect(page.locator(".index-table-open:focus")).toBeInViewport();
@@ -255,7 +256,7 @@ test("Tab from the scrolled toolbar leaves a previously focused row behind", asy
 test("a peek with a long path stays inside the list at the minimum window", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 900, height: 640 });
+  await page.setViewportSize({ width: 1160, height: 800 });
   await page.addInitScript(() => {
     let inner: any;
     Object.defineProperty(window, "__TAURI_INTERNALS__", {
@@ -295,8 +296,13 @@ test("a peek with a long path stays inside the list at the minimum window", asyn
   await name.hover();
   const tip = await expectPreviewOf(page, name);
   await expect(tip).toContainText("a-long-folder-name-for-the-peek");
+  await expect(tip).toContainText("orka-public");
+  expect(
+    await tip.evaluate(
+      (element) => element.scrollHeight <= element.clientHeight + 1,
+    ),
+  ).toBe(true);
   const box = (await tip.boundingBox())!;
-  expect(box.height).toBeGreaterThan(188);
   expect(box.y).toBeGreaterThanOrEqual(view.y);
   expect(box.y + box.height).toBeLessThanOrEqual(view.y + view.height);
 });
@@ -371,7 +377,7 @@ test("the headings stay under a wrapped toolbar with filter chips", async ({
   await page.getByRole("menuitem", { name: "Agent" }).click();
   await page
     .getByRole("menuitemcheckbox", { name: "Claude", exact: true })
-    .click();
+    .press("Enter");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(page.locator(".index-filter-chip")).toHaveCount(1);
@@ -383,7 +389,7 @@ test("scrolled rows stay hidden above the toolbar after a discovery warning", as
 }) => {
   await open(page, "Sessions", { sessions: 200, discovery: "failed" });
   await expect(
-    page.getByText("Some local sessions couldn’t be read"),
+    page.getByRole("button", { name: "Files skipped", exact: true }),
   ).toBeVisible();
   await expectHeadingsUnderToolbar(page);
 });

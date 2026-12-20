@@ -14,6 +14,7 @@ import {
   toast,
 } from "./fixtures/skill-detail.js";
 import { expectPreviewOf } from "./fixtures/preview-card.js";
+import { expectCollection } from "./support/library.js";
 
 for (const width of [1160, 900]) {
   test(`skill rows keep the name clear of the more button and open a description peek at ${width}px`, async ({
@@ -68,7 +69,7 @@ test("the wide reader shows frontmatter, facts, files, and header navigation", a
   await expect(
     page.getByRole("button", { name: "Back to Skills", exact: true }),
   ).toBeVisible();
-  await expect(page.locator(".workspace-header h1")).toHaveText("Skills");
+  await expectCollection(page, "Skills");
   await expect(view.locator(".detail-title")).toHaveText(
     "issue-investigate-followup",
   );
@@ -165,11 +166,13 @@ test("file selection reads each type and scopes the editor action", async ({
     0,
   );
   await files.filter({ hasText: "assets/platform-checks.csv" }).click();
+  await expect(source).toHaveCount(1);
   await expect(source.locator(".source-card-type")).toHaveText("CSV");
   await expect(source.locator(".source-plain")).toContainText(
     "platform,check,required",
   );
   await files.filter({ hasText: "references/review-checklist.pdf" }).click();
+  await expect(source).toHaveCount(1);
   await expect(source.locator(".source-card-type")).toHaveText("PDF");
   await expect(
     rail(page).getByRole("button", { name: "View changes", exact: true }),

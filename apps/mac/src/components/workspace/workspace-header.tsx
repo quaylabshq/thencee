@@ -10,6 +10,7 @@ export interface WorkspaceHeaderProps {
   status?: React.ReactNode;
   navigation?: React.ReactNode;
   leading?: React.ReactNode;
+  untitled?: boolean;
 }
 
 export function WorkspaceHeader({
@@ -19,6 +20,7 @@ export function WorkspaceHeader({
   status,
   navigation,
   leading,
+  untitled,
 }: WorkspaceHeaderProps) {
   return (
     <header
@@ -39,9 +41,14 @@ export function WorkspaceHeader({
           <PanelLeftIcon size={16} aria-hidden="true" />
         </Button>
         {leading}
-        <h1 data-tauri-drag-region className={leading ? "sr-only" : undefined}>
-          {title}
-        </h1>
+        {!untitled && (
+          <h1
+            data-tauri-drag-region
+            className={leading ? "sr-only" : undefined}
+          >
+            {title}
+          </h1>
+        )}
       </div>
       <div className="workspace-header-actions" data-tauri-drag-region>
         {navigation}

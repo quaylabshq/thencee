@@ -153,6 +153,7 @@ function SessionIndex({ local = false }: { local?: boolean }) {
   return (
     <ToastProvider scope="test">
       <ResourceIndex
+        heading="Library"
         skillSummaries={{}}
         kind="session"
         resources={[{ ...resource, local: local ? true : undefined }]}
@@ -200,7 +201,9 @@ for (const intent of ["pointerEnter", "focus"] as const) {
         <Profiler
           id="intent"
           onRender={() =>
-            loadingCommits.push(Boolean(screen.queryByRole("status")))
+            loadingCommits.push(
+              Boolean(screen.queryByText("Loading messages…")),
+            )
           }
         >
           <SessionIndex />

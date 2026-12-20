@@ -6,6 +6,7 @@ import {
   type ClassRule,
   type ProjectRules,
 } from "@portable/protocol";
+import { openLibrary } from "./support/library.js";
 
 const savedProjectRules: ProjectRules = {
   instructions: { mode: "suggest", create: "suggest", canShare: false },
@@ -1135,7 +1136,7 @@ test("Skills waits for confirmed role access without moving cards on workspace p
 }) => {
   await page.clock.install();
   await fixture(page, true, false, "role-policy-skills");
-  await page.getByRole("button", { name: /^Skills\b/ }).click();
+  await openLibrary(page, "Skills");
 
   const notice = page.getByText(
     "The project Owner manages access for your role.",
@@ -1201,7 +1202,7 @@ test("access requests start from resource pages and do not appear in management"
       exact: true,
     }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Plans 0", exact: true }).click();
+  await openLibrary(page, "Plans");
   await page.getByRole("button", { name: "Ask to edit", exact: true }).click();
   const dialog = page.getByRole("dialog", {
     name: "Request access",
@@ -1315,7 +1316,7 @@ test("a member with no shared access can request a collection from its empty pag
   page,
 }) => {
   await fixture(page, true, false, "restricted");
-  await page.getByRole("button", { name: "Memories 0", exact: true }).click();
+  await openLibrary(page, "Memories");
   await expect(
     page.getByRole("heading", {
       name: "Shared memories are restricted",

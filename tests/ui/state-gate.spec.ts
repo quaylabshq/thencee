@@ -44,6 +44,7 @@ import {
   revertScene,
   type RevertService,
 } from "./fixtures/connection-reverts.js";
+import { openLibrary } from "./support/library.js";
 
 type Kind = "dialog" | "empty" | "error" | "loading" | "menu";
 type State = {
@@ -61,7 +62,7 @@ const recording = process.env.ORKA_DESIGN_BASELINE === "write";
 
 const collection = async (page: Page, label: string, scene: ListsScene) => {
   await listsIndexFixture(page, scene);
-  await page.getByRole("button", { name: new RegExp(`^${label}`) }).click();
+  await openLibrary(page, label);
   return page.locator(".empty-state");
 };
 const skills = (page: Page, scene: SkillsScene = {}) =>
@@ -482,7 +483,7 @@ const states: Record<string, State> = {
           return original(command, args);
         };
       });
-      await page.getByRole("button", { name: /^Sessions/ }).click();
+      await openLibrary(page, "Sessions");
       await page
         .getByRole("table")
         .locator("tbody tr")
@@ -1353,29 +1354,16 @@ const states: Record<string, State> = {
     open: async (page) => {
       await metadataLoadingFixture(page);
       await failHomeSessionTitle(page);
-      const updates = page.getByRole("region", { name: "Recent Updates" });
-      await expect(updates.getByRole("status")).toHaveText(
-        "Some session titles are unavailable.",
-      );
-      const status = updates.locator(".home-updates-status");
-      const list = updates.getByRole("list", {
-        name: "Recently updated resources",
+      const pill = page.getByRole("button", {
+        name: "Titles missing",
+        exact: true,
       });
-      await expect(status).toBeVisible();
-      await expect(list).toBeVisible();
-      await expect(status).not.toHaveCSS(
-        "background-color",
-        "rgba(0, 0, 0, 0)",
-      );
-      const statusBox = await status.boundingBox();
-      const listBox = await list.boundingBox();
-      expect(
-        listBox!.y - statusBox!.y - statusBox!.height,
-      ).toBeGreaterThanOrEqual(12);
-      await status
-        .getByRole("button", { name: "Retry", exact: true })
-        .click({ trial: true });
-      return status;
+      await expect(pill).toBeVisible();
+      await expect(
+        page.getByRole("list", { name: "Recently updated resources" }),
+      ).toBeVisible();
+      await pill.click({ trial: true });
+      return pill;
     },
   },
   "memories: empty": {
@@ -1397,7 +1385,7 @@ const states: Record<string, State> = {
     kind: "loading",
     open: async (page) => {
       await listsIndexFixture(page, { empty: true, discovery: "pending" });
-      await page.getByRole("button", { name: /^Plans/ }).click();
+      await openLibrary(page, "Plans");
       return page.getByRole("region", { name: /^plans$/i });
     },
   },
@@ -1405,7 +1393,7 @@ const states: Record<string, State> = {
     kind: "loading",
     open: async (page) => {
       await resourceLibraryFixture(page, { emptyShared: true, defer: true });
-      await page.getByRole("button", { name: /^Sessions/ }).click();
+      await openLibrary(page, "Sessions");
       return page.getByRole("region", { name: /^sessions$/i });
     },
   },
@@ -1422,7 +1410,7 @@ const states: Record<string, State> = {
     opener: (page) => actions(page, "Searchable notes folder overflow"),
     open: async (page) => {
       await listsIndexFixture(page);
-      await page.getByRole("button", { name: /^Memories/ }).click();
+      await openLibrary(page, "Memories");
       await actions(page, "Searchable notes folder overflow").click();
       await page.getByRole("menuitem", { name: "Share with team…" }).click();
       return page.getByRole("dialog", { name: "Share with team" });
@@ -1434,7 +1422,7 @@ const states: Record<string, State> = {
     opener: (page) => actions(page, "Private session notes"),
     open: async (page) => {
       await resourceLibraryFixture(page, { privateCloud: true });
-      await page.getByRole("button", { name: /^Sessions/ }).click();
+      await openLibrary(page, "Sessions");
       await actions(page, "Private session notes").click();
       await page.getByRole("menuitem", { name: "Save as Only me…" }).click();
       const dialog = page.getByRole("dialog", { name: "Save as Only me" });
@@ -1451,7 +1439,7 @@ const states: Record<string, State> = {
         privateCloud: true,
         openCodeSession: true,
       });
-      await page.getByRole("button", { name: /^Sessions/ }).click();
+      await openLibrary(page, "Sessions");
       await actions(page, "Private OpenCode session").click();
       await page
         .getByRole("menuitem", { name: "Save as Only me…", exact: true })
@@ -1473,7 +1461,7 @@ const states: Record<string, State> = {
         privateCloudOutdated: true,
         openCodeSession: true,
       });
-      await page.getByRole("button", { name: /^Sessions/ }).click();
+      await openLibrary(page, "Sessions");
       await actions(page, "Private OpenCode session").click();
       await page
         .getByRole("menuitem", { name: "Save as Only me…", exact: true })
@@ -1492,7 +1480,7 @@ const states: Record<string, State> = {
         privateCloud: true,
         privateCloudSaveFails: true,
       });
-      await page.getByRole("button", { name: /^Sessions/ }).click();
+      await openLibrary(page, "Sessions");
       await actions(page, "Private session notes").click();
       await page
         .getByRole("menuitem", { name: "Save as Only me…", exact: true })
@@ -1700,7 +1688,7 @@ async function openBrowserHandoff(
     browserHandoffProjects: supportsProjects,
     knowledgeRole,
   });
-  await page.getByRole("button", { name: /^Sessions/ }).click();
+  await openLibrary(page, "Sessions");
   await page
     .getByRole("row")
     .filter({ has: handoffSession(page) })
@@ -2065,7 +2053,7 @@ const referencedStates: [string, (page: Page) => Promise<Locator>, State][] = [
     "sessions: partial discovery",
     async (page) => {
       await listsIndexFixture(page, { sessions: 3 });
-      await page.getByRole("button", { name: /^Sessions/ }).click();
+      await openLibrary(page, "Sessions");
       const table = page.getByRole("table");
       await expect(table).toBeVisible();
       return table;
@@ -2074,15 +2062,14 @@ const referencedStates: [string, (page: Page) => Promise<Locator>, State][] = [
       kind: "error",
       open: async (page) => {
         await listsIndexFixture(page, { sessions: 3, discovery: "failed" });
-        await page.getByRole("button", { name: /^Sessions/ }).click();
-        const banner = page.locator(".resource-discovery-status");
-        await expect(banner.getByRole("alert")).toHaveText(
-          "Some local sessions couldn’t be read",
-        );
-        const details = banner.getByText("Details", { exact: true });
-        await details.focus();
-        await expect(details).toBeFocused();
-        return banner;
+        await openLibrary(page, "Sessions");
+        const pill = page.getByRole("button", {
+          name: "Files skipped",
+          exact: true,
+        });
+        await pill.focus();
+        await expect(pill).toBeFocused();
+        return pill;
       },
     },
   ],
