@@ -1,5 +1,5 @@
 import { productAction } from "../platform/desktop-usage.js";
-import { MailIcon } from "lucide-react";
+import { FolderIcon, MailIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { invoke } from "../platform/product-command.js";
 import { Button } from "../ui/button.js";
@@ -15,7 +15,7 @@ const roleChoices: { value: KnowledgeRole; label: string }[] = [
 ];
 
 export function ProjectInviteDialog({
-  title = "Invite member",
+  title = "Invite teammate",
   projectId,
   projectName,
   knowledgeRoles = false,
@@ -125,6 +125,15 @@ export function ProjectInviteDialog({
     }
   };
 
+  const progress =
+    emailAvailable === null
+      ? "Checking invite options…"
+      : busy
+        ? mode === "email"
+          ? "Sending invite…"
+          : "Copying link…"
+        : message;
+
   const roleField = rolesOffered && (
     <div className="ui-field ui-field--md project-invite-role">
       <span className="ui-field__label">Role</span>
@@ -149,41 +158,25 @@ export function ProjectInviteDialog({
   return (
     <Modal
       title={title}
-      size="wide"
-      className="create-project-modal"
-      closeLabel={`Close ${title.toLowerCase()}`}
+      subject={{ icon: FolderIcon, name: projectName }}
       closeDisabled={busy}
+      error={error || undefined}
+      progress={progress || undefined}
       footer={
-        <>
-          <Button
-            size="sm"
-            variant="tertiary"
-            disabled={busy}
-            onClick={onClose}
-          >
-            Done
-          </Button>
-          <Button
-            size="sm"
-            type="submit"
-            form={formId}
-            variant="primary"
-            disabled={
-              busy ||
-              emailAvailable === null ||
-              (rolesOffered && !role) ||
-              (mode === "email" && !email.trim())
-            }
-          >
-            {busy
-              ? mode === "email"
-                ? "Sending…"
-                : "Copying…"
-              : mode === "email"
-                ? "Send invite"
-                : "Copy invite link"}
-          </Button>
-        </>
+        <Button
+          size="sm"
+          type="submit"
+          form={formId}
+          variant="primary"
+          disabled={
+            busy ||
+            emailAvailable === null ||
+            (rolesOffered && !role) ||
+            (mode === "email" && !email.trim())
+          }
+        >
+          {mode === "email" ? "Send invite" : "Copy invite link"}
+        </Button>
       }
       onCloseAutoFocus={onCloseAutoFocus}
       onClose={() => {
@@ -199,8 +192,7 @@ export function ProjectInviteDialog({
           void submit();
         }}
       >
-        <div className="create-project-fields">
-          <p>Invite a teammate to {projectName}.</p>
+        <div className="project-invite-fields">
           {emailAvailable && (
             <SegmentedControl
               label="Invite method"
@@ -217,9 +209,7 @@ export function ProjectInviteDialog({
               }}
             />
           )}
-          {emailAvailable === null ? (
-            <p role="status">Checking invite options…</p>
-          ) : mode === "email" ? (
+          {emailAvailable === null ? null : mode === "email" ? (
             <>
               <TextField
                 label="Email address"
@@ -255,8 +245,6 @@ export function ProjectInviteDialog({
               )}
             </>
           )}
-          {message && <p role="status">{message}</p>}
-          {error && <p role="alert">{error}</p>}
         </div>
       </form>
     </Modal>

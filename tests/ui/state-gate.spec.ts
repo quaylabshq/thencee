@@ -82,7 +82,7 @@ const repositoryPanel = (page: Page) =>
 const reviewRoles = (page: Page) =>
   page.getByRole("button", { name: "Review roles", exact: true });
 const inviteMember = (page: Page) =>
-  page.getByRole("button", { name: "Invite member", exact: true });
+  page.getByRole("button", { name: "Invite teammate", exact: true });
 const repositoryDialog = (page: Page) =>
   page.getByRole("dialog", { name: "Connect repository", exact: true });
 const consumerNotice =
@@ -1787,7 +1787,7 @@ async function openInvite(page: Page, knowledgeRoles: boolean) {
   });
   await settings.getByRole("button", { name: "Members", exact: true }).click();
   await inviteMember(page).click();
-  const dialog = page.getByRole("dialog", { name: "Invite member" });
+  const dialog = page.getByRole("dialog", { name: "Invite teammate" });
   await expect(dialog.getByLabel("Email address")).toBeFocused();
   return dialog;
 }

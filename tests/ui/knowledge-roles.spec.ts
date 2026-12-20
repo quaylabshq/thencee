@@ -59,8 +59,8 @@ test("an older service keeps today’s permissions and invite", async ({
     settings.getByText(/Current permissions still apply/),
   ).toHaveCount(0);
   await button(settings, "Members").click();
-  await button(settings, "Invite member").click();
-  const dialog = page.getByRole("dialog", { name: "Invite member" });
+  await button(settings, "Invite teammate").click();
+  const dialog = page.getByRole("dialog", { name: "Invite teammate" });
   await dialog.getByLabel("Email address").fill("person@example.com");
   await expect(dialog.getByRole("combobox", { name: "Role" })).toHaveCount(0);
   await button(dialog, "Send invite").click();
@@ -1015,8 +1015,8 @@ test("an invite needs a role, and a link carries the role it was made with", asy
     emailInvites: true,
   });
   await button(settings, "Members").click();
-  await button(settings, "Invite member").click();
-  const dialog = page.getByRole("dialog", { name: "Invite member" });
+  await button(settings, "Invite teammate").click();
+  const dialog = page.getByRole("dialog", { name: "Invite teammate" });
   const address = dialog.getByLabel("Email address");
   const role = dialog.getByRole("combobox", { name: "Role", exact: true });
   await expect(address).toBeFocused();
@@ -1083,8 +1083,8 @@ test("a converted project still asks for a role when invite options can’t load
     failInviteCapabilities: true,
   });
   await button(settings, "Members").click();
-  await button(settings, "Invite member").click();
-  const dialog = page.getByRole("dialog", { name: "Invite member" });
+  await button(settings, "Invite teammate").click();
+  const dialog = page.getByRole("dialog", { name: "Invite teammate" });
   await expect(dialog.getByRole("alert")).toHaveText(
     "Couldn’t check email delivery. You can still create an invite link.",
   );
@@ -1109,8 +1109,8 @@ test("an open invite asks for a role once the project converts", async ({
     failInviteCapabilities: true,
   });
   await button(settings, "Members").click();
-  await button(settings, "Invite member").click();
-  const dialog = page.getByRole("dialog", { name: "Invite member" });
+  await button(settings, "Invite teammate").click();
+  const dialog = page.getByRole("dialog", { name: "Invite teammate" });
   await expect(dialog.getByRole("alert")).toHaveText(
     "Couldn’t check email delivery. You can still create an invite link.",
   );

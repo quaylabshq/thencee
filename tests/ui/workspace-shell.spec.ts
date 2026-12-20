@@ -191,7 +191,7 @@ for (const size of [
       "top",
     );
     await expect(
-      page.getByRole("button", { name: "Invite member", exact: true }),
+      page.getByRole("button", { name: "Invite teammate", exact: true }),
     ).toHaveCount(0);
   });
 }
@@ -360,7 +360,7 @@ test("project menu keeps project selection, keyboard navigation and focus intact
   await expect(project).toBeFocused();
   await project.click();
   await expect(
-    page.getByRole("button", { name: "Invite member", exact: true }),
+    page.getByRole("button", { name: "Invite teammate", exact: true }),
   ).toHaveCount(0);
   await page.keyboard.press("Home");
   await page.keyboard.press("Enter");
@@ -374,7 +374,7 @@ test("project menu keeps project selection, keyboard navigation and focus intact
     "Manage source folders",
     "Copy project link",
     "Manage",
-    "Invite member",
+    "Invite teammate",
   ]) {
     await expect(page.getByRole("button", { name, exact: true })).toHaveCount(
       0,

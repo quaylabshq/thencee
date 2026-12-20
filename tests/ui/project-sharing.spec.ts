@@ -532,12 +532,12 @@ for (const browserInvites of [true, false]) {
       .getByRole("button", { name: "Members", exact: true })
       .click();
     const addMember = settings.getByRole("button", {
-      name: "Invite member",
+      name: "Invite teammate",
       exact: true,
     });
     await addMember.click();
     const invite = page.getByRole("dialog", {
-      name: "Invite member",
+      name: "Invite teammate",
       exact: true,
     });
     await invite
@@ -563,7 +563,7 @@ for (const browserInvites of [true, false]) {
         )
         .map((call) => call.args),
     ).toEqual([{ action: "invite", input: { projectId: "project" } }]);
-    await invite.getByRole("button", { name: "Done", exact: true }).click();
+    await invite.getByRole("button", { name: "Close", exact: true }).click();
     await expect(invite).toHaveCount(0);
     await expect(addMember).toBeFocused();
   });

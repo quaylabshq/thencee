@@ -1174,6 +1174,16 @@
   .create-project-fields .project-invite-service p {
     @apply m-0;
   }
+  .project-invite-fields {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .project-invite-fields > .segmented-control {
+    justify-self: start;
+  }
+  .project-invite-fields p {
+    margin: 0;
+  }
   .project-invite-role [data-placeholder] {
     @apply text-muted;
   }
