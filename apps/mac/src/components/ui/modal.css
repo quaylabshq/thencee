@@ -4,19 +4,22 @@
   flex-direction: column;
   overflow: hidden;
   padding: 0;
-  border-radius: var(--radius-overlay);
+  border-color: var(--border-overlay);
+  border-radius: var(--radius-xl);
+  background: var(--bg-content);
+  box-shadow: var(--shadow-lg);
 }
 
 .modal.ui-modal--compact {
-  width: min(340px, calc(100vw - 48px));
+  width: min(var(--layout-dialog-width-sm), calc(100vw - var(--space-12)));
 }
 
 .modal.ui-modal--default {
-  width: min(390px, calc(100vw - 48px));
+  width: min(var(--layout-dialog-width), calc(100vw - var(--space-12)));
 }
 
 .modal.ui-modal--wide {
-  width: min(640px, calc(100vw - 48px));
+  width: min(var(--layout-dialog-width-lg), calc(100vw - var(--space-12)));
 }
 
 .ui-modal-header {
@@ -24,22 +27,21 @@
   flex: 0 0 48px;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 0 12px 0 20px;
-  border-bottom: 1px solid var(--border-edge);
+  gap: var(--space-3);
+  padding: 0 var(--space-2) 0 var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .ui-modal-header:has(> h2:only-child) {
-  padding-right: 20px;
+  padding-right: var(--space-4);
 }
 
 .modal.ui-modal .ui-modal-header > h2 {
   @apply truncate;
   margin: 0;
-  color: var(--text-primary);
-  font-size: var(--body-md-font-size);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--body-md-line-height);
+  color: var(--fg-default);
+  font: var(--text-title);
+  letter-spacing: var(--text-title-tracking);
 }
 
 .ui-modal-body {
@@ -47,13 +49,9 @@
   min-height: 0;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   overflow-y: auto;
-  padding: 16px 20px 0;
-}
-
-.ui-modal-body:not([data-has-footer]) {
-  padding-bottom: 20px;
+  padding: var(--space-4);
 }
 
 .ui-modal-body:empty {
@@ -77,8 +75,8 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: flex-end;
-  gap: 12px;
-  padding: 16px 20px 20px;
+  gap: var(--space-2);
+  padding: var(--space-4);
 }
 
 .modal.ui-modal .ui-modal-error {

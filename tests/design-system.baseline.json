@@ -43,7 +43,6 @@
     "apps/mac/src/components/sync/sync-menu.css": 39,
     "apps/mac/src/components/ui/empty-state.css": 11,
     "apps/mac/src/components/ui/item-menu.css": 37,
-    "apps/mac/src/components/ui/modal.css": 8,
     "apps/mac/src/components/ui/onboarding/shell.css": 38,
     "apps/mac/src/components/ui/toasts.css": 6,
     "apps/mac/src/components/workspace/project-home.css": 15,

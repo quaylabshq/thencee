@@ -1080,7 +1080,7 @@ test("the complete Pi snapshot needs fresh consent for every frozen preview", as
   );
   await expect(consent).not.toBeChecked();
   await expect(action).toBeDisabled();
-  expect(await dialog.boundingBox()).toMatchObject({ width: 390, height: 438 });
+  expect(await dialog.boundingBox()).toMatchObject({ width: 440, height: 438 });
   const card = (await dialog
     .locator(".share-dialog-card")
     .last()

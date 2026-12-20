@@ -70,6 +70,13 @@ export function measure({
       const size = resolve("font-size", name, "11px", "13px");
       if (size) allowed.fontSize.add(size);
     }
+    // A @thencee/ui type token is a whole font shorthand, so its size is read off the probe.
+    if (name.startsWith("--text-") && !name.endsWith("-tracking")) {
+      probe.style.setProperty("font", `var(${name})`);
+      if (probe.style.font)
+        allowed.fontSize.add(getComputedStyle(probe).fontSize);
+      probe.style.removeProperty("font");
+    }
     if (name.startsWith("--font-") && !name.startsWith("--font-weight-")) {
       const font = resolve("font-family", name, "serif", "monospace");
       if (font) families.add(family(font));
