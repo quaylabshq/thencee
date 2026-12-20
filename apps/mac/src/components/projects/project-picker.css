@@ -124,10 +124,6 @@ label.project-picker__row > input {
   white-space: nowrap;
 }
 
-.project-picker__row--selected .project-picker__path {
-  color: var(--text-secondary);
-}
-
 .project-picker__meta {
   display: flex;
   align-items: center;
@@ -145,6 +141,11 @@ label.project-picker__row > input {
   font-size: var(--body-xs-font-size);
   color: var(--text-tertiary);
   white-space: nowrap;
+}
+
+.project-picker__row--selected .project-picker__path,
+.project-picker__row--selected .project-picker__activity {
+  color: var(--text-secondary);
 }
 
 .project-picker__badge {
