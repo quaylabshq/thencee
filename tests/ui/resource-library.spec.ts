@@ -5,6 +5,7 @@ import {
   resourceLibraryFixture,
   type LibraryWindow,
 } from "./fixtures/resource-library.js";
+import { openLibrary } from "./support/library.js";
 
 async function reveal(page: Page, target: Locator) {
   const body = page.locator(".resource-index-body");
@@ -28,7 +29,7 @@ const pick = async (page: Page, category: string, option: string) => {
   await page.getByRole("menuitem", { name: category }).click();
   await page
     .getByRole("menuitemcheckbox", { name: option, exact: true })
-    .click();
+    .press("Enter");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
 };
@@ -39,7 +40,7 @@ for (const width of [1160, 900]) {
   }) => {
     await page.setViewportSize({ width, height: width === 900 ? 640 : 800 });
     await resourceLibraryFixture(page, { piSession: true });
-    await page.getByRole("button", { name: /^Sessions/ }).click();
+    await openLibrary(page, "Sessions");
     await pick(page, "Agent", "Pi");
     const table = page.getByRole("table");
     await expect(table.locator("tbody tr")).toHaveCount(1);
@@ -68,18 +69,24 @@ for (const width of [1160, 900]) {
 }
 
 for (const width of [1160, 900]) {
-  test(`the index toolbar keeps refresh at its right edge while filtering and sorting at ${width}px`, async ({
+  test(`Sort ends the toolbar and Refresh ends the heading line while filtering and sorting at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 800 });
     await resourceLibraryFixture(page);
     for (const { kind, label } of kinds) {
-      await page.getByRole("button", { name: new RegExp(`^${label}`) }).click();
+      await openLibrary(page, label);
       const toolbar = page.getByRole("group", {
         name: `${label.toLowerCase()} tools`,
       });
       const rows = page.locator("tbody tr");
       const person = personLabel(kind);
+      const sort = toolbar.getByRole("button", { name: /^Sort/ });
+      const refresh = page.getByRole("button", {
+        name: "Refresh local items",
+        exact: true,
+      });
+      const heading = page.getByRole("heading", { level: 1, name: "Library" });
       await expect(rows).toHaveCount(4);
       for (const [option, count] of [
         ["You", 3],
@@ -87,15 +94,25 @@ for (const width of [1160, 900]) {
       ] as const) {
         await pick(page, person, option);
         await expect(rows).toHaveCount(count);
-        const edges = await toolbar.evaluate((element) => ({
-          toolbar: element.getBoundingClientRect().right,
-          refresh: element
-            .querySelector('[aria-label="Refresh local items"]')!
-            .getBoundingClientRect().right,
-          overflow: element.scrollWidth - element.clientWidth,
-        }));
-        expect(Math.abs(edges.toolbar - edges.refresh)).toBeLessThanOrEqual(1);
-        expect(edges.overflow).toBeLessThanOrEqual(1);
+        const [bar, end, button, title] = await Promise.all(
+          [toolbar, sort, refresh, heading].map(
+            async (locator) => (await locator.boundingBox())!,
+          ),
+        );
+        expect(
+          Math.abs(bar.x + bar.width - (end.x + end.width)),
+        ).toBeLessThanOrEqual(1);
+        expect(
+          Math.abs(bar.x + bar.width - (button.x + button.width)),
+        ).toBeLessThanOrEqual(1);
+        expect(
+          Math.abs(button.y + button.height / 2 - (title.y + title.height / 2)),
+        ).toBeLessThanOrEqual(1);
+        expect(
+          await toolbar.evaluate(
+            (element) => element.scrollWidth - element.clientWidth,
+          ),
+        ).toBeLessThanOrEqual(1);
         await page
           .getByRole("group", { name: "Active filters" })
           .getByRole("button", { name: `Remove ${person} filter` })
@@ -119,7 +136,7 @@ for (const width of [1160, 900]) {
   }) => {
     await page.setViewportSize({ width, height: 800 });
     await resourceLibraryFixture(page);
-    await page.getByRole("button", { name: /^Sessions/ }).click();
+    await openLibrary(page, "Sessions");
     const table = page.getByRole("table");
     await expect(table.locator("tbody tr")).toHaveCount(4);
     const row = (title: string) =>
@@ -193,7 +210,7 @@ test("GitHub teammate photos obey the packaged image policy and failures keep a 
     });
   });
   await resourceLibraryFixture(page, { teammateAvatar: avatar });
-  await page.getByRole("button", { name: /^Sessions/ }).click();
+  await openLibrary(page, "Sessions");
   const person = page.locator('.index-table-person[title="Mira"]');
   const photo = person.locator("img");
   await expect
@@ -202,7 +219,7 @@ test("GitHub teammate photos obey the packaged image policy and failures keep a 
   await expect(photo).toBeVisible();
   failAvatar = true;
   await page.reload();
-  await page.getByRole("button", { name: /^Sessions/ }).click();
+  await openLibrary(page, "Sessions");
   await expect(photo).toBeHidden();
   await expect(person.locator(".index-table-avatar")).toHaveText("M");
 });
@@ -214,7 +231,7 @@ for (const { kind, label } of kinds)
     }) => {
       await page.clock.install();
       await resourceLibraryFixture(page);
-      await page.getByRole("button", { name: new RegExp(`^${label}`) }).click();
+      await openLibrary(page, label);
       const item = page.getByRole("button", {
         name: `Private ${kind} notes`,
         exact: true,
@@ -244,9 +261,9 @@ for (const { kind, label } of kinds)
       if (outcome === "success") await expect(success).toBeVisible();
       else {
         await expect(success).toHaveCount(0);
-        await expect(page.getByRole("alert")).toContainText(
-          `Couldn’t refresh local ${label.toLowerCase()}`,
-        );
+        await expect(
+          page.getByRole("button", { name: "Refresh failed", exact: true }),
+        ).toBeVisible();
       }
       await expect(refresh).toBeEnabled();
       await expect(item).toBeVisible();
@@ -257,7 +274,7 @@ test("cached revalidation during a manual refresh waits for discovery feedback",
 }) => {
   await page.clock.install();
   await resourceLibraryFixture(page, { cachedLocal: true });
-  await page.getByRole("button", { name: /^Sessions/ }).click();
+  await openLibrary(page, "Sessions");
   const refresh = page.getByRole("button", {
     name: "Refresh local items",
     exact: true,
@@ -300,7 +317,7 @@ for (const { kind, label } of kinds)
     page,
   }) => {
     await resourceLibraryFixture(page);
-    await page.getByRole("button", { name: new RegExp(`^${label}`) }).click();
+    await openLibrary(page, label);
     const table = page.getByRole("table");
     await expect(
       table.getByRole("button", { name: `Private ${kind} notes`, exact: true }),
@@ -342,7 +359,7 @@ for (const { kind, label } of kinds) {
     page,
   }) => {
     await resourceLibraryFixture(page);
-    await page.getByRole("button", { name: new RegExp(`^${label}`) }).click();
+    await openLibrary(page, label);
     await page
       .getByRole("button", { name: `Private ${kind} notes`, exact: true })
       .click();
@@ -376,7 +393,7 @@ test("person, repository, agent, and search filters compose", async ({
   page,
 }) => {
   await resourceLibraryFixture(page);
-  await page.getByRole("button", { name: /^Sessions/ }).click();
+  await openLibrary(page, "Sessions");
   await pick(page, "Owner", "You");
   await pick(page, "Repository", "backend");
   await page.getByRole("searchbox", { name: "Search sessions" }).fill("notes");
@@ -392,11 +409,72 @@ test("person, repository, agent, and search filters compose", async ({
   await expect(page.getByRole("button", { name: /^Filter/ })).toBeVisible();
 });
 
+test("a session with no title lists as Untitled session", async ({ page }) => {
+  await resourceLibraryFixture(page, {
+    untitledSession: true,
+    failTitles: true,
+  });
+  await openLibrary(page, "Sessions");
+  await expect(
+    page
+      .locator("tbody tr")
+      .first()
+      .getByRole("button", { name: "Untitled session", exact: true }),
+  ).toBeVisible();
+});
+
+test("two warnings share one pill, and Try all keeps the dialog open and says which retry worked", async ({
+  page,
+}) => {
+  await resourceLibraryFixture(page, { failTitles: true, failRefresh: true });
+  await openLibrary(page, "Sessions");
+  await page.getByRole("button", { name: "2 warnings", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "2 warnings" });
+  await expect(dialog).toContainText("Couldn’t load some session titles");
+  await expect(dialog).toContainText("Couldn’t refresh local sessions");
+  const retry = dialog.getByRole("button", { name: "Try all", exact: true });
+  await expect(retry).toBeFocused();
+  await retry.click();
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "Trying again didn’t fix these.",
+  );
+  await expect(retry).toBeFocused();
+  await page.evaluate(() => {
+    (window as unknown as LibraryWindow).library.failCatalog = false;
+  });
+  await retry.click();
+  const titles = page.getByRole("dialog", {
+    name: "Couldn’t load some session titles",
+  });
+  await expect(titles.getByRole("alert")).toHaveText(
+    "Local sessions refreshed. Trying again didn’t fix this.",
+  );
+  await expect(
+    page.getByText("Local sessions refreshed", { exact: true }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(titles).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Titles missing", exact: true }),
+  ).toBeFocused();
+});
+
+test("a tab that couldn’t load shows no count", async ({ page }) => {
+  await resourceLibraryFixture(page, { emptyShared: true, failRefresh: true });
+  await openLibrary(page, "Sessions");
+  await expect(
+    page.getByText("Couldn’t load sessions", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Sessions/ })).toHaveText(
+    /^Sessions$/,
+  );
+});
+
 test("an empty collection shows its empty state without tools", async ({
   page,
 }) => {
   await resourceLibraryFixture(page, { emptyShared: true, emptyLocal: true });
-  await page.getByRole("button", { name: /^Sessions/ }).click();
+  await openLibrary(page, "Sessions");
   await expect(
     page.getByRole("heading", { name: "No sessions yet", exact: true }),
   ).toBeVisible();
@@ -411,7 +489,7 @@ test("a pending local scan does not report an empty collection", async ({
   page,
 }) => {
   await resourceLibraryFixture(page, { emptyShared: true, defer: true });
-  await page.getByRole("button", { name: /^Sessions/ }).click();
+  await openLibrary(page, "Sessions");
   await expect
     .poll(() =>
       page.evaluate(
@@ -443,7 +521,7 @@ for (const [kind, label] of [
       cachedLocal: true,
       defer: true,
     });
-    await page.getByRole("button", { name: new RegExp(`^${label}`) }).click();
+    await openLibrary(page, label);
     await expect(
       page.getByRole("button", {
         name: `Private ${kind} notes`,
@@ -472,7 +550,7 @@ test("refresh failures retain private entries and retry discovery without syncin
   page,
 }) => {
   await resourceLibraryFixture(page);
-  await page.getByRole("button", { name: /^Sessions/ }).click();
+  await openLibrary(page, "Sessions");
   const privateItem = page.getByRole("button", {
     name: "Private session notes",
     exact: true,
@@ -484,15 +562,18 @@ test("refresh failures retain private entries and retry discovery without syncin
   await page
     .getByRole("button", { name: "Refresh local items", exact: true })
     .click();
-  await expect(page.getByRole("alert")).toContainText(
-    "Local folder temporarily unavailable",
-  );
+  const pill = page.getByRole("button", {
+    name: "Refresh failed",
+    exact: true,
+  });
+  await expect(pill).toBeVisible();
   await expect(privateItem).toBeVisible();
   await page.evaluate(() => {
     (window as unknown as LibraryWindow).library.failCatalog = false;
   });
+  await pill.click();
   await page.getByRole("button", { name: "Try again", exact: true }).click();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(pill).toHaveCount(0);
   await expect(
     page.getByText("Local sessions refreshed", { exact: true }),
   ).toBeVisible();
@@ -501,12 +582,12 @@ test("refresh failures retain private entries and retry discovery without syncin
 
 for (const { kind, label } of kinds) {
   for (const width of [1160, 900]) {
-    test(`${label} discovery banner keeps its action left and reports retry outcomes at ${width}px`, async ({
+    test(`${label} refresh warning is a heading pill whose dialog retries at ${width}px`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: width === 900 ? 640 : 800 });
       await resourceLibraryFixture(page);
-      await page.getByRole("button", { name: new RegExp(`^${label}`) }).click();
+      await openLibrary(page, label);
       const item = page.getByRole("button", {
         name: `Private ${kind} notes`,
         exact: true,
@@ -521,69 +602,68 @@ for (const { kind, label } of kinds) {
       await page
         .getByRole("button", { name: "Refresh local items", exact: true })
         .click();
-      const banner = page.locator(".resource-discovery-status");
-      await expect(banner.getByRole("alert")).toContainText(
-        "A sync or project operation is in progress",
-      );
-      const action = banner.getByRole("button", {
+      const pill = page.getByRole("button", {
+        name: "Refresh failed",
+        exact: true,
+      });
+      await expect(pill).toBeVisible();
+      if (width === 1160) {
+        const toolbar = await page.locator(".index-toolbar").boundingBox();
+        expect(toolbar!.height).toBeLessThanOrEqual(32);
+      }
+      await pill.click();
+      const dialog = page.getByRole("dialog", {
+        name: `Couldn’t refresh local ${label.toLowerCase()}`,
+      });
+      const action = dialog.getByRole("button", {
         name: "Try again",
         exact: true,
       });
-      await expect(action).toBeEnabled();
-      const geometry = await banner.evaluate((element) => {
-        const style = getComputedStyle(element);
-        const left =
-          element.getBoundingClientRect().left +
-          parseFloat(style.borderLeftWidth) +
-          parseFloat(style.paddingLeft);
-        return {
-          left,
-          button: element.querySelector("button")!.getBoundingClientRect().left,
-          border: style.borderTopWidth,
-          overflow: element.scrollWidth > element.clientWidth,
-        };
-      });
-      expect(geometry.border).toBe("1px");
-      expect(Math.abs(geometry.left - geometry.button)).toBeLessThanOrEqual(1);
-      expect(geometry.overflow).toBe(false);
+      await expect(action).toBeFocused();
+      await expect(dialog).toContainText(
+        "A sync or project operation is in progress",
+      );
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      await expect(pill).toBeFocused();
       const search = page.getByRole("searchbox", {
         name: `Search ${label.toLowerCase()}`,
       });
       await search.fill("Mira");
-      await expect(banner).toBeVisible();
+      await expect(pill).toBeVisible();
       await search.clear();
-      await expect(banner).toBeVisible();
+      await expect(pill).toBeVisible();
       await page.evaluate(() => {
         (window as unknown as LibraryWindow).library.deferCatalog = true;
       });
-      await action.focus();
+      await pill.click();
+      await expect(action).toBeFocused();
       await page.keyboard.press("Enter");
-      await expect(
-        banner.getByRole("button", { name: "Checking…", exact: true }),
-      ).toBeDisabled();
-      await expect(banner.getByRole("status")).toContainText(
-        `Checking local ${label.toLowerCase()}…`,
-      );
-      await expect(banner).not.toContainText("A sync or project operation");
+      await expect(dialog).toHaveCount(0);
+      const checking = page.getByRole("button", {
+        name: "Checking…",
+        exact: true,
+      });
+      await expect(checking).toBeVisible();
       await expect(item).toBeVisible();
       await page.evaluate(() =>
         (window as unknown as LibraryWindow).library.finishCatalog?.(),
       );
-      await expect(action).toBeEnabled();
-      await expect(banner.getByRole("alert")).toContainText(
-        `Couldn’t refresh local ${label.toLowerCase()}`,
-      );
+      await expect(pill).toBeVisible();
       await page.evaluate(() => {
         (window as unknown as LibraryWindow).library.failCatalog = false;
       });
+      await pill.click();
       await action.click();
-      await expect(
-        banner.getByRole("button", { name: "Checking…", exact: true }),
-      ).toBeDisabled();
+      await expect(checking).toBeVisible();
       await page.evaluate(() =>
         (window as unknown as LibraryWindow).library.finishCatalog?.(),
       );
-      await expect(banner).toHaveCount(0);
+      await expect(checking).toHaveCount(0);
+      await expect(pill).toHaveCount(0);
+      await expect(
+        page.getByRole("heading", { name: "Library", level: 1 }),
+      ).toBeFocused();
       await expect(
         page.getByText(`Local ${label.toLowerCase()} refreshed`, {
           exact: true,
@@ -617,7 +697,7 @@ for (const width of [1160, 900]) {
   }) => {
     await page.setViewportSize({ width, height: width === 900 ? 640 : 800 });
     await resourceLibraryFixture(page);
-    await page.getByRole("button", { name: /^Sessions/ }).click();
+    await openLibrary(page, "Sessions");
     const item = page.getByRole("button", {
       name: "Private session notes",
       exact: true,
@@ -633,18 +713,21 @@ for (const width of [1160, 900]) {
       exact: true,
     });
     await refresh.click();
-    const banner = page.locator(".resource-discovery-status");
-    const alert = banner.getByRole("alert");
-    await expect(alert).toHaveText("Some local sessions couldn’t be read");
-    const diagnostic = banner.getByText("Session exceeds 128 MB", {
-      exact: false,
+    const pill = page.getByRole("button", {
+      name: "Files skipped",
+      exact: true,
     });
-    await expect(diagnostic).toBeHidden();
-    const details = banner.getByText("Details", { exact: true });
-    await details.focus();
-    await details.press("Enter");
-    await expect(diagnostic).toBeVisible();
-    await expect(banner.getByRole("button", { name: /again/i })).toHaveCount(0);
+    await pill.click();
+    const dialog = page.getByRole("dialog", {
+      name: "Couldn’t read some local sessions",
+    });
+    await expect(dialog).toContainText("Session exceeds 128 MB");
+    await expect(dialog.getByRole("button", { name: /again/i })).toHaveCount(0);
+    await expect(
+      dialog.getByRole("button", { name: "Close", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
 
     await page.evaluate(() => {
       (window as unknown as LibraryWindow).library.deferCatalog = true;
@@ -655,14 +738,8 @@ for (const width of [1160, 900]) {
       (window as unknown as LibraryWindow).library.finishCatalog?.(),
     );
     await expect(refresh).toBeEnabled();
-    await expect(alert).toHaveText("Some local sessions couldn’t be read");
-    await expect(diagnostic).toBeVisible();
+    await expect(pill).toBeVisible();
     await expect(item).toBeVisible();
-    expect(
-      await banner.evaluate(
-        (element) => element.scrollWidth <= element.clientWidth,
-      ),
-    ).toBe(true);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
     await page.evaluate(() => {
@@ -672,7 +749,7 @@ for (const width of [1160, 900]) {
     await page.evaluate(() =>
       (window as unknown as LibraryWindow).library.finishCatalog?.(),
     );
-    await expect(banner).toHaveCount(0);
+    await expect(pill).toHaveCount(0);
     await expect(
       page.getByText("Local sessions refreshed", { exact: true }),
     ).toBeVisible();
@@ -684,13 +761,18 @@ test("the discovery warning follows the latest refresh, manual or automatic", as
 }) => {
   await page.clock.install();
   await resourceLibraryFixture(page);
-  await page.getByRole("button", { name: /^Sessions/ }).click();
+  await openLibrary(page, "Sessions");
   await expect(
     page.getByRole("button", { name: "Private session notes", exact: true }),
   ).toBeVisible();
-  const banner = page.locator(".resource-discovery-status");
-  const title = banner.locator(".resource-discovery-title");
-  const retry = banner.getByRole("button", { name: "Try again", exact: true });
+  const failed = page.getByRole("button", {
+    name: "Refresh failed",
+    exact: true,
+  });
+  const skipped = page.getByRole("button", {
+    name: "Files skipped",
+    exact: true,
+  });
   const library = (update: Partial<LibraryWindow["library"]>) =>
     page.evaluate(
       (update) =>
@@ -700,8 +782,7 @@ test("the discovery warning follows the latest refresh, manual or automatic", as
 
   await library({ failCatalog: true });
   await page.clock.runFor(70_000);
-  await expect(title).toHaveText("Couldn’t refresh local sessions");
-  await expect(retry).toBeEnabled();
+  await expect(failed).toBeVisible();
 
   await library({
     failCatalog: false,
@@ -710,21 +791,24 @@ test("the discovery warning follows the latest refresh, manual or automatic", as
     ],
   });
   await page.clock.runFor(70_000);
-  await expect(title).toHaveText("Some local sessions couldn’t be read");
-  await expect(retry).toHaveCount(0);
+  await expect(skipped).toBeVisible();
+  await expect(failed).toHaveCount(0);
 
   await library({ failCatalog: true });
   await page
     .getByRole("button", { name: "Refresh local items", exact: true })
     .click();
-  await expect(title).toHaveText("Couldn’t refresh local sessions");
-  await expect(retry).toBeEnabled();
-  await retry.click();
-  await expect(retry).toBeEnabled();
+  await expect(failed).toBeVisible();
+  await failed.click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Try again", exact: true })
+    .click();
+  await expect(failed).toBeVisible();
   await library({ failCatalog: false });
   await page.clock.runFor(70_000);
-  await expect(title).toHaveText("Some local sessions couldn’t be read");
-  await expect(retry).toHaveCount(0);
+  await expect(skipped).toBeVisible();
+  await expect(failed).toHaveCount(0);
 });
 
 test("empty discovery failures explain the error and offer a retry", async ({
@@ -736,13 +820,13 @@ test("empty discovery failures explain the error and offer a retry", async ({
       "Could not read the project folder.",
     ];
   });
-  await page.getByRole("button", { name: /^Plans/ }).click();
+  await openLibrary(page, "Plans");
   const plans = page.getByRole("region", { name: "plans", exact: true });
   const empty = plans.getByRole("heading", { name: "No plans yet" });
   await expect(
     plans.getByRole("heading", { name: "Couldn’t load plans" }),
   ).toBeVisible();
-  await expect(plans.getByRole("status")).toContainText(
+  await expect(plans.locator(".empty-state").getByRole("status")).toContainText(
     "Thencee couldn’t check this Mac for plans.",
   );
   await plans.getByText("Details", { exact: true }).click();
@@ -763,7 +847,7 @@ test("empty discovery failures explain the error and offer a retry", async ({
   ).toHaveCount(0);
 });
 
-test("partial discovery errors wrap inside the banner with the sidebar collapsed", async ({
+test("partial discovery errors wrap inside the warning dialog with the sidebar collapsed", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 900, height: 640 });
@@ -774,25 +858,25 @@ test("partial discovery errors wrap inside the banner with the sidebar collapsed
       "One repository is temporarily unavailable.",
     ];
   });
-  await page.getByRole("button", { name: /^Plans/ }).click();
-  const banner = page.locator(".resource-discovery-status");
-  await expect(banner.getByRole("alert")).toHaveText(
-    "Some local plans couldn’t be read",
-  );
-  const diagnostic = banner.getByText(
-    "One repository is temporarily unavailable.",
-  );
-  await expect(diagnostic).toBeHidden();
-  await banner.getByText("Details", { exact: true }).click();
-  await expect(diagnostic).toBeVisible();
+  await openLibrary(page, "Plans");
   await page
     .getByRole("button", { name: "Collapse sidebar", exact: true })
     .click();
+  await page
+    .getByRole("button", { name: "Files skipped", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Couldn’t read some local plans",
+  });
+  await expect(
+    dialog.getByText("One repository is temporarily unavailable."),
+  ).toBeVisible();
   expect(
-    await banner.evaluate(
+    await dialog.evaluate(
       (element) => element.scrollWidth <= element.clientWidth,
     ),
   ).toBe(true);
+  await page.keyboard.press("Escape");
   await expect(
     page.getByRole("button", { name: "Private plan notes", exact: true }),
   ).toBeVisible();
@@ -804,7 +888,7 @@ test("restricted shared access does not suppress independent local content", asy
   page,
 }) => {
   await resourceLibraryFixture(page, { emptyShared: true, restricted: true });
-  await page.getByRole("button", { name: /^Memories/ }).click();
+  await openLibrary(page, "Memories");
   await expect(
     page.getByRole("button", { name: "Private memory notes", exact: true }),
   ).toBeVisible();
@@ -818,7 +902,7 @@ test("an account change discards a late private catalog response", async ({
 }) => {
   await page.clock.install();
   await resourceLibraryFixture(page, { emptyShared: true, defer: true });
-  await page.getByRole("button", { name: /^Sessions/ }).click();
+  await openLibrary(page, "Sessions");
   await expect
     .poll(() =>
       page.evaluate(
@@ -852,7 +936,7 @@ test("new private session turns refresh without a published revision", async ({
 }) => {
   await page.clock.install();
   await resourceLibraryFixture(page);
-  await page.getByRole("button", { name: /^Sessions/ }).click();
+  await openLibrary(page, "Sessions");
   await page
     .getByRole("button", { name: "Private session notes", exact: true })
     .click();
@@ -873,8 +957,8 @@ test("configured sync timing refreshes local-only rows without clearing collecti
 }) => {
   await page.clock.install();
   await resourceLibraryFixture(page);
-  const sessions = page.getByRole("button", { name: /^Sessions/ });
-  await sessions.click();
+  await openLibrary(page, "Sessions");
+  const sessions = page.getByRole("tab", { name: /^Sessions/ });
   const table = page.getByRole("table");
   await expect(table.locator("tbody tr")).toHaveCount(4);
   await expect(sessions).toContainText("4");
@@ -927,7 +1011,7 @@ for (const { kind, label } of kinds)
       emptyLocal: true,
       defer: true,
     });
-    await page.getByRole("button", { name: new RegExp(`^${label}`) }).click();
+    await openLibrary(page, label);
     const table = page.getByRole("table");
     const rows = table.locator("tbody tr");
     await expect(table).toHaveAttribute("aria-rowcount", "53");
@@ -966,7 +1050,7 @@ for (const { label, total } of [
       extraRows: total - 2,
       emptyLocal: true,
     });
-    await page.getByRole("button", { name: new RegExp(`^${label}`) }).click();
+    await openLibrary(page, label);
     const table = page.getByRole("table");
     await expect(table).toHaveAttribute("aria-rowcount", String(total + 1));
 
@@ -1009,7 +1093,7 @@ test("a session fork lists flat with a marker after its title", async ({
     emptyLocal: true,
     boundaryFork: true,
   });
-  await page.getByRole("button", { name: /^Sessions/ }).click();
+  await openLibrary(page, "Sessions");
   const fork = page.getByRole("button", {
     name: "Archived session fork",
     exact: true,
@@ -1036,7 +1120,7 @@ test("a focused session stays focused when its display title moves it", async ({
     emptyLocal: true,
     deferredTitleId: "session-extra-0",
   });
-  await page.getByRole("button", { name: /^Sessions/ }).click();
+  await openLibrary(page, "Sessions");
   await page.getByRole("button", { name: /^Sort/ }).click();
   await page.getByRole("menuitemradio", { name: "Name", exact: true }).click();
   const item = page.locator('[data-resource-id="session-extra-0"]');
@@ -1064,7 +1148,7 @@ for (const mode of ["keyboard focus", "an open menu"] as const) {
       extraRows: 1,
       nativeForkAfterRefresh: true,
     });
-    await page.getByRole("button", { name: /^Sessions/ }).click();
+    await openLibrary(page, "Sessions");
     const fork = page.getByRole("button", {
       name: "My shared session",
       exact: true,
@@ -1110,7 +1194,7 @@ for (const mode of ["button", "context menu"] as const) {
       emptyLocal: true,
       deferredTitleId: "session-extra-0",
     });
-    await page.getByRole("button", { name: /^Sessions/ }).click();
+    await openLibrary(page, "Sessions");
     await page.getByRole("button", { name: /^Sort/ }).click();
     await page
       .getByRole("menuitemradio", { name: "Name", exact: true })

@@ -20,6 +20,8 @@ interface DialogEvents {
 export interface ModalProps extends DialogEvents {
   title: string;
   heading?: string;
+  description?: React.ReactNode;
+  progress?: string;
   onClose: () => void;
   size?: ModalSize;
   footer?: React.ReactNode;
@@ -36,6 +38,8 @@ export interface ModalProps extends DialogEvents {
 export function Modal({
   title,
   heading,
+  description,
+  progress,
   onClose,
   size = "default",
   footer,
@@ -49,7 +53,7 @@ export function Modal({
   legacyFrame = false,
   ...events
 }: ModalProps) {
-  const hasFooter = Boolean(footer || error);
+  const hasFooter = Boolean(footer || error || progress);
   if (legacyFrame)
     return (
       <DialogFrame
@@ -84,6 +88,7 @@ export function Modal({
         )}
       </div>
       <div className="ui-modal-body" data-has-footer={hasFooter || undefined}>
+        {description && <p className="ui-modal-description">{description}</p>}
         {children}
       </div>
       {hasFooter && (
@@ -99,6 +104,11 @@ export function Modal({
               tabIndex={fullWidthError ? 0 : undefined}
             >
               {error}
+            </p>
+          )}
+          {!error && progress && (
+            <p className="ui-modal-progress" role="status">
+              {progress}
             </p>
           )}
           {footer}
@@ -136,10 +146,13 @@ export function Drawer({
 function focusModalContent(event: Event) {
   const frame = event.currentTarget as HTMLElement;
   event.preventDefault();
-  const candidates = frame.querySelectorAll<HTMLElement>(
-    ":is(.ui-modal-body, .ui-modal-footer) :is(input, select, textarea, button, a[href], [tabindex])",
-  );
-  for (const candidate of Array.from(candidates)) {
+  const candidates = [
+    ...frame.querySelectorAll<HTMLElement>("[data-autofocus]"),
+    ...frame.querySelectorAll<HTMLElement>(
+      ":is(.ui-modal-body, .ui-modal-footer) :is(input, select, textarea, button, a[href], [tabindex])",
+    ),
+  ];
+  for (const candidate of candidates) {
     if (candidate.tabIndex < 0 || candidate.matches(":disabled")) continue;
     candidate.focus();
     if (document.activeElement === candidate) return;

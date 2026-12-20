@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from "./support/test.js";
 import { AxeBuilder } from "@axe-core/playwright";
 import { settingsCalls, settingsFixture } from "./fixtures/settings.js";
 import { resourceLibraryFixture } from "./fixtures/resource-library.js";
+import { openLibrary } from "./support/library.js";
 
 const button = (scope: Locator, name: string) =>
   scope.getByRole("button", { name, exact: true });
@@ -1198,8 +1199,8 @@ test("a consumer’s sharing settings say nothing is shared from this Mac", asyn
   await expect(contributor.getByText(/While you’re a consumer/)).toHaveCount(0);
 });
 
-const openMenu = async (page: Page, collection: RegExp, title: string) => {
-  await page.getByRole("button", { name: collection }).click();
+const openMenu = async (page: Page, collection: string, title: string) => {
+  await openLibrary(page, collection);
   await page
     .getByRole("table")
     .locator("tbody tr")
@@ -1215,7 +1216,7 @@ test("a consumer can’t share with the team but can still save as Only me", asy
     knowledgeRole: "consumer",
     privateCloud: true,
   });
-  await openMenu(page, /^Sessions/, "Private session notes");
+  await openMenu(page, "Sessions", "Private session notes");
   await expect(
     page.getByRole("menuitem", { name: "Share with team…" }),
   ).toHaveCount(0);
@@ -1228,7 +1229,7 @@ test("a consumer can’t share with the team but can still save as Only me", asy
     knowledgeRole: "contributor",
     privateCloud: true,
   });
-  await openMenu(page, /^Sessions/, "Private session notes");
+  await openMenu(page, "Sessions", "Private session notes");
   await expect(
     page.getByRole("menuitem", { name: "Share with team…" }),
   ).toBeVisible();
@@ -1236,7 +1237,7 @@ test("a consumer can’t share with the team but can still save as Only me", asy
 
 test("a consumer can’t create a copy of a team session", async ({ page }) => {
   await resourceLibraryFixture(page, { knowledgeRole: "consumer" });
-  await openMenu(page, /^Sessions/, "Mira's session");
+  await openMenu(page, "Sessions", "Mira's session");
   await expect(
     page.getByRole("menuitem", { name: "Copy link", exact: true }),
   ).toBeVisible();
@@ -1246,7 +1247,7 @@ test("a consumer can’t create a copy of a team session", async ({ page }) => {
   await page.keyboard.press("Escape");
 
   await resourceLibraryFixture(page, { knowledgeRole: "contributor" });
-  await openMenu(page, /^Sessions/, "Mira's session");
+  await openMenu(page, "Sessions", "Mira's session");
   await expect(
     page.getByRole("menuitem", { name: "Create copy", exact: true }),
   ).toBeVisible();
@@ -1254,7 +1255,7 @@ test("a consumer can’t create a copy of a team session", async ({ page }) => {
 
 test("a share refused because the role changed says why", async ({ page }) => {
   await resourceLibraryFixture(page, { knowledgeRole: "contributor" });
-  await openMenu(page, /^Sessions/, "Private session notes");
+  await openMenu(page, "Sessions", "Private session notes");
   await page.getByRole("menuitem", { name: "Share with team…" }).click();
   const dialog = page.getByRole("dialog");
   await page.evaluate(() => {
@@ -1289,7 +1290,7 @@ test("the service's role decides the access notice before this Mac catches up", 
     knowledgeRole: "contributor",
     catalogKnowledgeRole: "consumer",
   });
-  await page.getByRole("button", { name: /^Plans/ }).click();
+  await openLibrary(page, "Plans");
   await expect(
     page.getByText(
       "You’re a consumer in this project. You can read and post in the Inbox, but not publish.",
@@ -1299,7 +1300,7 @@ test("the service's role decides the access notice before this Mac catches up", 
 
 test("a consumer reads why they can’t request access", async ({ page }) => {
   await resourceLibraryFixture(page, { knowledgeRole: "consumer" });
-  await page.getByRole("button", { name: /^Plans/ }).click();
+  await openLibrary(page, "Plans");
   await expect(
     page.getByText(
       "You’re a consumer in this project. You can read and post in the Inbox, but not publish.",
