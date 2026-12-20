@@ -99,7 +99,7 @@ test("the wide reader shows frontmatter, facts, files, and header navigation", a
   const card = info.locator(".detail-info");
   await expect(card).toHaveCSS("padding", "0px");
   await card.hover();
-  await expect(card).toHaveCSS("background-color", "rgb(18, 25, 24)");
+  await expect(card).toHaveCSS("background-color", "rgb(18, 18, 18)");
   expect(await card.boundingBox()).toEqual({
     x: 1096,
     y: 92,
@@ -108,7 +108,7 @@ test("the wide reader shows frontmatter, facts, files, and header navigation", a
   });
   await expect(info.locator('.detail-file[aria-current="true"]')).toHaveCSS(
     "background-color",
-    "color(srgb 1 1 1 / 0.08)",
+    "color(srgb 1 1 1 / 0.1)",
   );
   await expect(
     info.getByRole("button", { name: "View changes", exact: true }),
@@ -289,7 +289,7 @@ test("view changes compares the selected file with its cached previous copy", as
           tokens.map((token) => getComputedStyle(token).color),
         ),
     )
-    .toContain("rgb(153, 198, 255)");
+    .toContain("rgb(96, 165, 250)");
   await rail(page)
     .locator(".detail-file")
     .filter({ hasText: "scripts/candidates.sh" })

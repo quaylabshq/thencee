@@ -221,15 +221,15 @@ export const semanticTokens = {
     use: "Cards, tables and grouped blocks on the content sheet. Open in both themes: the sheet shows through inside --border-card",
   },
   "bg-panel": {
-    ref: { light: ["gray", 1], dark: ["gray", 6] },
-    use: "Overlays: menus, popovers, dialogs, toasts, tooltips. The lightest surface in dark",
+    ref: { light: ["gray", 1], dark: ["gray", 4] },
+    use: "Overlays: menus, popovers, dialogs, toasts, tooltips. #202020 in dark: the earlier raised tone, one step above the sheet",
   },
   "bg-tint": {
     ref: { tint: { light: 0.06, dark: 0.06 } },
     use: "The one fill, over any surface: hover on rows, menu items and ghost buttons; wells such as fields and code; filled controls at rest such as secondary buttons, segmented tracks and badges; the current sidebar item",
   },
   "bg-tint-strong": {
-    ref: { tint: { light: 0.09, dark: 0.08 } },
+    ref: { tint: { light: 0.09, dark: 0.1 } },
     use: "Pressed, and hover on anything that already rests on the tint",
   },
   "bg-selected": { ref: ["verdigris", 4], use: "Selected rows" },
@@ -264,7 +264,7 @@ export const semanticTokens = {
   "fg-on-info": { ref: ["blue", "contrast"], use: "Text on info" },
 
   "border-subtle": {
-    ref: { tint: { light: 0.06, dark: 0.06 } },
+    ref: { tint: { light: 0.06, dark: 0.08 } },
     use: "A line at standard contrast, a tint like the fills: a table header rule, and a divider inside a card, panel or menu. Fields, dialogs and menus have no outline; tone separates them",
     more: ["gray", 8],
   },
@@ -282,7 +282,7 @@ export const semanticTokens = {
     more: ["gray", 10],
   },
   "border-card": {
-    ref: { tint: { light: 0.06, dark: 0.06 } },
+    ref: { tint: { light: 0.06, dark: 0.08 } },
     use: "The edge of a card, table or grouped block: the 6% line in both themes, since the card is open on the sheet. Stronger under more contrast",
     more: ["gray", 10],
   },
@@ -563,12 +563,20 @@ export const surfaceSteps: readonly {
     a: "bg-subtle",
     b: "bg-content",
     kind: "region",
+    exempt: {
+      theme: "dark",
+      why: "the earlier #0a0a0a frame under the #121212 sheet; the sheet's rounded edge and shadow carry it",
+    },
   },
   {
     label: "Content sheet, frame",
     a: "bg-content",
     b: "bg-app",
     kind: "region",
+    exempt: {
+      theme: "dark",
+      why: "the earlier #0a0a0a frame under the #121212 sheet; the sheet's rounded edge and shadow carry it",
+    },
   },
   {
     label: "Overlay, content sheet",
@@ -698,10 +706,12 @@ type GrayRecipe = {
   chroma: Record<Theme, number>;
   tint: number;
 } & Record<Theme, Twelve<number>>;
-type SolidRecipe = { hue: number; chroma: number } & Record<
-  Theme,
-  number | Hex
->;
+type SolidRecipe = {
+  hue: number;
+  chroma: number;
+  /** Steps held at an exact color in dark, by step number. */
+  darkSteps?: Readonly<Record<number, Hex>>;
+} & Record<Theme, number | Hex>;
 
 const white: Hex = "#ffffff";
 
@@ -762,8 +772,11 @@ function accentScale(
     oklch(nineL + (nine.label === white ? -0.035 : 0.035), chroma, hue),
     oklch(curve[10] + (theme === "light" ? -0.035 : 0.025), chroma * 0.9, hue),
     oklch(curve[11] + (theme === "light" ? 0.07 : -0.01), chroma * 0.45, hue),
-  ] as unknown as Twelve<Hex>;
-  return { steps: scale, contrast: nine.label };
+  ] as Hex[];
+  if (theme === "dark")
+    for (const [step, hex] of Object.entries(recipe.darkSteps ?? {}))
+      scale[Number(step) - 1] = hex;
+  return { steps: scale as unknown as Twelve<Hex>, contrast: nine.label };
 }
 
 const verdigris = hexToOklch("#5dafa4");
@@ -781,26 +794,53 @@ const solids: Record<Exclude<ScaleName, "gray">, SolidRecipe> = {
     light: "#c4865a",
     dark: "#c4865a",
   },
-  green: { hue: 150, chroma: 0.14, light: 0.6, dark: 0.6 },
-  amber: { hue: 78, chroma: 0.16, light: 0.8, dark: 0.8 },
-  red: { hue: 26, chroma: 0.19, light: 0.57, dark: 0.57 },
-  blue: { hue: 255, chroma: 0.16, light: 0.57, dark: 0.57 },
+  // In dark, the status text and its quiet fill keep the app's earlier colors. The fill is
+  // the earlier 12% wash of the text color, flattened on the content sheet.
+  green: {
+    hue: 150,
+    chroma: 0.14,
+    light: 0.6,
+    dark: 0.6,
+    darkSteps: { 3: "#192b1f", 11: "#4ade80" },
+  },
+  amber: {
+    hue: 78,
+    chroma: 0.16,
+    light: 0.8,
+    dark: 0.8,
+    darkSteps: { 3: "#2e2714", 11: "#fbbf24" },
+  },
+  red: {
+    hue: 26,
+    chroma: 0.19,
+    light: 0.57,
+    dark: 0.57,
+    darkSteps: { 3: "#2e1d1d", 11: "#f87171" },
+  },
+  blue: {
+    hue: 255,
+    chroma: 0.16,
+    light: 0.57,
+    dark: 0.57,
+    darkSteps: { 3: "#1b242e", 11: "#60a5fa" },
+  },
 };
 
 /**
- * Cool greys tinted toward verdigris. Steps 1 to 5 are the surface ladder, spaced so each
- * step clears the minimum in `surfaceSteps`. Dark needs larger lightness steps than light
- * for the same visible difference, because the eye resolves less tone near black.
+ * Neutral greys with no hue. The dark steps are the app's earlier colors: #0a0a0a frame,
+ * #121212 sheet, #1c1c1c, #202020, #252525, #2c2c2c, #414141, #626262, then #999999,
+ * #b5b5b5 and #f2f2f2 for text. Steps 1 to 5 are the surface ladder.
  */
 const gray: GrayRecipe = {
   hue: verdigris.h,
-  chroma: { light: 0.0055, dark: 0.01 },
+  chroma: { light: 0, dark: 0 },
   tint: 1.3,
   light: [
     1, 0.955, 0.932, 0.912, 0.892, 0.88, 0.816, 0.712, 0.64, 0.61, 0.47, 0.22,
   ],
   dark: [
-    0.148, 0.206, 0.245, 0.27, 0.295, 0.32, 0.4, 0.5005, 0.56, 0.6, 0.79, 0.96,
+    0.1448, 0.1822, 0.2264, 0.2435, 0.2645, 0.2931, 0.3754, 0.4961, 0.56, 0.683,
+    0.7731, 0.9611,
   ],
 };
 
