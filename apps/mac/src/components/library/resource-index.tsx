@@ -408,12 +408,11 @@ export function ResourceIndex({
         onRefresh={refreshLocal}
       />
     );
-  const headingStatus =
-    list && toolbarShown
-      ? access
-      : !list || !restrictedEmpty
-        ? accessRequest
-        : undefined;
+  const headingStatus = toolbarShown
+    ? access
+    : !list || !restrictedEmpty
+      ? accessRequest
+      : undefined;
   const discoveryWarning: HeadingWarning = refreshFailed
     ? {
         id: "local-refresh",
@@ -633,9 +632,9 @@ export function ResourceIndex({
               connected={connected}
               restricted={noAccess}
               actions={
-                list && (
+                (list || !connected) && (
                   <>
-                    {restrictedEmpty && accessRequest}
+                    {list && restrictedEmpty && accessRequest}
                     {!connected && connectButton()}
                   </>
                 )
@@ -703,6 +702,7 @@ const connectPurposes: Partial<Record<Resource["kind"], string>> = {
   session: "continue shared sessions and share your own",
   memory: "open shared memories in your editor",
   plan: "open shared plans in your editor",
+  skill: "sync shared skills to this Mac and share your own",
 };
 
 function ResourceEmptyState({

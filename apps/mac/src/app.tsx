@@ -1299,7 +1299,7 @@ function WorkspaceApp({
   const resourceLabel = pageLabels[tab];
   const collectionLabel =
     resourceLabel.charAt(0).toUpperCase() + resourceLabel.slice(1);
-  const listPage = tab === "memory" || tab === "plan" || tab === "session";
+  const listPage = isLibraryKind(tab);
   const libraryList =
     !settings && !inboxOpen && !inactiveProject && !selected
       ? isLibraryKind(tab)
