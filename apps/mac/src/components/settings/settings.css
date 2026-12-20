@@ -320,7 +320,6 @@
     --field-line: 20px;
     --field-padding-x: 12px;
     --field-padding-y: 10px;
-    --field-radius: var(--radius-md);
     --field-gap: 8px;
   }
   .settings-panel .ui-field__input {
@@ -606,13 +605,11 @@
   }
   .settings-sync-group .segmented-control {
     @apply gap-1 p-1;
-    border-radius: var(--radius-md);
   }
   .settings-sync-group .segmented-control .ui-button {
     --control-height: 32px;
     --control-padding-x: 12px;
     --control-padding-y: 7px;
-    border-radius: var(--radius-sm);
     color: var(--text-primary);
   }
   .settings-private-cloud {

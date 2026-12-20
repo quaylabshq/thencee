@@ -7,6 +7,7 @@ import {
   DownloadIcon,
   EllipsisIcon,
   EyeIcon,
+  FileCodeIcon,
   FileIcon,
   FilesIcon,
   FileTextIcon,
@@ -50,7 +51,6 @@ import {
 import { Modal } from "../ui/modal.js";
 import { Button } from "../ui/button.js";
 import { Icon } from "../ui/icon.js";
-import { MarkdownMarkIcon } from "../ui/icons.js";
 import { SessionLauncher } from "../sessions/session-launcher.js";
 import { SessionMessagesQuery } from "../sessions/use-session-messages.js";
 import {
@@ -680,7 +680,7 @@ export function resourceViewMenuActions(
     items.push({
       id: "markdown",
       label: view.rawMarkdown ? "Show formatted" : "Show Markdown",
-      icon: view.rawMarkdown ? BookOpenIcon : MarkdownMarkIcon,
+      icon: view.rawMarkdown ? BookOpenIcon : FileCodeIcon,
       onSelect: () => view.setRawMarkdown((value) => !value),
     });
   return items;
@@ -1624,7 +1624,7 @@ function ResourceCommandDialog({
                 >
                   {preview.files.map((file) => (
                     <li key={file.path}>
-                      <Icon icon={FileIcon} size="xs" variant="secondary" />
+                      <Icon icon={FileIcon} size="sm" variant="secondary" />
                       <span
                         className="resource-command-filename"
                         title={file.path}

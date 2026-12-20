@@ -714,7 +714,7 @@ fn reconcile_with(
             }
         }
     }
-    let resolver = worktrees::Resolver::new(&sources, &home);
+    let resolver = worktrees::Resolver::for_account(db, &sources, &home)?;
     if let Some(watches) = watches {
         watches.refresh(resolver.primary_sources().map(|(_, _, _, common)| common));
     }

@@ -1,11 +1,11 @@
 import {
   ChevronDownIcon,
   CopyIcon,
+  GitBranchIcon,
   ShieldUserIcon,
   UnplugIcon,
   UserPlusIcon,
 } from "lucide-react";
-import { GithubMarkIcon } from "../ui/icons.js";
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { GitHubRepository } from "@portable/protocol";
@@ -465,7 +465,7 @@ export function RepositoryPicker({
                   aria-label={`GitHub account options for @${status?.identity?.login}`}
                   disabled={busy}
                 >
-                  <GithubMarkIcon size={16} aria-hidden="true" />
+                  <GitBranchIcon size={16} aria-hidden="true" />
                   <span>@{status?.identity?.login}</span>
                   <ChevronDownIcon size={14} aria-hidden="true" />
                 </Button>

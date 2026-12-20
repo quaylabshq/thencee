@@ -829,6 +829,12 @@ describe("Needs you", () => {
           source: "one:missing:scan:notes",
           error: "Connected folder unavailable",
         },
+        { source: "one:source:missing", error: "Connected folder unavailable" },
+        {
+          source: "one:memory-index:missing",
+          error: "Connected source folder changed or is unavailable",
+        },
+        { source: "one:source:other", error: "Connected folder unavailable" },
         { source: "notes", error: "Local contents need repair" },
         {
           source: "one:other:scan:skills/x",
@@ -839,6 +845,7 @@ describe("Needs you", () => {
     expect(rows(result).map((row) => [row.kind, row.reason])).toEqual([
       ["folder", "/missing can’t be found"],
       ["issue", "Local contents need repair"],
+      ["projectIssue", "Connected folder unavailable"],
       ["projectIssue", "Installation folder changed"],
     ]);
   });

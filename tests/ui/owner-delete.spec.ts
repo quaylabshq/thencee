@@ -2,7 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { test, expect } from "./support/test.js";
 import { settingsFixture, settingsCalls } from "./fixtures/settings.js";
 
-test("Settings lists active and disabled projects and can add a project back to this Mac", async ({
+test("Settings lists active and disconnected projects and can reconnect on this Mac", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 900, height: 640 });
@@ -23,7 +23,7 @@ test("Settings lists active and disabled projects and can add a project back to 
   await projects.click();
   const active = settings.getByRole("region", { name: "Active projects" });
   const disabled = settings.getByRole("region", {
-    name: "Disabled on this Mac",
+    name: "Disconnected on this Mac",
   });
   await expect(active.getByRole("listitem")).toHaveCount(2);
   await expect(disabled.getByText("Notes", { exact: true })).toBeVisible();
@@ -39,7 +39,7 @@ test("Settings lists active and disabled projects and can add a project back to 
   await expect(picker).toBeFocused();
 
   await disabled
-    .getByRole("button", { name: "Add to this Mac", exact: true })
+    .getByRole("button", { name: "Reconnect", exact: true })
     .press("Enter");
   await expect(disabled).toHaveCount(0);
   await expect(active.getByText("Notes", { exact: true })).toBeVisible();
@@ -66,7 +66,14 @@ test("Settings lists active and disabled projects and can add a project back to 
   expect(
     (await settingsCalls(page)).find((call) => call.args.action === "show")
       ?.args,
-  ).toEqual({ action: "show", input: { projectId: "hidden" } });
+  ).toEqual({
+    action: "show",
+    input: {
+      projectId: "hidden",
+      accountId: "owner",
+      serviceOrigin: "https://test.orka",
+    },
+  });
 });
 
 test("owner sees the danger zone and confirms project deletion by name", async ({

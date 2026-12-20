@@ -929,6 +929,104 @@ fn pushed_counts_only_uploads_sent_to_the_service() {
 }
 
 #[test]
+fn a_session_without_dialogue_stays_local_and_does_not_block_the_next_upload() {
+    let mut f = Fixture::new();
+    let service = Service::start(vec![f.project.clone()]);
+    let owner = sign_in(&mut f, &service.origin);
+    service.answer(
+        "GET /v2/projects/capabilities",
+        json!({"teamCompactSessions":1,"sessionUploadReconcile":1}),
+    );
+    service.answer("POST /v2/sessions/reconcile", json!({"status":"cancelled"}));
+    let native = Uuid::new_v4().to_string();
+    let directory = crate::native::claude_home().unwrap().join("projects/test");
+    fs::create_dir_all(&directory).unwrap();
+    let path = directory.join(format!("{native}.jsonl"));
+    let metadata = json!({"type":"system","sessionId":native,"cwd":f.root,"version":"2.1.286"});
+    let original = crate::native::encode(std::slice::from_ref(&metadata));
+    fs::write(&path, &original).unwrap();
+    crate::indexer::scan(&f.db, &f.project).unwrap();
+    let outbox = || db::rows(&f.db, "SELECT value FROM outbox ORDER BY rowid", &[]).unwrap();
+    let first = outbox().pop().unwrap();
+    let id = first["resource"]["resourceId"].as_str().unwrap();
+    assert_eq!(first["resource"]["kind"], "session");
+    fs::write(f.root.join("AGENTS.md"), "# Release notes\n").unwrap();
+
+    // An earlier attempt might have reached the service. Keep the same
+    // immutable request until it confirms the upload was not accepted.
+    let request = parse(&["--json", "--expect-account", &owner]).unwrap();
+    service.fail("/v2/sessions/reconcile", 503);
+    let (code, output) = exit(&request.execute(proceed));
+    assert_eq!(code, 1, "{output}");
+    assert!(service
+        .routes()
+        .contains(&"POST /v2/sessions/reconcile".to_string()));
+    assert!(outbox().contains(&first));
+    let retained = || {
+        db::rows(
+            &f.db,
+            "SELECT value FROM drafts WHERE json_extract(value,'$.status')='retained'",
+            &[],
+        )
+        .unwrap()
+    };
+    assert!(retained().is_empty());
+    service.recover();
+
+    let (code, output) = exit(&request.execute(proceed));
+    assert_eq!(code, 0, "{output}");
+    assert_eq!(output["projects"][0]["errors"], json!([]));
+    assert_eq!(output["projects"][0]["pushed"], 1);
+    assert!(service
+        .routes()
+        .iter()
+        .any(|route| route.starts_with("GET /v2/sync/pull")));
+    assert_eq!(uploaded_kinds(&service), ["memory"]);
+    assert!(outbox().is_empty());
+    let drafts = retained();
+    assert_eq!(drafts.len(), 1);
+    assert_eq!(drafts[0]["retainedUpload"]["value"], first);
+    assert_eq!(drafts[0]["resource"], first["resource"]);
+    assert_eq!(drafts[0]["reason"], crate::private_cloud::NO_CONVERSATION);
+    assert_eq!(fs::read(&path).unwrap(), original);
+    // The unchanged file is quiet across restarts, but a later readable
+    // turn can share under the same session identity with a new request.
+    let reopened = db::open().unwrap();
+    crate::indexer::scan(&reopened, &f.project).unwrap();
+    assert!(outbox().is_empty());
+    crate::governance::reset(&reopened, f.project["id"].as_str().unwrap(), &json!([])).unwrap();
+    assert!(crate::indexer::binding(&reopened, id).unwrap()["lastSeenHash"].is_null());
+    crate::indexer::scan(&reopened, &f.project).unwrap();
+    assert!(outbox().is_empty());
+    let turn = json!({"type":"user","sessionId":native,"cwd":f.root,"message":{"role":"user","content":"Review the changes"}});
+    fs::write(&path, crate::native::encode(&[metadata, turn])).unwrap();
+    crate::indexer::scan(&reopened, &f.project).unwrap();
+    let later = outbox().pop().unwrap();
+    assert_eq!(later["resource"]["resourceId"], id);
+    assert_ne!(later["id"], first["id"]);
+    assert_eq!(retained(), drafts);
+
+    // The project export still carries the original snapshot, even after
+    // the resource and binding have moved on.
+    let archive = f.root.join("project.zip");
+    crate::bundles::export_project(
+        &db::CacheScope::current().unwrap(),
+        f.project["id"].as_str().unwrap(),
+        &archive,
+    )
+    .unwrap();
+    let mut zip = zip::ZipArchive::new(fs::File::open(archive).unwrap()).unwrap();
+    let draft = drafts[0]["id"].as_str().unwrap();
+    let hash = first["resource"]["files"][0]["hash"].as_str().unwrap();
+    let mut bytes = Vec::new();
+    zip.by_name(&format!("drafts/{draft}/blobs/{hash}"))
+        .unwrap()
+        .read_to_end(&mut bytes)
+        .unwrap();
+    assert_eq!(bytes, original);
+}
+
+#[test]
 fn an_upload_waiting_for_the_owner_s_review_counts_as_pushed() {
     let mut f = Fixture::new();
     let project = f.project["id"].as_str().unwrap().to_owned();

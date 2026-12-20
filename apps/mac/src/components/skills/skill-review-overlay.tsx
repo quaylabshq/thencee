@@ -26,6 +26,7 @@ import type {
 } from "../../types.js";
 import { Drawer } from "../ui/modal.js";
 import { handleReviewTab } from "../sharing/review-focus.js";
+import { ActivityIndicator } from "../ui/activity-indicator.js";
 import { Button } from "../ui/button.js";
 import { Icon } from "../ui/icon.js";
 import { IconButton } from "../ui/icon-button.js";
@@ -513,10 +514,7 @@ export function SkillReviewOverlay({
               <span className="review-action-label" aria-hidden="true">
                 {outgoing ? label : `${busyLabel}…`}
               </span>
-              <span
-                className="activity-indicator review-action-spinner"
-                aria-hidden="true"
-              />
+              <ActivityIndicator className="review-action-spinner" />
             </>
           ) : failure && !canKeep ? (
             "Try again"

@@ -15,6 +15,9 @@ use std::{
 };
 use uuid::Uuid;
 use walkdir::WalkDir;
+pub(crate) const FOLDER_UNAVAILABLE: &str = "Connected folder unavailable; deletions paused";
+pub(crate) const FOLDER_CHANGED: &str =
+    "Connected folder changed or its mount is missing; deletions paused";
 pub const SKILL_MIRROR_REVIEW: &str = "Skill copies differ between .agents/skills and .claude/skills. Review and align them to resume this skill's sync; both local copies are preserved.";
 pub fn folder_identity(path: &Path) -> Result<String> {
     let meta = fs::metadata(path).map_err(|e| e.to_string())?;
@@ -2215,7 +2218,7 @@ fn scan_source(
     };
     let root = Path::new(raw);
     if !root.is_dir() {
-        return Err("Connected folder unavailable; deletions paused".into());
+        return Err(FOLDER_UNAVAILABLE.into());
     }
     let root = root.canonicalize().map_err(|e| e.to_string())?;
     let progress_state: RefCell<(Option<Instant>, Option<String>)> = RefCell::new((None, None));
@@ -2264,9 +2267,7 @@ fn scan_source(
         .unwrap_or(project_id.into());
     if let Some(identity) = project["folderIdentity"].as_str() {
         if !folder_identity_matches(&root, identity)? {
-            return Err(
-                "Connected folder changed or its mount is missing; deletions paused".into(),
-            );
+            return Err(FOLDER_CHANGED.into());
         }
     }
     db.execute(

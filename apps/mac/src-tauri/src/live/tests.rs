@@ -243,9 +243,7 @@ fn withhold_private_and_incomplete_streams() {
     assert!(transcript::clean_message(&json!({"role":"tool","text":"raw"})).is_err());
 }
 
-// Called by the isolated installed-provider test. Exercise the real project
-// catalog and handover instead of reopening by trusting a supplied native ID.
-fn watched(tool: &str, session: &str, cwd: &std::path::Path) -> Host {
+pub(super) fn signed_in_project(cwd: &std::path::Path) -> Scope {
     let user = Uuid::new_v4().to_string();
     let project = Uuid::new_v4().to_string();
     let origin = "http://127.0.0.1:1";
@@ -261,8 +259,13 @@ fn watched(tool: &str, session: &str, cwd: &std::path::Path) -> Host {
     )
     .unwrap();
     db::upsert(&db,"projects",&project,&project,&json!({"id":project,"name":"Integration","path":cwd,"role":"owner","folderIdentity":crate::indexer::folder_identity(cwd).unwrap()})).unwrap();
-    let scope =
-        Scope::from(&json!({"projectId":project,"accountId":user,"serviceOrigin":origin})).unwrap();
+    Scope::from(&json!({"projectId":project,"accountId":user,"serviceOrigin":origin})).unwrap()
+}
+
+// Called by the isolated installed-provider test. Exercise the real project
+// catalog and handover instead of reopening by trusting a supplied native ID.
+fn watched(tool: &str, session: &str, cwd: &std::path::Path) -> Host {
+    let scope = signed_in_project(cwd);
     let rt = tokio::runtime::Runtime::new().unwrap();
     directory::reconcile(&scope).expect("catalog reconciliation");
     let catalog = rt
@@ -658,6 +661,9 @@ pub(crate) fn reopen(
     };
     let controlled = host.lock().unwrap().runtime.clone().unwrap();
     assert_eq!(host.summary().unwrap()["continued"], false);
+    // The old writer may disappear from discovery before its replacement
+    // takes the lock. Reopening must survive the loss of the preview.
+    directory::reset();
     let watch = transcript::external(host.scope.clone(), &host.resource).unwrap();
     let before = watch.view().unwrap();
     let continue_running = move || {

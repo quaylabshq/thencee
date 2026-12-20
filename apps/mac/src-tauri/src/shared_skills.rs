@@ -196,6 +196,10 @@ fn aliases(path: &Path, name: &str) -> Result<Vec<PathBuf>> {
         .collect())
 }
 
+pub(crate) const SHARED_FOLDER_IN_USE: &str =
+    "Another shared skill uses this global folder. Existing files were preserved.";
+pub(crate) const ALIAS_IN_USE: &str = "Another global skill already uses ";
+
 fn missing_aliases(path: &Path, name: &str) -> Result<Vec<PathBuf>> {
     let mut missing = Vec::new();
     for alias in aliases(path, name)? {
@@ -210,7 +214,7 @@ fn missing_aliases(path: &Path, name: &str) -> Result<Vec<PathBuf>> {
             Ok(m) if m.is_symlink() && fs::read_link(&alias).is_ok_and(|p| p == path) => (),
             Ok(_) => {
                 return Err(format!(
-                    "Another global skill already uses {}. Existing files were preserved.",
+                    "{ALIAS_IN_USE}{}. Existing files were preserved.",
                     alias.display()
                 ))
             }
@@ -485,10 +489,7 @@ pub(crate) fn install(
     let write = live.as_ref() != Some(&incoming);
     if write {
         if used_elsewhere(db, id, &path)? {
-            return Err(
-                "Another shared skill uses this global folder. Existing files were preserved."
-                    .into(),
-            );
+            return Err(SHARED_FOLDER_IN_USE.into());
         }
         if let Some(hash) = live {
             if !recovering

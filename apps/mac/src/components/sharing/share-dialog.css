@@ -155,13 +155,9 @@
   white-space: nowrap;
 }
 
-.share-dialog-pill > .ui-icon,
-.share-dialog-pill > .activity-indicator {
-  width: 12px;
-  height: 12px;
-  flex: 0 0 12px;
-  mask-size: 12px 12px;
-  -webkit-mask-size: 12px 12px;
+.share-dialog-pill > .ui-icon {
+  --icon-container: 12px;
+  --icon-size: 12px;
 }
 
 .share-dialog-pill > span:not(.sr-only) {

@@ -37,10 +37,12 @@ const WAITING: &str =
 const LISTING: &str = "privateItems";
 const LISTING_MINUTES: i64 = 15;
 
+pub(crate) const NO_CONVERSATION: &str = "This session has no readable conversation to save.";
+
 pub(crate) fn transcript(records: &[Value], provider: &str, include_tools: bool) -> Result<Value> {
     let mut turns = handoffs::transcript(records, include_tools)?;
     if !turns.iter().any(|turn| !turn.text.is_empty()) {
-        return Err("This session has no readable conversation to save.".into());
+        return Err(NO_CONVERSATION.into());
     }
     for turn in &mut turns {
         turn.text = SessionRedactor::text(&turn.text);

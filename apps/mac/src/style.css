@@ -714,23 +714,19 @@
   }
   .segmented-control {
     @apply inline-flex p-0.5;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-control);
     background: var(--surface-tertiary);
   }
   .segmented-control .ui-button {
     --control-height: 28px;
     --control-padding-y: 5px;
     --control-padding-x: 10px;
-    border-radius: calc(var(--radius-md) - 2px);
     color: var(--text-secondary);
-  }
-  .segmented-control[role="tablist"] .ui-button {
-    border-radius: var(--radius-sm);
   }
   .segmented-control .ui-button[aria-pressed="true"],
   .segmented-control .ui-button[aria-selected="true"] {
-    background: var(--state-pressed);
-    color: var(--text-primary);
+    background: var(--action-solid);
+    color: var(--text-on-solid);
   }
   .resource-index {
     @apply relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden;
