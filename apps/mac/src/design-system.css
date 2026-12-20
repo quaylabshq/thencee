@@ -697,23 +697,16 @@
 
 @layer components {
   .activity-indicator {
-    display: inline-block;
-    width: 16px;
-    height: 16px;
-    flex-shrink: 0;
-    background: currentColor;
-    mask: url("/icons/loading.svg") center / 16px 16px no-repeat;
-    -webkit-mask: url("/icons/loading.svg") center / 16px 16px no-repeat;
-    animation: orka-activity 1s steps(8) infinite;
+    animation: orka-activity var(--duration-spin) linear infinite;
   }
   @keyframes orka-activity {
     to {
-      transform: rotate(360deg);
+      transform: rotate(1turn);
     }
   }
   @media (prefers-reduced-motion: reduce) {
     .activity-indicator {
-      animation: none;
+      animation-duration: calc(var(--duration-spin) * 3);
     }
   }
   .ui-preview-card {

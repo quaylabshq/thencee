@@ -30,7 +30,7 @@
     "apps/mac/src/components/onboarding/sharing.css": 52,
     "apps/mac/src/components/onboarding/welcome.css": 32,
     "apps/mac/src/components/projects/project-picker.css": 26,
-    "apps/mac/src/components/reader/detail-layout.css": 102,
+    "apps/mac/src/components/reader/detail-layout.css": 100,
     "apps/mac/src/components/sessions/live/live-controls.css": 49,
     "apps/mac/src/components/sessions/live/live-dialog.css": 24,
     "apps/mac/src/components/sessions/live/live-markdown.css": 3,
