@@ -95,9 +95,6 @@ img.ob-home__status {
 .ob-home__step[data-state="done"] .ob-home__title {
   color: var(--text-secondary);
 }
-.ob-home__action.ui-button {
-  border-radius: var(--onboarding-radius-pill);
-}
 .ob-home-toast {
   position: absolute;
   bottom: 20px;
