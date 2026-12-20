@@ -1,10 +1,14 @@
 //! Live reads only active identities. A provider change can discover a new
 //! identity, but appending another line to a known transcript cannot.
 use super::*;
-use crate::{indexer, local_resources, native, projects};
-use std::{collections::HashSet, fs::File, time::Duration};
+use crate::{local_resources, native};
+use std::{collections::HashSet, time::Duration};
 
-type Sessions = HashSet<(String, String)>;
+mod preview;
+
+type SessionKey = (String, String);
+type Sessions = HashSet<SessionKey>;
+type Previews = HashMap<SessionKey, Value>;
 
 #[derive(Clone, Default)]
 struct Providers {
@@ -17,8 +21,8 @@ struct Directory {
     providers: Providers,
     busy: bool,
     pending: Option<Change>,
-    waiting: bool,
-    appended: HashMap<(String, String), PathBuf>,
+    previews: Previews,
+    appended: HashMap<SessionKey, PathBuf>,
     unrelated: Sessions,
     missing: Sessions,
     watching: HashSet<String>,
@@ -208,6 +212,7 @@ fn read(
     project: &Value,
     scope: &Scope,
     providers: &Providers,
+    previews: &Previews,
     pending: bool,
 ) -> Result<Value> {
     let mut active = providers.sessions(db, scope)?;
@@ -232,7 +237,11 @@ fn read(
         }
     }
     let mut sessions = Vec::new();
-    for row in candidates(db, Some(&scope.project), &active)? {
+    let mut rows = candidates(db, Some(&scope.project), &active)?;
+    for ((tool, native), entry) in previews {
+        rows.push(json!({"id":entry["resource"]["resourceId"], "source":tool, "native":native}));
+    }
+    for row in rows {
         let key = (
             field(&row, "source")?.to_owned(),
             field(&row, "native")?.to_owned(),
@@ -241,7 +250,9 @@ fn read(
             continue;
         }
         let id = field(&row, "id")?;
-        let Ok((resource, entry)) = local_resources::live_entry(db, project, id) else {
+        let Ok((resource, entry)) =
+            local_resources::live_entry(db, project, id, previews.get(&key))
+        else {
             continue;
         };
         if !transcript::usable(&resource, &scope.account)
@@ -275,12 +286,12 @@ pub(super) async fn discover(scope: Scope, refresh: bool) -> Result<Value> {
         schedule(&scope, job.clone(), change);
     }
     blocking(move || {
-        let (providers, pending) = {
+        let (providers, previews, pending) = {
             let state = state(&job);
-            (state.providers.clone(), state.busy || state.waiting)
+            (state.providers.clone(), state.previews.clone(), state.busy)
         };
         let (db, project) = scope.open()?;
-        read(&db, &project, &scope, &providers, pending)
+        read(&db, &project, &scope, &providers, &previews, pending)
     })
     .await
 }
@@ -332,14 +343,18 @@ fn refresh(scope: &Scope, job: &Job, change: Change) -> Result<()> {
         state(job).providers = providers.clone();
         events::tell(scope, "catalog");
     }
-    // This optimization is optional when another transaction holds the DB.
     let local = open_hosts(scope, &project)?;
+    let _ = ensure_index(&db);
+    let retry = relevant_append(&db, &project, job)? || change.transcript;
+    // The other provider may be slow to launch. Resolve local writers first.
+    reconcile_entries(scope, job, &db, &project, &providers, &local, retry)?;
     if change.registry && current(scope, job) {
         let registry = live_runtime::registered_sessions().ok();
         if current(scope, job) && providers.registry != registry {
             providers.registry = registry;
             state(job).providers = providers.clone();
             events::tell(scope, "catalog");
+            reconcile_entries(scope, job, &db, &project, &providers, &local, false)?;
             for host in &local {
                 if host.tool == "claude" && host.controlled_id().is_none() {
                     host.signal();
@@ -347,9 +362,7 @@ fn refresh(scope: &Scope, job: &Job, change: Change) -> Result<()> {
             }
         }
     }
-    let _ = ensure_index(&db);
-    let retry = relevant_append(&db, &project, job)? || change.transcript;
-    reconcile_entries(scope, job, &db, &providers, &local, retry)
+    Ok(())
 }
 
 // Prefix routing uses the same worktree resolver as the library. Keep
@@ -367,27 +380,7 @@ fn relevant_append(db: &Connection, project: &Value, job: &Job) -> Result<bool> 
         if id.as_deref() != Some(key.1.as_str()) {
             continue;
         }
-        let home = crate::worktrees::home()?;
-        let mut related = false;
-        for source in sources::views(project) {
-            let Some(root) = source["path"].as_str() else {
-                continue;
-            };
-            let all = crate::worktrees::session_sources(db, &source)?;
-            let lookup = crate::worktrees::SessionScope::new(
-                db,
-                &source,
-                std::path::Path::new(root),
-                &all,
-                &home,
-            )?
-            .read_only();
-            if lookup.for_session(&key.0, &key.1, &cwd)?.is_some() {
-                related = true;
-                break;
-            }
-        }
-        if related {
+        if preview::source(db, project, &key.0, &key.1, &cwd)?.is_some() {
             retry = true;
         } else {
             state(job).unrelated.insert(key);
@@ -400,6 +393,7 @@ fn reconcile_entries(
     scope: &Scope,
     job: &Job,
     db: &Connection,
+    project: &Value,
     providers: &Providers,
     local: &[Arc<Host>],
     retry: bool,
@@ -423,81 +417,49 @@ fn reconcile_entries(
             missing.remove(&(host.tool.clone(), native));
         }
     }
-    watch_writers(scope, job, &relevant);
-    let scan = state(job).needs_scan(missing, retry);
-    if !scan || !current(scope, job) {
-        return Ok(());
-    }
-    let Some(_lock) = acquire(scope, job)? else {
-        return Ok(());
+    let scan = {
+        let mut state = state(job);
+        // Keep current rows visible while rechecking them on an explicit refresh.
+        state.previews.retain(|key, _| {
+            if retry {
+                missing.contains(key)
+            } else {
+                missing.remove(key)
+            }
+        });
+        state
+            .needs_scan(missing, retry)
+            .then(|| state.missing.clone())
     };
-    if !current(scope, job) {
-        return Ok(());
-    }
-    let (db, project) = scope.open()?;
-    indexer::discover_library(&db, &project, "session")?;
-    let active = providers.sessions(&db, scope)?;
-    for row in candidates(&db, Some(&scope.project), &active)? {
-        let key = (
-            field(&row, "source")?.to_owned(),
-            field(&row, "native")?.to_owned(),
-        );
-        state(job).missing.remove(&key);
-        if providers.writers.contains(&key.1) {
-            relevant.insert(key.1);
+    if let Some(scan) = scan {
+        let entries = preview::find(db, project, &scan);
+        if !current(scope, job) {
+            return Ok(());
         }
+        let mut state = state(job);
+        state.previews.retain(|key, _| !scan.contains(key));
+        for key in entries.keys() {
+            state.missing.remove(key);
+            if providers.writers.contains(&key.1) {
+                relevant.insert(key.1.clone());
+            }
+        }
+        state.previews.extend(entries);
+        drop(state);
+        events::tell(scope, "catalog");
     }
     watch_writers(scope, job, &relevant);
     Ok(())
 }
 
-// Never let a workspace sync stall registry updates. Only the OS waiter
-// holds the descriptor. A disconnected account drops its directory, so a
-// late unlock cannot start work in a new account.
-fn acquire(scope: &Scope, job: &Job) -> Result<Option<File>> {
-    if state(job).waiting {
-        return Ok(None);
-    }
-    if let Some(lock) = projects::try_lock()? {
-        return Ok(Some(lock));
-    }
-    let key = scope.clone();
-    let weak = Arc::downgrade(job);
-    state(job).waiting = true;
-    wait_for_workspace(move |released| {
-        let Some(job) = weak.upgrade() else { return };
-        state(&job).waiting = false;
-        if !current(&key, &job) {
-            return;
-        }
-        if released {
-            schedule(
-                &key,
-                job,
-                Change {
-                    transcript: true,
-                    registry: false,
-                },
-            );
-        } else {
-            events::tell(&key, "catalog");
-        }
-    })
-    .inspect_err(|_| state(job).waiting = false)?;
-    Ok(None)
-}
-
-fn wait_for_workspace(ready: impl FnOnce(bool) + Send + 'static) -> Result<()> {
-    let file = projects::discovery_lock_file()?;
-    std::thread::Builder::new()
-        .name("live-workspace-lock".into())
-        .spawn(move || {
-            let released = fs2::FileExt::lock_exclusive(&file).is_ok();
-            drop(file);
-            ready(released);
-        })
-        .map_err(|e| e.to_string())?;
-    Ok(())
+pub(super) fn preview(scope: &Scope, id: &str) -> Option<Value> {
+    let job = directories().get(scope).cloned()?;
+    let state = state(&job);
+    state
+        .previews
+        .values()
+        .find(|entry| entry["resource"]["resourceId"] == id)
+        .cloned()
 }
 
 #[cfg(test)]
@@ -592,9 +554,13 @@ fn schedule(scope: &Scope, job: Job, change: Change) {
     }
     let scope = scope.clone();
     tauri::async_runtime::spawn(async move {
+        // Open the directory immediately. Coalesce subsequent filesystem bursts.
+        let mut immediate = change.registry;
         loop {
-            // One trailing batch per burst. No timer runs without an event.
-            tokio::time::sleep(Duration::from_millis(150)).await;
+            if !immediate {
+                tokio::time::sleep(Duration::from_millis(150)).await;
+            }
+            immediate = false;
             if !current(&scope, &job) {
                 break;
             }
@@ -621,7 +587,7 @@ fn schedule(scope: &Scope, job: Job, change: Change) {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use crate::tests::Fixture;
+    use crate::{projects, tests::Fixture};
     use notify::event::{CreateKind, DataChange, EventKind, ModifyKind};
 
     fn scope(f: &Fixture) -> Scope {
@@ -675,7 +641,15 @@ mod tests {
             .unwrap();
         }
         let start = std::time::Instant::now();
-        let list = read(&f.db, &f.project, &scope, &Providers::default(), true).unwrap();
+        let list = read(
+            &f.db,
+            &f.project,
+            &scope,
+            &Providers::default(),
+            &Previews::new(),
+            true,
+        )
+        .unwrap();
         eprintln!(
             "Read running rows beside 1000 inactive sessions in {:?}",
             start.elapsed()
@@ -688,7 +662,15 @@ mod tests {
             registry: Some(HashSet::from([denied, hidden, outside])),
             ..Providers::default()
         };
-        let updated = read(&f.db, &f.project, &scope, &providers, false).unwrap();
+        let updated = read(
+            &f.db,
+            &f.project,
+            &scope,
+            &providers,
+            &Previews::new(),
+            false,
+        )
+        .unwrap();
         assert_eq!(updated["sessions"], json!([]));
         let count: i64 =
             f.db.query_row("SELECT count(*) FROM local_resources", [], |r| r.get(0))
@@ -772,32 +754,131 @@ mod tests {
     }
 
     #[test]
-    fn wait_for_other_projects_sync_or_cancel_when_account_changes() {
+    fn live_lists_and_opens_new_sessions_while_sync_holds_the_workspace() -> Result<()> {
         let f = Fixture::new();
-        let scope = scope(&f);
-        let job = directory(&scope);
-        let lock = projects::try_lock_scope(Some(&Uuid::new_v4().to_string()))
-            .unwrap()
+        let scope = crate::live::tests::signed_in_project(&f.root);
+        let (db, _) = scope.open()?;
+        let id = Uuid::new_v4().to_string();
+        let path = writer_path(&id).unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let writer = std::fs::File::create(path).unwrap();
+        fs2::FileExt::lock_exclusive(&writer).unwrap();
+        let home = native::codex_home()?.join("sessions");
+        std::fs::create_dir_all(&home).unwrap();
+        let path = home.join(format!("rollout-2026-12-19T07-34-20-{id}.jsonl"));
+        std::fs::write(&path, native::encode(&[
+            json!({"type":"session_meta","payload":{"id":id,"cwd":f.root,"source":"cli"}}),
+            json!({"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"First local turn"}]}}),
+        ])).unwrap();
+        let inactive = home.join(format!("rollout-{}.jsonl", Uuid::new_v4()));
+        std::fs::write(&inactive, b"unrelated\n").unwrap();
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        for project in [None, Some(scope.project.as_str())] {
+            let _guard = projects::try_lock_scope(project)?.unwrap();
+            let _writer =
+                rusqlite::Transaction::new_unchecked(&db, rusqlite::TransactionBehavior::Immediate)
+                    .unwrap();
+            let job = directory(&scope);
+            let start = std::time::Instant::now();
+            refresh(
+                &scope,
+                &job,
+                Change {
+                    registry: false,
+                    transcript: true,
+                },
+            )?;
+            let list = rt.block_on(discover(scope.clone(), false))?;
+            let listed = start.elapsed();
+            assert_eq!(list["sessions"].as_array().unwrap().len(), 1, "{list}");
+            assert_eq!(list["refreshPending"], false);
+            let resource = field(&list["sessions"][0], "resourceId")?;
+            let host = transcript::external(scope.clone(), resource)?;
+            assert_eq!(host.native, id);
+            assert_eq!(host.view()?["messages"][0]["text"], "First local turn");
+            eprintln!(
+                "project lock = {}, listed in {listed:?}, opened in {:?}",
+                project.is_some(),
+                start.elapsed()
+            );
+            assert!(db::rows(&db, "SELECT value FROM local_resources", &[])?.is_empty());
+            assert_eq!(crate::history::read_counts(&inactive), (0, 0));
+            directories().remove(&scope);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn unindexed_registry_sessions_stay_scoped_and_recheck_access() -> Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+        let f = Fixture::new();
+        let scope = crate::live::tests::signed_in_project(&f.root);
+        let (db, _) = scope.open()?;
+        let sessions = native::claude_home()?.join("projects/test");
+        std::fs::create_dir_all(&sessions).unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let write = |cwd: &std::path::Path| {
+            let id = Uuid::new_v4().to_string();
+            let path = sessions.join(format!("{id}.jsonl"));
+            std::fs::write(&path, native::encode(&[
+                json!({"type":"user","cwd":cwd,"sessionId":id,"message":{"role":"user","content":"Local question"}})
+            ])).unwrap();
+            id
+        };
+        let id = write(&f.root);
+        let another = write(outside.path());
+        let registry = db::home()?.join(".local/bin/claude");
+        std::fs::create_dir_all(registry.parent().unwrap()).unwrap();
+        let rows = json!([{"sessionId":id},{"sessionId":another}]);
+        std::fs::write(&registry, format!("#!/bin/sh\necho '{rows}'\n")).unwrap();
+        std::fs::set_permissions(&registry, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+        let _guard = projects::lock()?;
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let start = std::time::Instant::now();
+        let list = rt.block_on(async {
+            let mut list = discover(scope.clone(), true).await?;
+            while list["refreshPending"] == true {
+                assert!(
+                    start.elapsed() < Duration::from_secs(3),
+                    "Still waiting for sync"
+                );
+                tokio::time::sleep(Duration::from_millis(5)).await;
+                list = discover(scope.clone(), false).await?;
+            }
+            Ok::<_, String>(list)
+        })?;
+        eprintln!(
+            "Registry discovery including scheduling: {:?}",
+            start.elapsed()
+        );
+        assert_eq!(list["sessions"].as_array().unwrap().len(), 1);
+        assert!(!list.to_string().contains(&id));
+        let resource = field(&list["sessions"][0], "resourceId")?;
+        let open = || transcript::external(scope.clone(), resource);
+        assert_eq!(open()?.view()?["messages"][0]["text"], "Local question");
+
+        let mut entry = preview(&scope, resource).unwrap();
+        let mut published = entry["resource"].clone();
+        published["owner"] = json!(scope.account);
+        published["access"] = json!({"mode":"hidden"});
+        db::upsert(&db, "resources", resource, &scope.project, &published)?;
+        assert!(open().is_err());
+        assert_eq!(
+            rt.block_on(discover(scope.clone(), false))?["sessions"],
+            json!([])
+        );
+        db.execute("DELETE FROM resources WHERE id=?", [resource])
             .unwrap();
-        assert!(projects::try_lock().unwrap().is_none());
-        assert!(acquire(&scope, &job).unwrap().is_none());
-        assert!(state(&job).waiting);
-        // Registry invalidations stay schedulable for other active sessions.
-        assert!(state(&job).request(Change {
-            registry: true,
-            transcript: false
-        }));
-        assert!(acquire(&scope, &job).unwrap().is_none());
-        let weak = Arc::downgrade(&job);
+        entry["owner"] = json!("another account");
+        db::upsert(&db, "local_resources", resource, &scope.project, &entry)?;
+        assert!(open().is_err());
+        assert_eq!(
+            rt.block_on(discover(scope.clone(), false))?["sessions"],
+            json!([])
+        );
         directories().remove(&scope);
-        drop(job);
-        assert!(weak.upgrade().is_none());
-        let (tx, rx) = std::sync::mpsc::channel();
-        wait_for_workspace(move |released| tx.send(released).unwrap()).unwrap();
-        assert!(rx.try_recv().is_err());
-        drop(lock);
-        assert!(rx.recv_timeout(Duration::from_secs(2)).unwrap());
-        assert!(!directories().contains_key(&scope));
+        Ok(())
     }
 
     #[test]

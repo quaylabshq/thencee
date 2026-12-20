@@ -248,11 +248,6 @@ pub fn lock() -> Result<File> {
     try_lock()?.ok_or_else(|| LOCK_BUSY.into())
 }
 
-#[cfg(feature = "desktop")]
-pub(crate) fn discovery_lock_file() -> Result<File> {
-    lock_file("workspace.lock")
-}
-
 pub fn try_lock() -> Result<Option<File>> {
     try_lock_file("workspace.lock", false)
 }

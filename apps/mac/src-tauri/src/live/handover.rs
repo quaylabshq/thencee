@@ -139,7 +139,8 @@ impl Host {
         review: &str,
     ) -> Result<Outcome> {
         let (db, project) = self.checked()?;
-        let (current, source) = local_resources::live_entry(&db, &project, &self.resource)?;
+        let (current, source) =
+            local_resources::live_entry(&db, &project, &self.resource, Some(entry))?;
         if !transcript::usable(&current, &self.scope.account)
             || source["nativeId"] != self.native
             || source["resource"]["source"] != self.tool
@@ -147,7 +148,7 @@ impl Host {
         {
             return Err("Reopen the session in its original project.".into());
         }
-        let folder = local_resources::launch_folder(&db, &current, None)?
+        let folder = local_resources::entry_launch_folder(&db, &project, &source, None)?
             .ok_or("Reconnect the original checkout.")?;
         if transfer.mode.is_some()
             && Path::new(field(&self.source, "path")?).canonicalize().ok()
@@ -238,6 +239,18 @@ impl Host {
         }
         if fork {
             let runtime = runtime.as_ref().ok_or("Missing fork.")?;
+            // A private fork needs a durable parent for subsequent source
+            // checks. Only store a complete, validated snapshot, never a preview.
+            if source["livePreview"] == true {
+                let mut parent = source.clone();
+                parent.as_object_mut().unwrap().remove("livePreview");
+                parent["resource"]["files"] = json!(restored.content.manifest());
+                parent["discoveredAt"] = json!(db::now());
+                db.execute(
+                    "INSERT INTO local_resources(id,project,value) VALUES(?,?,?) ON CONFLICT(id) DO NOTHING",
+                    [&self.resource, &self.scope.project, &parent.to_string()],
+                ).map_err(|e| e.to_string())?;
+            }
             let mut refs = state.history.context.clone();
             let parent = json!(self.resource);
             if !refs.contains(&parent) {

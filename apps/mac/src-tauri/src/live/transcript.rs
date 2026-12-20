@@ -90,7 +90,8 @@ pub(super) fn usable(resource: &Value, account: &str) -> bool {
 
 pub(super) fn external(scope: Scope, resource: &str) -> Result<Host> {
     let (db, project) = scope.open()?;
-    let (current, entry) = local_resources::live_entry(&db, &project, resource)?;
+    let preview = directory::preview(&scope, resource);
+    let (current, entry) = local_resources::live_entry(&db, &project, resource, preview.as_ref())?;
     if !usable(&current, &scope.account) || current["resourceId"] != resource {
         return Err("Only your own connected sessions can go live.".into());
     }
