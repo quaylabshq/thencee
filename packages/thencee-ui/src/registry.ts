@@ -124,7 +124,7 @@ export const foundations = {
     tooltip: 400,
   },
   /** Solid fills with no hover step (the primary button) fade instead. */
-  opacity: { disabled: 0.45, hover: 0.88, pressed: 0.76 },
+  opacity: { disabled: 0.4, hover: 0.88, pressed: 0.76 },
   iconStroke: 1.75,
   spin: 900,
   /** Mac-native heights one step taller, so labels clear the round ends of a pill. */

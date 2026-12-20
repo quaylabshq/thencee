@@ -1,11 +1,6 @@
 import { invoke } from "../platform/product-command.js";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
-import {
-  ArrowDownToLineIcon,
-  ArrowUpToLineIcon,
-  CircleAlertIcon,
-  DownloadIcon,
-} from "lucide-react";
+import { CircleAlertIcon, DownloadIcon } from "lucide-react";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
   SessionSnapshotDownload,
@@ -954,14 +949,6 @@ function TranscriptText({
                 (!!index && !blocks.length)
               }
             >
-              <Icon
-                icon={
-                  direction === "start"
-                    ? ArrowUpToLineIcon
-                    : ArrowDownToLineIcon
-                }
-                size="xs"
-              />
               {direction === "start" ? "Start" : "End"}
             </Button>
           ))}

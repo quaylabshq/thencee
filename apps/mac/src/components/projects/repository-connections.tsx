@@ -694,7 +694,6 @@ export function RepositoryConnections({
                 disabled={disabled}
                 onClick={() => setDialog({ kind: "folders" })}
               >
-                <FolderIcon size={16} aria-hidden="true" />
                 Add local folders
               </Button>
             )}
@@ -705,7 +704,6 @@ export function RepositoryConnections({
                 loading
               >
                 <Button className="settings-add-folder" variant="tertiary">
-                  <PlusIcon size={16} aria-hidden="true" />
                   Connect repository
                 </Button>
               </LoadingRegion>

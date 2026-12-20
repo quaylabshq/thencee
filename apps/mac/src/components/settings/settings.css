@@ -257,7 +257,7 @@
     @apply shrink-0;
   }
   .settings-nav-group button:disabled {
-    color: var(--text-disabled);
+    opacity: var(--opacity-disabled);
   }
   .settings-nav-group button:focus-visible {
     outline: 1px solid var(--border-focus);

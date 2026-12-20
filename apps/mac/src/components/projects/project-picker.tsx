@@ -1,9 +1,7 @@
 import {
   FolderOpenIcon,
   GitBranchIcon,
-  RefreshCwIcon,
   SearchIcon,
-  ScanSearchIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 import React, { useMemo, useState } from "react";
@@ -124,7 +122,6 @@ export function ProjectPicker({
               disabled={busy || loading}
               onClick={onRescan}
             >
-              <Icon icon={RefreshCwIcon} />
               Rescan
             </Button>
           )}
@@ -286,7 +283,6 @@ export function ProjectPicker({
                 onScanParent();
               }}
             >
-              <Icon icon={ScanSearchIcon} />
               Scan parent folder
             </Button>
           )}
