@@ -164,7 +164,7 @@ export function TranscriptReader(props: TranscriptReaderProps) {
         className="transcript-download"
         onClick={() => onDownload(opened?.sessionSnapshot ?? null)}
       >
-        <Icon icon={DownloadIcon} size="xs" />
+        <Icon icon={DownloadIcon} size="sm" />
         {conflictId ? "Download incoming version" : "Download session"}
       </Button>
     );

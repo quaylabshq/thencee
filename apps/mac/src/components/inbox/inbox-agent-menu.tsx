@@ -25,7 +25,7 @@ export function InboxAgentMenu({
         onSelect: () => onAssign(id),
       }))}
     >
-      Assign to agent <Icon icon={InboxDestinationIcon} size="xs" />
+      Assign to agent <Icon icon={InboxDestinationIcon} size="sm" />
     </ItemMenuButton>
   );
 }
