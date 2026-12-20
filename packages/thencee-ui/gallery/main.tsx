@@ -149,10 +149,10 @@ function Gallery() {
       <main className="g-main">
         <section className="g-intro" aria-label="About">
           <p className="g-intro__rationale">
-            Neutral greys with no hue. Tone separates surfaces and shows what is
-            a control; a line is the exception. Inter sets the interface, Inter
-            Display the headings and Geist Mono the code. One line at control
-            height is a pill; anything taller is rounded.
+            Cool greys tinted toward verdigris. Tone separates surfaces and
+            shows what is a control; a line is the exception. Inter sets the
+            interface, Inter Display the headings and Geist Mono the code. One
+            line at control height is a pill; anything taller is rounded.
           </p>
           <p className="g-intro__copper">
             <span className="th-badge th-badge--unread th-badge--dot" />
