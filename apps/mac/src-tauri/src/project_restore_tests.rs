@@ -30,6 +30,135 @@ fn future() -> String {
     (chrono::Utc::now() + chrono::Duration::days(30)).to_rfc3339()
 }
 
+fn local_project() -> (Fixture, Value) {
+    let mut f = Fixture::new();
+    let origin = "https://workspace.example";
+    let account = db::get(&f.db, "user").unwrap();
+    db::set(&f.db, "config", &json!({"apiUrl":origin})).unwrap();
+    db::profile(account.as_str().unwrap()).unwrap();
+    f.db = db::open().unwrap();
+    db::set(&f.db, "user", &account).unwrap();
+    let id = f.project["id"].as_str().unwrap();
+    db::upsert(&f.db, "projects", id, id, &f.project).unwrap();
+    let scope = json!({"projectId":id,"accountId":account,"serviceOrigin":origin});
+    (f, scope)
+}
+
+#[tokio::test]
+async fn disconnect_project_preserves_local_work_across_catalog_refresh_and_reconnect() {
+    use crate::sync_queue::{Priority, SyncQueue};
+    let (f, scope) = local_project();
+    let id = scope["projectId"].as_str().unwrap();
+    let file = f.root.join("pending.md");
+    fs::write(&file, "pending").unwrap();
+    let project = json!({"id":id,"role":"member","name":"One","sharing":{"memory":true},
+        "sources":[{"id":"first","path":f.root},{"id":"second","path":f.root.join("moved")}]});
+    let other = json!({"id":"other","name":"Two","path":f.root.join("other")});
+    db::upsert(&f.db, "projects", id, id, &project).unwrap();
+    db::upsert(&f.db, "projects", "other", "other", &other).unwrap();
+    let resource = json!({"projectId":id,"sourceId":"second","resourceId":"memory",
+        "kind":"memory","files":[{"hash":db::blob(b"pending").unwrap()}]});
+    let request = json!({"projectId":id,"id":"pending","resource":resource});
+    db::upsert(&f.db, "resources", "memory", id, &resource).unwrap();
+    db::upsert(
+        &f.db,
+        "bindings",
+        "memory",
+        id,
+        &json!({"base":resource,"paths":[file]}),
+    )
+    .unwrap();
+    f.db.execute(
+        "INSERT INTO outbox VALUES('pending',?,'/v2/sync/push',?,'Retry later')",
+        rusqlite::params![id, request.to_string()],
+    )
+    .unwrap();
+    for source in [
+        id.to_owned(),
+        format!("{id}:source:second"),
+        "memory".into(),
+        "other:scan:file".into(),
+    ] {
+        f.db.execute("INSERT INTO errors VALUES(?,'Unavailable')", [source])
+            .unwrap();
+    }
+    db::set(&f.db,"sync",&json!({"online":false,"error":"Retry later","reason":"service","projectId":id,"lastSync":"earlier"})).unwrap();
+    SyncQueue::request_all(&f.db, Priority::User, "sync now").unwrap();
+    crate::projects::project_command("disconnect".into(), scope.clone())
+        .await
+        .unwrap();
+    assert_eq!(queue(&f, id), None);
+    assert!(queue(&f, "other").is_some());
+    let refreshed =
+        json!({"id":id,"name":"One","role":"member","sources":[{"id":"first"},{"id":"second"}]});
+    crate::projects::merge_catalog(&f.db, &json!([refreshed, other])).unwrap();
+    crate::commands::retry_uploads(None).await.unwrap();
+    assert_eq!(queue(&f, id), None);
+    assert_eq!(error(&f, "pending").as_deref(), Some("Retry later"));
+    assert!(crate::worktrees::active_sources(&f.db)
+        .unwrap()
+        .iter()
+        .all(|source| source["id"] != id));
+    let state = crate::commands::snapshot().unwrap();
+    assert_eq!(state["sync"]["lastSync"], "earlier");
+    assert!(state["sync"]["error"].is_null());
+    assert_eq!(
+        state["errors"],
+        json!([{"source":"other:scan:file","error":"Unavailable"}])
+    );
+    assert_eq!(state["projects"].as_array().unwrap().len(), 1);
+    assert_eq!(state["projects"][0]["id"], "other");
+    assert_eq!(state["managedProjects"][0]["pendingChanges"], 1);
+    for key in ["outbox", "resources", "bindings"] {
+        assert_eq!(state[key], json!([]));
+    }
+    let menu = crate::menu_bar::snapshot(&f.db, false).unwrap();
+    assert_eq!(menu["issues"], 1);
+    assert_eq!(menu["pending"], 0);
+    crate::projects::project_command("show".into(), scope.clone())
+        .await
+        .unwrap();
+    assert_eq!(queue(&f, id), Some((2, "project".into())));
+    let restored = crate::commands::snapshot().unwrap();
+    assert_eq!(
+        restored["projects"][0]["sources"][0]["path"],
+        project["sources"][0]["path"]
+    );
+    assert_eq!(restored["projects"][0]["sharing"], project["sharing"]);
+    assert_eq!(restored["bindings"][0]["base"], resource);
+    assert_eq!(restored["outbox"][0]["id"], "pending");
+    assert_eq!(f.outbox(), vec![request]);
+    assert_eq!(fs::read(&file).unwrap(), b"pending");
+    assert_eq!(
+        db::blob_read(resource["files"][0]["hash"].as_str().unwrap()).unwrap(),
+        b"pending"
+    );
+}
+
+#[tokio::test]
+async fn disconnect_project_rejects_stale_scope_and_rechecks_access_on_reconnect() {
+    use crate::projects::project_command;
+    let (f, scope) = local_project();
+    let id = scope["projectId"].as_str().unwrap();
+    for key in ["accountId", "serviceOrigin"] {
+        let mut stale = scope.clone();
+        stale[key] = json!("other");
+        assert!(project_command("disconnect".into(), stale).await.is_err());
+        crate::projects::active(&f.db, id).unwrap();
+    }
+    let offline = json!({"online":false,"error":"Unavailable","reason":"offline"});
+    db::set(&f.db, "sync", &offline).unwrap();
+    project_command("disconnect".into(), scope.clone())
+        .await
+        .unwrap();
+    assert_eq!(db::get(&f.db, "sync").unwrap(), offline);
+    crate::projects::merge_catalog(&f.db, &json!([{"id":id,"archivedAt":db::now()}])).unwrap();
+    assert!(project_command("show".into(), scope.clone()).await.is_err());
+    crate::projects::merge_catalog(&f.db, &json!([{"id":id}])).unwrap();
+    assert!(!crate::projects::is_active(&f.db, id).unwrap());
+    assert_eq!(queue(&f, id), None);
+}
+
 #[test]
 fn leaving_the_deleted_or_archived_state_queues_a_local_sync() {
     for (lifecycle, restore) in [

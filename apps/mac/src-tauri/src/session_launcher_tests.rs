@@ -264,6 +264,28 @@ fn session(f: &Fixture, source: &str, teammate: bool) -> Value {
 }
 
 #[test]
+fn compact_snapshots_validate_dialogue_without_native_metadata() {
+    let f = Fixture::new();
+    for source in ["claude", "codex"] {
+        let mut resource = session(&f, source, true);
+        let id = resource["resourceId"].as_str().unwrap().to_owned();
+        f.db.execute("DELETE FROM bindings WHERE id=?", [&id])
+            .unwrap();
+        let records = crate::history::resource_records(&resource).unwrap();
+        crate::team_compact_session::prepare(&mut resource, &records, false, None).unwrap();
+        let mut invalid = resource.clone();
+        invalid["files"][0]["hash"] = json!("0".repeat(64));
+        assert!(sync::materialize(&f.db, &f.project, &invalid).is_err());
+        assert_eq!(indexer::binding(&f.db, &id).unwrap(), json!({}));
+        sync::materialize(&f.db, &f.project, &resource).unwrap();
+        let binding = indexer::binding(&f.db, &id).unwrap();
+        assert_eq!(binding["base"], resource);
+        assert!(binding["nativeId"].is_null());
+        assert_eq!(binding["paths"], json!([]));
+    }
+}
+
+#[test]
 fn compact_opencode_snapshot_can_continue_in_codex_and_claude() {
     let f = Fixture::new();
     let mut resource = session(&f, "opencode", true);

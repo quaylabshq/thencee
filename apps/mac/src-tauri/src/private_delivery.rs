@@ -153,7 +153,10 @@ pub(crate) async fn deliver(owner: &str, origin: &str, items: &[Value]) -> Resul
 }
 
 async fn deliver_listed(owner: &str, origin: &str, items: &[Value]) -> Result<()> {
-    let projects = projects_here(&check_account(owner, origin)?)?;
+    let (projects, kept) = {
+        let db = check_account(owner, origin)?;
+        (projects_here(&db)?, disconnected_copies(&db, items)?)
+    };
     let listed: Vec<&Value> = items
         .iter()
         .filter(|item| {
@@ -163,7 +166,7 @@ async fn deliver_listed(owner: &str, origin: &str, items: &[Value]) -> Result<()
                     .is_some_and(|id| projects.contains_key(id))
         })
         .collect();
-    if listed.is_empty() {
+    if listed.is_empty() && kept.is_empty() {
         return withdraw(owner, origin);
     }
     // Assistants and thencee use Only me items only while the account allows it.
@@ -187,13 +190,58 @@ async fn deliver_listed(owner: &str, origin: &str, items: &[Value]) -> Result<()
     // A memory that fails to arrive holds back no skill.
     let original = read_ledger()?;
     let mut ledger = original.clone();
-    let delivered = deliver_skills(owner, origin, &projects, &listed, &mut ledger).await;
+    let delivered = deliver_skills(owner, origin, &projects, &listed, &mut ledger, kept).await;
     // An account that signed out since took its copies away, and the ledger
     // stays as that left it.
     let _held = hold()?;
     check_account(owner, origin)?;
     write_ledger(&original, &ledger)?;
     delivered.and(memories)
+}
+
+/// A local disconnect pauses delivery. Keep an already installed copy while
+/// its account still lists it and permits reads. A project that loses access
+/// or a folder that was actually removed still goes through withdrawal.
+fn disconnected_copies(db: &Connection, items: &[Value]) -> Result<BTreeSet<String>> {
+    let mut kept = BTreeSet::new();
+    let own = crate::host::get().standalone_project();
+    let disconnected = db::rows(
+        db,
+        "SELECT value FROM projects WHERE json_extract(value,'$.hidden')=1
+         AND coalesce(json_extract(value,'$.revoked'),0)=0
+         AND json_extract(value,'$.archivedAt') IS NULL AND json_extract(value,'$.deletedAt') IS NULL
+         AND json_extract(value,'$.detachedAt') IS NULL AND coalesce(json_extract(value,'$.purged'),0)=0",
+        &[],
+    )?;
+    if disconnected.is_empty() {
+        return Ok(kept);
+    }
+    let ledger = read_ledger()?;
+    let account = signed_in(db)?;
+    for item in items.iter().filter(|item| item["kind"] == "skill") {
+        let Some(id) = item["id"].as_str() else {
+            continue;
+        };
+        let Some(entry) = ledger.get(id) else {
+            continue;
+        };
+        if entry["scope"] != account
+            || entry["project"] != item["projectId"]
+            || own.is_some_and(|project| item["projectId"] != project)
+        {
+            continue;
+        }
+        let project = disconnected
+            .iter()
+            .find(|project| project["id"] == item["projectId"]);
+        if project
+            .and_then(|project| placement(project, item))
+            .is_some_and(|(view, _)| view["path"] == entry["root"])
+        {
+            kept.insert(id.to_owned());
+        }
+    }
+    Ok(kept)
 }
 
 /// The active projects delivery reaches. A thencee engine reaches its own.
@@ -407,9 +455,9 @@ async fn deliver_skills(
     projects: &BTreeMap<String, Value>,
     listed: &[&Value],
     ledger: &mut Map<String, Value>,
+    mut kept: BTreeSet<String>,
 ) -> Result<()> {
     let scope = scope(owner, origin);
-    let mut kept = BTreeSet::new();
     let mut held = Vec::new();
     let mut failures = Vec::new();
     for item in listed.iter().filter(|item| item["kind"] == "skill") {

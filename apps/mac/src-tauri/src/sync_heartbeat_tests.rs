@@ -925,6 +925,30 @@ async fn the_worker_answers_a_request_when_its_job_finishes() {
 }
 
 #[tokio::test]
+async fn disconnect_project_suppresses_old_failures_and_ignores_heartbeat_hints() {
+    let (f, service, mut heartbeat) = signed_in().await;
+    let id = project(&f);
+    let other = add_project(&f, json!({}));
+    collect(&mut heartbeat, &service, vec![]).await;
+    finish(&f, &id, Err("Folder unavailable".into()));
+    let scope = json!({"projectId":id,"accountId":db::get(&f.db,"user").unwrap(),"serviceOrigin":service.origin});
+    crate::projects::project_command("disconnect".into(), scope)
+        .await
+        .unwrap();
+    assert!(service.routes().is_empty());
+    let news =
+        json!({"changed":[id,other],"joined":[id],"requests":[notice(REQUEST,&[&id],false)]});
+    let sent = next(&mut heartbeat, &service, news).await;
+    assert_eq!(sent["projects"], json!([{"projectId":other,"cursor":0}]));
+    assert!(sent["lastRun"]["error"].is_null());
+    assert_eq!(queue(&f), [(other, 1, "remote-change".into())]);
+    assert_eq!(
+        next(&mut heartbeat, &service, json!({})).await["completed"][0]["outcome"],
+        "failed"
+    );
+}
+
+#[tokio::test]
 async fn a_change_on_the_service_queues_its_project_unless_a_job_waits() {
     let (f, service, mut heartbeat) = signed_in().await;
     let id = project(&f);

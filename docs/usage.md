@@ -225,6 +225,23 @@ with more than three notifications starts collapsed. Select any project heading
 to show or hide all of its notifications. The heading shows the project's count
 even when collapsed.
 
+To stop syncing a project on this device, open **Settings → Projects** and
+choose **Disconnect on this Mac**. Local files, folder connections, and
+queued changes stay on this Mac. The project leaves the sidebar and its sync
+warnings disappear. Teammates and other devices can keep syncing. Choose
+**Reconnect** under **Disconnected on this Mac** to resume with the saved
+folders and queued changes. Reconnect any moved folders before writing to them.
+
+The menu bar counts an unavailable folder once, even if it blocks many items.
+A missing folder, a skill name collision, or session history that is missing or
+over the size limit stays visible for review. The next regular scan checks
+again. These issues alone do not keep a failed job in the retry queue.
+
+When automatic sharing requires a compact conversation, a snapshot with no
+readable dialogue or too much text stays on this Mac. Sync keeps the original
+request and snapshot in the project export, continues with the other uploads,
+and checks for a new version when the session changes.
+
 A resource with a failed upload, local edits, and an incoming update appears
 once, with its related details kept together. The attention count includes
 requests awaiting your decision. Your submissions awaiting a reviewer appear
