@@ -25,39 +25,57 @@
   color: var(--fg-danger);
 }
 
-/* Text input. Put the class on an <input>, or on a wrapper around an icon and .th-input__control.
-   A field is a filled well with no outline; only an error draws an edge. */
+/* Text input. Put the class on an <input>, or on a wrapper around an icon, .th-input__control and a
+   trailing button. A field is a filled well with no outline: hover and focus lighten the fill, and an
+   error is said by its message alone. The edge shows only under more contrast. */
 .th-input,
 .th-textarea {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
   border: 1px solid var(--border-edge);
-  background: var(--bg-tint);
+  border-radius: var(--radius-field);
+  outline: none;
+  background-color: var(--bg-tint);
   color: var(--fg-default);
   font: var(--text-body);
   letter-spacing: var(--text-body-tracking);
-  transition-property: background-color, border-color, opacity;
+  transition-property: background-color, opacity;
   transition-duration: var(--duration-fast);
   transition-timing-function: var(--ease-out);
 }
 
 .th-input {
+  --_height: var(--control-md);
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  height: var(--control-md);
+  height: var(--_height);
   padding: 0 calc(var(--space-2) + var(--curve-inset));
-  border-radius: var(--radius-control);
 }
 
-/* Several lines never fit a pill, so the textarea is a block. */
+/* The scrollbar sits a trailing-button inset from the edge and keeps its gutter, so text never shifts.
+   It shows only while the field is hovered or focused. */
 .th-textarea {
   display: block;
   min-height: calc(var(--control-md) * 3);
   padding: var(--space-2) calc(var(--space-2) + var(--curve-inset));
-  border-radius: var(--radius-block);
-  resize: vertical;
+  border-width: 0;
+  border-inline-end: var(--space-1) solid transparent;
+  box-shadow: inset 0 0 0 1px var(--border-edge);
+  resize: none;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  scrollbar-gutter: stable;
+}
+
+.th-textarea:is(
+  :hover,
+  :focus-visible,
+  [data-force~="hover"],
+  [data-force~="focus"]
+) {
+  scrollbar-color: var(--bg-tint-strong) transparent;
 }
 
 .th-input__control {
@@ -81,34 +99,90 @@
   stroke-width: var(--icon-stroke);
 }
 
+/* A leading icon takes a square slot as wide as the field is tall, closed by a short divider. */
+.th-input:has(> svg:first-child) {
+  gap: var(--space-3);
+  padding-inline-start: 0;
+  background-image: linear-gradient(var(--border-subtle), var(--border-subtle));
+  background-repeat: no-repeat;
+  background-position: calc(var(--_height) - 2px) 50%;
+  background-size: 1px 60%;
+}
+
+.th-input > svg:first-child {
+  margin-inline: calc((var(--_height) - var(--icon-sm)) / 2 - 1px);
+}
+
+/* A trailing button, such as clear on search, sits inset on three sides with a concentric corner. */
+.th-input:has(> .th-button:last-child) {
+  padding-inline-end: calc(var(--space-1) - 1px);
+}
+
+.th-input > .th-button:last-child {
+  flex: none;
+  height: calc(var(--_height) - var(--space-1) * 2);
+  border-radius: var(--radius-field-inset);
+}
+
+.th-input > .th-button--icon:last-child {
+  width: calc(var(--_height) - var(--space-1) * 2);
+}
+
+.th-input > .th-button svg {
+  color: inherit;
+}
+
 :is(.th-input, .th-textarea, .th-input__control)::placeholder {
   color: var(--fg-muted);
   opacity: 1;
 }
 
-:is(.th-input, .th-textarea):is(:hover, [data-force~="hover"]) {
-  background: var(--bg-tint);
-}
-
-/* A wrapper shows focus when its input does. Text inputs match :focus-visible on click too,
-   because the browser treats them as keyboard targets. */
+/* Hover and focus look the same on purpose. A wrapper shows focus when its input does. Under more
+   contrast the fill is joined by an inset ring. */
 :is(.th-input, .th-textarea):is(
+  :hover,
   :focus-visible,
-  :has(:focus-visible),
+  :has(.th-input__control:focus-visible),
+  [data-force~="hover"],
   [data-force~="focus"]
 ) {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-offset);
+  background-color: var(--bg-tint-strong);
 }
 
-:is(.th-input, .th-textarea):is(
-  [aria-invalid="true"],
-  :has([aria-invalid="true"])
+.th-input:is(
+  :focus-visible,
+  :has(.th-input__control:focus-visible),
+  [data-force~="focus"]
 ) {
-  border-color: var(--border-danger);
+  box-shadow: var(--focus-row);
 }
 
+.th-textarea:is(:focus-visible, [data-force~="focus"]) {
+  box-shadow:
+    inset 0 0 0 1px var(--border-edge),
+    var(--focus-row);
+}
+
+/* Read only keeps its place in the form with the sheet's own tone, and is not faded. */
+:is(input.th-input, .th-textarea):read-only:not(:disabled),
+.th-input:has(> .th-input__control:read-only:not(:disabled)) {
+  background-color: var(--bg-content);
+}
+
+/* Disabled fades the whole field, label and message included. A control outside a field fades alone. */
 :is(.th-input, .th-textarea):is(:disabled, [data-disabled], :has(:disabled)) {
   opacity: var(--opacity-disabled);
   pointer-events: none;
+}
+
+.th-field:has(
+  :is(.th-input, .th-textarea):is(:disabled, [data-disabled], :has(:disabled))
+) {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+.th-field
+  :is(.th-input, .th-textarea):is(:disabled, [data-disabled], :has(:disabled)) {
+  opacity: 1;
 }

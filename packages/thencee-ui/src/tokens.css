@@ -77,7 +77,8 @@
   --radius-full: 999px;
   --radius-control: var(--radius-full);
   --radius-block: var(--radius-md);
-  --radius-block-inset: calc(var(--radius-block) - var(--space-half));
+  --radius-field: 8px;
+  --radius-field-inset: calc(var(--radius-field) - var(--space-1));
   --duration-fast: 90ms;
   --duration-base: 150ms;
   --duration-slow: 240ms;

@@ -42,10 +42,10 @@
   color: var(--fg-default);
 }
 
+/* The chosen segment takes the primary button's colors. */
 .th-segmented__item:is([data-state="on"], [aria-checked="true"]) {
-  background: var(--segmented-thumb);
-  box-shadow: var(--shadow-sm);
-  color: var(--fg-default);
+  background: var(--bg-inverse);
+  color: var(--fg-inverse);
 }
 
 .th-segmented__item:is(:focus-visible, [data-force~="focus"]) {

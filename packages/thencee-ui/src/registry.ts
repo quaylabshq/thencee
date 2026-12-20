@@ -50,11 +50,11 @@ export const radiusRoles: Record<
 > = {
   control: {
     step: "full",
-    use: "One line at control height: buttons, fields, search, select triggers, segmented controls, badges, and one-line sidebar items, menu items and list rows",
+    use: "One line at control height: buttons, select triggers, segmented controls, badges, and one-line sidebar items, menu items and list rows",
   },
   block: {
     step: "md",
-    use: "Taller than one line or holding content: two-line list rows, cards, textareas, code blocks, banners",
+    use: "Taller than one line or holding content: two-line list rows, cards, code blocks, banners",
   },
 };
 
@@ -146,6 +146,8 @@ export const foundations = {
     lg: 18,
     xl: 24,
   },
+  /** Text inputs and text areas: a soft rectangle at every height, off the scale on purpose. */
+  fieldRadius: 8,
   motion: {
     fast: 90,
     base: 150,
