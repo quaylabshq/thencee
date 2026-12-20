@@ -2051,6 +2051,7 @@ mod tests {
         assert_eq!(check_discovered_folder(&offline), Some(false));
     }
 
+    #[cfg(unix)]
     #[test]
     fn disconnect_project_pauses_failed_setup_choices_and_create_receipts() {
         let f = crate::tests::Fixture::new();
