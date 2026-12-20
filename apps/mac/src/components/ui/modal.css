@@ -66,6 +66,43 @@
   overflow-wrap: anywhere;
 }
 
+.ui-modal-subject {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: var(--space-6);
+  color: var(--fg-default);
+  font: var(--text-label);
+  letter-spacing: var(--text-label-tracking);
+  white-space: nowrap;
+}
+
+.ui-modal-subject > svg {
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--fg-muted);
+}
+
+.ui-modal-subject > h3 {
+  min-width: 0;
+  overflow: hidden;
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-overflow: ellipsis;
+}
+
+.ui-modal-subject > span {
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-muted);
+  font: var(--text-small);
+  text-overflow: ellipsis;
+}
+
 .modal.ui-modal .ui-modal-body > p[role="alert"] {
   color: var(--fg-danger);
 }

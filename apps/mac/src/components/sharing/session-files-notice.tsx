@@ -25,7 +25,7 @@ export function SessionFilesNotice({
       });
       setDismissed(true);
     } catch {
-      setError("Couldn’t save your acknowledgment. Try again.");
+      setError("Couldn’t save. Try again.");
     } finally {
       setSaving(false);
     }
@@ -35,31 +35,22 @@ export function SessionFilesNotice({
     <Modal
       title="File paths in automatic sharing"
       size="compact"
-      closeButton={false}
+      closeLabel="Later"
+      closeDisabled={saving}
       dismissOnBackdrop={false}
       onClose={() => {
         if (!saving) setDismissed(true);
       }}
       error={error}
-      fullWidthError
       footer={
-        <>
-          <Button
-            size="sm"
-            disabled={saving}
-            onClick={() => setDismissed(true)}
-          >
-            Later
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={saving}
-            onClick={() => void acknowledge()}
-          >
-            Got it
-          </Button>
-        </>
+        <Button
+          size="sm"
+          variant="primary"
+          disabled={saving}
+          onClick={() => void acknowledge()}
+        >
+          Don’t show again
+        </Button>
       }
     >
       <p>

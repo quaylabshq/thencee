@@ -142,6 +142,10 @@ export function GovernanceDialog({
   };
   const previewStale = stale || (preview && previewSignature !== signature);
   const title = "Review local update";
+  const retry =
+    !loading &&
+    !preview &&
+    (!catalog || (catalog.governed && instructions && hasSource));
   return (
     <Modal
       onClose={() => {
@@ -154,8 +158,10 @@ export function GovernanceDialog({
       }}
       onKeyDownCapture={handleReviewTab}
       size="wide"
-      closeLabel={`Close ${title.toLowerCase()}`}
+      closeLabel="Cancel"
       closeDisabled={busy}
+      subject={{ name: displayText(selected?.title ?? "Shared item") }}
+      error={error || undefined}
       footer={
         <>
           {preview?.dirty && (
@@ -164,14 +170,16 @@ export function GovernanceDialog({
               {removal ? "removal" : "installation"}.
             </p>
           )}
-          <Button
-            size="sm"
-            variant="tertiary"
-            disabled={busy}
-            onClick={onClose}
-          >
-            Cancel
-          </Button>
+          {retry && (
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={busy}
+              onClick={() => void load()}
+            >
+              Try again
+            </Button>
+          )}
           {preview &&
             !loading &&
             (previewStale ? (
@@ -221,8 +229,6 @@ export function GovernanceDialog({
       }
     >
       <div className="changes-review-body">
-        <h3>{displayText(selected?.title ?? "Shared item")}</h3>
-        {error && <p role="alert">{error}</p>}
         {loading ? (
           <LoadingRegion
             id={`install-review:${selectedResource}`}
@@ -235,11 +241,7 @@ export function GovernanceDialog({
               ))}
             </div>
           </LoadingRegion>
-        ) : !catalog ? (
-          <Button size="sm" onClick={() => void load()}>
-            Try again
-          </Button>
-        ) : !catalog.governed ? (
+        ) : !catalog ? null : !catalog.governed ? (
           <p>Enable project permissions in Manage first.</p>
         ) : (
           <>
@@ -290,11 +292,7 @@ export function GovernanceDialog({
                       </p>
                     )}
                   </>
-                ) : (
-                  <Button size="sm" disabled={busy} onClick={() => void load()}>
-                    Try again
-                  </Button>
-                )}
+                ) : null}
               </>
             )}
           </>

@@ -21,6 +21,11 @@ export interface ModalProps extends DialogEvents {
   title: string;
   heading?: string;
   description?: React.ReactNode;
+  subject?: {
+    icon?: React.ComponentType<{ "aria-hidden": true }>;
+    name: string;
+    meta?: string;
+  };
   progress?: string;
   onClose: () => void;
   size?: ModalSize;
@@ -39,6 +44,7 @@ export function Modal({
   title,
   heading,
   description,
+  subject,
   progress,
   onClose,
   size = "default",
@@ -88,6 +94,13 @@ export function Modal({
         )}
       </div>
       <div className="ui-modal-body" data-has-footer={hasFooter || undefined}>
+        {subject && (
+          <div className="ui-modal-subject">
+            {subject.icon && <subject.icon aria-hidden />}
+            <h3 title={subject.name}>{subject.name}</h3>
+            {subject.meta && <span title={subject.meta}>{subject.meta}</span>}
+          </div>
+        )}
         {description && <p className="ui-modal-description">{description}</p>}
         {children}
       </div>

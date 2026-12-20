@@ -1776,3 +1776,11 @@ body:has(.modal[data-state="open"]) .permission-select-menu {
 .sidebar-collapsed .project-section-total {
   display: none;
 }
+
+.governance-dialog .ui-modal-body {
+  padding: var(--space-4);
+}
+.governance-dialog .changes-review-body {
+  overflow: visible;
+  padding: 0;
+}
