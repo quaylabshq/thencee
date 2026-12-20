@@ -1594,6 +1594,9 @@ body:has(.modal[data-state="open"]) .permission-select-menu {
   background: var(--bg-tint);
   color: var(--text-primary);
 }
+.permission-select-menu .project-menu-item:focus-visible {
+  outline: none;
+}
 .permission-select-menu .project-menu-item[data-disabled] {
   opacity: var(--opacity-disabled);
   cursor: not-allowed;
