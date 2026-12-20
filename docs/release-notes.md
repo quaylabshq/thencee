@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.3.59
+
+- You can share a session fork while the original is private or waiting for
+  its first upload. Live and saved sessions keep the access requirements of
+  the shared items they inherited.
+- Fixed a repeat sharing error for sessions resumed in an earlier version.
+
 ## 0.3.58
 
 - Typing in Live stays responsive while long conversations receive agent updates.
