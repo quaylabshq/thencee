@@ -124,7 +124,7 @@ img.ob-home__status {
   outline-offset: 2px;
 }
 .ob-home__action:disabled {
-  opacity: 0.45;
+  opacity: var(--opacity-disabled);
   cursor: default;
 }
 .ob-home-toast {
@@ -359,11 +359,8 @@ img.ob-home__status {
   outline-offset: 2px;
 }
 .ob-background__button:disabled {
-  opacity: 0.5;
+  opacity: var(--opacity-disabled);
   cursor: default;
-}
-.ob-background__button--primary:disabled {
-  opacity: 0.6;
 }
 .ob-background__toast {
   position: fixed;

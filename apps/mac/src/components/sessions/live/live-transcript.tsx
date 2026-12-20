@@ -1,6 +1,5 @@
 import { memo } from "react";
 import { replaceEqualDeep } from "@tanstack/react-query";
-import { FileIcon } from "lucide-react";
 import { Button } from "../../ui/button.js";
 import { Notes } from "./annotations.js";
 import { PromptImages, ToolRows, type Timeline } from "./live-controls.js";
@@ -109,7 +108,6 @@ const TranscriptTurn = memo(
               variant="tertiary"
               onClick={() => inspectFiles(position)}
             >
-              <FileIcon size={13} />
               {fileCount === 1 ? "1 file" : fileCount + " files"}
             </Button>
           ) : null

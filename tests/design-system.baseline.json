@@ -51,7 +51,7 @@
   },
   "apply-usage": {
     "apps/mac/src/components/connectors/plugin-authorization.css": 29,
-    "apps/mac/src/components/inbox/inbox.css": 125,
+    "apps/mac/src/components/inbox/inbox.css": 124,
     "apps/mac/src/components/library/index-menus.css": 1,
     "apps/mac/src/components/library/index-table.css": 6,
     "apps/mac/src/components/menu-bar/menu-bar.css": 1,
@@ -102,6 +102,9 @@
     "apps/mac/src/components/workspace/project-home.tsx": 2,
     "apps/mac/src/components/workspace/project-navigation.tsx": 3,
     "apps/mac/src/components/workspace/sidebar-quick-access.tsx": 1
+  },
+  "ghost-icon": {
+    "apps/mac/src/components/sync/sync-menu.tsx": 1
   },
   "inline-style": {
     "apps/mac/src/components/access/governance-dialog.tsx": 1,

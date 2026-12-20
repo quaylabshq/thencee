@@ -222,9 +222,6 @@
   width: auto;
   padding-inline: 16px;
 }
-.ob-button.ui-button:disabled {
-  opacity: 0.4;
-}
 
 .ob-ghost {
   display: inline-flex;
@@ -257,7 +254,7 @@
   background: var(--state-hover);
 }
 .ob-ghost:disabled {
-  color: var(--text-disabled);
+  opacity: var(--opacity-disabled);
   cursor: default;
 }
 .ob-link {
@@ -313,16 +310,7 @@
 .ob-button.ui-button--tertiary {
   color: var(--text-tertiary);
 }
-.ob-button.ui-button--primary:disabled {
-  opacity: 0.6;
-}
 .ob-button--dimmed.ui-button {
-  opacity: 0.4;
-}
-.ob-shell__footer .ob-button.ui-button--primary:disabled,
-.ob-button--waiting.ui-button--primary:disabled {
-  background: var(--action-solid);
-  color: var(--text-on-solid);
   opacity: 0.4;
 }
 .ob-back {
@@ -351,7 +339,7 @@
   outline-offset: 2px;
 }
 .ob-back:disabled {
-  color: var(--text-disabled);
+  opacity: var(--opacity-disabled);
   cursor: default;
 }
 
