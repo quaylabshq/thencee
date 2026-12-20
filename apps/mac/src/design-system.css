@@ -59,6 +59,10 @@
     );
     --field-lg-icon-gap: var(--space-3);
     --field-md-icon-gap: var(--space-3);
+    --field-md-height: 36px;
+    --field-md-padding-y: var(--space-2);
+    --field-sm-height: 32px;
+    --field-sm-padding-y: 7px;
     --field-sm-icon-gap: var(--space-2);
     --motion-ease: var(--ease-out);
     --motion-control-ease: var(--ease-out);
@@ -81,18 +85,18 @@
     --button-md-font-size: 14px;
     --button-md-line-height: 20px;
     --button-md-letter-spacing: -0.005em;
-    --button-md-padding-y: var(--space-2);
+    --button-md-padding-y: 6px;
     --button-md-padding-x: 14px;
-    --button-md-height: 36px;
+    --button-md-height: 32px;
     --button-md-icon-container: 20px;
     --button-md-icon-size: var(--icon-md);
     --button-md-gap: var(--space-2);
     --button-sm-font-size: 12px;
     --button-sm-line-height: 18px;
     --button-sm-letter-spacing: 0em;
-    --button-sm-padding-y: 7px;
+    --button-sm-padding-y: 5px;
     --button-sm-padding-x: var(--space-3);
-    --button-sm-height: 32px;
+    --button-sm-height: 28px;
     --button-sm-icon-container: 18px;
     --button-sm-icon-size: var(--icon-sm);
     --button-sm-gap: 6px;
@@ -546,11 +550,11 @@
 
 @layer components {
   .ui-field {
-    --field-height: var(--button-md-height);
+    --field-height: var(--field-md-height);
     --field-line: var(--button-md-line-height);
     --field-font: var(--button-md-font-size);
     --field-tracking: var(--button-md-letter-spacing);
-    --field-padding-y: var(--button-md-padding-y);
+    --field-padding-y: var(--field-md-padding-y);
     --field-padding-x: var(--button-md-padding-x);
     --field-gap: var(--field-md-icon-gap);
     min-width: 0;
@@ -566,11 +570,11 @@
     --field-padding-x: var(--button-lg-padding-x);
   }
   .ui-field--sm {
-    --field-height: var(--button-sm-height);
+    --field-height: var(--field-sm-height);
     --field-line: var(--button-sm-line-height);
     --field-font: var(--button-sm-font-size);
     --field-tracking: var(--button-sm-letter-spacing);
-    --field-padding-y: var(--button-sm-padding-y);
+    --field-padding-y: var(--field-sm-padding-y);
     --field-padding-x: var(--button-sm-padding-x);
     --field-gap: var(--field-sm-icon-gap);
   }
