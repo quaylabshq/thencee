@@ -723,7 +723,11 @@
     border-radius: calc(var(--radius-md) - 2px);
     color: var(--text-secondary);
   }
-  .segmented-control .ui-button[aria-pressed="true"] {
+  .segmented-control[role="tablist"] .ui-button {
+    border-radius: var(--radius-sm);
+  }
+  .segmented-control .ui-button[aria-pressed="true"],
+  .segmented-control .ui-button[aria-selected="true"] {
     background: var(--state-pressed);
     color: var(--text-primary);
   }
