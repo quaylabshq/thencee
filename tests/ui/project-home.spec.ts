@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "./support/test.js";
 import { AxeBuilder } from "@axe-core/playwright";
+import { expectCollection, openLibrary } from "./support/library.js";
 
 declare global {
   interface Window {
@@ -240,28 +241,17 @@ test("Home and sidebar restore project counts before any collection opens", asyn
     await page.getByRole("combobox", { name: "Select project" }).click();
     await page.getByRole("option", { name, exact: true }).click();
   };
-  await expect(totals(page).locator("strong")).toHaveText(["4", "2", "2", "2"]);
-  await expect(sidebar.locator(".project-section-total")).toHaveText([
-    "4",
-    "2",
-    "2",
-    "2",
-  ]);
+  await expect(totals(page).locator("strong")).toHaveText(["2", "2", "4", "2"]);
+  // Counts live on the Library tabs; the sidebar's Library item shows none.
+  await expect(sidebar.locator(".project-section-total")).toHaveCount(0);
 
   await choose("Second project");
   await expect(totals(page).locator("strong")).toHaveText(["—", "0", "—", "—"]);
-  await expect(sidebar.locator(".project-section-total")).toHaveText(["0"]);
   await page.evaluate(() => window.finishProjectCatalog());
-  await expect(totals(page).locator("strong")).toHaveText(["0", "0", "0", "3"]);
-  await expect(sidebar.locator(".project-section-total")).toHaveText([
-    "0",
-    "0",
-    "3",
-    "0",
-  ]);
+  await expect(totals(page).locator("strong")).toHaveText(["3", "0", "0", "0"]);
 
   await choose("OpenWhispr");
-  await expect(totals(page).locator("strong")).toHaveText(["4", "2", "2", "2"]);
+  await expect(totals(page).locator("strong")).toHaveText(["2", "2", "4", "2"]);
   expect(
     await page.evaluate(() =>
       (window as any).invokeCalls
@@ -346,7 +336,7 @@ test("recent memory, skill, session, and plan rows open their existing reading v
     ["home-plan", "Plans"],
   ]) {
     await updates(page).locator(`[data-resource-id="${id}"]`).click();
-    await expect(page.locator(".workspace-header h1")).toHaveText(collection);
+    await expectCollection(page, collection);
     await expect(
       page.getByRole("button", {
         name: `Back to ${collection}`,
@@ -356,8 +346,8 @@ test("recent memory, skill, session, and plan rows open their existing reading v
     await page.getByRole("button", { name: "Home", exact: true }).click();
     await expect(updates(page)).toBeVisible();
   }
-  await page.getByRole("button", { name: /^Skills/ }).click();
-  await expect(page.locator(".workspace-header h1")).toHaveText("Skills");
+  await openLibrary(page, "Skills");
+  await expectCollection(page, "Skills");
 });
 
 test("each project total opens its collection instead of the previously selected detail", async ({
@@ -375,7 +365,7 @@ test("each project total opens its collection instead of the previously selected
     await totals(page)
       .getByRole("button", { name: new RegExp(`^View ${label} [0-9]+$`, "i") })
       .click();
-    await expect(page.locator(".workspace-header h1")).toHaveText(collection);
+    await expectCollection(page, collection);
     await expect(
       page.getByRole("button", { name: `Back to ${collection}`, exact: true }),
     ).toHaveCount(0);
@@ -395,7 +385,7 @@ test("a collection keeps its own repository filter across a visit to Home", asyn
   await page.getByRole("menuitem", { name: "Repository" }).click();
   await page
     .getByRole("menuitemcheckbox", { name: "Desktop", exact: true })
-    .click();
+    .press("Enter");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(
@@ -423,11 +413,11 @@ test("project totals support keyboard navigation and have no accessibility viola
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await homeFixture(page);
-  const memories = totals(page).getByRole("button", {
-    name: /^View Memories [0-9]+$/,
+  const sessions = totals(page).getByRole("button", {
+    name: /^View Sessions [0-9]+$/,
   });
-  await memories.focus();
-  await expect(memories).toBeFocused();
+  await sessions.focus();
+  await expect(sessions).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(
     totals(page).getByRole("button", { name: /^View Skills [0-9]+$/ }),
@@ -437,7 +427,7 @@ test("project totals support keyboard navigation and have no accessibility viola
       .violations,
   ).toEqual([]);
   await page.keyboard.press("Enter");
-  await expect(page.locator(".workspace-header h1")).toHaveText("Skills");
+  await expectCollection(page, "Skills");
 });
 
 for (const viewport of [
@@ -486,18 +476,22 @@ test("an empty project keeps folder connection available and shows an honest emp
     page.getByRole("heading", { name: "No updates yet", exact: true }),
   ).toBeVisible();
   await expect(totals(page).locator("strong")).toHaveText(["0", "0", "0", "0"]);
+  await page
+    .getByRole("button", { name: "Not on this Mac", exact: true })
+    .click();
   await expect(
-    page.getByRole("button", { name: /Connect folder/i }),
+    page.getByRole("dialog").getByRole("button", { name: /Connect folder/i }),
   ).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(updates(page)).toHaveCount(0);
   await totals(page)
     .getByRole("button", { name: /^View Plans [0-9]+$/ })
     .click();
-  await expect(page.locator(".workspace-header h1")).toHaveText("Plans");
+  await expectCollection(page, "Plans");
   await page.getByRole("button", { name: "Home", exact: true }).click();
   await page
     .getByRole("combobox", { name: "Select project", exact: true })
     .click();
   await page.getByRole("option", { name: "OpenWhispr", exact: true }).click();
-  await expect(totals(page).locator("strong")).toHaveText(["4", "2", "1", "1"]);
+  await expect(totals(page).locator("strong")).toHaveText(["1", "2", "4", "1"]);
 });

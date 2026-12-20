@@ -1,5 +1,6 @@
 import { test, expect } from "./support/test.js";
 import { AxeBuilder } from "@axe-core/playwright";
+import { openLibrary } from "./support/library.js";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -120,6 +121,8 @@ test.beforeEach(async ({ page }) => {
           if (name === "cloud_action" && args?.action === "invite")
             return { token: "test-invite" };
           if (name.startsWith("plugin:")) return null;
+          if (name === "inbox_command" && args?.action === "list")
+            return { items: [], projects: [], nextCursor: null };
           return {};
         },
       },
@@ -150,7 +153,7 @@ test("global search is absent from shortcuts and the project menu", async ({
     page.getByRole("button", { name: "Search Orka", exact: true }),
   ).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: /^Memories/ }).click();
+  await openLibrary(page, "Memories");
   await expect(
     page.getByRole("searchbox", { name: "Search memories" }),
   ).toBeVisible();
@@ -167,9 +170,7 @@ for (const size of [
     await expect(page.locator(".workspace-header")).toHaveCSS("height", "52px");
     await expect(page.locator(".sidebar")).toHaveCSS("width", "240px");
     for (const section of ["Skills", "Sessions"]) {
-      await page
-        .getByRole("button", { name: new RegExp(`^${section}`) })
-        .click();
+      await openLibrary(page, section);
       const frame = await page.locator(".workspace-header").boundingBox();
       const sync = await page
         .locator(".workspace-header .sync-status")
@@ -217,16 +218,13 @@ test("Figma shell geometry, fluid gap selection, collapse reversal and keyboard 
   expect(header).toMatchObject({ x: 248, y: 8, height: 52 });
   const expandedToggle = (await page.locator(".sidebar-toggle").boundingBox())!;
   expect(expandedToggle).toMatchObject({ width: 32, height: 32 });
-  const title = (await page.locator(".workspace-heading h1").boundingBox())!;
-  expect(title.x - expandedToggle.x - expandedToggle.width).toBe(8);
+  // Home shows its title as the page heading, so the title bar has none.
+  await expect(page.locator(".workspace-heading h1")).toHaveCount(0);
   const nav = page.getByRole("navigation", { name: "Sidebar navigation" });
   await expect(nav.getByRole("button")).toHaveText([
     "Home",
     "Inbox",
-    "Memories1",
-    "Skills0",
-    "Sessions1",
-    "Plans0",
+    "Library",
   ]);
   const boxes = await nav.getByRole("button").evaluateAll((buttons) =>
     buttons.map((button) => {
@@ -242,31 +240,31 @@ test("Figma shell geometry, fluid gap selection, collapse reversal and keyboard 
       height: 36,
     }),
   );
-  const skill = boxes[3];
-  await page.mouse.move(skill.x + 30, skill.y - 1);
+  const library = boxes[2];
+  await page.mouse.move(library.x + 30, library.y - 1);
   const hover = nav.locator('[data-slot="fluid-hover-highlight"]');
   await expect(hover).toHaveCount(1);
   await expect
     .poll(async () => Math.round((await hover.boundingBox())!.y))
-    .toBe(skill.y);
-  await page.mouse.click(skill.x + 30, skill.y - 1);
-  await expect(nav.getByRole("button", { name: /^Skills/ })).toHaveAttribute(
+    .toBe(library.y);
+  await page.mouse.click(library.x + 30, library.y - 1);
+  await expect(nav.getByRole("button", { name: "Library" })).toHaveAttribute(
     "aria-current",
     "page",
   );
   await page.mouse.move(400, 400);
   await expect(hover).toHaveCount(0);
-  const memory = nav.getByRole("button", { name: /^Memories/ });
-  await memory.focus();
-  await memory.press("Enter");
-  await expect(memory).toHaveAttribute("aria-current", "page");
+  const home = nav.getByRole("button", { name: "Home" });
+  await home.focus();
+  await home.press("Enter");
+  await expect(home).toHaveAttribute("aria-current", "page");
   await expect
     .poll(async () =>
       Math.round(
         (await nav.locator(".project-section-highlight").boundingBox())!.y,
       ),
     )
-    .toBe(boxes[2].y);
+    .toBe(boxes[0].y);
   await page
     .getByRole("button", { name: "Collapse sidebar", exact: true })
     .click();
@@ -294,10 +292,6 @@ test("Figma shell geometry, fluid gap selection, collapse reversal and keyboard 
     width: expandedToggle.width,
     height: expandedToggle.height,
   });
-  const collapsedTitle = (await page
-    .locator(".workspace-heading h1")
-    .boundingBox())!;
-  expect(collapsedTitle.x - collapsedToggle.x - collapsedToggle.width).toBe(8);
   const rail = (await page.locator(".sidebar").boundingBox())!;
   for (const icon of [
     nav.locator(".project-section-icon").first(),
@@ -334,6 +328,18 @@ test("Figma shell geometry, fluid gap selection, collapse reversal and keyboard 
   await expand.focus();
   await expand.press("Enter");
   await expect(page.locator(".sidebar")).toHaveCSS("width", "240px");
+  await nav.getByRole("button", { name: "Inbox" }).click();
+  await expect(page.locator(".workspace-heading h1")).toHaveText("Inbox");
+  for (const width of ["240px", "88px"]) {
+    if (width === "88px")
+      await page
+        .getByRole("button", { name: "Collapse sidebar", exact: true })
+        .click();
+    await expect(page.locator(".sidebar")).toHaveCSS("width", width);
+    const bar = (await page.locator(".sidebar-toggle").boundingBox())!;
+    const title = (await page.locator(".workspace-heading h1").boundingBox())!;
+    expect(title.x - bar.x - bar.width).toBe(8);
+  }
 });
 
 test("project menu keeps project selection, keyboard navigation and focus intact", async ({

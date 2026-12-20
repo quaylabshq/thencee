@@ -1,6 +1,7 @@
 import { startTransition, useEffect, useMemo, useState } from "react";
 import { invoke } from "../platform/product-command.js";
 import type { ProjectResource as Resource } from "../../types.js";
+import type { HeadingWarning } from "../ui/page-heading.js";
 
 type Preview = { title: string | null; unavailable?: boolean };
 type TitleItem = { id: string; key: string };
@@ -135,7 +136,16 @@ export function useSessionTitles(
   }, [initial, cache, attempt]);
 
   const current = loaded?.initial === initial ? loaded : undefined;
-  const previews = current?.previews ?? initial.previews;
+  const previews =
+    current?.previews ??
+    Object.fromEntries(
+      initial.items.flatMap(({ id }) => {
+        const preview =
+          initial.previews[id] ??
+          (loaded?.previews[id]?.unavailable ? loaded.previews[id] : undefined);
+        return preview ? [[id, preview] as const] : [];
+      }),
+    );
   return {
     previews,
     loading: current
@@ -145,3 +155,19 @@ export function useSessionTitles(
     retry: () => setAttempt((value) => value + 1),
   };
 }
+
+export const sessionTitleWarning = (
+  retry: () => void,
+  checking = false,
+): HeadingWarning => ({
+  id: "session-titles",
+  label: checking ? "Checking…" : "Titles missing",
+  title: "Couldn’t load some session titles",
+  description: "Those sessions show a generic name until their titles load.",
+  action: {
+    label: checking ? "Checking…" : "Try again",
+    busy: checking,
+    onAction: retry,
+    retry: { fixed: "Session titles loaded." },
+  },
+});

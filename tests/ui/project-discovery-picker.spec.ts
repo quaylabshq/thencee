@@ -235,6 +235,16 @@ async function setupDiscoveryApp(
   await page.goto("/");
 }
 
+async function connectFromHome(page: Page) {
+  await page
+    .getByRole("button", { name: "Not on this Mac", exact: true })
+    .click();
+  await page
+    .getByRole("dialog", { name: "Connect this Mac", exact: true })
+    .getByRole("button", { name: "Connect folder", exact: true })
+    .click();
+}
+
 test("skipped onboarding user connects yesterday's non-Git workspace from Add Project and searches older ones", async ({
   page,
 }) => {
@@ -305,9 +315,7 @@ test("folder with no agent history connects directly via Browse folders from Con
   page,
 }) => {
   await setupDiscoveryApp(page, { hasExistingProject: true });
-  await page
-    .getByRole("button", { name: "Connect folder", exact: true })
-    .click();
+  await connectFromHome(page);
   const dialog = page.getByRole("dialog");
   await expect(dialog).toHaveAccessibleName("Connect folder to Orka");
   await expect(dialog.getByText("Suggested match")).toBeVisible();
@@ -341,9 +349,7 @@ test("failed discovery and folder browsing can be retried", async ({
     discoveryFails: true,
     browseFails: true,
   });
-  await page
-    .getByRole("button", { name: "Connect folder", exact: true })
-    .click();
+  await connectFromHome(page);
   const dialog = page.getByRole("dialog", { name: "Connect folder to Orka" });
   await expect(dialog.getByRole("alert")).toContainText(
     "Unable to read recent projects",
@@ -410,15 +416,12 @@ for (const mode of ["create", "connect"]) {
       hasExistingProject: !creating,
       browseDuplicates: true,
     });
-    const entry = creating
-      ? page.getByRole("region", { name: "Project setup" })
-      : page;
-    await entry
-      .getByRole("button", {
-        name: creating ? "Add project" : "Connect folder",
-        exact: true,
-      })
-      .click();
+    if (creating)
+      await page
+        .getByRole("region", { name: "Project setup" })
+        .getByRole("button", { name: "Add project", exact: true })
+        .click();
+    else await connectFromHome(page);
     const dialog = page.getByRole("dialog", {
       name: creating ? "Create project" : "Connect folder to Orka",
     });
@@ -463,9 +466,7 @@ for (const privateCheckout of [true, "legacy"] as const)
       hasExistingProject: true,
       privateCheckout,
     });
-    await page
-      .getByRole("button", { name: "Connect folder", exact: true })
-      .click();
+    await connectFromHome(page);
     await expect(
       page.getByRole("dialog", { name: "Connect local folders" }),
     ).toBeVisible();

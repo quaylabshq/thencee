@@ -1,5 +1,6 @@
 import { expect, test } from "./support/test.js";
 import { openLive, photo } from "./fixtures/live.js";
+import { openLibrary } from "./support/library.js";
 import type { LibraryWindow } from "./fixtures/resource-library.js";
 import type {
   Local,
@@ -504,10 +505,7 @@ test("an owner reviews history, moves the session, and can veto outside Live", a
   await page.getByRole("button", { name: "Session menu" }).click();
   await expect(page.getByRole("menuitem", { name: "End Live" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await page
-    .locator(".project-section")
-    .filter({ hasText: "Sessions" })
-    .click();
+  await openLibrary(page, "Sessions");
   await page.getByRole("button", { name: /Cancel steer/ }).click();
   await expect(page.getByText(/Morgan wants to steer/)).toHaveCount(0);
 });

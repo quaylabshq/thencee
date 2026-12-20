@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from "./support/test.js";
 import { resourceLibraryFixture } from "./fixtures/resource-library.js";
 import { detail, skillFixture } from "./fixtures/skill-detail.js";
 import { skillsIndexFixture } from "./fixtures/skills-index.js";
+import { openLibrary } from "./support/library.js";
 
 // Highlights, dialogs, menus and action popovers take their timing from the @thencee/ui motion
 // scale: a highlight appears at once and fades out over 150ms, a dialog enters over 240ms, a
@@ -200,7 +201,7 @@ for (const motion of ["no-preference", "reduce"] as const)
           (window as unknown as { log: { opacity: string; exit: unknown } })
             .log,
       );
-    await nav.getByRole("button", { name: /^Memories/ }).hover();
+    await nav.getByRole("button", { name: "Library", exact: true }).hover();
     // Two frames after it appears, an 80ms fade-in would still be part way.
     await expect.poll(async () => (await log()).opacity).toBe("1");
     await page.mouse.move(600, 400);
@@ -217,7 +218,7 @@ test("dialogs enter over 240ms from 97% scale around their own centre", async ({
   await resourceLibraryFixture(page, { piSession: true });
   // The fixture asks for reduced motion; this test needs the full entry.
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.getByRole("button", { name: /^Sessions/ }).click();
+  await openLibrary(page, "Sessions");
   await page
     .getByRole("table")
     .locator("tbody tr")
@@ -498,7 +499,7 @@ test("menus appear at once and fade out over 90ms however they close", async ({
   await expect(actions).toHaveCount(0);
   await more.click();
   await expect(actions).toBeVisible();
-  await page.getByRole("heading", { name: "Skills", level: 1 }).click();
+  await page.getByRole("heading", { name: "Library", level: 1 }).click();
   await expect(actions).toHaveCount(0);
   const opened = (overlay: string) => ({ overlay, motion: [], opacity: "1" });
   const closed = (overlay: string) => ({ overlay, motion: [fadeOut] });

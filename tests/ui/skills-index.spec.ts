@@ -8,6 +8,7 @@ import {
   hoverInView,
   previewCard as peek,
 } from "./fixtures/preview-card.js";
+import { openLibrary } from "./support/library.js";
 
 const regular = { width: 1160, height: 800 };
 const compact = { width: 900, height: 640 };
@@ -24,12 +25,16 @@ const names = (page: Page) => page.locator(".index-table-open");
 const filter = (page: Page) => page.getByRole("button", { name: /^Filter/ });
 const sort = (page: Page) => page.getByRole("button", { name: /^Sort/ });
 const pills = (page: Page) => page.locator(".index-status-pill");
+const scrollToEnd = (page: Page) =>
+  page.locator(".resource-index-body").evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
 const pick = async (page: Page, category: string, option: string) => {
   await filter(page).click();
   await page.getByRole("menuitem", { name: category }).click();
   await page
     .getByRole("menuitemcheckbox", { name: option, exact: true })
-    .click();
+    .press("Enter");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
 };
@@ -237,7 +242,7 @@ test("sorting by status puts the most urgent first and the direction reverses it
   await page
     .getByRole("menuitemradio", { name: "Status", exact: true })
     .click();
-  await expect(sort(page)).toContainText("Status");
+  await expect(sort(page)).toHaveAccessibleName("Sort: Status");
   await expect(
     page.getByRole("columnheader", { name: "Status" }),
   ).toHaveAttribute("aria-sort", "ascending");
@@ -248,11 +253,13 @@ test("sorting by status puts the most urgent first and the direction reverses it
     .getByRole("menuitemradio", { name: "Least urgent first", exact: true })
     .click();
   await expect(rows(page).first().locator(".index-status-pill")).toHaveCount(0);
+  await scrollToEnd(page);
   await expect(pills(page).last()).toHaveText("Conflict");
   await sort(page).click();
   await page
     .getByRole("menuitemradio", { name: "Status", exact: true })
     .click();
+  await scrollToEnd(page);
   await expect(pills(page).last()).toHaveText("Conflict");
   await sort(page).click();
   await page.getByRole("menuitemradio", { name: "Name", exact: true }).click();
@@ -423,9 +430,7 @@ test("matching packages share one row and count, while a changed script stays se
 }) => {
   await skillsIndexFixture(page, copies);
   await expect(names(page)).toHaveText(["code-review", "code-review"]);
-  await expect(
-    page.getByRole("button", { name: "Skills 2", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Skills\s*2$/ })).toBeVisible();
   await expect(page.locator(".index-table-repository-label")).toHaveText([
     "backend, desktop, docs",
     "website",
@@ -651,8 +656,8 @@ test("clearing Skills search and filters preserves the Plans repository", async 
   page,
 }) => {
   await skillsIndexFixture(page, { repositories: true, plans: true });
-  const plans = page.getByRole("button", { name: /^Plans/ });
-  const skills = page.getByRole("button", { name: /^Skills/ });
+  const plans = page.getByRole("tab", { name: /^Plans/ });
+  const skills = page.getByRole("tab", { name: /^Skills/ });
   const repository = page
     .getByRole("group", { name: "Active filters" })
     .filter({ hasText: "Repository" });
@@ -684,18 +689,18 @@ test("navigation to Skills and its readers preserves the Plans repository", asyn
   page,
 }) => {
   await skillsIndexFixture(page, { repositories: true, count: 3, plans: true });
-  const plans = page.getByRole("button", { name: /^Plans/ });
+  const plans = page.getByRole("tab", { name: /^Plans/ });
   const repository = page
     .getByRole("group", { name: "Active filters" })
     .filter({ hasText: "Repository" });
   await plans.click();
   await pick(page, "Repository", "desktop");
-  await page.getByRole("button", { name: /^Skills/ }).click();
+  await openLibrary(page, "Skills");
   await page.getByRole("button", { name: "pr-polish", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Back to Skills" }),
   ).toBeVisible();
-  await plans.click();
+  await openLibrary(page, "Plans");
   await expect(repository).toContainText("desktop");
   await expect(rows(page)).toHaveCount(1);
 });

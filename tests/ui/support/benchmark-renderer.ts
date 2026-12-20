@@ -2,6 +2,7 @@
 // BASE_RENDERER_URL=http://127.0.0.1:5190 RENDERER_URL=http://127.0.0.1:5189 bun tests/ui/support/benchmark-renderer.ts
 import { chromium, type Page } from "@playwright/test";
 import { listsIndexFixture } from "../fixtures/lists-index.js";
+import { openLibrary } from "./library.js";
 import { detailGalleryFixture } from "../fixtures/detail-gallery.js";
 import { inboxFixture, type InboxFixture } from "../fixtures/inbox.js";
 
@@ -101,7 +102,7 @@ const activateSync = (page: Page) =>
 
 async function listWorkload(page: Page, sessions: number) {
   await listsIndexFixture(page, { sessions });
-  await page.getByRole("button", { name: /^Sessions/ }).click();
+  await openLibrary(page, "Sessions");
   await page.locator(".index-table tbody th").first().waitFor();
   const search = page.getByRole("searchbox", { name: /Search sessions/i });
   await search.waitFor();

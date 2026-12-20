@@ -95,6 +95,17 @@
   -webkit-line-clamp: 2;
 }
 
+.modal.ui-modal .ui-modal-progress {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--body-xs-font-size);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .ui-modal-footer[data-full-width-error] {
   flex-wrap: wrap;
 }

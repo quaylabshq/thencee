@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "./support/test.js";
+import { openLibrary } from "./support/library.js";
 
 async function expectRemovedFeatures(page: Page) {
   await expect(
@@ -93,10 +94,7 @@ for (const noProject of [false, true]) {
       await expect(navigation.getByRole("button")).toHaveText([
         "Home",
         "Inbox",
-        "Memories0",
-        "Skills0",
-        "Sessions0",
-        "Plans0",
+        "Library",
       ]);
       if (noProject) {
         await expect(
@@ -119,9 +117,9 @@ for (const noProject of [false, true]) {
           "Plans",
           "Home",
         ]) {
-          await navigation
-            .getByRole("button", { name: new RegExp(`^${name}`) })
-            .click();
+          if (name === "Home")
+            await navigation.getByRole("button", { name: "Home" }).click();
+          else await openLibrary(page, name);
           await expectRemovedFeatures(page);
         }
       }

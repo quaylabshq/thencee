@@ -1,13 +1,7 @@
 {
-  "connect repository: GitHub authorization @ regular": [
-    "Tab leaves the modal dialog"
-  ],
-  "connect repository: workspace location @ regular": [
-    "Tab leaves the modal dialog"
-  ],
-  "settings: plugin install failed @ regular": [
-    "shadow: rgb(37, 37, 37) 0px 0px 0px 1px inset"
-  ],
+  "connect repository: GitHub authorization @ regular": [],
+  "connect repository: workspace location @ regular": [],
+  "settings: plugin install failed @ regular": [],
   "memories: empty @ regular": [],
   "memories: empty, folder not on this Mac @ regular": [],
   "memories: discovery failed @ regular": [],
@@ -21,157 +15,36 @@
   "share with team: preview @ regular": [
     "focus does not return to what opened the dialog",
     "gradient: radial-gradient(120% 90% at 50% 100%, rgba(251, 191, 36, 0.07), rgba(0, 0, 0, 0) 70%), none",
-    "radius: 11px",
-    "smallTargets: button.index-table-open \"AGENTS.md\"",
-    "smallTargets: button.index-table-open \"Agent prompt and Figma references\"",
-    "smallTargets: button.index-table-open \"CLAUDE.md\"",
-    "smallTargets: button.index-table-open \"Core flow end-to-end smoke test\"",
-    "smallTargets: button.index-table-open \"Design review checklist\"",
-    "smallTargets: button.index-table-open \"Figma UI kit token sync and light theme\"",
-    "smallTargets: button.index-table-open \"Figma workspace layout audit\"",
-    "smallTargets: button.index-table-open \"MEMORY.md\"",
-    "smallTargets: button.index-table-open \"Notes load more, PR 2809\"",
-    "smallTargets: button.index-table-open \"Release notes voice\"",
-    "smallTargets: button.index-table-open \"Resize divider feedback, PR 2931\"",
-    "smallTargets: button.index-table-open \"Searchable notes folder overflow\"",
-    "smallTargets: button.index-table-open \"Sharded pull request checks\"",
-    "smallTargets: button.index-table-open \"Team glossary\"",
-    "smallTargets: button.index-table-open \"Voice agent interaction model notes\""
+    "radius: 11px"
   ],
   "add global skills: list @ regular": [
-    "radius: 11px",
-    "smallTargets: button.index-table-open \"accessibility-audit\"",
-    "smallTargets: button.index-table-open \"api-contract-check\"",
-    "smallTargets: button.index-table-open \"changelog\"",
-    "smallTargets: button.index-table-open \"code-review\"",
-    "smallTargets: button.index-table-open \"commit-message\"",
-    "smallTargets: button.index-table-open \"data-backfill\"",
-    "smallTargets: button.index-table-open \"dependency-upgrade\"",
-    "smallTargets: button.index-table-open \"design-review\"",
-    "smallTargets: button.index-table-open \"docs-page\"",
-    "smallTargets: button.index-table-open \"env-setup\"",
-    "smallTargets: button.index-table-open \"figma-handoff\"",
-    "smallTargets: button.index-table-open \"flaky-test-triage\"",
-    "smallTargets: button.index-table-open \"i18n-check\"",
-    "smallTargets: button.index-table-open \"incident-summary\"",
-    "smallTargets: button.index-table-open \"issue-investigate\"",
-    "smallTargets: button.index-table-open \"log-reader\"",
-    "smallTargets: button.index-table-open \"migration-writer\"",
-    "smallTargets: button.index-table-open \"onboarding-check\"",
-    "smallTargets: button.index-table-open \"perf-profile\"",
-    "smallTargets: button.index-table-open \"pr-polish\"",
-    "smallTargets: button.index-table-open \"refactor-plan\"",
-    "smallTargets: button.index-table-open \"release-notes\"",
-    "smallTargets: button.index-table-open \"screenshot-evidence\"",
-    "smallTargets: button.index-table-open \"security-review\"",
-    "smallTargets: button.index-table-open \"spec-writer\"",
-    "smallTargets: button.index-table-open \"sql-explain\"",
-    "smallTargets: button.index-table-open \"support-reply\"",
-    "smallTargets: button.index-table-open \"team-update\"",
-    "smallTargets: button.index-table-open \"test-writer\"",
-    "smallTargets: button.index-table-open \"ux-copy\""
+    "radius: 11px"
   ],
   "add global skills: scan failed @ regular": [
-    "radius: 11px",
-    "smallTargets: button.index-table-open \"accessibility-audit\"",
-    "smallTargets: button.index-table-open \"api-contract-check\"",
-    "smallTargets: button.index-table-open \"changelog\"",
-    "smallTargets: button.index-table-open \"code-review\"",
-    "smallTargets: button.index-table-open \"commit-message\"",
-    "smallTargets: button.index-table-open \"data-backfill\"",
-    "smallTargets: button.index-table-open \"dependency-upgrade\"",
-    "smallTargets: button.index-table-open \"design-review\"",
-    "smallTargets: button.index-table-open \"docs-page\"",
-    "smallTargets: button.index-table-open \"env-setup\"",
-    "smallTargets: button.index-table-open \"figma-handoff\"",
-    "smallTargets: button.index-table-open \"flaky-test-triage\"",
-    "smallTargets: button.index-table-open \"i18n-check\"",
-    "smallTargets: button.index-table-open \"incident-summary\"",
-    "smallTargets: button.index-table-open \"issue-investigate\"",
-    "smallTargets: button.index-table-open \"log-reader\"",
-    "smallTargets: button.index-table-open \"migration-writer\"",
-    "smallTargets: button.index-table-open \"onboarding-check\"",
-    "smallTargets: button.index-table-open \"perf-profile\"",
-    "smallTargets: button.index-table-open \"pr-polish\"",
-    "smallTargets: button.index-table-open \"refactor-plan\"",
-    "smallTargets: button.index-table-open \"release-notes\"",
-    "smallTargets: button.index-table-open \"screenshot-evidence\"",
-    "smallTargets: button.index-table-open \"security-review\"",
-    "smallTargets: button.index-table-open \"spec-writer\"",
-    "smallTargets: button.index-table-open \"sql-explain\"",
-    "smallTargets: button.index-table-open \"support-reply\"",
-    "smallTargets: button.index-table-open \"team-update\"",
-    "smallTargets: button.index-table-open \"test-writer\"",
-    "smallTargets: button.index-table-open \"ux-copy\""
+    "radius: 11px"
   ],
   "delete shared skill: confirm @ regular": [
     "focus does not return to what opened the dialog",
-    "radius: 11px",
-    "smallTargets: button.index-table-open \"accessibility-audit\"",
-    "smallTargets: button.index-table-open \"api-contract-check\"",
-    "smallTargets: button.index-table-open \"changelog\"",
-    "smallTargets: button.index-table-open \"code-review\"",
-    "smallTargets: button.index-table-open \"commit-message\"",
-    "smallTargets: button.index-table-open \"data-backfill\"",
-    "smallTargets: button.index-table-open \"dependency-upgrade\"",
-    "smallTargets: button.index-table-open \"design-review\"",
-    "smallTargets: button.index-table-open \"docs-page\"",
-    "smallTargets: button.index-table-open \"env-setup\"",
-    "smallTargets: button.index-table-open \"figma-handoff\"",
-    "smallTargets: button.index-table-open \"flaky-test-triage\"",
-    "smallTargets: button.index-table-open \"i18n-check\"",
-    "smallTargets: button.index-table-open \"incident-summary\"",
-    "smallTargets: button.index-table-open \"issue-investigate\"",
-    "smallTargets: button.index-table-open \"log-reader\"",
-    "smallTargets: button.index-table-open \"migration-writer\"",
-    "smallTargets: button.index-table-open \"onboarding-check\"",
-    "smallTargets: button.index-table-open \"perf-profile\"",
-    "smallTargets: button.index-table-open \"pr-polish\"",
-    "smallTargets: button.index-table-open \"refactor-plan\"",
-    "smallTargets: button.index-table-open \"release-notes\"",
-    "smallTargets: button.index-table-open \"screenshot-evidence\"",
-    "smallTargets: button.index-table-open \"security-review\"",
-    "smallTargets: button.index-table-open \"spec-writer\"",
-    "smallTargets: button.index-table-open \"sql-explain\"",
-    "smallTargets: button.index-table-open \"support-reply\"",
-    "smallTargets: button.index-table-open \"team-update\"",
-    "smallTargets: button.index-table-open \"test-writer\"",
-    "smallTargets: button.index-table-open \"ux-copy\""
+    "radius: 11px"
   ],
-  "sync menu: needs you @ regular": [
-    "background: color(srgb 1 1 1 / 0.08)",
-    "radius: 6px"
-  ],
+  "sync menu: needs you @ regular": [],
   "project menu @ regular": [
-    "radius: 6px",
     "shadow: rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0.25) 0px 25px 50px -12px"
   ],
-  "home: session titles unavailable @ regular": [
-    "radius: 6px"
-  ],
+  "home: session titles unavailable @ regular": [],
   "save as Only me: preview @ regular": [
     "focus does not return to what opened the dialog",
-    "radius: 11px",
-    "shadow: rgba(240, 253, 252, 0.14) 0px 0px 0px 1160px inset"
+    "radius: 11px"
   ],
-  "settings: plugin removal failed @ regular": [
-    "shadow: rgb(37, 37, 37) 0px 0px 0px 1px inset"
-  ],
-  "settings: OpenCode install failed with a reason @ regular": [
-    "shadow: rgb(37, 37, 37) 0px 0px 0px 1px inset"
-  ],
-  "settings: Antigravity install failed with a reason @ regular": [
-    "shadow: rgb(37, 37, 37) 0px 0px 0px 1px inset"
-  ],
-  "settings: Antigravity removal failed with a reason @ regular": [
-    "shadow: rgb(37, 37, 37) 0px 0px 0px 1px inset"
-  ],
+  "settings: plugin removal failed @ regular": [],
+  "settings: OpenCode install failed with a reason @ regular": [],
+  "settings: Antigravity install failed with a reason @ regular": [],
+  "settings: Antigravity removal failed with a reason @ regular": [],
   "add global skills: empty scan @ regular": [
     "radius: 11px"
   ],
   "browser handoff: service needs an update @ regular": [
-    "radius: 11px",
-    "shadow: rgba(240, 253, 252, 0.14) 0px 0px 0px 1160px inset"
+    "radius: 11px"
   ],
   "save as Only me: OpenCode session @ regular": [
     "focus does not return to what opened the dialog",
@@ -181,21 +54,12 @@
     "radius: 11px"
   ],
   "save as Only me: save failed @ regular": [
-    "radius: 11px",
-    "shadow: rgba(240, 253, 252, 0.14) 0px 0px 0px 1160px inset"
+    "radius: 11px"
   ],
-  "settings: no hosted connections @ regular": [
-    "shadow: rgb(37, 37, 37) 0px 0px 0px 1px inset"
-  ],
-  "settings: hosted connections check failed @ regular": [
-    "shadow: rgb(37, 37, 37) 0px 0px 0px 1px inset"
-  ],
-  "settings: assistant sign-out failed @ regular": [
-    "shadow: rgb(37, 37, 37) 0px 0px 0px 1px inset"
-  ],
+  "settings: no hosted connections @ regular": [],
+  "settings: hosted connections check failed @ regular": [],
+  "settings: assistant sign-out failed @ regular": [],
   "onboarding: invite clipboard refused @ regular": [
-    "color: rgba(0, 0, 0, 0)",
-    "fontFamily: orka display inter",
     "gradient: linear-gradient(0deg, rgba(18, 18, 18, 0.6) 25.178%, rgba(15, 27, 25, 0.6) 51.724%, rgba(24, 42, 58, 0.6) 79.945%, rgba(",
     "gradient: linear-gradient(to right, rgba(96, 165, 250, 0.45) 0%, rgb(160, 216, 255) 50%, rgba(96, 165, 250, 0.45) 100%)",
     "smallTargets: input \"Emails\""
