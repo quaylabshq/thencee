@@ -288,9 +288,6 @@ button.ob-invite__project {
 .ob-invite__copy:hover:not(:disabled) {
   color: var(--text-primary);
 }
-.ob-invite__send.ui-button {
-  border-radius: var(--onboarding-radius-pill);
-}
 .ob-invite__sending {
   opacity: 0.6;
 }

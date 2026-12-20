@@ -246,7 +246,6 @@
 }
 .session-buttons .session-send {
   margin-left: 5px;
-  border-radius: var(--radius-full);
 }
 .session-chips,
 .session-edit {

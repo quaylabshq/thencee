@@ -42,9 +42,6 @@
   letter-spacing: var(--onboarding-body-letter-spacing);
   color: var(--text-tertiary);
 }
-.ob-pill.ui-button {
-  border-radius: var(--onboarding-radius-pill);
-}
 .ob-projects__row input:focus-visible + .ob-check {
   outline: 2px solid var(--border-focus);
   outline-offset: 2px;
