@@ -95,37 +95,8 @@ img.ob-home__status {
 .ob-home__step[data-state="done"] .ob-home__title {
   color: var(--text-secondary);
 }
-.ob-home__action {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 32px;
-  padding: 7px 12px;
-  border: 0;
+.ob-home__action.ui-button {
   border-radius: var(--onboarding-radius-pill);
-  background: var(--surface-tertiary);
-  font-size: var(--onboarding-small-font-size);
-  line-height: 18px;
-  letter-spacing: var(--onboarding-small-letter-spacing);
-  font-weight: var(--font-weight-medium);
-  color: var(--text-primary);
-  white-space: nowrap;
-}
-.ob-home__action:hover:not(:disabled) {
-  box-shadow: var(--onboarding-hover-overlay);
-}
-.ob-home__action:active:not(:disabled) {
-  box-shadow: var(--onboarding-pressed-overlay);
-}
-.ob-home__action:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 2px;
-}
-.ob-home__action:disabled {
-  opacity: var(--opacity-disabled);
-  cursor: default;
 }
 .ob-home-toast {
   position: absolute;

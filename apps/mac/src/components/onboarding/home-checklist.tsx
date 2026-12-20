@@ -1,4 +1,5 @@
 import { CheckIcon, CopyIcon, LinkIcon, XIcon } from "lucide-react";
+import { Button } from "../ui/button.js";
 import { IconButton } from "../ui/icon-button.js";
 import { onboardingArt } from "../ui/onboarding/shell.js";
 import type { HomeStepId, VisibleStep } from "./home-steps.js";
@@ -108,8 +109,8 @@ export function HomeChecklist({
                 {step.title}
               </span>
               {!step.done && (
-                <button
-                  type="button"
+                <Button
+                  size="sm"
                   className="ob-home__action"
                   aria-describedby={`ob-home-${step.id}`}
                   onClick={action.onAction}
@@ -118,7 +119,7 @@ export function HomeChecklist({
                     <Glyph size={12} strokeWidth={1.75} aria-hidden="true" />
                   )}
                   {action.label}
-                </button>
+                </Button>
               )}
             </li>
           );
