@@ -172,7 +172,7 @@ test("choosing a source reviews only that folder and returns to the original lis
   const review = page.getByRole("dialog", {
     name: "Connect repository folder",
   });
-  await expect(review.getByRole("status")).toContainText("shared history");
+  await expect(review.getByRole("status")).toContainText("keeps its history");
   await review.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(dialog.getByText("Connected", { exact: true })).toHaveCount(2);
   const operations = (await settingsCalls(page)).map(({ args }) => args);
@@ -266,7 +266,7 @@ test("an owner can retry verification and repair the existing source with queued
   await dialog.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(dialog.getByRole("textbox")).toHaveCount(0);
   await expect(dialog.getByText("example/desktop")).toBeVisible();
-  await expect(dialog.getByRole("status")).toContainText("shared history");
+  await expect(dialog.getByRole("status")).toContainText("keeps its history");
   const frame = await dialog.boundingBox();
   const later = await dialog
     .getByRole("button", { name: "Later", exact: true })

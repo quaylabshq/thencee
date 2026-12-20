@@ -74,6 +74,8 @@
 
 .ui-modal-footer {
   display: flex;
+  box-sizing: content-box;
+  min-height: var(--field-sm-height);
   flex-shrink: 0;
   align-items: center;
   justify-content: flex-end;

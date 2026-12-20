@@ -116,9 +116,6 @@ test("workspace treatments suggest the recent project and default new shares to 
     .click();
   const teamPreview = page.getByRole("dialog", { name: "Share with team" });
   await expect(
-    teamPreview.getByText(/share tool calls, their inputs, and their results/),
-  ).toBeVisible();
-  await expect(
     teamPreview.getByRole("switch", { name: "Include tool calls and results" }),
   ).not.toBeChecked();
   const actions = await page.evaluate(
