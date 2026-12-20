@@ -549,7 +549,6 @@
   align-self: center;
   min-inline-size: 150px;
   margin-block-end: var(--space-6);
-  border-radius: var(--radius-full);
   box-shadow: var(--shadow-workspace);
 }
 .live-dock-wrap:has(> .session-dock:empty) {

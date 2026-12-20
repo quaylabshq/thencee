@@ -1,4 +1,5 @@
 import {
+  GitBranchIcon,
   KeyRoundIcon,
   LockIcon,
   MailIcon,
@@ -32,7 +33,6 @@ import {
   useOnboardingToast,
   useOnboardingToastKind,
 } from "../ui/onboarding/toast.js";
-import { GithubMarkIcon } from "../ui/icons.js";
 import { LegalLink } from "../ui/web-link.js";
 import { SignInVisual } from "./sign-in-visual.js";
 import type { Account } from "./use-account.js";
@@ -504,7 +504,7 @@ function SignInScreen({ account, run, error, invite }: SignInProps) {
   if (screen === "github")
     return shell(
       <OnboardingCentred
-        mark={<OnboardingTile icon={GithubMarkIcon} />}
+        mark={<OnboardingTile icon={GitBranchIcon} />}
         title="Finish in your browser"
         titleRef={heading}
         lines={status("GitHub sign-in is open in your browser.")}
@@ -518,7 +518,7 @@ function SignInScreen({ account, run, error, invite }: SignInProps) {
             begin("github");
           }}
         >
-          <GithubMarkIcon size={16} aria-hidden="true" />
+          <GitBranchIcon size={16} aria-hidden="true" />
           Reopen GitHub
         </OnboardingButton>
         <OnboardingGhost
@@ -671,7 +671,7 @@ function SignInScreen({ account, run, error, invite }: SignInProps) {
                 begin("github");
               }}
             >
-              <GithubMarkIcon size={16} aria-hidden="true" />
+              <GitBranchIcon size={16} aria-hidden="true" />
               Continue with GitHub
             </OnboardingButton>
           )}

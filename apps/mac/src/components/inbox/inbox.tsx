@@ -90,7 +90,7 @@ function MessageScope({ message }: { message: InboxMessage }) {
     >
       <Icon
         icon={message.projectId ? InboxTeamIcon : InboxPrivateIcon}
-        size="xs"
+        size="sm"
       />
       <span>{label}</span>
     </span>

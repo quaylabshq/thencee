@@ -113,7 +113,7 @@ function ChipGlyph({ indicator }: { indicator: ChipIndicator }) {
       {indicator.kind === "dot" ? (
         <span className="sync-status-dot" />
       ) : indicator.icon === "ring" ? null : (
-        <Icon icon={glyphs[indicator.icon]} size="xs" />
+        <Icon icon={glyphs[indicator.icon]} size="sm" />
       )}
     </span>
   );

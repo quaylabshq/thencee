@@ -22,7 +22,7 @@
     --motion-duration-spin: var(--duration-spin);
     --text-primary: var(--fg-default);
     --text-secondary: var(--fg-muted);
-    --text-tertiary: var(--fg-muted);
+    --text-tertiary: var(--gray-10);
     --text-disabled: var(--gray-9);
     --text-on-solid: var(--fg-inverse);
     --state-hover: var(--bg-tint);
@@ -92,8 +92,6 @@
     --button-sm-icon-container: 18px;
     --button-sm-icon-size: var(--icon-sm);
     --button-sm-gap: 6px;
-    --icon-xs-container: 16px;
-    --icon-xs-size: 12px;
 
     --heading-md-font-size: 28px;
     --heading-md-line-height: 36px;
@@ -395,7 +393,7 @@
     min-height: var(--control-height);
     padding: var(--control-padding-y) var(--control-padding-x);
     border: 0;
-    border-radius: var(--radius-full);
+    border-radius: var(--radius-control);
     font-size: var(--control-font-size);
     line-height: var(--control-line-height);
     letter-spacing: var(--control-tracking);
@@ -499,10 +497,6 @@
   svg.lucide {
     stroke-width: var(--icon-stroke, 1.75);
   }
-  .ui-icon > svg:not(.lucide) {
-    fill: currentColor;
-    stroke: none;
-  }
   .ui-button .ui-icon {
     --icon-container: var(--control-icon-container);
     --icon-size: var(--control-icon-size);
@@ -526,8 +520,8 @@
     --control-gap: var(--button-lg-gap);
   }
   .ui-icon--lg {
-    --icon-container: var(--button-lg-icon-container);
-    --icon-size: var(--button-lg-icon-size);
+    --icon-container: calc(var(--icon-lg) + 4px);
+    --icon-size: var(--icon-lg);
   }
   .ui-button--sm {
     --control-font-size: var(--button-sm-font-size);
@@ -543,10 +537,6 @@
   .ui-icon--sm {
     --icon-container: var(--button-sm-icon-container);
     --icon-size: var(--button-sm-icon-size);
-  }
-  .ui-icon--xs {
-    --icon-container: var(--icon-xs-container);
-    --icon-size: var(--icon-xs-size);
   }
 }
 
