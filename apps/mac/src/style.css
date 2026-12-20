@@ -1220,7 +1220,7 @@
     width: auto;
     min-width: 164px;
     flex-shrink: 0;
-    padding: 8px 10px;
+    padding-inline: 10px;
     font-size: 12px;
   }
   .project-sharing-choice strong {
@@ -1228,9 +1228,6 @@
   }
   .create-project-modal .project-sharing-choice {
     padding-block: 4px;
-  }
-  .create-project-modal .project-sharing-choice .permission-select-trigger {
-    padding-block: 6px;
   }
   .create-project-modal .source-folder-selection {
     gap: 8px;
@@ -1540,29 +1537,104 @@
 .permission-select-trigger {
   display: flex;
   width: 100%;
+  min-height: var(--button-md-height);
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 12px;
+  padding: 0 12px;
   background: var(--surface-tertiary);
   color: var(--text-primary);
-  border: 1px solid var(--border-edge);
-  border-radius: var(--radius-md);
+  border: 0;
+  border-radius: var(--field-radius);
   cursor: pointer;
   font: inherit;
   font-size: 14px;
+}
+.permission-select-trigger:hover:not(:disabled),
+.permission-select-trigger:focus-visible,
+.permission-select-trigger[data-state="open"] {
+  outline: none;
+  background: var(--focus-fill);
+}
+.permission-select-trigger > svg {
+  flex: none;
+  color: var(--text-secondary);
 }
 .permission-select-trigger:disabled {
   opacity: var(--opacity-disabled);
   cursor: default;
 }
 .permission-select-menu {
+  --permission-select-surface: var(--surface-secondary);
+  --permission-select-fade: calc(var(--space-10) + var(--space-1));
   min-width: var(--radix-select-trigger-width);
   max-height: min(320px, var(--radix-select-content-available-height));
   z-index: 100;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background:
+    linear-gradient(var(--bg-tint), var(--bg-tint)),
+    var(--permission-select-surface);
+}
+body:has(.modal[data-state="open"]) .permission-select-menu {
+  --permission-select-surface: var(--bg-panel);
 }
 .permission-select-menu .project-menu-item {
   justify-content: space-between;
+  border-radius: var(--field-radius);
+}
+.permission-select-menu .project-menu-item > span + span {
+  flex: none;
+}
+.permission-select-menu .project-menu-item[aria-selected="true"],
+.permission-select-menu .project-menu-item[data-state="checked"] {
+  background: transparent;
+}
+.permission-select-menu .project-menu-item[data-highlighted] {
+  background: var(--bg-tint);
+  color: var(--text-primary);
+}
+.permission-select-menu .project-menu-item[data-disabled] {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+@property --permission-select-fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --permission-select-fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes permission-select-fade {
+  0% {
+    --permission-select-fade-top: 0px;
+    --permission-select-fade-bottom: var(--permission-select-fade);
+  }
+  10%,
+  90% {
+    --permission-select-fade-top: var(--permission-select-fade);
+    --permission-select-fade-bottom: var(--permission-select-fade);
+  }
+  100% {
+    --permission-select-fade-top: var(--permission-select-fade);
+    --permission-select-fade-bottom: 0px;
+  }
+}
+@supports (animation-timeline: scroll()) {
+  .permission-select-menu [data-radix-select-viewport] {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      black var(--permission-select-fade-top),
+      black calc(100% - var(--permission-select-fade-bottom)),
+      transparent
+    );
+    animation: permission-select-fade linear both;
+    animation-timeline: scroll(self);
+  }
 }
 .management-toolbar {
   display: flex;
