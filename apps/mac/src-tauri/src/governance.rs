@@ -1235,7 +1235,11 @@ pub async fn governance_command(action: String, input: Value) -> Result<Value> {
             let scope=input["scope"].as_str().unwrap_or("");
             if !scope.is_empty() {packages::safe_relative(scope)?;}
             let mut r=json!({"resourceId":id,"kind":"memory","source":"shared","logicalPath":format!("knowledge/{id}.md"),"title":topic,"memory":{"topic":topic,"scope":scope,"provider":input["provider"].as_str().unwrap_or("manual"),"supersedes":input["supersedes"].as_array().cloned().unwrap_or_default()},"files":[{"path":"content.md","hash":db::blob(text.as_bytes())?,"size":text.len(),"executable":false}],"deleted":false});
-            if let Some(session)=input["sessionId"].as_str(){r["contextSources"]=crate::native::session_sources(&db,project_id,session)?;}
+            if let Some(session) = input["sessionId"].as_str() {
+                r["contextSources"] = crate::session_forks::derived_sources(
+                    &db, &p, input["provider"].as_str().unwrap_or("manual"), session,
+                )?;
+            }
             let candidate_key=json!({"project":project_id,"sourceId":p["sourceId"],"files":r["files"],"memory":r["memory"],"sessionSources":r["contextSources"],"exposedSources":db::get(&db,&crate::sources::meta_key(&p, "exposedSources")?)?});
             let stable=Uuid::new_v5(&Uuid::NAMESPACE_URL,candidate_key.to_string().as_bytes()).to_string();
             r["resourceId"]=json!(stable);r["logicalPath"]=json!(format!("knowledge/{stable}.md"));

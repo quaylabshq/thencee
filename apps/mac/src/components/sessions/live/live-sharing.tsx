@@ -304,7 +304,7 @@ export function SessionAccess({
             role="region"
             aria-label="Conversation preview"
           >
-            {shareDetails && <ToolRows timeline={host.timeline} />}
+            {shareDetails && <ToolRows rows={host.timeline?.tools} />}
             {Array.from(host.messages.entries(), ([position, message]) => (
               <div key={position}>
                 <strong>

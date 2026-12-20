@@ -37,10 +37,8 @@ import {
   RepositoryPicker,
   type RepositorySource,
 } from "./repository-picker.js";
-import {
-  RepositoryRecovery,
-  type RecoverySelection,
-} from "./repository-recovery.js";
+import { RepositoryRecovery } from "./repository-recovery.js";
+import { FolderRequests } from "./folder-requests.js";
 import { RepositoryFolders } from "./repository-folders.js";
 import { useRepositories, useRepositoryCommand } from "./use-repositories.js";
 import { LoadingRegion } from "../ui/loading-region.js";
@@ -51,10 +49,9 @@ export { useRepositoryCommand } from "./use-repositories.js";
 type RecoveryDialog = {
   kind: "recover";
   source: RepositorySource;
-  selection?: RecoverySelection;
 };
 type ConnectionDialog =
-  | { kind: "connect"; source?: RepositorySource; resume?: RecoveryDialog }
+  | { kind: "connect"; source?: RepositorySource }
   | { kind: "request"; source: RepositorySource }
   | RecoveryDialog
   | { kind: "folders" }
@@ -73,6 +70,7 @@ export function RepositoryConnections({
   queued = 0,
   initiallyOpen = false,
   initialSource,
+  initialPaths,
   dialogOnly = false,
   onClose,
   onConnecting,
@@ -94,6 +92,7 @@ export function RepositoryConnections({
   queued?: number;
   initiallyOpen?: boolean;
   initialSource?: RepositorySource;
+  initialPaths?: string[];
   dialogOnly?: boolean;
   onClose?: () => void;
   onConnecting?: () => void;
@@ -119,18 +118,24 @@ export function RepositoryConnections({
         (!source.path || source.folderState === "reconnect"),
     ).length > 1;
   const [dialog, setDialog] = useState<ConnectionDialog>(
-    initiallyOpen && !multipleSources
-      ? { kind: "connect", source: initialSource }
-      : null,
+    initialPaths
+      ? { kind: "folders" }
+      : initiallyOpen && !multipleSources
+        ? { kind: "connect", source: initialSource }
+        : null,
   );
   const [reason, setReason] = useState("");
   const [requested, setRequested] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
-  const [pendingRecovery, setPendingRecovery] = useState<
-    Record<string, RecoverySelection>
-  >({});
-  const recoveryKey = (sourceId: string) =>
-    JSON.stringify([state.user, state.config?.apiUrl, project.id, sourceId]);
+  const recoveryKey = (sourceId?: string) =>
+    "pending-folders:" +
+    JSON.stringify([
+      state.profile,
+      state.user,
+      state.config?.apiUrl,
+      project.id,
+      sourceId,
+    ]);
   const notify = useToastNotice();
   const denied = Object.values(access).some(
     (value) => value.state === "access_unavailable",
@@ -175,10 +180,10 @@ export function RepositoryConnections({
     setDialog({
       kind: "recover",
       source,
-      selection: pendingRecovery[recoveryKey(source.id)],
     });
   };
-  if (!enabled) return <>{renderLocalFolders?.(false, openPicker)}</>;
+  if (!enabled && !(dialogOnly && initialPaths))
+    return <>{renderLocalFolders?.(false, openPicker)}</>;
   const disabled = busy || folderBusy;
   const sources = activeSources(project.sources).filter(
     (source) => source.repository,
@@ -203,42 +208,33 @@ export function RepositoryConnections({
           dialog.source
         }
         projectId={project.id}
-        projectName={project.name}
         owner={project.role === "owner"}
-        call={call}
-        selection={dialog.selection}
-        onClose={(selection) => {
-          const nextPending = { ...pendingRecovery };
-          const key = recoveryKey(dialog.source.id);
-          if (selection) nextPending[key] = selection;
-          else delete nextPending[key];
-          setPendingRecovery(nextPending);
-          close();
-        }}
+        controller={controller}
+        storageKey={recoveryKey(dialog.source.id)}
+        onRequestAccess={
+          access[dialog.source.id]?.state === "access_unavailable" &&
+          !requested.includes(dialog.source.id)
+            ? () => {
+                setReason("");
+                setDialog({ kind: "request", source: dialog.source });
+              }
+            : undefined
+        }
+        onClose={close}
         onConnected={() => {
-          const nextPending = { ...pendingRecovery };
-          delete nextPending[recoveryKey(dialog.source.id)];
-          setPendingRecovery(nextPending);
           close();
           void run(refresh);
           onConnecting?.();
         }}
-        onGitHub={(selection) =>
-          setDialog({
-            kind: "connect",
-            source: dialog.source.repository ? dialog.source : undefined,
-            resume: { ...dialog, selection },
-          })
-        }
-        onAddRepository={() => openPicker()}
       />
     ) : dialog?.kind === "folders" ? (
       <RepositoryFolders
-        key={recoveryKey("local-folders")}
-        projectId={project.id}
+        key={recoveryKey()}
+        project={project}
+        storageKey={recoveryKey()}
+        initialPaths={initialPaths}
         onClose={close}
-        refresh={refresh}
-        call={call}
+        controller={controller}
       />
     ) : dialog?.kind === "connect" ? (
       <RepositoryPicker
@@ -251,14 +247,14 @@ export function RepositoryConnections({
             : undefined
         }
         controller={controller}
-        onClose={dialog.resume ? () => setDialog(dialog.resume!) : close}
-        onUseExistingFolder={recovery && !dialog.resume ? recover : undefined}
+        onClose={close}
+        onUseExistingFolder={recovery ? recover : undefined}
         onRequestAccess={(source) => {
           setReason("");
           setDialog({ kind: "request", source });
         }}
         onLocalFolder={
-          recovery && project.role === "owner"
+          recovery && (project.role === "owner" || controller.identity)
             ? async () => {
                 setDialog({ kind: "folders" });
                 return false;
@@ -350,6 +346,9 @@ export function RepositoryConnections({
       aria-label="Project repositories"
       className="repository-connections"
     >
+      {controller.identity && project.role === "owner" && !dialogOnly && (
+        <FolderRequests project={project} controller={controller} />
+      )}
       <div className="settings-group settings-source-list">
         {renderLocalFolders?.(true, openPicker, recovery ? recover : undefined)}
         {sources.map((source) => {
@@ -612,7 +611,7 @@ export function RepositoryConnections({
                       )
                     ) : conflict ? (
                       <Button size="sm" disabled={disabled} onClick={locate}>
-                        {recovery ? "Repair connection" : "Use existing folder"}
+                        {recovery ? "Connect folder" : "Use existing folder"}
                       </Button>
                     ) : job?.folderIdentity && ready ? (
                       <Button
@@ -690,9 +689,10 @@ export function RepositoryConnections({
         {(checkingConnection ||
           statusUnavailable ||
           needsAccountConnection ||
-          project.role === "owner") && (
+          project.role === "owner" ||
+          controller.identity) && (
           <div className="settings-add-folder-row">
-            {recovery && project.role === "owner" && (
+            {recovery && (project.role === "owner" || controller.identity) && (
               <Button
                 variant="tertiary"
                 className="settings-add-folder"
@@ -721,7 +721,7 @@ export function RepositoryConnections({
               >
                 Retry GitHub status
               </Button>
-            ) : (
+            ) : needsAccountConnection || project.role === "owner" ? (
               <Button
                 variant={needsAccountConnection ? "primary" : "tertiary"}
                 className={
@@ -743,7 +743,7 @@ export function RepositoryConnections({
                   ? "Connect GitHub"
                   : "Connect repository"}
               </Button>
-            )}
+            ) : null}
           </div>
         )}
       </div>
@@ -752,7 +752,7 @@ export function RepositoryConnections({
       {dialogUi}
     </section>
   );
-  if (dialogOnly && multipleSources)
+  if (dialogOnly && multipleSources && !initialPaths)
     return (
       <Modal
         title="Connect project repositories"

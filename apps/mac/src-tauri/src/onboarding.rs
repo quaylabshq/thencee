@@ -708,36 +708,33 @@ async fn connect(input: Value, expected: Option<(&str, &str)>) -> Result<Value> 
         crate::projects::merge_catalog(&db, &catalog)?;
     }
     let project = crate::governance::project(&db, &id)?;
-    let mut source_id = input["sourceId"]
-        .as_str()
-        .map(str::to_string)
-        .or_else(|| matching_source(&project, &path.to_string_lossy()));
-    if source_id.is_none()
-        && project["sources"].as_array().is_some_and(|sources| {
-            sources.iter().any(|source| {
-                source["removedAt"].is_null() && source["repository"]["id"].is_string()
-            })
-        })
-    {
-        source_id = crate::repositories::recovery::matching_source(scope, &id, &path)
-            .await
-            .ok()
-            .flatten();
-    }
-    if project["sources"]
+    let mut active = project["sources"]
         .as_array()
-        .is_some_and(|sources| sources.iter().any(|source| source["removedAt"].is_null()))
-        && source_id.is_none()
-    {
-        return Err("Choose which repository this folder should connect to before syncing".into());
-    }
-    let newly_connected = crate::sources::connect_sources(
+        .into_iter()
+        .flatten()
+        .filter(|source| crate::sources::is_active_source(source));
+    let has_sources = active.next().is_some();
+    // Setup suggests a source by folder name. With multiple sources, let the
+    // ordinary connection check all remotes against the refreshed catalog.
+    let source_id = if active.next().is_some() {
+        None
+    } else {
+        input["sourceId"]
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| matching_source(&project, &path.to_string_lossy()))
+    };
+    let newly_connected = crate::sources::connect_sources_with_options(
         id.clone(),
         vec![path.to_string_lossy().into()],
         source_id,
         Some(scope),
         Some(consent),
         crate::sources::FirstSync::Now,
+        crate::sources::FolderOptions {
+            require_existing_source: has_sources,
+            ..Default::default()
+        },
     )
     .await?;
     if project["role"] == "owner"

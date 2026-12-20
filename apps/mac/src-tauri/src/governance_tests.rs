@@ -1200,8 +1200,24 @@ fn session_end_keeps_sources_for_embedded_and_referenced_plans_before_upload() {
     .unwrap();
     let sessions = native::claude_home().unwrap().join("projects/synthetic");
     fs::create_dir_all(&sessions).unwrap();
+    let project = f.project["id"].as_str().unwrap();
+    let parent = uuid::Uuid::new_v4().to_string();
+    let private = json!({"resourceId":parent,"kind":"session","source":"pi","nativeSession":true,
+        "projectId":project,"deleted":false,"logicalPath":"pi/private","contextSources":[r["resourceId"]]});
+    db::upsert(
+        &f.db,
+        "local_resources",
+        &parent,
+        project,
+        &json!({"nativeId":"private","resource":private}),
+    )
+    .unwrap();
+    let handoff = f.root.join("handoff.md");
+    fs::write(&handoff, "Plan the feature").unwrap();
+    let refs = native::record_handoff(&f.db, &f.project, &private, &handoff, &[]).unwrap();
+    crate::session_forks::handoff(&f.db, &private, "claude", "terminal", &handoff, &refs).unwrap();
     let records = vec![
-        json!({"type":"user","cwd":f.root,"sessionId":id,"version":"2.1.286","message":{"role":"user","content":"Plan the feature"}}),
+        json!({"type":"user","cwd":f.root,"sessionId":id,"version":"2.1.286","message":{"role":"user","content":format!("Plan the feature from {}",handoff.display())}}),
         json!({"type":"assistant","cwd":f.root,"sessionId":id,"message":{"content":[{"type":"tool_use","name":"Write","input":{"file_path":path,"content":"# Derived plan"}},{"type":"tool_use","name":"ExitPlanMode","input":{"plan":"# Embedded derived plan"}}]}}),
     ];
     fs::write(
@@ -1209,13 +1225,35 @@ fn session_end_keeps_sources_for_embedded_and_referenced_plans_before_upload() {
         native::encode(&records),
     )
     .unwrap();
+    // A separate session without a plan file also queues its embedded plan.
+    let embedded = uuid::Uuid::new_v4().to_string();
+    let mut embedded_records = records.clone();
+    for record in &mut embedded_records {
+        record["sessionId"] = json!(embedded);
+    }
+    embedded_records[1]["message"]["content"]
+        .as_array_mut()
+        .unwrap()
+        .remove(0);
+    fs::write(
+        sessions.join(format!("{embedded}.jsonl")),
+        native::encode(&embedded_records),
+    )
+    .unwrap();
     indexer::scan(&f.db, &f.project).unwrap();
+    assert_eq!(
+        native::session_sources(&f.db, project, &id).unwrap(),
+        json!([r["resourceId"], parent])
+    );
     let queued = f.outbox();
-    let plan = queued
+    let plans = queued
         .iter()
-        .find(|q| q["resource"]["kind"] == "plan")
-        .unwrap();
-    assert_eq!(plan["resource"]["contextSources"], json!([r["resourceId"]]));
+        .filter(|q| q["resource"]["kind"] == "plan")
+        .collect::<Vec<_>>();
+    assert_eq!(plans.len(), 2);
+    for plan in plans {
+        assert_eq!(plan["resource"]["contextSources"], json!([r["resourceId"]]));
+    }
     let candidate=command(&f,"save-candidate",json!({"topic":"Still from that session","content":"Derived fact","provider":"claude","sessionId":id})).unwrap();
     let candidate = command(&f, "draft", json!({"id":candidate["id"]})).unwrap();
     assert_eq!(

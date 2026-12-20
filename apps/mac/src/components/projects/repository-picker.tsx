@@ -51,12 +51,7 @@ export function RepositoryPicker({
     run,
     openGitHub,
     authorizationConnectedVersion,
-    authorizationError,
   } = controller;
-  const [copyError, setCopyError] = useState<{
-    authorizationId: string;
-    message: string;
-  }>();
   const [accounts, setAccounts] = useState<{ id: string; name: string }[]>([]);
   const [account, setAccount] = useState("");
   const [accountPage, setAccountPage] = useState<number | null>(null);
@@ -284,10 +279,24 @@ export function RepositoryPicker({
   const connect = () =>
     run(async () => {
       if (!selected) return;
-      if (checkoutConflict && existing && onUseExistingFolder) {
+      if (
+        existing &&
+        (checkoutConflict ||
+          (existing.repository && existing.folderState === "reconnect")) &&
+        onUseExistingFolder
+      ) {
         onUseExistingFolder(existing);
         return;
       }
+      const checkout =
+        controller.identity && !existing?.path
+          ? await call<{ path?: string }>("existing-checkout", {
+              projectId: project.id,
+              directory,
+              name,
+              repositoryId: selected.id,
+            })
+          : undefined;
       let sourceId = existing?.id;
       if (existing && !existing.repository) {
         await call("bind", {
@@ -313,6 +322,13 @@ export function RepositoryPicker({
       ) {
         if (!(await connectProject(project.id, sourceId, existing.path)))
           return;
+        await controller.refresh();
+      } else if (checkout?.path) {
+        await call("connect-source-folder", {
+          projectId: project.id,
+          sourceId,
+          path: checkout.path,
+        });
         await controller.refresh();
       } else if (!existing?.path)
         await controller.startClone(sourceId, directory, name);
@@ -398,7 +414,7 @@ export function RepositoryPicker({
                 }
                 onClick={() => void connect()}
               >
-                {checkoutConflict ? "Repair connection" : "Connect repository"}
+                {checkoutConflict ? "Connect folder" : "Connect repository"}
               </Button>
             ))}
         </>
@@ -434,43 +450,7 @@ export function RepositoryPicker({
             Thencee can access.
           </p>
           {authorization ? (
-            <div className="repository-authorization">
-              <p>Enter this code on GitHub:</p>
-              <div className="repository-authorization-code">
-                <strong>{authorization.userCode}</strong>
-                <CopyLinkButton
-                  key={authorization.id}
-                  value={authorization.userCode}
-                  label="Copy code"
-                  copiedMessage="Code copied"
-                  errorTitle="Couldn’t copy code"
-                  icon={CopyIcon}
-                  onError={(message) =>
-                    setCopyError({ authorizationId: authorization.id, message })
-                  }
-                />
-              </div>
-              {copyError?.authorizationId === authorization.id &&
-                copyError.message && <p role="alert">{copyError.message}</p>}
-              <p role="status">Waiting for authorization…</p>
-              {authorizationError && <p role="alert">{authorizationError}</p>}
-              <div className="actions">
-                <Button
-                  onClick={() =>
-                    void run(() => openGitHub(authorization.verificationUrl))
-                  }
-                >
-                  Open GitHub
-                </Button>
-                <Button
-                  variant="primary"
-                  disabled={busy}
-                  onClick={() => void run(controller.checkAuthorization)}
-                >
-                  I’ve authorized GitHub
-                </Button>
-              </div>
-            </div>
+            <RepositoryAuthorization controller={controller} />
           ) : (
             <Button
               variant="primary"
@@ -716,5 +696,59 @@ export function RepositoryPicker({
         </>
       )}
     </Modal>
+  );
+}
+
+export function RepositoryAuthorization({
+  controller,
+}: {
+  controller: RepositoryController;
+}) {
+  const { authorization, authorizationError, run, busy, openGitHub } =
+    controller;
+  const [copyError, setCopyError] = useState<{
+    authorizationId: string;
+    message: string;
+  }>();
+  if (!authorization) return null;
+  return (
+    <div className="repository-authorization">
+      <p>Enter this code on GitHub:</p>
+      <div className="repository-authorization-code">
+        <strong>{authorization.userCode}</strong>
+        <CopyLinkButton
+          key={authorization.id}
+          value={authorization.userCode}
+          label="Copy code"
+          copiedMessage="Code copied"
+          errorTitle="Couldn’t copy code"
+          icon={CopyIcon}
+          onError={(message) =>
+            setCopyError({ authorizationId: authorization.id, message })
+          }
+        />
+      </div>
+      {copyError?.authorizationId === authorization.id && copyError.message && (
+        <p role="alert">{copyError.message}</p>
+      )}
+      <p role="status">Waiting for authorization…</p>
+      {authorizationError && <p role="alert">{authorizationError}</p>}
+      <div className="actions">
+        <Button
+          onClick={() =>
+            void run(() => openGitHub(authorization.verificationUrl))
+          }
+        >
+          Open GitHub
+        </Button>
+        <Button
+          variant="primary"
+          disabled={busy}
+          onClick={() => void run(controller.checkAuthorization)}
+        >
+          I’ve authorized GitHub
+        </Button>
+      </div>
+    </div>
   );
 }

@@ -189,6 +189,15 @@ export async function settingsFixture(
     repositoryRecovery?:
       | "repair"
       | "retry"
+      | "old-recovery"
+      | "owner-request"
+      | "approved-folder"
+      | "folder-access"
+      | "folder-duplicate"
+      | "denied-member"
+      | "github-sign-in"
+      | "github-access"
+      | "original-clone"
       | "owner-verification"
       | "matching-source"
       | "already-connected"
@@ -205,6 +214,7 @@ export async function settingsFixture(
       path: string | null;
       folderState: "connected" | "reconnect" | "locate" | "repository-conflict";
       remoteKey?: string;
+      repositoryIdentity?: boolean;
       removedAt?: string | null;
       mergedIntoSourceId?: string | null;
       repository?: NonNullable<Project["sources"]>[number]["repository"];
@@ -252,6 +262,7 @@ export async function settingsFixture(
     // Keep the simulated bridge's copy operation available on older renderers.
     const clone = globalThis.structuredClone;
     let recoveryChecks = 0;
+    let pendingRequest = options.repositoryRecovery === "owner-request";
     const overlapMode =
       options.repositoryRecovery === "folder-overlap" ||
       options.repositoryRecovery === "folder-overlap-after-review";
@@ -1007,7 +1018,13 @@ export async function settingsFixture(
             return args.handler;
           }
           if (command === "plugin:dialog|open")
-            return options.cancelPicker ? null : "/Projects/website";
+            return options.cancelPicker
+              ? null
+              : options.repositoryRecovery === "folder-access"
+                ? ["desktop", "docs", "website", "client", "service"].map(
+                    (name) => "/Projects/" + name,
+                  )
+                : "/Projects/website";
           if (command.startsWith("plugin:")) return null;
           if (
             command === "scan_project_folders" &&
@@ -1025,10 +1042,62 @@ export async function settingsFixture(
           if (command === "repository_command" && options.repositoryRecovery) {
             const { action, input } = args;
             if (action === "capabilities")
-              return { enabled: true, recovery: true };
+              return {
+                enabled: true,
+                recovery: true,
+                identity: options.repositoryRecovery !== "old-recovery",
+              };
+            if (action === "folder-requests")
+              return {
+                requests: pendingRequest
+                  ? [
+                      {
+                        requestId: "request1",
+                        requesterName: "Sam",
+                        sourceId: "desktop",
+                        remote: "example/desktop",
+                        expectedRevision: 0,
+                        expectedRemoteKey: "a".repeat(64),
+                        expectedRepositoryId: "1234",
+                      },
+                    ]
+                  : [],
+              };
+            if (action === "request-folder") return { state: "requested" };
+            if (
+              action === "remember-folder" ||
+              action === "dismiss-folder-request"
+            ) {
+              pendingRequest = false;
+              return {
+                state: action === "remember-folder" ? "verified" : "dismissed",
+              };
+            }
             if (action === "jobs") return [];
-            if (action === "status") return { connected: true };
-            if (action === "access-status") return { state: "ready" };
+            if (action === "status")
+              return {
+                connected: true,
+                installationUrl:
+                  "https://github.com/apps/example/installations/new",
+              };
+            if (action === "begin")
+              return {
+                id: "test",
+                userCode: "ABCD-EFGH",
+                interval: 5,
+                expiresIn: 300,
+                verificationUrl: "https://github.com/login/device",
+              };
+            if (action === "poll") return { connected: true };
+            if (action === "open-github") return;
+            if (action === "access-status")
+              return {
+                state:
+                  options.repositoryRecovery === "denied-member"
+                    ? "access_unavailable"
+                    : "ready",
+              };
+            if (action === "requests") return { items: [] };
             if (action === "review-source-folders") {
               if (options.failFolderReviewAfterFirst && folderReviews++ > 0)
                 throw new Error("Couldn’t check source folders");
@@ -1041,7 +1110,18 @@ export async function settingsFixture(
                     },
               );
             }
-            if (action === "connect-source-folder") {
+            if (action === "attach-folder") {
+              if (options.repositoryRecovery === "folder-duplicate")
+                return {
+                  state: "already-connected",
+                  message: "Already connected at /Projects/desktop.",
+                };
+              if (
+                options.repositoryRecovery === "folder-access" &&
+                input.path === "/Projects/client" &&
+                recoveryChecks++ === 0
+              )
+                return { state: "unavailable", reason: "github-access" };
               if (overlapMode && input.path === coveredPath) {
                 folderCovered = true;
                 throw new Error(coveredMessage);
@@ -1051,9 +1131,18 @@ export async function settingsFixture(
                 input.path === "/Projects/desktop" &&
                 !input.separateOnUnavailable
               )
-                throw new Error(
-                  "Choose the checkout that matches the saved repository.",
-                );
+                return {
+                  state: "choose",
+                  canCreate: true,
+                  sources: options.sourceRows?.map(({ id, name }) => ({
+                    id,
+                    name,
+                  })),
+                  message: "Choose where to connect this folder.",
+                };
+              return { state: "connected" };
+            }
+            if (action === "connect-source-folder") {
               const project = projects.find((p) => p.id === input.projectId)!;
               const source = project.sources.find(
                 (s) => s.id === input.sourceId,
@@ -1066,11 +1155,35 @@ export async function settingsFixture(
               return true;
             }
             if (action === "verify-source-folder") {
-              if (options.repositoryRecovery === "owner-verification") {
-                return input.path === "/Projects/desktop"
-                  ? { state: "needs-owner", checkoutRemote: "example/desktop" }
+              if (
+                options.repositoryRecovery === "approved-folder" &&
+                recoveryChecks++ > 0
+              )
+                return { state: "verified" };
+              if (options.repositoryRecovery === "denied-member")
+                return { state: "unavailable", reason: "github-access" };
+              if (
+                options.repositoryRecovery === "github-sign-in" ||
+                options.repositoryRecovery === "github-access"
+              )
+                return recoveryChecks++ === 0
+                  ? { state: "unavailable", reason: options.repositoryRecovery }
                   : { state: "verified" };
-              }
+              if (options.repositoryRecovery === "original-clone")
+                return {
+                  state: "repairable",
+                  previousRemote: "former/desktop",
+                  repository: { id: "1234", fullName: "team/renamed" },
+                  expectedRemoteKey: "a".repeat(64),
+                  expectedRevision: 0,
+                };
+              if (
+                options.repositoryRecovery === "owner-verification" &&
+                input.path !== "/Projects/desktop"
+              )
+                return { state: "verified" };
+              if (options.repositoryRecovery === "old-recovery")
+                return { state: "needs-owner" };
               if (
                 options.repositoryRecovery === "retry" &&
                 recoveryChecks++ === 0
@@ -1095,9 +1208,9 @@ export async function settingsFixture(
                     path: "/Projects/website",
                   },
                 };
-              if (!input.previousRemote) return { state: "needs-owner" };
               return {
-                state: "repairable",
+                state: "confirm",
+                checkoutRemote: "example/desktop",
                 repository: { id: "1234", fullName: "example/desktop" },
                 expectedRemoteKey: "a".repeat(64),
                 expectedRevision: 0,
