@@ -383,7 +383,7 @@ fn a_bad_server_variable_is_named_without_its_value() {
         assert_eq!(run.code, 2, "{value}: {}{}", run.stdout, run.stderr);
         assert_eq!(
             run.stderr,
-            "thencee: THENCEE_SERVER isn't a valid server address. Set it to an https:// address, such as https://api.tryorka.ai.\n"
+            "thencee: THENCEE_SERVER isn't a valid server address. Set it to an https:// address, such as https://api.thencee.com.\n"
         );
         assert_eq!(browser.opened(), None);
     }
@@ -599,7 +599,7 @@ fn unusable_invites_open_nothing() {
             &[browser.variable()],
         );
         assert_eq!(run.code, 2, "{input}: {}", run.stdout);
-        run.fails_with("usage", "Pass a valid Orka invite link or token.");
+        run.fails_with("usage", "Pass a valid Thencee invite link or token.");
     }
     assert_eq!(browser.opened(), None);
     assert!(home

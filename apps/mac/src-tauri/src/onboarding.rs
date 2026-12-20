@@ -323,7 +323,7 @@ fn chosen_sharing(draft: &Value, path: &str) -> Option<(Value, Vec<&'static str>
             );
         }
     }
-    let mut sharing = json!({"plan":false,"env":false});
+    let mut sharing = json!({"plan":false});
     let mut private = vec![];
     for kind in ["session", "skill", "memory"] {
         let on = choices.iter().all(|choice| choice[kind]["on"] == true);
@@ -708,36 +708,33 @@ async fn connect(input: Value, expected: Option<(&str, &str)>) -> Result<Value> 
         crate::projects::merge_catalog(&db, &catalog)?;
     }
     let project = crate::governance::project(&db, &id)?;
-    let mut source_id = input["sourceId"]
-        .as_str()
-        .map(str::to_string)
-        .or_else(|| matching_source(&project, &path.to_string_lossy()));
-    if source_id.is_none()
-        && project["sources"].as_array().is_some_and(|sources| {
-            sources.iter().any(|source| {
-                source["removedAt"].is_null() && source["repository"]["id"].is_string()
-            })
-        })
-    {
-        source_id = crate::repositories::recovery::matching_source(scope, &id, &path)
-            .await
-            .ok()
-            .flatten();
-    }
-    if project["sources"]
+    let mut active = project["sources"]
         .as_array()
-        .is_some_and(|sources| sources.iter().any(|source| source["removedAt"].is_null()))
-        && source_id.is_none()
-    {
-        return Err("Choose which repository this folder should connect to before syncing".into());
-    }
-    let newly_connected = crate::sources::connect_sources(
+        .into_iter()
+        .flatten()
+        .filter(|source| crate::sources::is_active_source(source));
+    let has_sources = active.next().is_some();
+    // Setup suggests a source by folder name. With multiple sources, let the
+    // ordinary connection check all remotes against the refreshed catalog.
+    let source_id = if active.next().is_some() {
+        None
+    } else {
+        input["sourceId"]
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| matching_source(&project, &path.to_string_lossy()))
+    };
+    let newly_connected = crate::sources::connect_sources_with_options(
         id.clone(),
         vec![path.to_string_lossy().into()],
         source_id,
         Some(scope),
         Some(consent),
         crate::sources::FirstSync::Now,
+        crate::sources::FolderOptions {
+            require_existing_source: has_sources,
+            ..Default::default()
+        },
     )
     .await?;
     if project["role"] == "owner"
@@ -762,7 +759,7 @@ async fn connect(input: Value, expected: Option<(&str, &str)>) -> Result<Value> 
     }
     Ok(json!({"id":id,"newlyConnected":newly_connected}))
 }
-fn project_sync_status(
+pub(crate) fn project_sync_status(
     db: &rusqlite::Connection,
     id: &str,
     sync_error: Option<&str>,
@@ -775,6 +772,14 @@ fn project_sync_status(
          ORDER BY errors.source",
         &[&id, &id, &id, &id],
     )?;
+    for issue in &mut issues {
+        if let Some(skill) = issue["item"]
+            .as_str()
+            .and_then(crate::private_cloud::delivery::failed_skill)
+        {
+            issue["item"] = json!(skill);
+        }
+    }
     let pending = db::rows(
         db,
         "SELECT json_object('error',error,'item',coalesce(json_extract(value,'$.resource.title'),json_extract(value,'$.resource.logicalPath'))) FROM outbox WHERE project=?",
@@ -975,7 +980,9 @@ async fn batch_sync(
             .as_str()
             .is_some_and(|choice| !choice.is_empty())
         {
-            return Err("Choose which existing Orka project this folder should connect to".into());
+            return Err(
+                "Choose which existing Thencee project this folder should connect to".into(),
+            );
         }
     }
     if !db::daemon_running()? {
@@ -1471,11 +1478,12 @@ pub(crate) async fn run_onboarding_command(
                 ))
             }
             "folder-access" => {
-                let path =
-                    fs::canonicalize(input["path"].as_str().ok_or("Choose the project folder")?)
-                        .map_err(|_| {
-                            "Orka couldn’t read this folder. Choose it again to give Orka access."
-                        })?;
+                let path = fs::canonicalize(
+                    input["path"].as_str().ok_or("Choose the project folder")?,
+                )
+                .map_err(|_| {
+                    "Thencee couldn’t read this folder. Choose it again to give Thencee access."
+                })?;
                 let expected = fs::canonicalize(
                     input["expectedPath"]
                         .as_str()
@@ -1486,13 +1494,11 @@ pub(crate) async fn run_onboarding_command(
                     return Err("Choose the folder shown for this project".into());
                 }
                 fs::read_dir(path).map_err(|_| {
-                    "Orka couldn’t read this folder. Check Files & Folders in System Settings."
+                    "Thencee couldn’t read this folder. Check Files & Folders in System Settings."
                 })?;
                 Ok(json!({"ok":true}))
             }
             "review" => runtime.block_on(review(input)),
-            "connect" => runtime.block_on(connect(input, scope)),
-            "sync" => runtime.block_on(synchronize(input, scope)),
             "batch-sync" => {
                 runtime.block_on(batch_sync(input["retry"] == true, false, scope, completion))
             }
@@ -1849,7 +1855,7 @@ mod tests {
         let (sharing, private) = chosen_sharing(&draft, "/a").unwrap();
         assert_eq!(
             sharing,
-            json!({"session":false,"skill":true,"memory":false,"plan":false,"env":false})
+            json!({"session":false,"skill":true,"memory":false,"plan":false})
         );
         assert_eq!(private, ["session"]);
         assert_eq!(chosen_sharing(&draft, "/b").unwrap().1, ["session"]);

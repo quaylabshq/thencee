@@ -64,7 +64,7 @@ pub(crate) fn verify_remote(root: &Path, expected: &str) -> Result<()> {
     if keys.contains(&key) {
         Ok(())
     } else if keys.is_empty() {
-        Err("This folder has no Git remote, so Orka can't confirm it is the linked repository. Choose the checkout cloned from GitHub, or add its remote.".into())
+        Err("This folder has no Git remote, so Thencee can't confirm it is the linked repository. Choose the checkout cloned from GitHub, or add its remote.".into())
     } else {
         Err("This folder's Git remote does not match the linked repository. Choose the correct checkout in Source folders.".into())
     }
@@ -79,6 +79,9 @@ fn matching_source(project: &Value, selected: &Value) -> Result<Value> {
             if source["repository"].is_object() {
                 return selected["id"].is_string() && source["repository"]["id"] == selected["id"];
             }
+            if source["repositoryIdentity"] == true {
+                return false;
+            }
             source["sourceRemoteKey"] == key
                 || source["path"].as_str().is_some_and(|path| {
                     sources::validate(source).is_ok()
@@ -92,6 +95,131 @@ fn matching_source(project: &Value, selected: &Value) -> Result<Value> {
         _ => Err("Several connected folders match this repository. Use Link GitHub repository beside the intended folder.".into()),
     }
 }
+fn check_folder_name(folder: &str) -> Result<()> {
+    if folder.is_empty()
+        || folder.len() > 160
+        || folder.starts_with('.')
+        || !folder
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    {
+        return Err(
+            "Use a folder name containing letters, numbers, dots, underscores or hyphens".into(),
+        );
+    }
+    Ok(())
+}
+
+async fn selected_source(context: &Context, project_id: &str, repository: &Value) -> Result<Value> {
+    let project = crate::governance::project(&context.database()?, project_id)?;
+    let local = matching_source(&project, repository)?;
+    if !project["sources"].as_array().is_some_and(|sources| {
+        sources
+            .iter()
+            .any(|s| sources::is_active_source(s) && s["repositoryIdentity"] == true)
+    }) {
+        return Ok(local);
+    }
+    let reply = context
+        .api(
+            "identify-source",
+            json!({"projectId":project_id,"remote":repository["fullName"]}),
+        )
+        .await?;
+    match reply["state"].as_str() {
+        Some("matched") => {
+            let id = reply["sourceId"]
+                .as_str()
+                .ok_or(recovery::MATCH_UNAVAILABLE)?;
+            source(context, project_id, id)?;
+            if !local.is_null() && local["sourceId"] != id {
+                return Err(recovery::AMBIGUOUS.into());
+            }
+            Ok(json!({"sourceId":id}))
+        }
+        Some("no-match") => Ok(local),
+        _ => Err(recovery::verification_error(&reply).into()),
+    }
+}
+
+async fn verify_destination(
+    context: &Context,
+    project: &str,
+    selected: &Value,
+    repository: &Value,
+    root: &Path,
+) -> Result<()> {
+    let exact = verify_remote(
+        root,
+        repository["cloneUrl"]
+            .as_str()
+            .ok_or("Invalid repository")?,
+    );
+    let private = selected["repositoryIdentity"] == true;
+    if !private && (exact.is_ok() || selected["repository"]["id"] != repository["id"]) {
+        return exact;
+    }
+    let reply = recovery::verify_checkout(
+        (&context.user, &context.service),
+        project,
+        selected,
+        root,
+        None,
+        private,
+    )
+    .await?;
+    if reply["state"] == "verified" && reply["repository"]["id"] == repository["id"] {
+        return Ok(());
+    }
+    Err("This checkout could not be verified as the selected repository.".into())
+}
+
+async fn existing_checkout(context: &Context, input: &Value) -> Result<Value> {
+    let folder = input["name"]
+        .as_str()
+        .ok_or("Enter a checkout folder name")?;
+    check_folder_name(folder)?;
+    let parent = Path::new(
+        input["directory"]
+            .as_str()
+            .ok_or("Choose a destination folder")?,
+    );
+    if !parent.is_absolute() {
+        return Err("Choose an absolute destination folder".into());
+    }
+    let destination = parent.join(folder);
+    let metadata = match destination.symlink_metadata() {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(json!({})),
+        Err(_) => return Err("Cannot inspect the destination folder.".into()),
+        Ok(metadata) => metadata,
+    };
+    let mismatch = "That location is in use. Choose another folder or checkout name.";
+    if !metadata.is_dir() || !destination.join(".git").exists() {
+        return Err(mismatch.into());
+    }
+    let project = input["projectId"].as_str().ok_or("Missing project")?;
+    let root = sources::selectable_root(destination.to_str().ok_or("Invalid checkout path")?)?;
+    sources::check_checkout_location(&context.database()?, project, None, &root)?;
+    let repository = context
+        .api("repository", json!({"repositoryId":input["repositoryId"]}))
+        .await?;
+    if repository["id"] != input["repositoryId"] {
+        return Err(mismatch.into());
+    }
+    if verify_remote(&root, repository["cloneUrl"].as_str().ok_or(mismatch)?).is_err() {
+        let connected = selected_source(context, project, &repository).await?;
+        let selected = source(
+            context,
+            project,
+            connected["sourceId"].as_str().ok_or(mismatch)?,
+        )?;
+        verify_destination(context, project, &selected, &repository, &root)
+            .await
+            .map_err(|_| mismatch.to_owned())?;
+    }
+    Ok(json!({"path":root}))
+}
+
 fn clone_url(value: &str) -> Result<()> {
     let url = reqwest::Url::parse(value).map_err(|_| "Invalid clone URL")?;
     let parts: Vec<_> = url.path().trim_start_matches('/').split('/').collect();
@@ -460,7 +588,7 @@ async fn clone_job(
         } else {
             "repository_clone_failed"
         };
-        crate::host::get().record_usage(&context.user, &context.service, name);
+        crate::host::get().record_usage(&context.user, &context.service, &[name], None);
     }
     settle(
         &context,
@@ -524,7 +652,9 @@ pub(crate) async fn run_repository_command(
         context.check()?;
         return instance.map(|value| {
             let enabled = value["repositories"]["github"] == 1;
-            json!({"enabled":enabled,"recovery":enabled && projects.is_ok_and(|value| value["sourceRepositoryRecovery"] == 1)})
+            let capabilities = projects.unwrap_or_default();
+            json!({"enabled":enabled,"recovery":enabled && capabilities["sourceRepositoryRecovery"] == 1,
+                "identity":enabled && capabilities["sourceRepositoryIdentity"] == 1})
         });
     }
     if action == "jobs" {
@@ -542,10 +672,13 @@ pub(crate) async fn run_repository_command(
     if action == "review-source-folders" {
         return recovery::review_folders(&context.database()?, input);
     }
-    if action == "connect-source-folder" {
+    if action == "existing-checkout" {
+        return existing_checkout(&context, &input).await;
+    }
+    if action == "connect-source-folder" || action == "attach-folder" {
         let project = input["projectId"].as_str().ok_or("Missing project")?;
         let path = input["path"].as_str().ok_or("Choose a folder")?;
-        return sources::connect_sources_with_options(
+        let result = sources::connect_sources_with_options(
             project.into(),
             vec![path.into()],
             input["sourceId"].as_str().map(str::to_owned),
@@ -553,12 +686,18 @@ pub(crate) async fn run_repository_command(
             None,
             sources::FirstSync::AfterDelay,
             sources::FolderOptions {
+                keep_connected: action == "attach-folder" && input["sourceId"].is_null(),
                 remember_github: input["rememberGitHub"] == true,
                 separate_on_unavailable: input["separateOnUnavailable"] == true,
+                ..Default::default()
             },
         )
-        .await
-        .map(Value::Bool);
+        .await;
+        if action == "connect-source-folder" {
+            return result.map(Value::Bool);
+        }
+        context.check()?;
+        return recovery::attachment_result(&context.database()?, project, path, result);
     }
     if action == "default-directory" {
         return Ok(json!(dirs::home_dir()
@@ -572,8 +711,7 @@ pub(crate) async fn run_repository_command(
             .await?;
         let _lock = projects::wait_for_lock_async(projects::FOREGROUND_LOCK_WAIT).await?;
         context.check()?;
-        let project = crate::governance::project(&context.database()?, project_id)?;
-        return matching_source(&project, &repository);
+        return selected_source(&context, project_id, &repository).await;
     }
     if action == "open-github" {
         let raw = input["url"].as_str().ok_or("Missing GitHub URL")?;
@@ -653,18 +791,7 @@ pub(crate) async fn run_repository_command(
         let folder = input["folderName"]
             .as_str()
             .ok_or("Enter a checkout folder name")?;
-        if folder.is_empty()
-            || folder.len() > 160
-            || folder.starts_with('.')
-            || !folder
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-        {
-            return Err(
-                "Use a folder name containing letters, numbers, dots, underscores or hyphens"
-                    .into(),
-            );
-        }
+        check_folder_name(folder)?;
         let destination = parent.join(folder);
         if destination.symlink_metadata().is_ok() {
             return Err(
@@ -709,6 +836,10 @@ pub(crate) async fn run_repository_command(
         "repositories",
         "access",
         "request-access",
+        "request-folder",
+        "remember-folder",
+        "folder-requests",
+        "dismiss-folder-request",
         "requests",
         "review",
     ]
@@ -717,6 +848,12 @@ pub(crate) async fn run_repository_command(
         return Err("Unknown repository operation".into());
     }
     let result = context.api(&action, input).await?;
+    if action == "remember-folder" && result["state"] == "verified" {
+        let _lock = projects::wait_for_lock_async(projects::FOREGROUND_LOCK_WAIT).await?;
+        if let Err(error) = refresh_catalog(&context).await {
+            eprintln!("repository catalog refresh deferred to sync: {error}");
+        }
+    }
     if action == "disconnect" || (action == "poll" && result["connected"] == true) {
         let _lock = projects::wait_for_lock_async(projects::FOREGROUND_LOCK_WAIT).await?;
         context.check()?;
@@ -735,16 +872,13 @@ async fn change_link(context: &Context, action: &str, input: Value) -> Result<Va
     context.check()?;
     if action == "bind" {
         let source_id = input["sourceId"].as_str().ok_or("Missing source")?;
-        if let Some(path) = source(context, project_id, source_id)?["path"].as_str() {
+        let selected = source(context, project_id, source_id)?;
+        if let Some(path) = selected["path"].as_str() {
             let repository = context
                 .api("repository", json!({"repositoryId":input["repositoryId"]}))
                 .await?;
-            verify_remote(
-                Path::new(path),
-                repository["cloneUrl"]
-                    .as_str()
-                    .ok_or("Invalid repository")?,
-            )?;
+            verify_destination(context, project_id, &selected, &repository, Path::new(path))
+                .await?;
         }
     }
     let receipt = context.api(action, input.clone()).await?;
@@ -822,6 +956,14 @@ fn cache_link(
         {
             return Ok(());
         }
+        if sources::sharing_private_repository(source, &repository, &receipt["revision"]) {
+            source["remoteKey"] = json!(repository["cloneUrl"]
+                .as_str()
+                .and_then(crate::onboarding::discovery::key_for_remote));
+        } else {
+            source["verifiedRepositoryCheckout"] = Value::Null;
+        }
+        source["repositoryIdentity"] = Value::Null;
         source["repository"] = repository;
         source["repositoryRevision"] = json!(revision);
     } else if adding {
@@ -855,6 +997,60 @@ async fn refresh_catalog(context: &Context) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sharing_after_a_move_keeps_the_verified_checkout_only_for_the_same_binding() {
+        use crate::onboarding::discovery::{github_checkout_identity, key_for_remote};
+        let workspace = tempfile::tempdir().unwrap();
+        let root = workspace.path().canonicalize().unwrap();
+        let old = "https://github.com/example/old.git";
+        let new = "https://github.com/team/moved.git";
+        for args in [&["init", "-q"][..], &["remote", "add", "origin", old]] {
+            assert!(std::process::Command::new("git")
+                .current_dir(&root)
+                .args(args)
+                .status()
+                .unwrap()
+                .success());
+        }
+        let db = db::open_at(&root.join("profile")).unwrap();
+        let project = Uuid::new_v4().to_string();
+        let id = Uuid::new_v4().to_string();
+        let private = json!({"id":project,"name":"Project","role":"owner","sources":[{
+            "id":id,"name":"app","path":root,"folderIdentity":crate::indexer::folder_identity(&root).unwrap(),
+            "remoteKey":key_for_remote(old),"repositoryIdentity":true,"repositoryRevision":1,
+            "verifiedRepositoryCheckout":{"remoteKey":key_for_remote(old),"gitIdentity":github_checkout_identity(&root).unwrap()}
+        }]});
+        let repository = json!({"id":"42","fullName":"team/moved","cloneUrl":new});
+        let read = || crate::governance::project(&db, &project).unwrap()["sources"][0].clone();
+        for (revision, local) in [(2, true), (2, false), (4, false)] {
+            db::upsert(&db, "projects", &project, &project, &private).unwrap();
+            if local {
+                cache_link(
+                    &db,
+                    "bind",
+                    &project,
+                    &json!({"sourceId":id,"repositoryId":"42"}),
+                    &json!({"revision":revision,"repository":repository}),
+                )
+                .unwrap();
+                assert_eq!(read()["remoteKey"], json!(key_for_remote(new)));
+                assert_eq!(sources::source_folder_state(&read()), "connected");
+            }
+            let catalog = json!([{"id":project,"name":"Project","role":"owner","sources":[{
+                "id":id,"name":"app","repositoryRevision":revision,"repository":repository,"remoteKey":key_for_remote(new)
+            }]}]);
+            projects::merge_catalog(&db, &catalog).unwrap();
+            assert_eq!(
+                sources::source_folder_state(&read()),
+                if revision == 2 {
+                    "connected"
+                } else {
+                    "repository-conflict"
+                }
+            );
+        }
+    }
 
     #[cfg(unix)]
     #[test]

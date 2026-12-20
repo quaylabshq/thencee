@@ -833,7 +833,7 @@ async fn desktop_share_previews_use_promoted_memory_identity_without_enabling_sh
 }
 
 #[tokio::test]
-async fn item_actions_resolve_project_local_skills_in_multi_repository_projects() {
+async fn item_actions_resolve_global_skills_in_multi_repository_projects() {
     let mut f = Fixture::new();
     let mut input = prepare(&mut f);
     let source_id = uuid::Uuid::new_v4().to_string();
@@ -865,9 +865,7 @@ async fn item_actions_resolve_project_local_skills_in_multi_repository_projects(
     assert_eq!(resource["sourceId"], source_id);
     assert_eq!(resource["local"], true);
     let paths = actions::paths(&f.db, &f.project, &input).unwrap();
-    assert_eq!(paths.len(), 2);
-    assert!(paths.iter().all(|path| path.starts_with(&f.root)));
-    assert!(!paths.contains(&global));
+    assert_eq!(paths, vec![global.canonicalize().unwrap()]);
     let preview = actions::run_command("preview-share".into(), input, None)
         .await
         .unwrap();
@@ -1111,6 +1109,57 @@ fn draft_history(f: &Fixture) -> Vec<Value> {
 }
 
 #[test]
+fn deleting_an_import_rechecks_the_global_package_and_preserves_the_original() {
+    let mut f = Fixture::new();
+    let mut input = prepare(&mut f);
+    enable_automatic(&mut f, "skill");
+    let global = f._home.path().join(".agents/skills/library/example");
+    fs::create_dir_all(&global).unwrap();
+    let global = global.canonicalize().unwrap();
+    let file = global.join("SKILL.md");
+    fs::write(&file, "# Original").unwrap();
+    let scan = crate::global_skills::scan(&f.db, &f.project).unwrap();
+    crate::global_skills::add(&f.db, &f.project, &scan.skills[0].id).unwrap();
+    let queued = db::rows(
+        &f.db,
+        "SELECT json_object('id',id,'project',project,'path',path,'value',json(value)) FROM outbox",
+        &[],
+    )
+    .unwrap()
+    .remove(0);
+    let mut resource = queued["value"]["resource"].clone();
+    resource["projectId"] = f.project["id"].clone();
+    resource["owner"] = input["accountId"].clone();
+    resource["updatedBy"] = input["accountId"].clone();
+    resource["revision"] = json!(1);
+    resource["access"] = json!({"mode":"publish"});
+    crate::context_sharing::complete(
+        &f.db,
+        &queued,
+        &json!({"event":{"resource":resource,"conflicts":[]}}),
+    )
+    .unwrap();
+    f.db.execute("DELETE FROM outbox WHERE id=?", [queued["id"].as_str()])
+        .unwrap();
+    sync::materialize(&f.db, &f.project, &resource).unwrap();
+    input["resourceId"] = resource["resourceId"].clone();
+    let preview = actions::preview_delete(&f.db, &f.project, &input).unwrap();
+    assert_eq!(preview["paths"], json!([global]));
+    input["previewToken"] = preview["previewToken"].clone();
+    fs::write(&file, "# New edit").unwrap();
+    assert!(actions::delete_request(&f.db, &f.project, &input).is_err());
+    fs::write(&file, "# Original").unwrap();
+    let deleted = acknowledge_deletion(&f, input, &resource);
+    sync::materialize(&f.db, &f.project, &deleted).unwrap();
+    assert_eq!(fs::read_to_string(file).unwrap(), "# Original");
+    assert_eq!(
+        serde_json::to_value(crate::global_skills::scan(&f.db, &f.project).unwrap()).unwrap()
+            ["skills"][0]["exists"],
+        false
+    );
+}
+
+#[test]
 fn acknowledged_skill_deletion_survives_preflight_without_inventing_local_changes() {
     let mut f = Fixture::new();
     let input = prepare(&mut f);
@@ -1265,4 +1314,170 @@ fn acknowledged_memory_deletion_does_not_republish_its_unchanged_personal_origin
         drafts == accepted_drafts,
         "The retained source is not a new local edit: {drafts:?}"
     );
+}
+
+fn tracked_skill(f: &Fixture, input: &mut Value) -> Value {
+    use super::worktree_tests::{git, init};
+    init(&f.root);
+    let skill = published(f, "skill");
+    git(
+        &f.root,
+        &[
+            "add",
+            "-f",
+            ".agents/skills/example",
+            ".claude/skills/example",
+        ],
+    );
+    git(&f.root, &["commit", "-qm", "Track skill packages"]);
+    input["resourceId"] = skill["resourceId"].clone();
+    sync::materialize(&f.db, &f.project, &skill).unwrap();
+    skill
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn move_to_global_requires_current_write_access_and_a_fresh_review_of_the_exact_files() {
+    use super::worktree_tests::git;
+    let mut f = Fixture::new();
+    let mut input = prepare(&mut f);
+    let listener = super::knowledge_role_tests::loopback(&f).await;
+    f.db = db::open().unwrap();
+    db::upsert(
+        &f.db,
+        "projects",
+        f.project["id"].as_str().unwrap(),
+        "",
+        &f.project,
+    )
+    .unwrap();
+    input["serviceOrigin"] = db::get(&f.db, "config").unwrap()["apiUrl"].clone();
+    let skill = tracked_skill(&f, &mut input);
+    let review = || actions::run_command("preview-move-to-global".into(), input.clone(), None);
+    let preview = review().await.unwrap();
+    let refresh = crate::codex_skills::refresh_key(&f.project).unwrap();
+    db::set(&f.db, &refresh, &Value::Null).unwrap();
+    let paths = crate::shared_skills::project_paths(&f.root, &skill).unwrap();
+    let global = db::home()
+        .unwrap()
+        .canonicalize()
+        .unwrap()
+        .join(".agents/skills/example");
+    assert_eq!(preview["paths"], json!(paths));
+    assert_eq!(preview["globalPath"], json!(global));
+    let request = json!({"action":"installation","input":{
+        "projectId":skill["projectId"], "resourceId":skill["resourceId"], "expectedRevision":7
+    }});
+    let allowed = json!({"access":{"mode":"publish"},"resource":skill});
+    let mut denied = allowed.clone();
+    denied["access"]["mode"] = json!("read");
+    let mut stale = allowed.clone();
+    stale["resource"]["files"][0]["hash"] = json!(db::digest(b"different package"));
+    let server = tokio::spawn(crate::test_http::serve(
+        listener,
+        [denied, stale, allowed.clone(), allowed]
+            .into_iter()
+            .map(|response| ("POST /v2/governance/action", request.clone(), 200, response))
+            .collect(),
+    ));
+    let confirm = |preview: &Value| {
+        let mut input = input.clone();
+        input["previewToken"] = preview["previewToken"].clone();
+        actions::run_command("move-to-global".into(), input, None)
+    };
+    assert!(confirm(&preview)
+        .await
+        .unwrap_err()
+        .contains("write access"));
+    assert!(confirm(&preview).await.unwrap_err().contains("changed"));
+    let edited = paths[0].join("SKILL.md");
+    fs::write(&edited, "Work in progress").unwrap();
+    assert!(confirm(&preview).await.is_err());
+    assert_eq!(fs::read_to_string(&edited).unwrap(), "Work in progress");
+    assert!(paths.iter().all(|dir| dir.join("SKILL.md").is_file()));
+    assert!(git(&f.root, &["diff", "--cached", "--name-only"]).is_empty());
+    assert!(db::get(&f.db, &refresh).unwrap().is_null());
+    git(&f.root, &["restore", "--", ".agents/skills/example"]);
+    let retry = review().await.unwrap();
+    assert_eq!(confirm(&retry).await.unwrap()["status"], "moved");
+    server.await.unwrap();
+    assert_eq!(db::get(&f.db, &refresh).unwrap()["path"], json!(f.root));
+    assert!(paths.iter().all(|path| !path.exists()));
+    assert_eq!(
+        fs::read_to_string(global.join("SKILL.md")).unwrap(),
+        "# Accepted skill"
+    );
+    assert_eq!(
+        git(&f.root, &["diff", "--cached", "--name-status"]),
+        "D\t.agents/skills/example/SKILL.md\nD\t.claude/skills/example/SKILL.md\n"
+    );
+    // A checkout restored by the user must never be removed by replay.
+    git(
+        &f.root,
+        &[
+            "restore",
+            "--source=HEAD",
+            "--staged",
+            "--worktree",
+            "--",
+            ".agents/skills/example",
+            ".claude/skills/example",
+        ],
+    );
+    assert!(confirm(&retry).await.unwrap_err().contains("preview"));
+    assert!(paths.iter().all(|dir| dir.join("SKILL.md").is_file()));
+    assert!(f.outbox().is_empty());
+}
+
+#[tokio::test]
+async fn move_to_global_skips_private_conflicted_and_uninstalled_skills() {
+    let mut f = Fixture::new();
+    let mut input = prepare(&mut f);
+    let skill = tracked_skill(&f, &mut input);
+    let review = || actions::run_command("preview-move-to-global".into(), input.clone(), None);
+    let project = skill["projectId"].as_str().unwrap();
+    let id = skill["resourceId"].as_str().unwrap();
+    let binding = indexer::binding(&f.db, id).unwrap();
+    for (key, value) in [
+        ("pendingSkillScripts", json!({"revision":7})),
+        ("globalSkillReadOnly", json!(true)),
+        ("globalSkillInstalled", json!(false)),
+        ("mirrorReview", json!(true)),
+    ] {
+        let mut changed = binding.clone();
+        changed[key] = value;
+        db::upsert(&f.db, "bindings", id, project, &changed).unwrap();
+        assert!(review().await.is_err(), "{key}");
+    }
+    db::upsert(&f.db, "bindings", id, project, &binding).unwrap();
+    review().await.unwrap();
+    // Another shared resource can read these same files, but the scanner
+    // cannot infer which team should receive an edit to a shared directory.
+    db::upsert(&f.db, "bindings", "second", project, &binding).unwrap();
+    assert_eq!(
+        review().await.unwrap_err(),
+        orka_sync::skill_move::MULTIPLE_SOURCES
+    );
+    f.db.execute("DELETE FROM bindings WHERE id='second'", [])
+        .unwrap();
+    db::upsert(
+        &f.db,
+        "conflicts",
+        "conflict",
+        project,
+        &json!({"resourceId":id}),
+    )
+    .unwrap();
+    assert!(review().await.is_err());
+    f.db.execute("DELETE FROM conflicts WHERE id='conflict'", [])
+        .unwrap();
+    let mut private = skill.clone();
+    private["local"] = json!(true);
+    db::upsert(&f.db, "resources", id, project, &private).unwrap();
+    assert!(review().await.is_err());
+    assert!(super::worktree_tests::git(&f.root, &["status", "--porcelain"]).is_empty());
+    assert!(f.outbox().is_empty());
+    let key = format!("move-skill:{id}");
+    assert!(db::get(&f.db, &key).unwrap()["previewToken"].is_string());
+    crate::projects::remove_local(&f.db, project).unwrap();
+    assert!(db::get(&f.db, &key).unwrap().is_null());
 }

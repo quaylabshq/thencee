@@ -56,14 +56,11 @@ fn set_local_name(db: &Connection, id: &str, name: &Value) -> Result<()> {
 }
 
 #[derive(Default, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
 pub struct Sharing {
     memory: bool,
     skill: bool,
     session: bool,
     plan: bool,
-    #[serde(default, rename = "env", skip_serializing)]
-    _retired_env: bool,
 }
 
 impl Sharing {
@@ -123,7 +120,7 @@ pub(crate) trait ProjectLifecycle {
 
 impl ProjectLifecycle for Connection {
     fn require_no_pending_work(&self, project: &str, purging: bool, action: &str) -> Result<()> {
-        let (queued, retained): (bool, bool) = self.query_row(
+        let queued: bool = self.query_row(
             "SELECT EXISTS(
                 SELECT 1 FROM outbox WHERE project=?1 AND NOT (
                     ?2 AND path='/v2/sync/push' AND error IS NULL AND EXISTS (
@@ -135,18 +132,11 @@ impl ProjectLifecycle for Connection {
                         AND NOT EXISTS (SELECT 1 FROM meta WHERE key='sessionOutboxRedaction:'||outbox.id)
                     )
                 )
-            ), EXISTS(
-                SELECT 1 FROM meta WHERE key LIKE 'env:%:pending:%'
-                AND json_extract(value,'$.header.manifest.projectId')=?1
-                AND json_extract(value,'$.sourceRemoval') IS NULL
             )",
             rusqlite::params![project, purging],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| row.get(0),
         )
         .map_err(|e| e.to_string())?;
-        if retained {
-            return Err("To preserve encrypted publications from an older version, Orka has blocked this action. The encrypted data remains on this device.".into());
-        }
         if queued {
             return Err(format!("Sync queued changes before {action}."));
         }
@@ -256,6 +246,11 @@ const LOCK_BUSY: &str =
 
 pub fn lock() -> Result<File> {
     try_lock()?.ok_or_else(|| LOCK_BUSY.into())
+}
+
+#[cfg(feature = "desktop")]
+pub(crate) fn discovery_lock_file() -> Result<File> {
+    lock_file("workspace.lock")
 }
 
 pub fn try_lock() -> Result<Option<File>> {
@@ -581,6 +576,8 @@ pub fn merge_catalog(db: &Connection, remote: &Value) -> Result<()> {
                 }
                 if !source["removedAt"].is_null() {
                     crate::sources::preserve_removed_queue(&tx, id, source)?;
+                    let source_id = source["id"].as_str().ok_or("Missing source")?;
+                    crate::shared_skills::release(&tx, id, Some(source_id))?;
                     source["path"] = Value::Null;
                     source["folderIdentity"] = Value::Null;
                     tx.execute(&format!("DELETE FROM bindings WHERE project=? AND json_extract(value,'$.base.sourceId')=?{}", crate::pi_sessions::KEEP_COPY_BINDINGS), [id, source["id"].as_str().ok_or("Missing source")?]).map_err(|e| e.to_string())?;
@@ -597,9 +594,16 @@ pub fn merge_catalog(db: &Connection, remote: &Value) -> Result<()> {
                     {
                         source["mergedIntoSourceId"] = local["mergedIntoSourceId"].clone();
                     }
-                    if source["repository"]["id"] == local["repository"]["id"]
+                    let unchanged = source["repositoryIdentity"] == local["repositoryIdentity"]
+                        && source["repository"]["id"] == local["repository"]["id"]
                         && source["repositoryRevision"] == local["repositoryRevision"]
-                        && source["remoteKey"] == local["remoteKey"]
+                        && source["remoteKey"] == local["remoteKey"];
+                    if unchanged
+                        || crate::sources::sharing_private_repository(
+                            local,
+                            &source["repository"],
+                            &source["repositoryRevision"],
+                        )
                     {
                         if let Some(verified) = local.get("verifiedRepositoryCheckout") {
                             source["verifiedRepositoryCheckout"] = verified.clone();
@@ -664,7 +668,7 @@ pub(crate) async fn refuse_consumer(db: &Connection, owner: &str, project: Value
         } else if sync::signed_out(&error) {
             format!("{refusal} If your role just changed, sign in again, then try again.")
         } else {
-            format!("{refusal} Orka couldn’t check for a role change: {error}")
+            format!("{refusal} Thencee couldn’t check for a role change: {error}")
         }
     })?;
     // The service's answer decides; sync saves the rest of the list later.
@@ -729,6 +733,7 @@ pub fn remove_local(db: &Connection, id: &str) -> Result<()> {
         .next()
         .ok_or("Project not found")?;
     let tx = db.unchecked_transaction().map_err(|e| e.to_string())?;
+    crate::shared_skills::release(&tx, id, None)?;
     project["hidden"] = json!(true);
     project["path"] = Value::Null;
     project["folderIdentity"] = Value::Null;
@@ -766,7 +771,7 @@ pub fn remove_local(db: &Connection, id: &str) -> Result<()> {
         [id],
     )
     .map_err(|e| e.to_string())?;
-    tx.execute("DELETE FROM meta WHERE (key LIKE 'share-preview:%' OR key LIKE 'selected-share:%' OR key LIKE 'resource-delete:%') AND json_extract(value,'$.projectId')=?",[id]).map_err(|e|e.to_string())?;
+    tx.execute("DELETE FROM meta WHERE (key LIKE 'share-preview:%' OR key LIKE 'selected-share:%' OR key LIKE 'resource-delete:%' OR key LIKE 'move-skill:%') AND json_extract(value,'$.projectId')=?",[id]).map_err(|e|e.to_string())?;
     crate::scan_cache::clear_project(&tx, id)?;
     crate::sync::clear_reconciliation(&tx, id)?;
     tx.commit().map_err(|e| e.to_string())?;
@@ -957,6 +962,7 @@ pub async fn project_command(action: String, input: Value) -> Result<Value> {
             {
                 let tx = db.unchecked_transaction().map_err(|e| e.to_string())?;
                 db::upsert(&tx, "projects", id, id, &project)?;
+                crate::shared_skills::release(&tx, id, Some(source_id))?;
                 tx.execute(
                     &format!(
                         "DELETE FROM bindings WHERE project=? AND json_extract(value,'$.base.sourceId')=?{}",
@@ -1144,8 +1150,10 @@ pub(crate) async fn cloud_action_scoped(
             validate_invite_service(&service, &config["apiUrl"])?;
         }
     }
+    let mut folder_setup = false;
     if action == "create" {
         if let Ok(caps) = sync::api("GET", "/v2/projects/capabilities", None).await {
+            folder_setup = caps["sourceRepositoryIdentity"] == 1;
             if caps["governance"] == 1 {
                 request["governance"] = json!(1);
             }
@@ -1180,17 +1188,32 @@ pub(crate) async fn cloud_action_scoped(
             .into_iter()
             .next()
             .unwrap_or(Value::Null);
+        if action == "join"
+            && current["sources"].as_array().is_some_and(|items| {
+                items.iter().any(|source| {
+                    crate::sources::is_active_source(source) && source["repository"].is_null()
+                })
+            })
+        {
+            folder_setup = sync::api("GET", "/v2/projects/capabilities", None)
+                .await
+                .is_ok_and(|caps| caps["sourceRepositoryIdentity"] == 1);
+        }
         if (action == "create"
+            || folder_setup
             || current["sources"].as_array().is_some_and(|sources| {
-                sources
-                    .iter()
-                    .any(|source| source["repository"]["id"].is_string())
+                sources.iter().any(|source| {
+                    source["repository"]["id"].is_string() || source["repositoryIdentity"] == true
+                })
             }))
             && sync::api("GET", "/v2/instance", None)
                 .await
                 .is_ok_and(|caps| caps["repositories"]["github"] == 1)
         {
             r["repositorySetup"] = json!(true);
+            if folder_setup {
+                r["folderSetup"] = json!(true);
+            }
         }
     }
     Ok(r)
@@ -1211,7 +1234,9 @@ pub(crate) fn project_endpoint(action: &str) -> Result<&'static str> {
 fn validate_invite_service(expected: &Value, current: &Value) -> Result<()> {
     let expected = db::validate_url(expected.as_str().ok_or("Invalid invite service")?)?;
     let current = db::validate_url(current.as_str().ok_or("Configure the service")?)?;
-    if expected.as_str().trim_end_matches('/') != current.as_str().trim_end_matches('/') {
+    let expected = expected.as_str().trim_end_matches('/');
+    let current = current.as_str().trim_end_matches('/');
+    if expected != current && !(db::is_managed_origin(expected) && db::is_managed_origin(current)) {
         return Err(
             "Switch to the invite's service and sign in before joining this project".into(),
         );
@@ -1233,6 +1258,11 @@ mod invite_tests {
         assert!(validate_invite_service(
             &json!("http://127.0.0.1:8080"),
             &json!("http://127.0.0.1:8080/")
+        )
+        .is_ok());
+        assert!(validate_invite_service(
+            &json!("https://api.thencee.com"),
+            &json!("https://api.tryorka.ai")
         )
         .is_ok());
         for service in [

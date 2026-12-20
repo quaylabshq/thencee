@@ -26,6 +26,24 @@ const MAX_READERS: usize = 4;
 pub(crate) const PREVIEW_TOO_LARGE: &str = "transcript_preview_too_large";
 pub(crate) const SNAPSHOT_INVALIDATED: &str = "transcript_snapshot_invalidated";
 
+fn local_content_revision(resource: &Value, transcript: &OriginalTranscript) -> String {
+    let identity = json!([session_snapshot_hash(resource), transcript.revision()]);
+    db::digest(identity.to_string().as_bytes())
+}
+
+pub(crate) fn original_handoff_turns(
+    db: &rusqlite::Connection,
+    resource: &Value,
+    revision: Option<&str>,
+) -> Result<Vec<crate::handoffs::Turn>> {
+    let source = crate::local_resources::open_oversized_transcript(db, resource)?;
+    let transcript = OriginalTranscript::new(source)?;
+    if revision.is_some_and(|revision| local_content_revision(resource, &transcript) != revision) {
+        return Err(SNAPSHOT_INVALIDATED.into());
+    }
+    transcript.handoff_turns()
+}
+
 struct Reader {
     scope: CacheScope,
     id: String,
@@ -218,11 +236,14 @@ fn open_in_scope(
     };
     let snapshot_hash = session_snapshot_hash(&resource);
     let oversized = resource["oversizedLocalSession"].is_object();
+    let live = data.as_ref().is_ok_and(|data| data.tape.is_some());
+    let session_snapshot = (!oversized)
+        .then(|| SessionSnapshotSelection::from_resource(conflict_id.clone(), &resource, live));
     let local_content_revision = data
         .as_ref()
         .ok()
         .and_then(|data| data.original.as_ref())
-        .map(OriginalTranscript::revision);
+        .map(|original| local_content_revision(&resource, original));
     let reader = Arc::new(Reader {
         scope,
         id,
@@ -245,7 +266,7 @@ fn open_in_scope(
     let reader_id = uuid::Uuid::new_v4().to_string();
     let mut readers = registry()?;
     if reader.scope != CacheScope::current()? {
-        return Err("The Orka account or service changed. Reopen the transcript.".into());
+        return Err("The Thencee account or service changed. Reopen the transcript.".into());
     }
     readers.retain(|(_, existing)| {
         if existing.scope == reader.scope {
@@ -262,8 +283,7 @@ fn open_in_scope(
     readers.push((reader_id.clone(), reader));
     Ok(TranscriptOpen {
         reader_id,
-        session_snapshot: (!oversized)
-            .then(|| SessionSnapshotSelection::hashed(conflict_id, snapshot_hash)),
+        session_snapshot,
         local_content_revision,
         removed: false,
     })
@@ -917,6 +937,17 @@ impl InspectionSource {
             crate::session_forks::reading_resource(db, &self.resource)
         }
     }
+
+    pub(crate) fn read_for_handoff_review(
+        self,
+        db: &rusqlite::Connection,
+    ) -> Result<crate::history::SessionRead> {
+        if self.stored {
+            self.read(db)
+        } else {
+            crate::session_forks::reading_snapshot(db, &self.resource)
+        }
+    }
 }
 
 pub(crate) fn inspection_source(
@@ -1039,9 +1070,10 @@ pub(crate) fn conversation_turns(
     let value = Arc::new(Conversation {
         turns: crate::session_presentation::readable_turns(messages),
         transcript_prefix: prefix,
-        session_snapshot: SessionSnapshotSelection::hashed(
+        session_snapshot: SessionSnapshotSelection::from_resource(
             conflict.clone(),
-            session_snapshot_hash(&snapshot.resource),
+            &snapshot.resource,
+            snapshot.is_live(),
         ),
     });
     let mut cache = CONVERSATIONS
@@ -1061,6 +1093,8 @@ pub struct SessionSnapshotSelection {
     pub(crate) conflict_id: Option<String>,
     #[serde(flatten)]
     version: SessionSnapshotVersion,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    file_sizes: Option<Vec<usize>>,
 }
 
 impl SessionSnapshotSelection {
@@ -1068,7 +1102,21 @@ impl SessionSnapshotSelection {
         Self {
             conflict_id,
             version: SessionSnapshotVersion::Hash { snapshot_hash },
+            file_sizes: None,
         }
+    }
+
+    pub(crate) fn from_resource(conflict_id: Option<String>, resource: &Value, live: bool) -> Self {
+        let mut snapshot = Self::hashed(conflict_id, session_snapshot_hash(resource));
+        if live && snapshot.conflict_id.is_none() {
+            snapshot.file_sizes = resource["files"].as_array().and_then(|files| {
+                files
+                    .iter()
+                    .map(|file| usize::try_from(file["size"].as_u64()?).ok())
+                    .collect()
+            });
+        }
+        snapshot
     }
 }
 
@@ -1103,6 +1151,15 @@ pub(crate) fn validated_session_snapshot(
     id: &str,
     snapshot: &SessionSnapshotSelection,
 ) -> Result<crate::history::SessionRead> {
+    read_session_snapshot(db, id, snapshot, false)
+}
+
+pub(crate) fn read_session_snapshot(
+    db: &rusqlite::Connection,
+    id: &str,
+    snapshot: &SessionSnapshotSelection,
+    review_current_live: bool,
+) -> Result<crate::history::SessionRead> {
     let source = inspection_source(db, id, snapshot.conflict_id.as_deref()).map_err(|error| {
         if error == CONFLICT_PREVIEW_MISSING {
             SESSION_SNAPSHOT_CHANGED.into()
@@ -1119,14 +1176,34 @@ pub(crate) fn validated_session_snapshot(
             session_snapshot_hash(reviewed)
         }
     };
-    let resource = source.read(db)?;
+    let resource = if review_current_live {
+        source.read_for_handoff_review(db)?
+    } else {
+        source.read(db)?
+    };
     if resource.resource["kind"] != "session" {
         return Err("Choose a session version".into());
     }
-    if session_snapshot_hash(&resource.resource) != expected {
-        return Err(SESSION_SNAPSHOT_CHANGED.into());
+    if session_snapshot_hash(&resource.resource) == expected {
+        return Ok(resource);
     }
-    Ok(resource)
+    // A reader can be behind the running transcript. Recover its exact
+    // serialized prefix, and verify the whole reviewed manifest before use.
+    if review_current_live
+        && snapshot.conflict_id.is_none()
+        && resource.resource["owner"] == db::get(db, "user")?
+    {
+        if let Some(prefix) = snapshot
+            .file_sizes
+            .as_deref()
+            .and_then(|sizes| resource.prefix(sizes))
+        {
+            if session_snapshot_hash(&prefix.resource) == expected {
+                return Ok(prefix);
+            }
+        }
+    }
+    Err(SESSION_SNAPSHOT_CHANGED.into())
 }
 
 #[cfg(test)]

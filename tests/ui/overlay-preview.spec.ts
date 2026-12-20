@@ -17,6 +17,7 @@ import {
   settled,
   tab,
 } from "./fixtures/preview-card.js";
+import { pauseClockAhead } from "./fixtures/clock.js";
 
 /**
  * Records, in the page, how long each preview card took to appear for a control after the last
@@ -420,7 +421,7 @@ test.describe("one preview card per list", () => {
   }) => {
     await page.clock.install();
     await sessions(page);
-    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
+    await pauseClockAhead(page);
     await title(page, first).hover();
     await page.clock.runFor(openDelay - 1);
     await expect(previewCard(page)).toHaveCount(0);
@@ -440,7 +441,7 @@ test.describe("one preview card per list", () => {
     await expectPreviewOf(page, title(page, third));
   });
 
-  test("enters over 100ms from 98% scale and 2px toward its row", async ({
+  test("enters over 90ms from 98% scale and 2px toward its row", async ({
     page,
   }) => {
     await timePreviews(page);
@@ -457,7 +458,7 @@ test.describe("one preview card per list", () => {
     await addSkillsButton(page).click();
     await hoverOpen(page, skill(page, "Writing guide"), null);
     const entry = {
-      motion: [`opacity, transform 100ms ${ease}`],
+      motion: [`opacity, transform 90ms ${ease}`],
       opacity: "0",
       scale: 0.98,
       towardRow: 2,

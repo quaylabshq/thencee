@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
@@ -22,7 +23,7 @@ import {
   readInboxImages,
   useInboxImageSelection,
 } from "./inbox-image-picker.js";
-import { InboxAgentIcon, InboxDestinationIcon } from "./inbox-icons.js";
+import { InboxAgentIcon } from "./inbox-icons.js";
 import {
   inboxAccessLost,
   inboxFailure,
@@ -320,13 +321,17 @@ export function InboxThread({
     if (document.activeElement === document.body)
       (older.current ?? list.current)?.focus({ preventScroll: true });
   }, [replies.isFetchingNextPage, replies.data, replies.error]);
-  const entries = Array.from(
-    new Map(
-      replies.data?.pages.flatMap(({ items }) =>
-        items.map((item) => [item.id, item] as const),
-      ),
-    ).values(),
-  ).reverse();
+  const entries = useMemo(
+    () =>
+      Array.from(
+        new Map(
+          replies.data?.pages.flatMap(({ items }) =>
+            items.map((item) => [item.id, item] as const),
+          ),
+        ).values(),
+      ).reverse(),
+    [replies.data],
+  );
   const count = Math.max(replyCount, entries.length);
   const hiddenCount = Math.max(count - 2, 0);
   const incompleteCount = replies.hasNextPage && replyCount <= entries.length;
@@ -334,7 +339,6 @@ export function InboxThread({
     ? "Show earlier replies"
     : `Show ${hiddenCount} earlier ${hiddenCount === 1 ? "reply" : "replies"}`;
   const visible = showEarlier ? entries : entries.slice(-2);
-  const now = new Date();
 
   return (
     <section className="inbox-thread" aria-label="Replies">
@@ -364,7 +368,6 @@ export function InboxThread({
                 void replies.fetchNextPage();
             }}
           >
-            <Icon icon={InboxDestinationIcon} size="xs" />
             {showEarlier ? "Hide earlier replies" : earlierLabel}
           </Button>
         )}
@@ -437,11 +440,7 @@ export function InboxThread({
                         reply.sourceAgentFromConnection
                       }
                     />
-                    <UpdatedTime
-                      value={reply.createdAt}
-                      now={now}
-                      label="Sent"
-                    />
+                    <UpdatedTime value={reply.createdAt} label="Sent" />
                   </p>
                   <InboxEntryContent
                     account={account}

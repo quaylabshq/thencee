@@ -13,6 +13,7 @@ import {
   resourceViewMenuActions,
 } from "../library/resource-menu.js";
 import { DetailLayout, useDetailLayout } from "../reader/detail-layout.js";
+import { ChangeEvidence } from "../reader/change-evidence.js";
 import {
   DetailDocument,
   EditorActions,
@@ -98,6 +99,13 @@ export function SkillDetail({
   const sharedAccessRequest =
     resource.local || review.pending ? null : accessRequest;
   const installedRevision = review.binding?.base?.revision;
+  const heldEvidence =
+    shared &&
+    review.binding?.projectId === resource.projectId &&
+    review.binding.installationState === "retained" &&
+    review.binding.availableRevision === resource.revision
+      ? review.binding.heldSkillEvidence
+      : undefined;
   const versionLabel =
     review.incoming &&
     installedRevision !== undefined &&
@@ -260,6 +268,7 @@ export function SkillDetail({
         <>
           Updated by {author} · {metaDate(resource.updatedAt)} ·{" "}
           {resource.local ? sharing.label : `Version ${versionLabel}`}
+          {resource.repositoryName && ` · ${resource.repositoryName}`}
         </>
       }
       facts={[
@@ -272,6 +281,9 @@ export function SkillDetail({
             </time>
           ),
         },
+        ...(resource.repositoryName
+          ? [{ label: "Repository", value: resource.repositoryName }]
+          : []),
         ...(firstApproval
           ? []
           : resource.local
@@ -279,7 +291,14 @@ export function SkillDetail({
             : [{ label: "Version", value: versionLabel }]),
       ]}
       accessRequest={sharedAccessRequest}
-      note={localNote}
+      note={
+        (localNote || heldEvidence) && (
+          <>
+            {localNote}
+            {heldEvidence && <ChangeEvidence {...heldEvidence} />}
+          </>
+        )
+      }
       infoActions={infoActions}
       primaryActions={
         <EditorActions

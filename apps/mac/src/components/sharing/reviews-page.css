@@ -51,7 +51,7 @@
 }
 .reviews-error {
   margin: 0 0 16px;
-  color: var(--red-text);
+  color: var(--fg-danger);
   font-size: var(--body-xs-font-size);
   line-height: var(--body-xs-line-height);
   overflow-wrap: anywhere;
@@ -206,20 +206,20 @@
   flex: 0 0 12px;
 }
 .review-pill--info {
-  background: var(--blue-surface);
-  color: var(--blue-text);
+  background: var(--bg-info-subtle);
+  color: var(--fg-info);
 }
 .review-pill--warning {
-  background: var(--amber-surface);
-  color: var(--amber-text);
+  background: var(--bg-warning-subtle);
+  color: var(--fg-warning);
 }
 .review-pill--success {
-  background: var(--green-surface);
-  color: var(--green-text);
+  background: var(--bg-success-subtle);
+  color: var(--fg-success);
 }
 .review-pill--danger {
-  background: var(--red-surface);
-  color: var(--red-text);
+  background: var(--bg-danger-subtle);
+  color: var(--fg-danger);
 }
 
 @media (max-width: 999px) {
@@ -293,13 +293,14 @@
   flex-direction: column;
   gap: 14px;
   padding: 20px;
-  border: 1px solid var(--border-default);
-  border-radius: 12px;
+  border: 1px solid var(--border-card);
+  background: var(--bg-card);
+  border-radius: var(--radius-md);
 }
 .review-skeleton > span {
   height: 10px;
   border-radius: var(--radius-detail);
-  background: var(--border-default);
+  background: var(--bg-tint);
 }
 .review-document > .reader-state {
   padding-top: clamp(32px, 10vh, 96px);

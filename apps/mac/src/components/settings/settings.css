@@ -59,17 +59,13 @@
     @apply flex shrink-0 text-muted;
   }
   .repository-access-icon[data-state="ready"] {
-    color: var(--green-text);
+    color: var(--fg-success);
   }
   .repository-access-icon[data-state="warning"] {
-    color: var(--red-text);
+    color: var(--fg-danger);
   }
   .repository-card-actions {
     @apply flex shrink-0 items-center gap-1;
-  }
-  .repository-source-options {
-    outline: 1px solid var(--border-default);
-    outline-offset: -1px;
   }
   .repository-job-feedback {
     @apply m-0 px-4 pb-4 text-body-xs text-muted;
@@ -87,6 +83,14 @@
   .repository-folders-dialog .source-folder-selection .actions {
     @apply m-0 justify-start;
   }
+  .repository-folders-dialog .source-folder-list > .actions {
+    padding: 0 var(--space-3) var(--space-2);
+  }
+  .repository-folders-dialog .source-folder-row > .source-folder-result {
+    max-width: 45%;
+    text-align: right;
+  }
+  .repository-folders-dialog .actions + .source-folder-row,
   .repository-folders-dialog .source-folder-row + .source-folder-row {
     @apply border-t border-line;
   }
@@ -102,7 +106,7 @@
   }
   .repository-folder-options,
   .repository-connection-summary {
-    @apply rounded-xl border border-line bg-raised;
+    @apply rounded-xl border border-card-edge bg-card;
   }
   .repository-folder-option {
     @apply flex items-center justify-between gap-3 px-3 py-2;
@@ -182,16 +186,12 @@
   }
   .repository-local-option {
     margin-right: auto;
-    outline: 1px solid var(--border-default);
-    outline-offset: -1px;
   }
   .repository-account-row {
     @apply flex items-center justify-between gap-3 text-body-xs text-muted;
   }
   .repository-account-trigger {
     @apply min-w-0;
-    outline: 1px solid var(--border-default);
-    outline-offset: -1px;
   }
   .repository-account-trigger > span {
     @apply truncate;
@@ -204,7 +204,7 @@
     @apply truncate;
   }
   .repository-access-setup {
-    @apply flex flex-col items-start gap-3 rounded-xl border border-line bg-panel p-4;
+    @apply flex flex-col items-start gap-3 rounded-xl border border-card-edge bg-card p-4;
   }
   .repository-source-choice {
     @apply mt-3 flex min-w-0 flex-wrap items-center gap-3 text-body-xs;
@@ -251,13 +251,13 @@
   }
   .settings-nav-group button:hover:not(:disabled),
   .settings-nav-group button[aria-current="page"] {
-    @apply bg-raised text-foreground;
+    @apply bg-tint text-foreground;
   }
   .settings-nav-group button svg {
     @apply shrink-0;
   }
   .settings-nav-group button:disabled {
-    color: var(--text-disabled);
+    opacity: var(--opacity-disabled);
   }
   .settings-nav-group button:focus-visible {
     outline: 1px solid var(--border-focus);
@@ -320,14 +320,14 @@
     --field-line: 20px;
     --field-padding-x: 12px;
     --field-padding-y: 10px;
-    --field-radius: 10px;
+    --field-radius: var(--radius-md);
     --field-gap: 8px;
   }
   .settings-panel .ui-field__input {
     @apply min-w-0;
   }
   .settings-group {
-    @apply m-0 list-none border border-line p-0;
+    @apply m-0 list-none border border-card-edge bg-card p-0;
     border-radius: var(--radius-list);
   }
   .settings-update-card {
@@ -337,7 +337,7 @@
     @apply flex items-center gap-3;
   }
   .settings-update-icon {
-    @apply flex size-12 shrink-0 items-center justify-center rounded-xl bg-raised text-muted;
+    @apply flex size-12 shrink-0 items-center justify-center rounded-xl bg-tint text-muted;
   }
   .settings-update-identity h3 {
     @apply mb-0 text-label-item;
@@ -355,20 +355,6 @@
   .settings-update-actions {
     @apply flex flex-wrap items-center gap-3;
   }
-  .settings-update-check {
-    background: var(--surface-tertiary);
-    box-shadow: inset 0 0 0 1px var(--border-default);
-  }
-  .settings-update-check:hover:not(:disabled) {
-    box-shadow:
-      inset 0 0 0 1px var(--border-default),
-      inset 0 0 0 100vmax var(--state-hover);
-  }
-  .settings-update-check:active:not(:disabled) {
-    box-shadow:
-      inset 0 0 0 1px var(--border-default),
-      inset 0 0 0 100vmax var(--state-pressed);
-  }
   .settings-update-actions > [role="alert"],
   .settings-update-actions > .sidebar-update-progress {
     @apply w-full;
@@ -376,14 +362,20 @@
   .settings-update-release {
     @apply flex min-w-0 flex-col gap-3;
   }
-  .settings-update-notes summary {
-    @apply flex cursor-pointer flex-wrap items-center gap-3 p-5 text-label-sm;
+  .settings-update-notes summary,
+  .connector-add-integrations summary {
+    @apply flex cursor-pointer flex-wrap items-center gap-3 text-label-sm;
     list-style: none;
   }
-  .settings-update-notes summary::-webkit-details-marker {
+  .settings-update-notes summary {
+    @apply p-5;
+  }
+  .settings-update-notes summary::-webkit-details-marker,
+  .connector-add-integrations summary::-webkit-details-marker {
     display: none;
   }
-  .settings-update-notes summary::before {
+  .settings-update-notes summary::before,
+  .connector-add-integrations summary::before {
     content: "";
     width: 7px;
     height: 7px;
@@ -392,7 +384,8 @@
     transform: rotate(-45deg);
     margin-right: 2px;
   }
-  .settings-update-notes[open] summary::before {
+  .settings-update-notes[open] summary::before,
+  .connector-add-integrations[open] summary::before {
     transform: rotate(45deg);
   }
   .settings-update-release-version {
@@ -439,7 +432,7 @@
     @apply flex-wrap;
   }
   .settings-diagnostics-list {
-    @apply m-0 w-full list-none rounded-lg border border-line p-0;
+    @apply m-0 w-full list-none rounded-lg border border-card-edge bg-card p-0;
   }
   .settings-diagnostics-list > li {
     @apply px-3 py-2.5;
@@ -507,7 +500,7 @@
     @apply mt-3;
   }
   .settings-notice {
-    @apply space-y-3 rounded-lg border border-line p-4;
+    @apply space-y-3 rounded-lg border border-card-edge bg-card p-4;
   }
   .settings-page-status {
     @apply space-y-2;
@@ -577,7 +570,7 @@
     @apply text-body-xs text-muted;
   }
   .project-lifecycle-target {
-    @apply flex min-w-0 items-start gap-2 rounded-lg bg-raised p-3 text-label-sm;
+    @apply flex min-w-0 items-start gap-2 rounded-lg bg-tint p-3 text-label-sm;
   }
   .project-lifecycle-target > span:last-child {
     @apply min-w-0;
@@ -587,10 +580,10 @@
     @apply border-l border-strong pl-3 text-muted;
   }
   .project-lifecycle-danger {
-    color: var(--red-text);
+    color: var(--fg-danger);
   }
   .project-lifecycle-feedback {
-    @apply rounded-xl border border-line bg-panel p-3;
+    @apply rounded-xl border border-card-edge bg-card p-3;
   }
   .settings-lifecycle-feedback {
     @apply basis-full;
@@ -613,13 +606,13 @@
   }
   .settings-sync-group .segmented-control {
     @apply gap-1 p-1;
-    border-radius: 12px;
+    border-radius: var(--radius-md);
   }
   .settings-sync-group .segmented-control .ui-button {
     --control-height: 32px;
     --control-padding-x: 12px;
     --control-padding-y: 7px;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     color: var(--text-primary);
   }
   .settings-private-cloud {
@@ -642,16 +635,16 @@
     @apply space-y-5;
   }
   .settings-avatar {
-    @apply relative flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-full border border-line bg-selected text-heading-settings text-secondary;
+    @apply relative flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-full border border-edge bg-selected text-heading-settings text-secondary;
   }
   .settings-avatar > img {
     @apply h-[72px] w-[72px] rounded-full object-cover;
   }
   .settings-avatar-edit {
-    @apply absolute bottom-0 right-0 flex h-5 w-5 items-center justify-center rounded-full border border-line bg-raised;
+    @apply absolute bottom-0 right-0 flex h-5 w-5 items-center justify-center rounded-full border border-edge bg-panel;
   }
   .settings-copy-value {
-    @apply flex h-10 min-w-0 items-center gap-2.5 rounded-lg bg-raised pl-3 pr-1 text-body-sm text-secondary;
+    @apply flex h-10 min-w-0 items-center gap-2.5 rounded-lg bg-tint pl-3 pr-1 text-body-sm text-secondary;
     overflow-wrap: anywhere;
   }
   .settings-account-rows > h3 {
@@ -677,8 +670,8 @@
     --control-icon-container: 16px;
   }
   .settings-sign-out {
-    color: var(--red-text);
-    background: var(--red-surface);
+    color: var(--fg-danger);
+    background: var(--bg-danger-subtle);
   }
   .settings-service-setup {
     @apply w-full space-y-4;
@@ -719,8 +712,8 @@
   }
   .settings-device-label {
     @apply shrink-0 rounded-md px-[9px] text-label-badge;
-    color: var(--blue-text);
-    background: var(--blue-surface);
+    color: var(--fg-info);
+    background: var(--bg-info-subtle);
     display: inline-flex;
     align-items: center;
     height: 20px;
@@ -744,7 +737,7 @@
     font-variant-numeric: tabular-nums;
   }
   .settings-handoff-badge {
-    @apply inline-flex shrink-0 items-center rounded-md border border-line bg-raised px-2 text-label-badge text-secondary;
+    @apply inline-flex shrink-0 items-center rounded-md border border-edge bg-tint px-2 text-label-badge text-secondary;
     height: 20px;
   }
   .settings-handoff-status:empty {
@@ -755,7 +748,7 @@
     width: 42%;
     height: 14px;
     border-radius: var(--radius-detail);
-    background: var(--border-default);
+    background: var(--bg-tint);
   }
   .settings-handoff-skeleton-meta {
     display: block;
@@ -763,15 +756,15 @@
     height: 12px;
     margin-top: 6px;
     border-radius: var(--radius-detail);
-    background: var(--border-default);
+    background: var(--bg-tint);
   }
   .settings-handoff-skeleton-action {
     display: block;
     flex-shrink: 0;
     width: 64px;
     height: 28px;
-    border-radius: var(--radius-control);
-    background: var(--border-default);
+    border-radius: var(--radius-md);
+    background: var(--bg-tint);
   }
   .settings-member-row {
     @apply relative flex min-h-[72px] items-center gap-3 px-4 py-3.5;
@@ -781,7 +774,7 @@
     max-width: 875px;
   }
   .settings-member-avatar {
-    @apply flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[7px] bg-raised text-label-item text-secondary;
+    @apply flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[7px] bg-tint text-label-item text-secondary;
   }
   .settings-member-avatar img {
     @apply h-10 w-10 object-cover;
@@ -803,7 +796,7 @@
     @apply truncate;
   }
   .settings-member-role {
-    @apply inline-flex h-8 items-center rounded-lg border border-line px-3 text-label-xs text-foreground;
+    @apply inline-flex h-8 items-center rounded-lg border border-edge px-3 text-label-xs text-foreground;
   }
   .settings-member-controls {
     @apply flex shrink-0 items-center gap-2;
@@ -815,8 +808,8 @@
     @apply inline-flex min-w-[7.5rem] justify-end text-body-xs;
   }
   .settings-panel .settings-member-controls .permission-select-trigger {
-    background: var(--surface-secondary);
-    border: 1px solid var(--border-default);
+    background: var(--bg-tint);
+    border: 1px solid var(--border-edge);
   }
   .settings-add-member {
     background: var(--state-hover);
@@ -858,7 +851,7 @@
     @apply inline-flex min-h-8 items-center;
   }
   .settings-panel .permission-select-trigger {
-    @apply bg-raised;
+    @apply bg-tint;
     display: inline-flex;
     width: auto;
     min-height: 32px;
@@ -878,7 +871,7 @@
     @apply m-0;
   }
   .settings-panel .project-sharing-choices {
-    @apply flex flex-col gap-0 overflow-visible border border-line bg-transparent p-0;
+    @apply flex flex-col gap-0 overflow-visible border border-card-edge bg-card p-0;
     border-radius: var(--radius-list);
   }
   .settings-panel .project-sharing-choice--switch,
@@ -984,7 +977,7 @@
     overflow-wrap: anywhere;
   }
   .settings-invite {
-    @apply w-full resize-none rounded-lg bg-raised p-3 text-body-sm;
+    @apply w-full resize-none rounded-lg bg-tint p-3 text-body-sm;
   }
   .settings-panel p[role="alert"] {
     @apply text-foreground;
@@ -1037,7 +1030,7 @@
 @layer components {
   .settings-source-list > .settings-add-folder-row {
     @apply flex h-[60px] items-center px-2;
-    border-top: 1px solid var(--border-default);
+    border-top: 1px solid var(--border-subtle);
   }
   .settings-source-list .settings-add-folder {
     @apply m-0 justify-start gap-3 px-3 py-0 text-label-item text-muted;
@@ -1060,12 +1053,15 @@
     @apply border-t-0;
   }
   .connection-changes-region,
-  .connection-changes-region ~ .connector-card-section {
+  .connection-changes-region ~ .connector-card-section,
+  .hosted-connections-region,
+  .hosted-connections-region ~ .connector-card-section {
     @apply border-t border-line;
   }
   .connection-changes-rows,
   .connection-changes-list,
-  .connection-changes-effects {
+  .connection-changes-effects,
+  .hosted-connections-list {
     @apply m-0 list-none p-0;
   }
   .connection-changes-identity {
@@ -1096,7 +1092,7 @@
     overflow-wrap: anywhere;
   }
   .connection-changes-dialog .ui-modal-body p[role="alert"] {
-    color: var(--red-text);
+    color: var(--fg-danger);
   }
   .connection-changes-heading p {
     @apply mt-1;
@@ -1122,7 +1118,7 @@
     @apply text-label-xs;
   }
   .connection-changes-list {
-    @apply overflow-hidden rounded-xl bg-raised;
+    @apply overflow-hidden rounded-xl bg-tint;
   }
   .connection-changes-all {
     @apply m-0 min-h-6 flex-row;

@@ -2,7 +2,8 @@
   --index-cell-padding: 16px;
   width: 100%;
   table-layout: fixed;
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--border-card);
+  background: var(--bg-card);
   border-radius: var(--radius-surface);
   border-collapse: separate;
   border-spacing: 0;
@@ -54,7 +55,7 @@
   height: 44px;
   padding-block: 0;
   padding-inline: var(--index-cell-padding);
-  border-bottom: 1px solid var(--border-default);
+  border-bottom: 1px solid var(--border-subtle);
   vertical-align: middle;
   font-size: 12px;
   font-weight: var(--font-weight-regular);
@@ -68,7 +69,7 @@
   top: var(--index-head-bottom, 0px);
   height: 36px;
   overflow: visible;
-  background: var(--surface-secondary);
+  background: var(--bg-card);
   color: var(--text-tertiary);
 }
 
@@ -76,13 +77,13 @@
   content: "";
   position: absolute;
   inset: -1px 0 0;
-  border-top: 1px solid var(--border-default);
+  border-top: 1px solid var(--border-card);
   pointer-events: none;
 }
 
 .index-table thead th:first-child::before {
   left: -1px;
-  border-left: 1px solid var(--border-default);
+  border-left: 1px solid var(--border-card);
   border-top-left-radius: var(--radius-surface);
   box-shadow: calc(-1 * var(--radius-surface)) calc(-1 * var(--radius-surface))
     0 var(--surface-secondary);
@@ -90,7 +91,7 @@
 
 .index-table thead th:last-child::before {
   right: -1px;
-  border-right: 1px solid var(--border-default);
+  border-right: 1px solid var(--border-card);
   border-top-right-radius: var(--radius-surface);
   box-shadow: var(--radius-surface) calc(-1 * var(--radius-surface)) 0
     var(--surface-secondary);
@@ -198,7 +199,7 @@
 .index-table-fork {
   flex-shrink: 0;
   margin-left: -2px;
-  color: var(--blue-text);
+  color: var(--fg-info);
 }
 
 .index-table-repository-label {
@@ -285,18 +286,18 @@
 }
 
 .index-status-pill[data-tone="red"] {
-  background: var(--red-surface);
-  color: var(--red-text);
+  background: var(--bg-danger-subtle);
+  color: var(--fg-danger);
 }
 
 .index-status-pill[data-tone="amber"] {
-  background: var(--amber-surface);
-  color: var(--amber-text);
+  background: var(--bg-warning-subtle);
+  color: var(--fg-warning);
 }
 
 .index-status-pill[data-tone="blue"] {
-  background: var(--blue-surface);
-  color: var(--blue-text);
+  background: var(--bg-info-subtle);
+  color: var(--fg-info);
 }
 
 .index-table-actions {
@@ -357,7 +358,7 @@
   display: block;
   height: 8px;
   border-radius: var(--radius-detail);
-  background: var(--border-default);
+  background: var(--bg-tint);
 }
 
 .index-table-peek-loading > span:nth-child(2) {

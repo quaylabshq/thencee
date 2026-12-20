@@ -6,7 +6,7 @@
   width: 100%;
   height: 525px;
   overflow: hidden;
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--onboarding-radius-block);
   background: var(--surface-secondary);
 }
@@ -15,7 +15,16 @@
   flex-shrink: 0;
   align-items: center;
   padding: 14px 16px;
-  border-bottom: 1px solid var(--border-default);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.ob-agents > header[data-mcp-setup] {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+}
+.ob-agents__setup {
+  margin: 0;
+  color: var(--text-secondary);
 }
 .ob-agents h2 {
   margin: 0;
@@ -43,7 +52,10 @@
   justify-content: space-between;
   height: 77px;
   padding: 20px 16px;
-  border-top: 1px solid var(--border-default);
+  border-top: 1px solid var(--border-subtle);
+}
+.ob-agents__row:first-child {
+  border-top: 0;
 }
 .ob-agents__who {
   display: flex;
@@ -114,6 +126,7 @@
   color: var(--text-primary);
 }
 .ob-agents__button:focus-visible,
+.ob-agents__done:focus-visible,
 .ob-skip:focus-visible {
   outline: 2px solid var(--border-focus);
   outline-offset: 2px;
@@ -123,10 +136,10 @@
   height: 12px;
 }
 .ob-agents__done {
-  background: var(--green-surface);
+  background: var(--bg-success-subtle);
   line-height: var(--onboarding-small-line-height);
   letter-spacing: var(--onboarding-small-letter-spacing);
-  color: var(--green-text);
+  color: var(--fg-success);
 }
 .ob-agents__missing {
   flex-shrink: 0;
@@ -158,7 +171,7 @@
   line-height: var(--onboarding-body-line-height);
   letter-spacing: var(--onboarding-body-letter-spacing);
   font-weight: var(--font-weight-medium);
-  color: var(--onboarding-quiet-text);
+  color: var(--fg-muted);
   cursor: pointer;
 }
 .ob-skip:hover {
@@ -181,7 +194,7 @@
   gap: 14px;
   height: 130px;
   padding: 16px;
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-surface);
   background: var(--surface-secondary);
 }
@@ -240,7 +253,7 @@
   padding: 20px 16px;
 }
 .ob-prompts__list > li + li {
-  border-top: 1px solid var(--border-default);
+  border-top: 1px solid var(--border-subtle);
 }
 .ob-prompts__text {
   display: flex;
@@ -302,7 +315,7 @@
   height: 48px;
   margin-bottom: 18px;
   padding: 12px;
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-full);
 }
 .ob-chat__greeting img {
@@ -328,7 +341,7 @@
   width: 569px;
   height: 147px;
   padding: 20px 20px 16px;
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--onboarding-radius-panel);
   background: var(--surface-secondary);
 }
@@ -357,7 +370,7 @@
 .ob-chat__composer > p > span > b {
   width: 2px;
   height: 25px;
-  background: var(--brand-accent);
+  background: var(--bg-accent);
 }
 .ob-chat__composer > div {
   display: flex;
@@ -377,7 +390,7 @@
 .ob-chat__composer > div > span > i {
   width: 40px;
   height: 6px;
-  background: var(--border-default);
+  background: var(--bg-tint);
 }
 .ob-chat__composer > div > span > svg {
   width: 12px;

@@ -18,6 +18,8 @@ pub fn context(db: &Connection, project: &Value, cwd: &Path) -> Result<(String, 
     let (text, sources, _) = context_with_query(db, project, cwd, None, None)?;
     Ok((text, sources))
 }
+/// The context command's answer, which an assistant's tool call keeps in its
+/// session, so it holds no Only me memory.
 pub fn context_with_query(
     db: &Connection,
     project: &Value,
@@ -25,21 +27,29 @@ pub fn context_with_query(
     query: Option<&str>,
     delivered: Option<&Value>,
 ) -> Result<(String, Vec<Value>, Value)> {
-    let result = prepare_context(db, project, cwd, query, delivered, false, None)?;
+    let result = prepare_context(db, project, cwd, query, delivered, None)?;
     record_context_sources(db, project, &result.1)?;
     Ok(result)
 }
 
-/// `limit` caps the new text in bytes. An excerpt or note that doesn't fit
-/// is left out, isn't counted as seen and can arrive in a later delivery.
+/// A hook's prompt context. Only a prompt holds the account's Only me
+/// memories: shares, snapshots and handoffs strip a hook's context from a
+/// session, but keep a tool call's output.
+pub(crate) struct Prompt {
+    /// Whether the prompt resumes a native session.
+    pub(crate) resume: bool,
+    /// Caps the new text in bytes. An excerpt or note that doesn't fit is
+    /// left out, isn't counted as seen and can arrive in a later delivery.
+    pub(crate) limit: Option<usize>,
+}
+
 pub(crate) fn prepare_context(
     db: &Connection,
     project: &Value,
     cwd: &Path,
     query: Option<&str>,
     delivered: Option<&Value>,
-    native_resume: bool,
-    limit: Option<usize>,
+    prompt: Option<Prompt>,
 ) -> Result<(String, Vec<Value>, Value)> {
     crate::sources::validate(project)?;
     let root = Path::new(project["path"].as_str().ok_or("Connect a folder")?);
@@ -50,32 +60,44 @@ pub(crate) fn prepare_context(
         .cloned()
         .filter(Value::is_object)
         .unwrap_or(json!({}));
-    for entry in memory_context::select(db, project, cwd, query, native_resume)? {
+    let (resume, limit) = prompt
+        .as_ref()
+        .map_or((false, None), |prompt| (prompt.resume, prompt.limit));
+    for entry in memory_context::select(db, project, cwd, query, resume, prompt.is_some())? {
         let r = entry.resource;
         let resource_id = r["resourceId"].as_str().ok_or("Missing resource")?;
+        // An Only me memory has no file here, and as it isn't the team's, no
+        // shared session or handoff names it as a source.
+        let only_me = r["onlyMe"] == true;
         if fingerprints[resource_id].as_str() != Some(&entry.fingerprint) {
-            let path = if governed(project) {
-                root.join(".orka/memory/resources")
-                    .join(resource_id)
-                    .join("content.md")
+            let reference = if only_me {
+                crate::private_cloud::delivery::LABEL.to_owned()
             } else {
-                root.join(".orka/memory").join(packages::safe_relative(
-                    r["logicalPath"].as_str().ok_or("Missing memory path")?,
-                )?)
+                let path = if governed(project) {
+                    root.join(".orka/memory/resources")
+                        .join(resource_id)
+                        .join("content.md")
+                } else {
+                    root.join(".orka/memory").join(packages::safe_relative(
+                        r["logicalPath"].as_str().ok_or("Missing memory path")?,
+                    )?)
+                };
+                format!("Reference: {}", path.display())
             };
-            let block = format!(
-                "\n{}\nReference: {}\n{}\n",
+            let block = crate::session_redaction::quote_trailers(&format!(
+                "\n{}\n{reference}\n{}\n",
                 r["title"].as_str().unwrap_or("Knowledge"),
-                path.display(),
                 entry.text
-            );
+            ));
             if limit.is_some_and(|limit| text.len() + block.len() > limit) {
                 continue;
             }
             fingerprints[resource_id] = json!(entry.fingerprint);
             text.push_str(&block);
         }
-        sources.push(json!(resource_id));
+        if !only_me {
+            sources.push(json!(resource_id));
+        }
     }
     for r in db::rows(db, "SELECT value FROM resources WHERE project=?", &[&id])? {
         if !crate::sources::matches(project, &r) {
@@ -407,7 +429,7 @@ pub(crate) fn block_legacy_retry(db: &Connection, project: &Value) -> Result<()>
         return Ok(());
     }
     let id = project["id"].as_str().ok_or("Missing project")?;
-    db.execute("UPDATE outbox SET error='409: Legacy knowledge requires review in Orka before publication; original queued bytes and request ID preserved' WHERE project=? AND path NOT IN (?,?,?) AND NOT EXISTS(SELECT 1 FROM meta WHERE key='reviewed-memory-push:'||outbox.id) AND (error IS NULL OR error NOT IN (?,?,?)) AND json_extract(value,'$.resource.kind') IN ('memory','skill')",params![id,crate::global_skills::IMPORT_PATH,crate::selective_sharing::QUEUE_PATH,crate::context_sharing::QUEUE_PATH,crate::memory_upload_review::LOCAL_REVIEW,crate::memory_upload_review::CONTEXT_LIMIT,crate::selective_sharing::OWNER_DECISION_PENDING]).map_err(|e|e.to_string())?;
+    db.execute("UPDATE outbox SET error='409: Legacy knowledge requires review in the desktop app before publication; original queued bytes and request ID preserved' WHERE project=? AND path NOT IN (?,?,?) AND NOT EXISTS(SELECT 1 FROM meta WHERE key='reviewed-memory-push:'||outbox.id) AND (error IS NULL OR error NOT IN (?,?,?)) AND json_extract(value,'$.resource.kind') IN ('memory','skill')",params![id,crate::global_skills::IMPORT_PATH,crate::selective_sharing::QUEUE_PATH,crate::context_sharing::QUEUE_PATH,crate::memory_upload_review::LOCAL_REVIEW,crate::memory_upload_review::CONTEXT_LIMIT,crate::selective_sharing::OWNER_DECISION_PENDING]).map_err(|e|e.to_string())?;
     Ok(())
 }
 
@@ -620,7 +642,11 @@ fn reset_source(db: &Connection, project_id: &str, events: &Value, p: &Value) ->
     )?;
     for r in db::rows(
         db,
-        "SELECT value FROM resources WHERE project=?",
+        // An explicitly authorized installation can precede its first feed event.
+        "SELECT value FROM resources WHERE project=?1
+         UNION ALL SELECT json_extract(b.value,'$.base') FROM bindings b
+         WHERE b.project=?1 AND json_extract(b.value,'$.globalSkillInstalled')=1
+         AND NOT EXISTS(SELECT 1 FROM resources r WHERE r.id=b.id)",
         &[&project_id],
     )? {
         if !crate::sources::matches(p, &r) {
@@ -649,7 +675,27 @@ fn reset_source(db: &Connection, project_id: &str, events: &Value, p: &Value) ->
             preserve_queued(db, p, &queued, &b["paths"])?;
             db.execute("DELETE FROM outbox WHERE id=?",[queued["id"].as_str()]).map_err(|e|e.to_string())?;
         }
-        if let Some(paths) = b["paths"].as_array().filter(|_| available) {
+        let _skill_lock = (r["kind"] == "skill" && b["globalSkillPath"].is_string())
+            .then(crate::shared_skills::lock)
+            .transpose()?;
+        if r["kind"] == "skill" && b["globalSkillPath"].is_string() {
+            let mut binding = b.clone();
+            if b["globalSkillOwned"] == true {
+                if let Some(path) =
+                    crate::shared_skills::selected(&b, &r)?.filter(|path| path.exists())
+                {
+                    let files = json!(packages::directory(&path)?);
+                    let hash = indexer::manifest_hash(&files);
+                    if hash != indexer::local_manifest_hash("skill", &b["base"]["files"]) {
+                        let mut draft = r.clone();
+                        draft["files"] = files;
+                        capture(db, p, &draft, &json!([path]))?;
+                    }
+                    binding["guards"] = json!([hash]);
+                }
+            }
+            crate::shared_skills::remove(db, &r, &mut binding)?;
+        } else if let Some(paths) = b["paths"].as_array().filter(|_| available) {
             for raw in paths {
                 let path = Path::new(raw.as_str().ok_or("Invalid binding")?);
                 if !path.exists() {
@@ -977,11 +1023,11 @@ pub fn installation_binding(db: &Connection, r: &Value, p: &Value) -> Result<Val
     if b["paths"].is_null() {
         let root = Path::new(p["path"].as_str().ok_or("Connect a folder")?);
         b["paths"] = if r["kind"] == "skill" {
-            let name = packages::safe_relative(r["logicalPath"].as_str().ok_or("Missing path")?)?;
-            json!([
-                root.join(".agents/skills").join(&name),
-                root.join(".claude/skills").join(&name)
-            ])
+            if let Some(path) = crate::shared_skills::selected(&b, r)? {
+                json!([path])
+            } else {
+                json!(crate::shared_skills::project_paths(root, r)?)
+            }
         } else {
             json!([root.join(packages::safe_relative(
                 r["logicalPath"]
@@ -1019,7 +1065,10 @@ pub fn install_preview(db: &Connection, id: &str) -> Result<Value> {
     let mut first_existing = None;
     for raw in b["paths"].as_array().ok_or("Missing installation paths")? {
         let path = Path::new(raw.as_str().ok_or("Invalid installation path")?);
-        packages::safe_directory(root, path.parent().ok_or("Missing parent")?)?;
+        if r["kind"] != "skill" || crate::shared_skills::selected(&b, &r)?.as_deref() != Some(path)
+        {
+            packages::safe_directory(root, path.parent().ok_or("Missing parent")?)?;
+        }
         let exists = path.exists();
         let files = if !exists {
             vec![]
@@ -1094,9 +1143,12 @@ async fn submit_memory_suggestion(
     Ok(accepted)
 }
 pub async fn governance_command(action: String, input: Value) -> Result<Value> {
-    // This shared command forwards operations to older servers. Retired
-    // operations must stay unavailable even if such a server still accepts them.
-    if input["class"] == "env" || action == "replace-env" {
+    if !input["class"].is_null()
+        && !matches!(
+            input["class"].as_str(),
+            Some("instructions" | "memory" | "skill" | "plan" | "session")
+        )
+    {
         return Err("Unsupported resource category".into());
     }
     let _lock = if action == "reconcile-history" {
@@ -1183,7 +1235,11 @@ pub async fn governance_command(action: String, input: Value) -> Result<Value> {
             let scope=input["scope"].as_str().unwrap_or("");
             if !scope.is_empty() {packages::safe_relative(scope)?;}
             let mut r=json!({"resourceId":id,"kind":"memory","source":"shared","logicalPath":format!("knowledge/{id}.md"),"title":topic,"memory":{"topic":topic,"scope":scope,"provider":input["provider"].as_str().unwrap_or("manual"),"supersedes":input["supersedes"].as_array().cloned().unwrap_or_default()},"files":[{"path":"content.md","hash":db::blob(text.as_bytes())?,"size":text.len(),"executable":false}],"deleted":false});
-            if let Some(session)=input["sessionId"].as_str(){r["contextSources"]=crate::native::session_sources(&db,project_id,session)?;}
+            if let Some(session) = input["sessionId"].as_str() {
+                r["contextSources"] = crate::session_forks::derived_sources(
+                    &db, &p, input["provider"].as_str().unwrap_or("manual"), session,
+                )?;
+            }
             let candidate_key=json!({"project":project_id,"sourceId":p["sourceId"],"files":r["files"],"memory":r["memory"],"sessionSources":r["contextSources"],"exposedSources":db::get(&db,&crate::sources::meta_key(&p, "exposedSources")?)?});
             let stable=Uuid::new_v5(&Uuid::NAMESPACE_URL,candidate_key.to_string().as_bytes()).to_string();
             r["resourceId"]=json!(stable);r["logicalPath"]=json!(format!("knowledge/{stable}.md"));
@@ -1346,6 +1402,42 @@ pub async fn governance_command(action: String, input: Value) -> Result<Value> {
         }
         _=>{}
     }
+    let read_only = matches!(
+        action.as_str(),
+        "catalog"
+            | "resource"
+            | "requests"
+            | "request"
+            | "logs"
+            | "role-policy"
+            | "policy-operation"
+            | "migration-preview"
+            | "knowledge-roles-preview"
+    );
+    if !read_only
+        && !matches!(
+            action.as_str(),
+            "access"
+                | "activate"
+                | "decide"
+                | "inherit"
+                | "installation"
+                | "knowledge-role"
+                | "knowledge-roles-confirm"
+                | "leave-project"
+                | "member-role"
+                | "policy"
+                | "private-saving"
+                | "read-notification"
+                | "remove-member"
+                | "request-access"
+                | "save-role-policy"
+                | "submit"
+                | "transfer-ownership"
+        )
+    {
+        return Err("Unknown permissions action".into());
+    }
     let result = remote(&action, &input).await?;
     let current = db::open()?;
     if db::get(&current, "user")? != account || db::get(&current, "config")?["apiUrl"] != service {
@@ -1389,18 +1481,7 @@ pub async fn governance_command(action: String, input: Value) -> Result<Value> {
     if action == "private-saving" {
         set_private_saving(&db, project_id, result["privateSaving"] == true)?;
     }
-    if !matches!(
-        action.as_str(),
-        "catalog"
-            | "resource"
-            | "requests"
-            | "request"
-            | "logs"
-            | "role-policy"
-            | "policy-operation"
-            | "migration-preview"
-            | "knowledge-roles-preview"
-    ) {
+    if !read_only {
         SyncQueue::request(&db, project_id, Priority::User, "governance")?;
     }
     Ok(result)

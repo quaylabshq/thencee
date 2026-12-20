@@ -32,7 +32,7 @@ async function fixture(
 ) {
   await page.addInitScript(
     ({ rules, governed, removed, mode, review, defaultRoles }) => {
-      const legacyHistory = mode === "legacy-history";
+      const unsupportedRequestClass = mode === "unsupported-request-class";
       const roleBased = mode === "role-policy-skills";
       const isMember = mode === "member" || mode === "restricted" || roleBased;
       const instructions = mode === "instructions";
@@ -105,14 +105,14 @@ async function fixture(
         canReview: mode !== "request-viewer",
         unread: true,
       };
-      const historicalRequests = legacyHistory
+      const unsupportedRequests = unsupportedRequestClass
         ? [
             {
               ...request,
-              id: "historical-request",
+              id: "unsupported-request",
               type: "access",
-              requestedClass: "env",
-              title: "Historical access request",
+              requestedClass: "unsupported",
+              title: "Unsupported access request",
             },
           ]
         : [];
@@ -148,20 +148,7 @@ async function fixture(
             ...(mode === "names" ? { name: "Mira Shah" } : {}),
           },
         ],
-        memberRules:
-          mode === "mixed" || mode === "partial"
-            ? [
-                {
-                  userId: "member",
-                  class: "instructions",
-                  rule: {
-                    mode: "read",
-                    create: "hidden",
-                    canShare: false,
-                  } as ClassRule,
-                },
-              ]
-            : ([] as { userId: string; class: string; rule: ClassRule }[]),
+        memberRules: [] as { userId: string; class: string; rule: ClassRule }[],
         resourceRules: [
           {
             resourceId: "skill",
@@ -171,7 +158,7 @@ async function fixture(
         ],
         resourceCount: 1,
         requests: [
-          ...historicalRequests,
+          ...unsupportedRequests,
           ...(mode === "many"
             ? Array.from({ length: 12 }, (_, index) => ({
                 ...request,
@@ -250,7 +237,7 @@ async function fixture(
                 deviceId: "fixture",
                 background: true,
                 drafts: mode.startsWith("draft-") ? [localDraft] : [],
-                reviewRequests: [...historicalRequests, request],
+                reviewRequests: [...unsupportedRequests, request],
               };
             if (command === "sync_progress")
               return { user: "owner", progress: null };
@@ -293,40 +280,35 @@ async function fixture(
                                 action: "project.future_action",
                                 actorName: "Mira Shah",
                               },
+                              {
+                                id: "unsupported-log",
+                                at: "2026-10-19T00:00:00Z",
+                                action: "unknown.changed",
+                                actorName: "Unknown action actor",
+                              },
+                              {
+                                id: "unsupported-category-log",
+                                at: "2026-10-19T00:00:00Z",
+                                action: "permissions.updated",
+                                category: "unknown",
+                                actorName: "Unknown category actor",
+                              },
                             ]
                           : []),
                       ],
                       next: args.input?.before ? null : "older-logs",
                     };
                   return {
-                    items:
-                      legacyHistory && !args.input?.before
-                        ? [
-                            {
-                              id: "env-log",
-                              at: "2026-10-19T00:00:00Z",
-                              action: "env.replaced",
-                              actorName: "Owner",
-                            },
-                            {
-                              id: "env-policy-log",
-                              at: "2026-10-19T00:00:00Z",
-                              action: "permissions.updated",
-                              category: "env",
-                              actorName: "Owner",
-                            },
-                          ]
-                        : [
-                            {
-                              id: "1",
-                              at: "2026-10-19T00:00:00Z",
-                              action: "request.approved",
-                              actorName: "Saket Rao",
-                              subjectName: "Mira Shah",
-                            },
-                          ],
-                    next:
-                      legacyHistory && !args.input?.before ? "next-page" : null,
+                    items: [
+                      {
+                        id: "1",
+                        at: "2026-10-19T00:00:00Z",
+                        action: "request.approved",
+                        actorName: "Saket Rao",
+                        subjectName: "Mira Shah",
+                      },
+                    ],
+                    next: null,
                   };
                 case "catalog":
                   if (roleBased)
@@ -355,43 +337,6 @@ async function fixture(
                       ],
                     };
                   return catalog;
-                case "policy": {
-                  const input = args.input!;
-                  if (input.expectedPolicyRevision !== catalog.policyRevision)
-                    throw new Error(
-                      "Permissions changed; refresh and review again",
-                    );
-                  if (mode === "partial" && input.class === "memory")
-                    throw new Error("Permissions changed during save");
-                  if (input.userId) {
-                    const existing = catalog.memberRules.find(
-                      (item) =>
-                        item.class === input.class &&
-                        item.userId === input.userId,
-                    );
-                    if (existing) existing.rule = input.rule as ClassRule;
-                    else
-                      catalog.memberRules.push({
-                        userId: String(input.userId),
-                        class: String(input.class),
-                        rule: input.rule as ClassRule,
-                      });
-                  } else
-                    catalog.policy[input.class as keyof ProjectRules] =
-                      input.rule as ClassRule;
-                  catalog.policyRevision++;
-                  return { policyRevision: catalog.policyRevision };
-                }
-                case "inherit":
-                  catalog.memberRules = catalog.memberRules.filter(
-                    (item) =>
-                      !(
-                        item.userId === args.input!.userId &&
-                        item.class === args.input!.class
-                      ),
-                  );
-                  catalog.policyRevision++;
-                  return { policyRevision: catalog.policyRevision };
                 case "request-access":
                   return { status: "pending" };
                 case "draft":
@@ -578,7 +523,7 @@ test("a suggestion refused because the role changed says why", async ({
     (window as any).consumerRefusal = true;
   });
   await dialog
-    .getByRole("button", { name: "Send for approval", exact: true })
+    .getByRole("button", { name: "Request review", exact: true })
     .click();
   await expect(dialog.getByRole("alert")).toHaveText(
     "You’re a consumer in this project. You can read and post in the Inbox, but not publish.",
@@ -607,6 +552,8 @@ test("Settings Members opens activity logs, paginates, and returns to Members", 
   await expect
     .soft(logs.getByText("Mira Shah updated the project", { exact: true }))
     .toBeVisible();
+  await expect(logs).not.toContainText("Unknown action actor");
+  await expect(logs).not.toContainText("Unknown category actor");
   await logs
     .getByRole("button", { name: "View more logs", exact: true })
     .click();
@@ -717,27 +664,14 @@ test("a failed catalog read shows where it failed and not again on a revisit", a
   await expect(reviews(page).getByRole("alert")).toHaveCount(0);
 });
 
-test("historical encrypted sharing entries stay hidden in reviews and activity", async ({
+test("requests for unsupported categories stay out of Reviews", async ({
   page,
 }) => {
-  await fixture(page, true, false, "legacy-history");
+  await fixture(page, true, false, "unsupported-request-class");
   const pending = section(page, "To decide");
   await expect(pending).toHaveAccessibleName("To decide 1");
   await expect(rowButton(pending, "Sample skill")).toBeVisible();
-  await expect(rowButton(pending, "Historical access request")).toHaveCount(0);
-
-  await toMembers(page);
-  await page.getByRole("button", { name: "View logs", exact: true }).click();
-  const logs = page.getByRole("region", { name: "Activity logs", exact: true });
-  const more = logs.getByRole("button", {
-    name: "View more logs",
-    exact: true,
-  });
-  await expect(more).toBeVisible();
-  await expect(logs.getByRole("article")).toHaveCount(0);
-  await more.click();
-  await expect(logs).toContainText("Saket Rao approved Mira Shah's request");
-  await expect(logs.getByRole("article")).toHaveCount(1);
+  await expect(rowButton(pending, "Unsupported access request")).toHaveCount(0);
 });
 
 test("Reviews stays reachable from Settings and lists every request without paging", async ({
@@ -784,12 +718,6 @@ test("switching projects keeps Reviews open and returns to Settings Members", as
     await expect(
       rowButton(section(page, "To decide"), requestTitle),
     ).toBeVisible();
-    await expect(
-      screen.getByRole("button", {
-        name: "Default member permissions",
-        exact: true,
-      }),
-    ).toHaveCount(0);
   }
   await toMembers(page);
   await expect(
@@ -848,21 +776,26 @@ for (const publisher of [true, false]) {
     await expect(
       dialog.getByRole("heading", { name: "content.md", exact: true }),
     ).toBeVisible();
-    await expect(
-      dialog.getByRole("button", {
-        name: publisher ? "Publish update" : "Send for approval",
-        exact: true,
-      }),
-    ).toHaveClass(/ui-button--primary/);
+    const action = dialog.getByRole("button", {
+      name: publisher ? "Publish update" : "Request review",
+      exact: true,
+    });
+    const reviewNote =
+      "A publisher must approve this update before it’s shared.";
+    await expect(action).toHaveClass(/ui-button--primary/);
+    if (publisher) {
+      await expect(dialog.getByText(reviewNote, { exact: true })).toHaveCount(
+        0,
+      );
+    } else {
+      await expect(action).toHaveAccessibleDescription(reviewNote);
+      await expect(dialog.getByText(reviewNote, { exact: true })).toBeVisible();
+    }
     await expect(
       dialog.getByRole("button", { name: "Cancel", exact: true }),
     ).toHaveClass(/ui-button--tertiary/);
-    await dialog
-      .getByRole("button", {
-        name: publisher ? "Publish update" : "Send for approval",
-        exact: true,
-      })
-      .click();
+    await action.click();
+    await expect(dialog).toHaveCount(0);
     expect(await calls(page, "submit-draft")).toEqual([
       {
         projectId: "project",
@@ -1543,11 +1476,21 @@ test("instruction previews load directly, recover from failures, and require a f
     name: "Review local update",
     exact: true,
   });
-  await expect(dialog.getByRole("status")).toHaveText("Loading update…");
+  const status = dialog.getByRole("status");
+  await expect(status).toHaveText("Loading update…");
+  await expect(status).toHaveClass("sr-only");
+  const loading = dialog.locator(".loading-region");
+  const bar = loading.locator("[skullet-rect]").first();
+  await expect(bar).toBeVisible();
+  await expect
+    .poll(() => bar.evaluate((element) => element.getAnimations().length))
+    .toBeGreaterThan(0);
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeEnabled();
   await page.evaluate(() => (window as any).finishInstallPreview());
   await expect(dialog.getByRole("alert")).toContainText(
     "Could not prepare the comparison",
   );
+  await expect(loading).toHaveCount(0);
   await page.evaluate(() => {
     (window as any).holdInstallPreview = false;
     (window as any).installPreviewFailure = false;
@@ -1634,10 +1577,7 @@ test("legacy activation keeps the consequence visible and migration details avai
     {
       projectId: "project",
       expectedPolicyRevision: 0,
-      rules: {
-        ...defaultProjectRules,
-        env: { mode: "read", create: "suggest", canShare: false },
-      },
+      rules: defaultProjectRules,
     },
   ]);
   await expect(activation).toHaveCount(0);

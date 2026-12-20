@@ -13,6 +13,7 @@ import {
   FolderIcon,
   GitCompareIcon,
   GitForkIcon,
+  GlobeIcon,
   LinkIcon,
   RefreshCwIcon,
   Share2Icon,
@@ -34,6 +35,7 @@ import { QueryClientContext, useQuery } from "@tanstack/react-query";
 import { invoke } from "../platform/product-command.js";
 import { fileManagerAction } from "../platform/file-manager.js";
 import type {
+  HandoffSessionSelection,
   Project,
   ProjectResource,
   SessionSnapshotSelection,
@@ -60,6 +62,7 @@ import { sourcePath } from "../projects/project-sources.js";
 import { inactiveReason } from "../projects/project-inactive.js";
 import { isSnapshotSource, sourceName } from "../projects/source-label.js";
 import { skillReviewState } from "../skills/skill-review-state.js";
+import type { ResourceRow } from "./resource-catalog.js";
 import {
   sessionTool,
   useResourceActions,
@@ -69,19 +72,18 @@ import { QueuedUploadReview } from "../sharing/queued-upload-review.js";
 import { ArtifactLinkDialog } from "./artifact-link-dialog.js";
 import { BrowserHandoffDialog } from "../sharing/browser-handoff-dialog.js";
 import { PrivateCloudDialog } from "../sharing/private-cloud-dialog.js";
+import { ResourceShareDialog } from "../sharing/resource-share-dialog.js";
+import { useFeatureFlags } from "../platform/feature-flags.js";
 import { useWorkspaceScope } from "../platform/workspace-cache.js";
 import { isConsumer } from "../access/knowledge-roles.js";
-import {
-  fileSize,
-  ShareDialog,
-  type ShareDialogContext,
-} from "../sharing/share-dialog.js";
+import { fileSize, type ShareDialogContext } from "../sharing/share-dialog.js";
 
 export { fileSize };
 
 type ResourceRequest =
   | "share"
   | "delete"
+  | "move-to-global"
   | "launch"
   | "retry-upload"
   | "public-link"
@@ -95,6 +97,7 @@ interface ResourceMenuContextValue {
   browserHandoffOrigin: string | null;
   privateCloud: boolean;
   teamCompactSessions: boolean;
+  privateDefaultProject?: string;
   sharedArtifact: (resource: ProjectResource) => ProjectResource | undefined;
   act: Run;
   onOpen: (resource: ProjectResource, compare?: ResourceComparison) => void;
@@ -104,12 +107,14 @@ interface ResourceMenuContextValue {
   onError: (message: string) => void;
   onRefresh: () => Promise<Snapshot | undefined>;
   isCurrent: (resource: ProjectResource) => boolean;
+  hasSession: (resource: ProjectResource) => boolean;
   request: (
     kind: ResourceRequest,
     resource: ProjectResource,
     options?: {
       uploadId?: string;
       sessionSelection?: SessionSnapshotSelection | null;
+      handoffSelection?: HandoffSessionSelection | null;
       returnFocus?: () => HTMLElement | null;
     },
   ) => void;
@@ -121,6 +126,26 @@ const ResourceMenuContext = createContext<ResourceMenuContextValue | null>(
 );
 const isSnapshotSession = (resource: ProjectResource) =>
   resource.kind === "session" && isSnapshotSource(resource.source);
+
+function canDefaultToOnlyMe(
+  privateCloud: boolean,
+  account: string | null,
+  project: Project | undefined,
+  resource: ProjectResource,
+) {
+  return (
+    privateCloud &&
+    Boolean(
+      account &&
+      project &&
+      project.privateSaving !== false &&
+      resource.owner === account &&
+      resource.local &&
+      !resource.deleted &&
+      !resource.oversizedLocalSession,
+    )
+  );
+}
 
 // A Pi, OpenCode or Antigravity session row exposes Orka's private copy of the
 // live session, not the shared snapshot. Later private turns must not
@@ -180,20 +205,24 @@ export function canDeleteSharedResource(
 
 export function ResourceMenuProvider({
   resources,
+  projectId,
   onOpenHandoffs,
   children,
   ...props
 }: Omit<
   ResourceMenuContextValue,
   | "isCurrent"
+  | "hasSession"
   | "request"
   | "reviewUpload"
   | "sharedArtifact"
   | "browserHandoffOrigin"
   | "privateCloud"
   | "teamCompactSessions"
+  | "privateDefaultProject"
 > & {
   resources: ProjectResource[];
+  projectId?: string;
   onOpenHandoffs?: () => void;
   children: React.ReactNode;
 }) {
@@ -277,6 +306,10 @@ export function ResourceMenuProvider({
     capabilities?.account === account && capabilities?.service === service
       ? capabilities
       : null;
+  const { default_sharing_policy: sharingPolicy } = useFeatureFlags(
+    { accountId: account, serviceOrigin: service, projectId },
+    Boolean(projectId && currentCapabilities?.privateCloud),
+  );
   const publicLinkOrigin = cloud
     ? (currentCapabilities?.publicLinkOrigin ?? null)
     : null;
@@ -312,6 +345,7 @@ export function ResourceMenuProvider({
         kind: Exclude<ResourceRequest, "retry-upload">;
         resource: ProjectResource;
         sessionSelection?: SessionSnapshotSelection | null;
+        handoffSelection?: HandoffSessionSelection | null;
         returnFocus?: () => HTMLElement | null;
         scope: string;
       }
@@ -339,30 +373,43 @@ export function ResourceMenuProvider({
     currentResources.current.some(
       (item) => !item.deleted && identity(item) === identity(resource),
     );
-  const hasHandoffSession = (resource: ProjectResource) =>
-    !resource.oversizedLocalSession &&
+  const hasSession = (resource: ProjectResource) =>
+    resource.kind === "session" &&
     active.current &&
     scope.current === props.scope &&
     currentResources.current.some(
       (item) =>
         !item.deleted &&
-        !item.oversizedLocalSession &&
+        item.kind === "session" &&
         item.projectId === resource.projectId &&
-        item.resourceId === resource.resourceId,
+        item.resourceId === resource.resourceId &&
+        item.sourceId === resource.sourceId &&
+        item.source === resource.source &&
+        item.owner === resource.owner &&
+        item.access?.mode === resource.access?.mode &&
+        item.access?.create === resource.access?.create,
     );
   const context: ResourceMenuContextValue = {
     ...props,
     browserHandoffOrigin,
     privateCloud: currentCapabilities?.privateCloud ?? false,
     teamCompactSessions: currentCapabilities?.teamCompactSessions ?? false,
+    privateDefaultProject:
+      sharingPolicy === "treatment" ? projectId : undefined,
     isCurrent,
+    hasSession,
     sharedArtifact,
     request: (kind, resource, options) => {
+      const sessionAction =
+        kind === "browser-handoff" ||
+        (resource.kind === "session" &&
+          (kind === "share" || kind === "launch"));
       if (
+        (sessionAction ? !hasSession(resource) : !isCurrent(resource)) ||
         (kind === "share" && resource.oversizedLocalSession) ||
-        (kind === "browser-handoff"
-          ? !hasHandoffSession(resource)
-          : !isCurrent(resource))
+        (kind === "browser-handoff" &&
+          resource.oversizedLocalSession &&
+          !options?.handoffSelection?.localContentRevision)
       )
         return;
       const upload = props.state.outbox.find(
@@ -384,6 +431,7 @@ export function ResourceMenuProvider({
           resource,
           scope: props.scope,
           sessionSelection: options?.sessionSelection,
+          handoffSelection: options?.handoffSelection,
           returnFocus: options?.returnFocus,
         });
     },
@@ -458,16 +506,16 @@ export function ResourceMenuProvider({
             resource={request.resource}
             accountId={account}
             serviceOrigin={service}
-            sessionSelection={request.sessionSelection ?? undefined}
+            sessionSelection={request.handoffSelection ?? undefined}
             linkOrigin={browserHandoffOrigin}
             supportsSkills={currentCapabilities?.browserHandoffSkills ?? false}
             project={handoffProject}
-            stale={!hasHandoffSession(request.resource)}
+            stale={!hasSession(request.resource)}
             onConversationStale={markConversationStale}
             onOpenHandoffs={onOpenHandoffs}
             onClose={() => setRequest(null)}
             onCloseAutoFocus={(event) =>
-              restoreHandoffFocus(
+              restoreResourceFocus(
                 event,
                 request.resource.resourceId,
                 request.returnFocus,
@@ -493,10 +541,18 @@ export function ResourceMenuProvider({
             }
           />
         ) : request.kind === "share" ? (
-          <ShareDialog
+          <ResourceShareDialog
             key={`${props.scope}:share:${identity(request.resource)}`}
             resource={request.resource}
             context={context}
+            canSavePrivately={canDefaultToOnlyMe(
+              context.privateCloud,
+              account,
+              props.state.projects.find(
+                (project) => project.id === request.resource.projectId,
+              ),
+              request.resource,
+            )}
             onClose={() => setRequest(null)}
             onCloseAutoFocus={(event) =>
               restoreResourceFocus(event, request.resource.resourceId)
@@ -505,6 +561,8 @@ export function ResourceMenuProvider({
         ) : (
           <ResourceCommandDialog
             key={`${props.scope}:${request.kind}:${identity(request.resource)}`}
+            action={request.kind}
+            returnFocus={request.returnFocus}
             resource={request.resource}
             context={context}
             onClose={() => setRequest(null)}
@@ -525,7 +583,7 @@ export function useBrowserHandoff() {
     available,
     open: (
       resource: ProjectResource,
-      sessionSelection?: SessionSnapshotSelection,
+      handoffSelection?: HandoffSessionSelection,
       returnFocus?: () => HTMLElement | null,
     ) => {
       if (
@@ -534,7 +592,7 @@ export function useBrowserHandoff() {
         !resource.deleted
       )
         context.request("browser-handoff", resource, {
-          sessionSelection,
+          handoffSelection,
           returnFocus,
         });
     },
@@ -646,14 +704,16 @@ function ResourceMenuTarget({
   sessionSelection,
   handoffSelection = sessionSelection,
   extraActions = [],
+  flat = false,
   returnFocus,
   children,
 }: {
   resource: ProjectResource;
   file?: string;
   sessionSelection?: SessionSnapshotSelection | null;
-  handoffSelection?: SessionSnapshotSelection | null;
+  handoffSelection?: HandoffSessionSelection | null;
   extraActions?: ItemMenuAction[];
+  flat?: boolean;
   returnFocus?: () => HTMLElement | null;
   children: (actions: ItemMenuAction[]) => React.ReactNode;
 }) {
@@ -706,6 +766,7 @@ function ResourceMenuTarget({
       entry.project === resource.projectId &&
       entry.resourceId === resource.resourceId,
   );
+  const secondary: ItemMenuAction[] = [];
   const items: ItemMenuAction[] = [
     {
       id: "open",
@@ -725,7 +786,16 @@ function ResourceMenuTarget({
     items.push({
       id: "share",
       icon: UploadIcon,
-      label: "Share with team…",
+      label:
+        context.privateDefaultProject === resource.projectId &&
+        canDefaultToOnlyMe(
+          context.privateCloud,
+          context.state.user,
+          project,
+          resource,
+        )
+          ? "Share…"
+          : "Share with team…",
       disabled: context.busy || !connected,
       reason: !connected
         ? "Connect this repository on this Mac first"
@@ -777,6 +847,22 @@ function ResourceMenuTarget({
         : undefined,
       onSelect: () => void actions.openEditor(selectedFile),
     });
+    if (
+      connected &&
+      shared &&
+      resource.kind === "skill" &&
+      resource.canMoveToGlobal === true &&
+      !resource.deleted &&
+      !resource.localChanges
+    )
+      (flat ? items : secondary).push({
+        id: "move-to-global",
+        icon: GlobeIcon,
+        label: "Move to global…",
+        disabled: context.busy,
+        onSelect: () =>
+          context.request("move-to-global", resource, { returnFocus }),
+      });
     items.push({
       id: "content",
       icon: CopyIcon,
@@ -830,7 +916,6 @@ function ResourceMenuTarget({
       disabled: context.busy,
       onSelect: () => context.request("public-link", resource),
     });
-  const secondary: ItemMenuAction[] = [];
   if (connected && !oversized) {
     secondary.push({
       id: "reveal",
@@ -912,7 +997,7 @@ function ResourceMenuTarget({
     });
   if (
     resource.kind === "session" &&
-    !oversized &&
+    (!oversized || Boolean(handoffSelection?.localContentRevision)) &&
     !resource.deleted &&
     handoffSelection !== null &&
     context.browserHandoffOrigin
@@ -924,7 +1009,7 @@ function ResourceMenuTarget({
       disabled: context.busy,
       onSelect: () =>
         context.request("browser-handoff", resource, {
-          sessionSelection: handoffSelection,
+          handoffSelection,
           returnFocus,
         }),
     });
@@ -958,6 +1043,7 @@ function ResourceMenuTarget({
       "browser-handoff",
       "public-link",
       "delete",
+      "move-to-global",
       "review-incoming",
       "review-upload",
       "review-outgoing",
@@ -998,6 +1084,7 @@ const flatten = (actions: ItemMenuAction[]) =>
 
 export function ResourceItemMenu({
   resource,
+  statusOf,
   file,
   sessionSelection,
   handoffSelection,
@@ -1006,10 +1093,11 @@ export function ResourceItemMenu({
   onOpenChange,
   children,
 }: {
-  resource: ProjectResource;
+  resource: ResourceRow;
+  statusOf?: (resource: ProjectResource) => { label: string } | null;
   file?: string;
   sessionSelection?: SessionSnapshotSelection | null;
-  handoffSelection?: SessionSnapshotSelection | null;
+  handoffSelection?: HandoffSessionSelection | null;
   extraActions?: ItemMenuAction[];
   flat?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -1017,6 +1105,32 @@ export function ResourceItemMenu({
 }) {
   const context = useContext(ResourceMenuContext);
   if (!context) return children([]);
+  const menu = (actions: ItemMenuAction[]) => (
+    <ItemContextMenu
+      actions={actions}
+      label={`${resource.kind} actions`}
+      onOpenChange={onOpenChange}
+    >
+      {children(actions)}
+    </ItemContextMenu>
+  );
+  if (resource.skillCopies) {
+    return menu(
+      resource.skillCopies.map((copy) => ({
+        id: copy.resourceId,
+        label: [copy.repositoryName, statusOf?.(copy)?.label]
+          .filter(Boolean)
+          .join(" · "),
+        icon: FolderIcon,
+        onSelect: () => {},
+        renderChildren: (render) => (
+          <ResourceMenuTarget resource={copy} flat>
+            {(actions) => render(flatten(actions))}
+          </ResourceMenuTarget>
+        ),
+      })),
+    );
+  }
   return (
     <ResourceMenuTarget
       resource={resource}
@@ -1024,19 +1138,9 @@ export function ResourceItemMenu({
       sessionSelection={sessionSelection}
       handoffSelection={handoffSelection}
       extraActions={extraActions}
+      flat={flat}
     >
-      {(nested) => {
-        const actions = flat ? flatten(nested) : nested;
-        return (
-          <ItemContextMenu
-            actions={actions}
-            label={`${resource.kind} actions`}
-            onOpenChange={onOpenChange}
-          >
-            {children(actions)}
-          </ItemContextMenu>
-        );
-      }}
+      {(nested) => menu(flat ? flatten(nested) : nested)}
     </ResourceMenuTarget>
   );
 }
@@ -1052,7 +1156,7 @@ export function ResourceMenuButton({
   resource: ProjectResource;
   file?: string;
   sessionSelection?: SessionSnapshotSelection | null;
-  handoffSelection?: SessionSnapshotSelection | null;
+  handoffSelection?: HandoffSessionSelection | null;
   extraActions?: ItemMenuAction[];
   label?: string;
 }) {
@@ -1080,7 +1184,7 @@ export function ResourceMenuButton({
   );
 }
 
-function restoreHandoffFocus(
+function restoreResourceFocus(
   event: Event,
   resourceId: string,
   returnFocus?: () => HTMLElement | null,
@@ -1091,13 +1195,9 @@ function restoreHandoffFocus(
     opener.focus();
     return;
   }
-  restoreResourceFocus(event, resourceId);
-}
-
-function restoreResourceFocus(event: Event, resourceId: string) {
   if (typeof globalThis.CSS?.escape !== "function") return;
   const target = document.querySelector<HTMLElement>(
-    `button[data-resource-id="${globalThis.CSS.escape(resourceId)}"]`,
+    `button[data-resource-id="${globalThis.CSS.escape(resourceId)}"], button[data-skill-copies~="${globalThis.CSS.escape(resourceId)}"]`,
   );
   if (!target) return;
   event.preventDefault();
@@ -1122,7 +1222,7 @@ function SessionLaunchDialog({
   const project = context.state.projects.find(
     (item) => item.id === resource.projectId,
   );
-  const stale = !context.isCurrent(resource) || !project;
+  const stale = !context.hasSession(resource) || !project;
   const actions = useResourceActions({
     act: context.act,
     resource,
@@ -1151,6 +1251,7 @@ function SessionLaunchDialog({
             project={project}
             scope={context.scope}
             busy={context.busy || stale}
+            resumeStale={!context.isCurrent(resource)}
             actions={actions}
             sessionSelection={sessionSelection}
             onError={context.onError}
@@ -1179,29 +1280,62 @@ interface CommandPreview {
   files?: { path: string; size: number }[];
   totalBytes?: number;
   paths?: string[];
+  globalPath?: string;
+}
+
+function CommandPaths({ label, paths }: { label: string; paths: string[] }) {
+  return (
+    <section className="resource-command-paths" aria-label={label}>
+      <h3>{label}</h3>
+      <ul tabIndex={0}>
+        {paths.map((path) => (
+          <li key={path}>{path}</li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 function ResourceCommandDialog({
+  action,
+  returnFocus,
   resource,
   context,
   onClose,
 }: {
+  action: "delete" | "move-to-global";
+  returnFocus?: () => HTMLElement | null;
   resource: ProjectResource;
   context: ResourceMenuContextValue;
   onClose: () => void;
 }) {
+  const moving = action === "move-to-global";
+  const skill = resource.kind === "skill";
   const project = context.state.projects.find(
     (item) => item.id === resource.projectId,
   );
   const [preview, setPreview] = useState<CommandPreview | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<{ reviewHeight?: number } | null>(
+    null,
+  );
+  const busy = pending !== null;
   const [progress, setProgress] = useState<SyncProgress | null>(null);
   const [attempt, setAttempt] = useState(0);
   const active = useRef(true);
   const workspace = useRef<HTMLDivElement>(null);
-  const stale = !context.isCurrent(resource) || !project;
+  const stale =
+    !context.isCurrent(resource) ||
+    !project ||
+    (moving &&
+      (!sourcePath(project, resource.sourceId) ||
+        !context.state.resources.some(
+          (item) =>
+            item.projectId === resource.projectId &&
+            item.resourceId === resource.resourceId &&
+            item.canMoveToGlobal,
+        )));
   const current = useRef(true);
   current.current = !stale;
   const input = {
@@ -1228,12 +1362,16 @@ function ResourceCommandDialog({
     setLoading(true);
     setError("");
     setPreview(null);
-    setProgress({ label: "Preparing deletion for review…" });
+    setProgress({
+      label: moving
+        ? "Checking skill files…"
+        : "Preparing deletion for review…",
+    });
     const onProgress = new Channel<SyncProgress>((value) => {
       if (!canceled && active.current && current.current) setProgress(value);
     });
     void invoke<CommandPreview>("resource_command", {
-      action: "preview-delete",
+      action: moving ? "preview-move-to-global" : "preview-delete",
       input: { accountId, serviceOrigin, projectId, resourceId },
       onProgress,
     })
@@ -1252,49 +1390,71 @@ function ResourceCommandDialog({
     return () => {
       canceled = true;
     };
-  }, [attempt, accountId, serviceOrigin, projectId, resourceId]);
+  }, [attempt, moving, accountId, serviceOrigin, projectId, resourceId]);
   const submit = async () => {
     if (busy || !preview || stale) return;
     const record = productAction();
-    setBusy(true);
+    setPending({
+      reviewHeight: skill ? workspace.current?.clientHeight : undefined,
+    });
     setError("");
-    setProgress({ label: "Confirming shared deletion…" });
+    setProgress({
+      label: moving
+        ? "Staging removals in Git…"
+        : "Confirming shared deletion…",
+    });
     let finished = false;
     const onProgress = new Channel<SyncProgress>((value) => {
       if (!finished && active.current && current.current) setProgress(value);
     });
     try {
       const result = await invoke<{ status: string }>("resource_command", {
-        action: "delete",
+        action,
         input: { ...input, previewToken: preview.previewToken },
         onProgress,
       });
-      if (result.status === "deleted") record("resource_deleted");
+      if (!moving && result.status === "deleted") record("resource_deleted");
       if (!active.current) return;
-      if (result.status !== "deleted") {
+      if (result.status !== (moving ? "moved" : "deleted")) {
+        if (moving) setPreview(null);
         setError(
-          "The item changed before it could be deleted. Review the latest version and try again.",
+          moving
+            ? "The skill changed. Review the latest version and try again."
+            : "The item changed before it could be deleted. Review the latest version and try again.",
         );
         return;
       }
       context.onNotice(
-        isSnapshotSession(resource)
-          ? `Snapshot removed from shared history. The ${sourceName(resource.source)} ${resource.source === "antigravity" ? "conversation" : "session"} on its Mac is unchanged.`
-          : "Shared item deleted. Local copies follow sync and review rules.",
+        moving
+          ? "Using the global skill. Review and commit the staged removals in Git."
+          : isSnapshotSession(resource)
+            ? `Snapshot removed from shared history. The ${sourceName(resource.source)} ${resource.source === "antigravity" ? "conversation" : "session"} on its Mac is unchanged.`
+            : "Shared item deleted. Local copies follow sync and review rules.",
       );
       finished = true;
       setProgress({ label: "Refreshing project…" });
       await context.onRefresh();
       if (active.current) onClose();
     } catch (failure) {
-      if (active.current) setError(String(failure));
+      if (active.current) {
+        if (moving) setPreview(null);
+        setError(String(failure));
+      }
     } finally {
       finished = true;
-      if (active.current) setBusy(false);
+      if (active.current) setPending(null);
     }
   };
-  const title =
-    resource.kind === "session"
+  const confirmLabel = moving ? "Move to global" : "Confirm deletion";
+  const itemTitle = [
+    preview?.title ?? resource.title,
+    skill && resource.repositoryName,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const title = moving
+    ? "Move to global"
+    : resource.kind === "session"
       ? "Remove from history"
       : `Delete shared ${resource.kind}`;
   const total = progress?.total;
@@ -1313,14 +1473,18 @@ function ResourceCommandDialog({
   return (
     <Modal
       title={title}
-      size="compact"
+      size={skill ? "default" : "compact"}
       closeDisabled={busy}
       onClose={() => {
         if (!busy) onClose();
       }}
-      className="resource-command-dialog"
+      className={
+        skill
+          ? "resource-command-dialog skill-command-dialog"
+          : "resource-command-dialog"
+      }
       onCloseAutoFocus={(event) =>
-        restoreResourceFocus(event, resource.resourceId)
+        restoreResourceFocus(event, resource.resourceId, returnFocus)
       }
       footer={
         <>
@@ -1344,14 +1508,19 @@ function ResourceCommandDialog({
           </Button>
           <Button
             size="sm"
-            className="resource-command-confirm management-danger"
+            variant={moving ? "primary" : "secondary"}
+            className={
+              moving
+                ? "resource-command-confirm"
+                : "resource-command-confirm management-danger"
+            }
             disabled={busy || context.busy || loading || !preview || stale}
             onClick={() => void submit()}
           >
             <span className="resource-command-button-size" aria-hidden="true">
-              Confirm deletion
+              {confirmLabel}
             </span>
-            <span>{busy ? "Working…" : "Confirm deletion"}</span>
+            <span>{busy ? "Working…" : confirmLabel}</span>
           </Button>
         </>
       }
@@ -1360,13 +1529,13 @@ function ResourceCommandDialog({
         <Icon icon={FileIcon} size="sm" variant="secondary" />
         <div>
           <span className="resource-command-kind">{resource.kind}</span>
-          <p title={preview?.title ?? resource.title}>
-            {preview?.title ?? resource.title}
-          </p>
+          <p title={itemTitle}>{itemTitle}</p>
         </div>
       </section>
       <div
         className="resource-command-workspace"
+        data-preparing={skill && loading ? action : undefined}
+        style={{ flexBasis: pending?.reviewHeight }}
         ref={workspace}
         role="region"
         aria-label="Review details"
@@ -1474,17 +1643,18 @@ function ResourceCommandDialog({
               </section>
             )}
             {!!preview?.paths?.length && (
-              <section
-                className="resource-command-paths"
-                aria-label="Local copies affected"
-              >
-                <h3>Local copies affected</h3>
-                <ul tabIndex={0}>
-                  {preview.paths.map((path) => (
-                    <li key={path}>{path}</li>
-                  ))}
-                </ul>
-              </section>
+              <CommandPaths
+                label={
+                  moving ? "Project folders to remove" : "Local copies affected"
+                }
+                paths={preview.paths}
+              />
+            )}
+            {moving && preview?.globalPath && (
+              <CommandPaths
+                label="Global folder to keep"
+                paths={[preview.globalPath]}
+              />
             )}
           </>
         )}

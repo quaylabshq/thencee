@@ -4,20 +4,22 @@ use crate::db::Result;
 use crate::local_resources::OversizedTranscriptSource;
 use crate::scan_cache::FileStamp;
 use crate::{history, pi_sessions, session_redaction::SessionRedactor, session_translation};
+use orka_sync::session_lines::{self, Line};
 use serde_json::Value;
 use std::borrow::Cow;
 use std::fs::File;
-use std::io::{BufRead, BufReader};
+use std::io::BufReader;
 #[cfg(not(unix))]
 use std::io::{Read, Seek, SeekFrom};
 #[cfg(unix)]
 use std::os::unix::fs::FileExt;
 use std::path::PathBuf;
 
-const MAX_RECORD_BYTES: usize = 16 * 1024 * 1024;
+#[cfg(test)]
+use orka_sync::session_lines::MAX_RECORD_BYTES;
 const MAX_MESSAGE_LOCATIONS: usize = 1_000_000;
 const MAX_PI_BRANCH_ID_BYTES: usize = 16 * 1024 * 1024;
-const OMITTED_RECORD: &str = "\n[One native record exceeds Orka’s 16 MB preview limit.]\n\n";
+const OMITTED_RECORD: &str = "\n[One native record exceeds Thencee’s 16 MB preview limit.]\n\n";
 
 #[derive(Clone, Copy)]
 struct Location {
@@ -48,6 +50,7 @@ pub(super) struct OriginalTranscript {
     turn: PendingTurn<Location>,
     messages: Vec<(u64, Location)>,
     total: u64,
+    incomplete: bool,
     eof: bool,
 }
 
@@ -74,6 +77,7 @@ impl OriginalTranscript {
             turn: PendingTurn::new(),
             messages: Vec::new(),
             total: 0,
+            incomplete: false,
             eof: false,
         })
     }
@@ -81,6 +85,51 @@ impl OriginalTranscript {
     pub(super) fn revision(&self) -> String {
         let identity = serde_json::json!([self.native_id, self.stamp]);
         crate::db::digest(identity.to_string().as_bytes())
+    }
+
+    pub(super) fn handoff_turns(mut self) -> Result<Vec<crate::handoffs::Turn>> {
+        use crate::{handoffs, session_presentation};
+
+        self.validate()?;
+        while !self.eof {
+            self.scan(&|| Ok(()))?;
+        }
+        if self.incomplete {
+            return Err("The session ends with an incomplete record. Wait for it to finish writing and preview again.".into());
+        }
+        if self
+            .messages
+            .iter()
+            .any(|(_, location)| location.source_length == 0)
+        {
+            return Err("A record is too large to check for conversation text. Open the original session in its assistant.".into());
+        }
+        let mut turns = Vec::new();
+        let mut bytes = 0;
+        for index in 0..self.messages.len() {
+            let (_, location) = self.messages[index];
+            let record = self.read_record_at(location.source_offset, location.source_length)?;
+            let Some((role, text)) = format_record(record)
+                .and_then(|(message, _)| session_presentation::readable(message))
+            else {
+                continue;
+            };
+            let turn = handoffs::Turn {
+                role,
+                text,
+                tools: Vec::new(),
+            };
+            bytes += serde_json::to_vec(&turn)
+                .map_err(|error| error.to_string())?
+                .len()
+                + 1;
+            if bytes > handoffs::PAYLOAD_LIMIT {
+                return Err("This conversation is too large for a browser handoff.".into());
+            }
+            turns.push(turn);
+        }
+        self.validate()?;
+        Ok(turns)
     }
 
     fn validate(&self) -> Result<()> {
@@ -293,7 +342,7 @@ impl OriginalTranscript {
             let (id, parent) = pi_sessions::branch_entry(&record)?;
             id_bytes += id.len();
             if id_bytes > MAX_PI_BRANCH_ID_BYTES || index.len() >= MAX_MESSAGE_LOCATIONS {
-                return Err("This Pi branch has too many entries to preview in Orka. Open the original session in Pi.".into());
+                return Err("This Pi branch has too many entries to preview in Thencee. Open the original session in Pi.".into());
             }
             let source_length = self.line.len() as u32;
             index.add(
@@ -327,32 +376,21 @@ impl OriginalTranscript {
     }
 
     fn next_line(&mut self, check_cancelled: &impl Fn() -> Result<()>) -> Result<Option<bool>> {
-        self.line.clear();
-        let mut omitted = false;
-        while self.source_offset < self.stamp.length {
-            check_cancelled()?;
-            let chunk = self.input.fill_buf().map_err(|error| error.to_string())?;
-            let remaining = self.stamp.length - self.source_offset;
-            let chunk = &chunk[..(chunk.len() as u64).min(remaining) as usize];
-            if chunk.is_empty() {
-                return Err(SNAPSHOT_INVALIDATED.into());
+        match session_lines::next_line(
+            &mut self.input,
+            &mut self.line,
+            &mut self.source_offset,
+            self.stamp.length,
+            check_cancelled,
+        )? {
+            Line::Record => Ok(Some(false)),
+            Line::Oversized => Ok(Some(true)),
+            Line::Incomplete => {
+                self.incomplete = true;
+                Ok(None)
             }
-            let newline = memchr::memchr(b'\n', chunk);
-            let length = newline.map_or(chunk.len(), |index| index + 1);
-            if !omitted && self.line.len() + length <= MAX_RECORD_BYTES {
-                self.line.extend_from_slice(&chunk[..length]);
-            } else {
-                omitted = true;
-                self.line.clear();
-            }
-            self.input.consume(length);
-            self.source_offset += length as u64;
-            if newline.is_some() {
-                return Ok(Some(omitted));
-            }
+            Line::End => Ok(None),
         }
-        // Native writers may have left an incomplete final record.
-        Ok(None)
     }
 
     fn validate_record(&mut self, record: &Value) -> Result<()> {
@@ -382,7 +420,7 @@ impl OriginalTranscript {
             }
         } else if !self.saw_header && record["type"] == "session" {
             return Err(
-                "This Claude transcript has a branch format that cannot be previewed in Orka."
+                "This Claude transcript has a branch format that cannot be previewed in Thencee."
                     .into(),
             );
         } else if !record["type"].is_string()
@@ -409,7 +447,7 @@ impl OriginalTranscript {
 
     fn reserve_location(&self) -> Result<()> {
         if self.messages.len() + self.turn.messages.len() >= MAX_MESSAGE_LOCATIONS {
-            return Err("This transcript has too many messages to preview in Orka. Open the original session in its provider.".into());
+            return Err("This transcript has too many messages to preview in Thencee. Open the original session in its provider.".into());
         }
         Ok(())
     }

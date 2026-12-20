@@ -148,10 +148,16 @@ func (s *Store) saveChange(q *Queries, user string, input Object, revision int64
 	if !s.requireActiveSource(q, project, resource["sourceId"]) {
 		return nil
 	}
+	if flag(previous["liveSession"]) {
+		resource["liveSession"] = true
+	}
 	if flag(previous["deleted"]) && !allowDeletedResourceChange(q, project, id, flag(resource["deleted"])) {
 		return nil
 	}
 	if flag(resource["deleted"]) && previous != nil {
+		if previous["kind"] == "session" {
+			q.Exec("delete from orka.live_rooms where project_id=$1 and room_id=$2", project, id)
+		}
 		if !flag(previous["deleted"]) {
 			s.retainResource(q, project, user, previous)
 		}
@@ -298,9 +304,6 @@ func (s *Store) changeAtRevision(q *Queries, user string, input Object, options 
 	existing := s.resource(q, project, id)
 	if existing == nil {
 		if !q.Require(q.One("select 1 from orka.resources where project_id=$1 and payload->>'kind'=$2 and payload->>'logicalPath'=$3 and coalesce(payload->>'sourceId','')=$4", project, incoming["kind"], incoming["logicalPath"], text(incoming["sourceId"])) == nil, 409, "Resource path already exists; edit the accepted resource") {
-			return nil
-		}
-		if !q.Require(!retainedResourceID(q, project, id), 409, "Resource ID is reserved by an existing record") {
 			return nil
 		}
 	}

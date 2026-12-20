@@ -51,7 +51,7 @@ test("the GitHub picker opens recovery for a conflicting connected checkout", as
     })
     .click();
   await picker(page)
-    .getByRole("button", { name: "Repair connection", exact: true })
+    .getByRole("button", { name: "Connect folder", exact: true })
     .click();
   const dialog = page.getByRole("dialog", {
     name: "Connect repository folder",
@@ -693,7 +693,10 @@ test("account controls and unlinking are tucked into explicit menus", async ({
   await expect(setup).toHaveCSS("background-color", "rgb(18, 18, 18)");
   await expect(setup).toHaveCSS("border-top-left-radius", "12px");
   const confirm = setup.getByRole("button", { name: "I’ve configured access" });
-  await expect(confirm).toHaveCSS("background-color", "rgb(28, 28, 28)");
+  await expect(confirm).toHaveCSS(
+    "background-color",
+    "color(srgb 1 1 1 / 0.06)",
+  );
   await confirm.click();
   await expect(setup).toHaveCount(0);
 });
@@ -878,6 +881,54 @@ test("missing repositories refresh automatically after GitHub approval", async (
   await page.keyboard.press("Escape");
 });
 
+test("project creation connects selected local folders once without asking again", async ({
+  page,
+}) => {
+  const paths = ["/Projects/one", "/Projects/two"];
+  await fixture(page, { folderSetup: true, folderSelections: paths });
+  await page.getByRole("button", { name: "Add project", exact: true }).click();
+  const create = page.getByRole("dialog", {
+    name: "Create project",
+    exact: true,
+  });
+  await create
+    .getByRole("button", { name: "Local folder", exact: true })
+    .click();
+  await create.getByRole("button", { name: "Browse folders" }).click();
+  await create
+    .getByRole("button", { name: "Create project", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Connect local folders" });
+  await expect(dialog.getByText(/Connected · Sync starts/)).toHaveCount(2);
+  expect(
+    (await calls(page))
+      .filter(({ action }) => action === "attach-folder")
+      .map(({ input }) => input),
+  ).toEqual(paths.map((path) => ({ projectId: "created", path })));
+});
+test("joining a project with private folder identities opens the local picker without writing", async ({
+  page,
+}) => {
+  await fixture(page, { folderSetup: true, multiple: true });
+  await page.getByRole("button", { name: "Join project", exact: true }).click();
+  const dialog = page.getByRole("dialog", {
+    name: "Join project",
+    exact: true,
+  });
+  await dialog
+    .getByRole("textbox", { name: "Invite link or token" })
+    .fill("a".repeat(48));
+  await dialog
+    .getByRole("button", { name: "Join project", exact: true })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Connect local folders" }),
+  ).toBeVisible();
+  expect(
+    (await calls(page)).filter(({ action }) => action === "attach-folder"),
+  ).toHaveLength(0);
+});
+
 test("project creation moves directly into repository selection", async ({
   page,
 }, info) => {
@@ -940,6 +991,40 @@ test("joining a multi-repository project connects its existing sources", async (
       exact: true,
     }),
   ).toBeEnabled();
+});
+
+test("a matching checkout at the clone destination is connected in place", async ({
+  page,
+}) => {
+  await fixture(page, { checkoutExists: true });
+  await panel(page)
+    .getByRole("button", { name: "Connect", exact: true })
+    .click();
+  await picker(page)
+    .getByRole("button", { name: "Connect repository", exact: true })
+    .click();
+  await expect(picker(page)).toHaveCount(0);
+  const operations = await calls(page);
+  expect(
+    operations.find(({ action }) => action === "existing-checkout")?.input,
+  ).toEqual({
+    projectId: "project",
+    directory: "/local/Orka",
+    name: "private-repo",
+    repositoryId: "4242",
+  });
+  expect(
+    operations.find(({ action }) => action === "connect-source-folder")?.input,
+  ).toEqual({
+    projectId: "project",
+    sourceId: "source",
+    path: "/local/Orka/private-repo",
+  });
+  expect(
+    operations.filter(
+      ({ action }) => action === "clone" || action === "add-source",
+    ),
+  ).toHaveLength(0);
 });
 
 test("interrupted completed checkouts offer finish connecting without another clone", async ({
@@ -1087,7 +1172,7 @@ test("first authorization opens repository access and refreshes on return", asyn
     .toBe(1);
   await expect(
     picker(page).getByText(
-      "Choose repository access on GitHub, then return to Orka.",
+      "Choose repository access on GitHub, then return to Thencee.",
     ),
   ).toBeVisible();
   await page.evaluate(() => {
@@ -1096,7 +1181,7 @@ test("first authorization opens repository access and refreshes on return", asyn
   });
   await expect(
     picker(page).getByText(
-      "Choose repository access on GitHub, then return to Orka.",
+      "Choose repository access on GitHub, then return to Thencee.",
     ),
   ).toHaveCount(0);
   expect(

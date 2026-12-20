@@ -9,12 +9,14 @@ use fs2::FileExt;
 use rusqlite::{params, Transaction, TransactionBehavior};
 use serde_json::{json, Value};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     fs,
     ops::ControlFlow::{self, Break, Continue},
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
+
+pub(crate) mod workers;
 
 #[cfg(test)]
 thread_local! {
@@ -418,16 +420,39 @@ pub(crate) async fn read_preview_blob<T>(
     fetched_blob(request, hash, size, consume).await
 }
 pub fn apply_event(db: &rusqlite::Connection, event: &Value) -> Result<()> {
+    apply_resource_event(db, event, false)
+}
+
+pub(crate) fn apply_receipt_event(db: &rusqlite::Connection, event: &Value) -> Result<()> {
+    apply_resource_event(db, event, true)
+}
+
+fn apply_resource_event(db: &rusqlite::Connection, event: &Value, receipt: bool) -> Result<()> {
     let r = &event["resource"];
     let project = r["projectId"].as_str().ok_or("Missing project")?;
     let id = r["resourceId"].as_str().ok_or("Missing resource")?;
-    let current = db::rows(db, "SELECT value FROM resources WHERE id=?", &[&id])?
-        .into_iter()
-        .next();
+    let current = db::rows(
+        db,
+        "SELECT value FROM resources WHERE id=? AND project=?",
+        &[&id, &project],
+    )?
+    .into_iter()
+    .next();
     if current
+        .as_ref()
         .is_none_or(|c| c["revision"].as_u64().unwrap_or(0) <= r["revision"].as_u64().unwrap_or(0))
     {
-        db::upsert(db, "resources", id, project, r)?;
+        let mut next = r.clone();
+        // A write receipt omits the viewer's access. A pull carries the
+        // authoritative view, including any change in effective permission.
+        if let Some(access) = current
+            .as_ref()
+            .and_then(|current| current.get("access"))
+            .filter(|access| receipt && next["access"].is_null() && access.is_object())
+        {
+            next["access"] = access.clone();
+        }
+        db::upsert(db, "resources", id, project, &next)?;
         if r["source"] == "pi" && r["deleted"] == true {
             crate::pi_sessions::detach_copies(db, project, id)?;
         }
@@ -452,7 +477,7 @@ pub fn apply_event(db: &rusqlite::Connection, event: &Value) -> Result<()> {
     if let Some(related) = event["related"].as_array() {
         for e in related {
             let e = json!({"resource":e["resource"],"conflicts":e["conflicts"]});
-            apply_event(db, &e)?;
+            apply_resource_event(db, &e, receipt)?;
         }
     }
     if !event["activity"].is_null() {
@@ -1394,48 +1419,40 @@ fn automatic_skill_binding(
     {
         return Err("Connected folder changed or unavailable; reconnect it in Settings".into());
     }
-    let name = packages::safe_relative(
-        resource["logicalPath"]
-            .as_str()
-            .ok_or("Missing skill path")?,
-    )?;
-    if name.components().count() != 1 {
-        return Err("Skill must have a single folder name".into());
-    }
-    let paths = [
-        root.join(".agents/skills").join(&name),
-        root.join(".claude/skills").join(&name),
-    ];
-    let canonical_root = root.canonicalize().map_err(|error| error.to_string())?;
-    let canonical_paths = [
-        canonical_root.join(".agents/skills").join(&name),
-        canonical_root.join(".claude/skills").join(&name),
-    ];
-    if binding["paths"].as_array().is_some_and(|mapped| {
-        mapped.iter().any(|value| {
-            let Some(path) = value.as_str().map(PathBuf::from) else {
-                return true;
-            };
-            !paths.contains(&path)
-                && !canonical_paths.contains(&path)
-                && !path
-                    .canonicalize()
-                    .is_ok_and(|path| canonical_paths.contains(&path))
-        })
-    }) {
-        return Err("Skill binding no longer matches the connected folder".into());
-    }
-    for folder in [root.join(".agents"), root.join(".claude")] {
-        for path in [&folder, &folder.join("skills")] {
-            if fs::symlink_metadata(path)
-                .is_ok_and(|meta| meta.file_type().is_symlink() || !meta.is_dir())
-            {
-                return Err(
-                    "Skill destination contains a symlink or file; local files preserved".into(),
-                );
+    let paths = if let Some(path) = crate::shared_skills::selected(&binding, resource)? {
+        vec![path]
+    } else {
+        let paths = crate::shared_skills::project_paths(root, resource)?;
+        let canonical_root = root.canonicalize().map_err(|error| error.to_string())?;
+        let canonical_paths = crate::shared_skills::project_paths(&canonical_root, resource)?;
+        if binding["paths"].as_array().is_some_and(|mapped| {
+            mapped.iter().any(|value| {
+                let Some(path) = value.as_str().map(PathBuf::from) else {
+                    return true;
+                };
+                !paths.contains(&path)
+                    && !canonical_paths.contains(&path)
+                    && !path
+                        .canonicalize()
+                        .is_ok_and(|path| canonical_paths.contains(&path))
+            })
+        }) {
+            return Err("Skill binding no longer matches the connected folder".into());
+        }
+        for folder in [root.join(".agents"), root.join(".claude")] {
+            for path in [&folder, &folder.join("skills")] {
+                if fs::symlink_metadata(path)
+                    .is_ok_and(|meta| meta.file_type().is_symlink() || !meta.is_dir())
+                {
+                    return Err(
+                        "Skill destination contains a symlink or file; local files preserved"
+                            .into(),
+                    );
+                }
             }
         }
-    }
+        paths
+    };
     let copies = paths
         .iter()
         .map(|path| {
@@ -1462,6 +1479,17 @@ fn automatic_skill_binding(
         .iter()
         .any(|hash| hash != &empty && hash != &base && hash != &incoming)
     {
+        if let Some(path) = crate::shared_skills::selected(&binding, resource)? {
+            let id = resource["resourceId"].as_str().ok_or("Missing skill")?;
+            if binding["globalSkillReadOnly"] == true
+                || crate::shared_skills::used_elsewhere(db, id, &path)?
+            {
+                return Err(
+                    "Another installation uses this global skill. Local edits were preserved."
+                        .into(),
+                );
+            }
+        }
         use crate::skill_reconciliation::{reconcile, Outcome};
         match reconcile(db, project, resource, &mut binding, &copies)? {
             Outcome::Install => {}
@@ -1475,7 +1503,7 @@ fn automatic_skill_binding(
     Ok(Some(binding))
 }
 
-fn guard_unbound_destinations(
+pub(crate) fn guard_unbound_destinations(
     binding: &Value,
     resource: &Value,
     root: &Path,
@@ -1500,7 +1528,7 @@ fn guard_unbound_destinations(
         .iter()
         .any(|hash| hash != &empty && hash != &incoming)
     {
-        return Err("Unindexed local files preserved; incoming version staged. Review or index the local files in Orka before applying this update.".into());
+        return Err("Unindexed local files preserved; incoming version staged. Review or index the local files in Thencee before applying this update.".into());
     }
     Ok(())
 }
@@ -1574,6 +1602,9 @@ fn materialize_install(
     }
     let mut b = crate::repair::binding(db, resource, indexer::binding(db, id)?)?;
     let original_binding = b.clone();
+    if kind == "skill" && resource["revision"] == 0 {
+        return Ok(());
+    }
     if kind == "skill" {
         let scripts = orka_sync::skill_scripts::resource_manifest(resource);
         if resource["deleted"] != true && !scripts.is_empty() {
@@ -1688,7 +1719,7 @@ fn materialize_install(
     }
     if b["base"]["revision"] == resource["revision"]
         && b["base"]["deleted"] == resource["deleted"]
-        && !(reviewed && kind == "skill")
+        && (kind != "skill" || (!reviewed && crate::shared_skills::current(&b, resource)))
     {
         if kind == "skill" {
             crate::codex_skills::queue(db, project, false)?;
@@ -1759,6 +1790,20 @@ fn materialize_install(
             }
         }
     }
+    // Hold the global lock through the binding write so a second project
+    // cannot claim or remove this package between the two operations.
+    let _skill_lock = (kind == "skill")
+        .then(crate::shared_skills::lock)
+        .transpose()?;
+    if kind == "skill"
+        && resource["deleted"] == true
+        && b["globalSkillOwned"] == false
+        && b["globalSkillPath"]
+            .as_str()
+            .is_some_and(|path| Path::new(path).try_exists().is_ok_and(|exists| !exists))
+    {
+        b["paths"] = json!([]);
+    }
     if b["paths"].is_array() && !(kind == "memory" && resource["source"] == "codex") {
         let expected = b["writeGuard"].as_str().unwrap_or("");
         let base = indexer::local_manifest_hash(kind, &b["base"]["files"]);
@@ -1780,7 +1825,9 @@ fn materialize_install(
     }
     let previous = b["base"].clone();
     if resource["deleted"] == true {
-        if kind == "skill" && project["governed"] == true {
+        if kind == "skill" && b["globalSkillPath"].is_string() {
+            crate::shared_skills::remove(db, resource, &mut b)?;
+        } else if kind == "skill" && project["governed"] == true {
             let paths = b["paths"]
                 .as_array()
                 .cloned()
@@ -1860,18 +1907,7 @@ fn materialize_install(
     } else {
         let files = resource["files"].as_array().ok_or("Missing files")?;
         let paths = if kind == "skill" {
-            let name =
-                packages::safe_relative(resource["logicalPath"].as_str().ok_or("Missing path")?)?;
-            if name.components().count() != 1 {
-                return Err("Skill must have a single folder name".into());
-            }
-            let paths = vec![
-                root.join(".agents/skills").join(&name),
-                root.join(".claude/skills").join(&name),
-            ];
-            guard_unbound_destinations(&b, resource, &root, &paths)?;
-            packages::install_mirrors(db, project, id, &paths, files)?;
-            paths
+            crate::shared_skills::install(db, &root, resource, &mut b, &original_binding, reviewed)?
         } else if kind == "plan" {
             let path = b["paths"][0]
                 .as_str()
@@ -1962,7 +1998,7 @@ fn materialize_install(
     Ok(())
 }
 
-fn shared_script_approval(
+pub(crate) fn shared_script_approval(
     db: &rusqlite::Connection,
     project: &str,
     resource: &str,
@@ -2216,22 +2252,23 @@ pub(crate) async fn onboarding_once(scope: Option<(&str, &str)>) -> Result<()> {
 /// The error of a pass whose account or service is no longer the selected one.
 pub(crate) const SCOPE_CHANGED: &str = "Account or service changed. Reopen onboarding.";
 
-/// What one project moved in a headless pass: updates the pull brought and
-/// this machine applied, and uploads the service accepted.
+/// Updates applied, uploads accepted and tracked skills moved to global
+/// for one project during a headless pass.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Moved {
     pub(crate) pulled: usize,
     pub(crate) pushed: usize,
+    pub(crate) moved_to_global: BTreeSet<String>,
 }
 
 /// The error of a headless pass that other syncs or project operations kept
 /// waiting longer than it may wait.
 pub(crate) const SYNC_BUSY: &str =
-    "Orka is still busy with another sync or project operation. Try again after it finishes.";
+    "Thencee is still busy with another sync or project operation. Try again after it finishes.";
 
 /// The error of a headless pass that stopped waiting because an app update
 /// started to install. The installer waits for this process to exit.
-pub(crate) const UPDATE_PENDING: &str = "Orka is installing an update. Try again in a minute.";
+pub(crate) const UPDATE_PENDING: &str = "Thencee is installing an update. Try again in a minute.";
 
 /// Waits a moment for another sync or project operation, out of the time
 /// `left` that a headless pass may still wait: not while an app update
@@ -2829,7 +2866,7 @@ impl PullApplyState {
             }
         }
         if kind == "skill" {
-            if b["mirrorReview"] == true {
+            if b["mirrorReview"] == true || !crate::shared_skills::current(b, resource) {
                 return false;
             }
             if source["governed"] == true
@@ -2927,6 +2964,8 @@ struct SyncPass<'a> {
     preflight_at: HashMap<String, Instant>,
     reconciled_preflight: HashSet<String>,
     reconciliation_progress: HashMap<String, (Value, u64)>,
+    // Only projects with a successful pull can retire tracked skill copies.
+    tracked_skills: HashMap<String, HashSet<String>>,
     /// What a headless pass moved, by project. Only headless passes count.
     moved: Option<&'a mut HashMap<String, Moved>>,
     project_feed_read: bool,
@@ -3029,6 +3068,7 @@ impl<'a> SyncPass<'a> {
             preflight_at: HashMap::new(),
             reconciled_preflight: HashSet::new(),
             reconciliation_progress: HashMap::new(),
+            tracked_skills: HashMap::new(),
             moved: None,
             project_feed_read: false,
             tried: HashMap::new(),
@@ -3065,7 +3105,7 @@ impl<'a> SyncPass<'a> {
             || self.drain_outbox(p).await?.is_break()
             || self.pull_project(p).await?.is_break()
             || boundary(self.db, project)?.is_break()
-            || self.drain_untried(p).await?.is_break()
+            || self.finish_project(p).await?.is_break()
         {
             return Ok(Break(()));
         }
@@ -3236,6 +3276,8 @@ impl<'a> SyncPass<'a> {
         if crate::projects::foreground_waiting()? {
             return Ok(Break(()));
         }
+        // Before the service, which may be out of reach, and before any scan.
+        crate::private_cloud::delivery::protect_copies();
         progress(db, "Connecting to sync service", None, 0, None)?;
         let origin = db::get(db, "config")?["apiUrl"]
             .as_str()
@@ -3263,7 +3305,9 @@ impl<'a> SyncPass<'a> {
         }
         crate::projects::merge_catalog(db, &projects)?;
         let origin = origin.as_str();
-        // Only me items are listed for the Library. A failure leaves the last list.
+        // Only me items are listed for the Library and delivered to this
+        // machine. A failure leaves the last list, and what was delivered
+        // unless the account can no longer read the items.
         let _ = crate::private_cloud::reconcile(db, &capabilities, owner, origin).await;
         if !standalone {
             crate::sources::backfill_remote_pins(db, &capabilities, |body| async move {
@@ -3637,6 +3681,23 @@ impl<'a> SyncPass<'a> {
             if matches!(result, Ok(Some(_))) && !cached && dispatched.is_none() {
                 count(&mut self.moved, project, |moved| moved.pushed += 1);
             }
+            let published = result
+                .as_ref()
+                .ok()
+                .and_then(Option::as_ref)
+                .and_then(|receipt| {
+                    let event = if q["path"] == crate::selective_sharing::QUEUE_PATH {
+                        &receipt["receipt"]["event"]
+                    } else {
+                        &receipt["event"]
+                    };
+                    let skill = &event["resource"];
+                    (skill["kind"] == "skill"
+                        && skill["deleted"] != true
+                        && skill["files"] == input["resource"]["files"]
+                        && skill["resourceId"] == input["resource"]["resourceId"])
+                        .then(|| skill.clone())
+                });
             match result {
                 Ok(Some(receipt))
                     if queue_dispatch
@@ -3761,6 +3822,17 @@ impl<'a> SyncPass<'a> {
                     }
                 }
             }
+            // A fresh checkout can publish after its last pull. Finish that
+            // exact revision without replaying an accepted upload on failure.
+            if let Some(skill) = published {
+                let id = skill["resourceId"].as_str().ok_or("Missing skill")?;
+                if crate::governance::resource(db, id).is_ok_and(|current| current == skill) {
+                    record_result(db, id, materialize(db, p, &skill))?;
+                    if let Some(ids) = self.tracked_skills.get_mut(project) {
+                        ids.extend(crate::resource_commands::move_to_global::pending(p, &skill));
+                    }
+                }
+            }
             outbox.advance(db, &q["sequence"])?;
             transfer_progress(
                 db,
@@ -3802,6 +3874,29 @@ impl<'a> SyncPass<'a> {
             return Ok(Continue(()));
         }
         self.drain_outbox(p).await
+    }
+
+    async fn finish_project(&mut self, p: &Value) -> Stage {
+        if self.drain_untried(p).await?.is_break() {
+            return Ok(Break(()));
+        }
+        let project = p["id"].as_str().ok_or("Missing project")?;
+        if self.held.contains(project) || self.blocked.contains(project) {
+            return Ok(Continue(()));
+        }
+        use crate::resource_commands::move_to_global::{reconcile, Outcome::Moved, Trigger};
+        for id in self.tracked_skills.remove(project).into_iter().flatten() {
+            if crate::projects::foreground_waiting()? || boundary(self.db, project)?.is_break() {
+                return Ok(Break(()));
+            }
+            crate::host::get().check_checkout()?;
+            if let Moved(name) = reconcile(self.db, self.owner, p, &id, Trigger::Sync).await? {
+                count(&mut self.moved, project, |moved| {
+                    moved.moved_to_global.insert(name);
+                });
+            }
+        }
+        Ok(Continue(()))
     }
 
     async fn pull_project(&mut self, p: &Value) -> Stage {
@@ -4034,6 +4129,15 @@ impl<'a> SyncPass<'a> {
             let next = if reconcile { 0 } else { completed + 1 };
             self.reconciliation_progress
                 .insert(project.to_owned(), (p.clone(), next));
+            self.tracked_skills.insert(
+                project.to_owned(),
+                resources
+                    .iter()
+                    .filter_map(|resource| {
+                        crate::resource_commands::move_to_global::pending(p, resource)
+                    })
+                    .collect(),
+            );
         }
         if let Some(position) = position {
             crate::host::get().check_checkout()?;
@@ -4152,7 +4256,7 @@ async fn sync_workspace(
         }
     }
     for (p, _) in &local {
-        if pass.drain_untried(p).await?.is_break() {
+        if pass.finish_project(p).await?.is_break() {
             return Ok(WorkspaceSync::Yielded);
         }
     }
@@ -4277,6 +4381,25 @@ pub(crate) fn signed_out(error: &str) -> bool {
                 | "Sync authentication: Sign in required"
                 | "Sync authentication: Session is invalid"
         )
+}
+
+/// A fixed word for a failed sync that is safe to report without its message.
+pub(crate) fn error_kind(error: &str) -> &'static str {
+    if offline_error(error) {
+        return "network";
+    }
+    if signed_out(error) {
+        return "auth";
+    }
+    match SyncError(error).status() {
+        Some(408) => "network",
+        Some(403) => "access",
+        Some(409 | 412) => "conflict",
+        Some(429) => "rate_limited",
+        Some(500..=599) => "server",
+        _ if SyncError(error).access().is_some() => "access",
+        _ => "other",
+    }
 }
 
 fn failed_status(previous: &Value, error: &str) -> Value {
@@ -4618,7 +4741,9 @@ fn defer_upload(queued: &Value, error: &str) -> bool {
             && queued["value"]["resource"]["source"]
                 .as_str()
                 .and_then(crate::agent_sessions::service_upgrade)
-                .is_some_and(|upgrade| error == upgrade))
+                .is_some_and(|upgrade| {
+                    crate::agent_sessions::current_service_upgrade_message(error) == upgrade
+                }))
 }
 
 const CONSOLIDATION_PENDING: &str = "503: Memory consolidation pending: ";
@@ -4977,7 +5102,7 @@ pub(crate) async fn run_mode(foreground: bool) {
     let executable_identity = db::executable_identity().unwrap_or_default();
     let mut queue = SyncQueue::new(SyncQueue::now());
     let mut beat = Instant::now();
-    let _heartbeats = crate::sync_heartbeat::Heartbeats::start();
+    let _workers = workers::Workers::start();
     let mut network_poll = Instant::now();
     let _worktrees = crate::worktree_integration::Poll::start();
     let _private_capture = crate::private_cloud::capture::Worker::start();
@@ -5917,9 +6042,12 @@ mod queue_tests {
         pi["value"]["resource"]["source"] = json!("pi");
         let upgrade = crate::agent_sessions::service_upgrade("pi").unwrap();
         let upgrade = upgrade.as_str();
+        let legacy_upgrade = upgrade.replacen("Thencee", "Orka", 1);
         assert!(defer_upload(&pi, upgrade));
+        assert!(defer_upload(&pi, &legacy_upgrade));
         pi["value"]["resource"]["source"] = json!("opencode");
         assert!(!defer_upload(&pi, upgrade));
+        assert!(!defer_upload(&pi, &legacy_upgrade));
         let opencode = crate::agent_sessions::service_upgrade("opencode").unwrap();
         assert!(defer_upload(&pi, &opencode));
         // A compact snapshot waits on the same message.
@@ -6054,8 +6182,10 @@ mod queue_tests {
         let (home, db) = outbox_db(&["a"]);
         std::env::set_var("ORKA_TEST_HOME", home.path());
         let root = home.path().canonicalize().unwrap();
-        let project =
-            json!({"id":"a","governed":true,"sharing":{"memory":false,"skill":false},"path":root});
+        std::env::set_var("CLAUDE_CONFIG_DIR", root.join(".claude"));
+        fs::create_dir(root.join(".claude")).unwrap();
+        fs::create_dir(root.join("project")).unwrap();
+        let project = json!({"id":"a","governed":true,"sharing":{"memory":false,"skill":false},"path":root.join("project")});
         db::upsert(&db, "projects", "a", "", &project).unwrap();
         enqueue(&db, "a", "local-memory");
         let bytes = b"# Shared skill\n";
@@ -6092,10 +6222,13 @@ mod queue_tests {
         let (home, db) = outbox_db(&["a"]);
         std::env::set_var("ORKA_TEST_HOME", home.path());
         let root = home.path().canonicalize().unwrap();
+        std::env::set_var("CLAUDE_CONFIG_DIR", root.join(".claude"));
+        fs::create_dir(root.join(".claude")).unwrap();
         let service = "https://api.example.test";
         let owner = uuid::Uuid::new_v4().to_string();
         let project_id = uuid::Uuid::new_v4().to_string();
-        let project = json!({"id":project_id,"governed":false,"path":root});
+        fs::create_dir(root.join("project")).unwrap();
+        let project = json!({"id":project_id,"governed":false,"path":root.join("project")});
         let id = uuid::Uuid::new_v4().to_string();
         db::set(&db, "user", &json!(owner)).unwrap();
         db::set(&db, "config", &json!({"apiUrl":service})).unwrap();

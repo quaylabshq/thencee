@@ -76,6 +76,29 @@ pub struct State {
     /// it showed an assistant for each project.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub projects: BTreeMap<String, String>,
+    /// In the private global record, all resources using one installed skill.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub skill_users: BTreeMap<String, BTreeSet<String>>,
+    /// Each checkout remembers the individual skills its pulls relied on.
+    /// A new staged copy cannot stand in for a lost record of an install.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub skill_sources: BTreeMap<String, SkillSources>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+pub struct SkillSources {
+    pub installed: BTreeSet<String>,
+    pub staged: BTreeSet<String>,
+}
+
+impl SkillSources {
+    pub fn covers(&self, expected: &Self) -> bool {
+        expected.installed.is_subset(&self.installed)
+            && expected
+                .staged
+                .iter()
+                .all(|id| self.installed.contains(id) || self.staged.contains(id))
+    }
 }
 
 fn is_false(value: &bool) -> bool {
@@ -118,10 +141,14 @@ impl State {
         self.project_of(id) != self.project_id
     }
 
-    fn other_project_at(&self, path: &str) -> bool {
+    fn in_use_elsewhere(&self, unit: &Unit) -> bool {
         self.items
-            .get(path)
+            .get(&unit.path)
             .is_some_and(|id| self.belongs_to_other_project(id))
+            || self
+                .skill_users
+                .get(&unit.path)
+                .is_some_and(|users| users.iter().any(|id| Some(id) != unit.resource_id.as_ref()))
     }
 
     fn other_project_staged_at(&self, path: &str) -> bool {
@@ -136,7 +163,12 @@ impl State {
     pub fn for_project(mut self, project: &str) -> State {
         if self.project_id != project {
             let before = std::mem::replace(&mut self.project_id, project.to_owned());
-            for id in self.items.values().chain(self.staged_items.values()) {
+            for id in self
+                .items
+                .values()
+                .chain(self.staged_items.values())
+                .chain(self.skill_users.values().flatten())
+            {
                 self.projects
                     .entry(id.clone())
                     .or_insert_with(|| before.clone());
@@ -615,7 +647,7 @@ pub fn decide(
             (&step, &unit.resource_id)
         {
             if staging.beside
-                && !previous.other_project_at(&unit.path)
+                && !previous.in_use_elsewhere(unit)
                 && holds_staged(root, unit, previous)
             {
                 pending.taken.insert(unit.path.clone(), id.clone());
@@ -689,7 +721,7 @@ pub fn apply(
     let Decisions { steps, pending } = decisions;
     for (unit, (step, recorded)) in units.iter().zip(steps) {
         let incoming = unit.incoming();
-        let other_project = previous.other_project_at(&unit.path);
+        let other_project = previous.in_use_elsewhere(unit);
         // Whether the pull set out to write the unit's files, or its staged
         // copy: a write that fails part way leaves some of them written.
         let (mut wrote_files, mut wrote_staged) = (false, false);
@@ -1012,6 +1044,7 @@ pub fn apply(
             items
                 .values()
                 .chain(staged_items.values())
+                .chain(previous.skill_users.values().flatten())
                 .any(|kept| kept == *id)
                 && !planned.contains_key(id.as_str())
         })
@@ -1032,6 +1065,8 @@ pub fn apply(
             pending: None,
             unmarked: previous.unmarked,
             projects,
+            skill_users: previous.skill_users.clone(),
+            skill_sources: previous.skill_sources.clone(),
         },
         outcomes,
         removed,
@@ -1117,6 +1152,14 @@ fn tracked_at(tracked: &BTreeSet<String>, path: &str, folder: bool) -> bool {
         .any(|file| file == path || (folder && file.starts_with(&prefix)))
 }
 
+/// A discarded stage does not identify the installed skill. Require a
+/// recorded package and a material change before attributing a replacement.
+pub fn replaced_skill(root: &Path, state: &State, path: &str) -> bool {
+    let previous = recorded(&state.files, path);
+    !previous.is_empty()
+        && matches!(local(root, path, true), Ok(Local::Files(files)) if files != previous)
+}
+
 /// The recorded files at `path`: the file itself, or the files in the folder.
 /// An earlier thencee wrote and recorded the operating-system metadata that
 /// an older app shared with a skill. It is no part of the skill, so it is no
@@ -1199,6 +1242,16 @@ fn decide_unit(
         if unit.review {
             return staged(Reason::Review, false);
         }
+        if previous.skill_users.get(&unit.path).is_some_and(|users| {
+            users.len() > 1
+                && (!unit
+                    .resource_id
+                    .as_ref()
+                    .is_some_and(|id| users.contains(id))
+                    || *recorded != targets(&unit.files))
+        }) {
+            return staged(Reason::OtherProject, false);
+        }
         // Git still has a file you deleted without `git rm`, though nothing
         // is left here to stage it beside.
         if tracks(tracked, unit) {
@@ -1210,7 +1263,7 @@ fn decide_unit(
     if current == targets(&unit.files) {
         return Ok(Step::Leave(Outcome::Unchanged));
     }
-    let reason = if previous.other_project_at(&unit.path) {
+    let reason = if previous.in_use_elsewhere(unit) {
         Some(Reason::OtherProject)
     } else if unit.review {
         Some(Reason::Review)
@@ -1355,6 +1408,7 @@ fn local(root: &Path, relative: &str, folder: bool) -> Result<Local> {
             )))
         }
     };
+    files::check_existing_directory(root, path.parent().ok_or("Missing parent folder")?)?;
     let blocked = || {
         Error::failed(format!(
             "{relative} is a symlink or not a {}, so thencee left it alone",
@@ -1607,7 +1661,7 @@ pub enum Found {
 
 /// Compares a recorded file with the checkout. Anything but a regular file
 /// in real folders counts as different, so it stays.
-fn compare(root: &Path, relative: &str, hash: &str) -> Result<Found> {
+pub(crate) fn compare(root: &Path, relative: &str, hash: &str) -> Result<Found> {
     let path = root.join(relative);
     match fs::symlink_metadata(&path) {
         Ok(metadata) if metadata.is_file() => {}

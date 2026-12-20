@@ -45,10 +45,19 @@ pub(crate) fn capability(source: &str) -> Option<&'static str> {
 pub(crate) fn service_upgrade(source: &str) -> Option<String> {
     capability(source).map(|_| {
         format!(
-            "Update the Orka service to share {} sessions. The selected snapshot is queued on this Mac.",
+            "Update the Thencee service to share {} sessions. The selected snapshot is queued on this Mac.",
             name(source)
         )
     })
+}
+
+/// Stored capability errors from before the desktop rename still describe the same state.
+pub(crate) fn current_service_upgrade_message(error: &str) -> std::borrow::Cow<'_, str> {
+    if let Some(detail) = error.strip_prefix("Update the Orka service to ") {
+        format!("Update the Thencee service to {detail}").into()
+    } else {
+        error.into()
+    }
 }
 
 /// Whether a queued snapshot's error only asks for a newer service.
@@ -118,11 +127,71 @@ pub(crate) fn remember_service(
     {
         stored[key] = json!(u8::from(capabilities[key] == 1));
     }
-    let service = json!({"origin":origin,"capabilities":stored});
+    let mut service = json!({"origin":origin,"capabilities":stored});
+    if capabilities["liveSessions"] == 1 && capabilities["liveSessionPilot"].is_string() {
+        service["liveSessionPilot"] = capabilities["liveSessionPilot"].clone();
+        for feature in [
+            "liveSessionImages",
+            "liveSessionRename",
+            "liveSessionCatalog",
+        ] {
+            if capabilities[feature] == 1 {
+                service[feature] = json!(1);
+            }
+        }
+    }
     if db::get(db, SERVICE)? != service {
         db::set(db, SERVICE, &service)?;
     }
     Ok(())
+}
+
+/// Only the authenticated account grant can enable Live. Older instances
+/// advertised support to everyone without granting individual access.
+pub(crate) fn live_enabled(
+    db: &rusqlite::Connection,
+    user: &Value,
+    origin: &Value,
+) -> Result<bool> {
+    if !user.is_string() || !origin.is_string() {
+        return Ok(false);
+    }
+    let service = db::get(db, SERVICE)?;
+    Ok(service["origin"] == *origin && service["liveSessionPilot"] == *user)
+}
+
+fn live_feature(
+    db: &rusqlite::Connection,
+    user: &str,
+    origin: &str,
+    feature: &str,
+) -> Result<bool> {
+    let service = db::get(db, SERVICE)?;
+    Ok(service["origin"] == origin && service["liveSessionPilot"] == user && service[feature] == 1)
+}
+
+pub(crate) fn live_images_enabled(
+    db: &rusqlite::Connection,
+    user: &str,
+    origin: &str,
+) -> Result<bool> {
+    live_feature(db, user, origin, "liveSessionImages")
+}
+
+pub(crate) fn live_catalog_enabled(
+    db: &rusqlite::Connection,
+    user: &str,
+    origin: &str,
+) -> Result<bool> {
+    live_feature(db, user, origin, "liveSessionCatalog")
+}
+
+pub(crate) fn live_rename_enabled(
+    db: &rusqlite::Connection,
+    user: &str,
+    origin: &str,
+) -> Result<bool> {
+    live_feature(db, user, origin, "liveSessionRename")
 }
 
 /// Whether automatic sharing includes this agent's sessions: only while the
@@ -290,6 +359,12 @@ impl Walk<'_> {
         // A handoff continues a session at `<agent>/forks/<parent>/...`.
         let parts = logical.unwrap_or("").split('/').collect::<Vec<_>>();
         if parts.len() == 5 && parts[1] == "forks" && uuid::Uuid::parse_str(parts[2]).is_ok() {
+            crate::session_forks::include_handoff_parent(
+                self.db,
+                project,
+                &json!(parts[2]),
+                &mut self.lineage.sources,
+            )?;
             self.resource(parts[2], None)?;
         }
         match source {

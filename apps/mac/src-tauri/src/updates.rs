@@ -8,17 +8,16 @@ use std::{
 };
 use tauri::Emitter;
 
-const ROLLOUT_ORIGIN: &str = "https://api.tryorka.ai";
-
 async fn rollout_token(owner: Option<String>) -> Option<String> {
     let owner = owner?;
     let config = crate::db::get(&crate::db::open().ok()?, "config").ok()?;
-    if config["apiUrl"] != ROLLOUT_ORIGIN || config["mode"] == "self-hosted" {
+    let origin = config["apiUrl"].as_str()?;
+    if !crate::db::is_managed_origin(origin) || config["mode"] == "self-hosted" {
         return None;
     }
     crate::host::get()
         .tokens()
-        .token(&owner, ROLLOUT_ORIGIN)
+        .token(&owner, origin)
         .await
         .ok()
         .filter(|token| !token.is_empty() && token.len() <= 8192)
@@ -145,7 +144,7 @@ pub fn initialize(args: &mut Vec<String>) -> Result<Option<LaunchGuard>> {
         .get(1)
         .is_some_and(|argument| argument == "--orka-install-update")
     {
-        return Err("Approve this update from the Orka sidebar.".into());
+        return Err("Approve this update from the Thencee sidebar.".into());
     }
     if args.get(1).is_some_and(|argument| {
         ["--orka-update-status", "--orka-builtin-recovery"].contains(&argument.as_str())
@@ -184,7 +183,7 @@ pub fn initialize(args: &mut Vec<String>) -> Result<Option<LaunchGuard>> {
     match status.code() {
         Some(0) => {}
         Some(2) => return Ok(None),
-        _ => return Err("Couldn’t check whether Orka can start.".into()),
+        _ => return Err("Couldn’t check whether Thencee can start.".into()),
     }
     drop(maintenance);
     args.retain(|argument| argument != "--orka-try-launch");
@@ -292,7 +291,7 @@ pub async fn update_status(
             .wait_with_output()
             .map_err(|error| error.to_string())?;
         serde_json::from_slice(&output.stdout)
-            .map_err(|_| "Couldn’t read Orka’s update status.".into())
+            .map_err(|_| "Couldn’t read Thencee’s update status.".into())
     })
     .await
     .map_err(|error| error.to_string())?

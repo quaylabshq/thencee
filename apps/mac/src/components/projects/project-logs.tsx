@@ -1,14 +1,24 @@
 import { HistoryIcon } from "lucide-react";
 import React, { useCallback, useEffect, useState } from "react";
-import type { ManagementLog } from "@portable/protocol";
+import { policyClassSchema, type ManagementLog } from "@portable/protocol";
 import { Button } from "../ui/button.js";
 import { displayText } from "../library/resource-presentation.js";
-import { visibleManagementLog } from "../../lib/features.js";
 import {
   accessNames,
   permissionSections,
   type ProjectCall,
 } from "../access/project-permissions.js";
+
+const activityAreas = new Set([
+  "access",
+  "agent_seat",
+  "invite",
+  "member",
+  "permissions",
+  "project",
+  "request",
+  "resource",
+]);
 
 function description(
   entry: Omit<ManagementLog, "action"> & {
@@ -20,7 +30,7 @@ function description(
     subject = displayText(entry.subjectName ?? "a member");
   const policyClass = entry.category;
   const category =
-    (policyClass && policyClass !== "env"
+    (policyClass
       ? permissionSections.find((section) =>
           section.classes.includes(policyClass),
         )?.label
@@ -45,7 +55,7 @@ function description(
     case "permissions.enabled":
       return `${actor} enabled project permissions`;
     case "permissions.sharing_locked":
-      return "Orka limited sharing management to project owners";
+      return "Thencee limited sharing management to project owners";
     case "member.removed":
       return `${actor} removed ${subject} from the project`;
     case "member.joined":
@@ -80,7 +90,11 @@ export function ProjectLogs({ call }: { call: ProjectCall }) {
           items: ManagementLog[];
           next: string | null;
         }>("logs", { limit: 25, ...(before ? { before } : {}) });
-        const visible = page.items.filter(visibleManagementLog);
+        const visible = page.items.filter(
+          ({ action, category }) =>
+            activityAreas.has(action.split(".")[0]) &&
+            (category == null || policyClassSchema.safeParse(category).success),
+        );
         setItems((current) =>
           before
             ? [

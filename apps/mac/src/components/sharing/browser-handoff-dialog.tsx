@@ -8,10 +8,11 @@ import {
 } from "lucide-react";
 import React, { useEffect, useId, useRef, useState } from "react";
 import type {
+  HandoffSessionSelection,
+  LocalHandoffSelection,
   Project,
   ProjectResource,
   SessionSnapshotDownload,
-  SessionSnapshotSelection,
 } from "../../types.js";
 import { ActivityIndicator } from "../ui/activity-indicator.js";
 import { Button } from "../ui/button.js";
@@ -59,7 +60,9 @@ export interface HandoffCandidateSkill {
 }
 
 export interface HandoffCandidates {
-  sessionSnapshot: SessionSnapshotDownload & { title: string };
+  sessionSnapshot: (SessionSnapshotDownload | LocalHandoffSelection) & {
+    title: string;
+  };
   session: {
     id: string;
     title: string;
@@ -281,7 +284,7 @@ function validateReceiptUrl(
   linkOrigin: string | null,
   projectHandoffId: string | null,
 ): string {
-  const invalid = "The Orka service returned an unexpected handoff link.";
+  const invalid = "The Thencee service returned an unexpected handoff link.";
   if (typeof raw !== "string" || !raw || !linkOrigin) throw new Error(invalid);
   let url: URL;
   let expected: URL;
@@ -312,7 +315,7 @@ function validateReceiptUrl(
 }
 
 const DEFAULT_SECRET_MESSAGE =
-  "Orka found a secret it couldn’t remove from this handoff, so nothing was sent.";
+  "Thencee found a secret it couldn’t remove from this handoff, so nothing was sent.";
 
 function parseHandoffFailure(failure: unknown): {
   kind: "secret" | "general";
@@ -361,7 +364,7 @@ function parseHandoffFailure(failure: unknown): {
     raw.includes("doesn’t support browser handoffs") ||
     raw.includes("doesn't support browser handoffs") ||
     raw.includes("Handoff unavailable") ||
-    raw.includes("too large for your Orka service") ||
+    /too large for your (?:Thencee|Orka) service/.test(raw) ||
     raw.includes("too large to send") ||
     raw.includes("exceeds payload size limit") ||
     raw.includes("no longer available") ||
@@ -395,7 +398,7 @@ export function BrowserHandoffDialog({
   onCloseAutoFocus,
 }: {
   resource: ProjectResource;
-  sessionSelection?: SessionSnapshotSelection;
+  sessionSelection?: HandoffSessionSelection;
   accountId: string | null;
   serviceOrigin?: string;
   linkOrigin: string | null;
@@ -424,7 +427,9 @@ export function BrowserHandoffDialog({
   const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>([]);
   const [handoffNote, setHandoffNote] = useState("");
   const [includeToolCalls, setIncludeToolCalls] = useState(false);
-  const [shareProjectId, setShareProjectId] = useState<string | null>(null);
+  const [audience, setAudience] = useState<
+    "unlisted" | { projectId: string } | null
+  >(null);
   const [refusedProject, setRefusedProject] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
@@ -452,10 +457,12 @@ export function BrowserHandoffDialog({
   } | null>(null);
   const copyButtonRef = useRef<HTMLButtonElement>(null);
   const secretAlertRef = useRef<HTMLDivElement>(null);
+  const projectAlertRef = useRef<HTMLParagraphElement>(null);
   const openingHandoffsRef = useRef(false);
   const toolsSwitchId = useId();
   const toolsHintId = useId();
-  const projectSwitchId = useId();
+  const audienceId = useId();
+  const unlistedHintId = useId();
   const projectHintId = useId();
 
   useEffect(() => {
@@ -498,16 +505,10 @@ export function BrowserHandoffDialog({
       .then((result) => {
         if (canceled || !activeRef.current) return;
         setCandidates(result);
-        setSelectedIds(
-          result.memories
-            .filter((memory) => memory.preselected)
-            .slice(0, MEMORY_LIMIT)
-            .map((memory) => memory.id),
-        );
+        setSelectedIds([]);
+        setSelectedSkillIds([]);
         setIncludeToolCalls(false);
-        setSelectedSkillIds(
-          result.skills?.slice(0, SKILL_LIMIT).map((skill) => skill.id) ?? [],
-        );
+        setAudience(null);
         pendingRequestRef.current = null;
       })
       .catch((failure: unknown) => {
@@ -558,17 +559,33 @@ export function BrowserHandoffDialog({
   const hasMessages = (candidates?.session.messageCount ?? 0) > 0;
   const hasTools = (candidates?.session.toolCallCount ?? 0) > 0;
   const effectiveIncludeTools = hasTools && includeToolCalls;
-  const selectedProject = shareProjectId === project?.id ? project : undefined;
-  const projectUnavailable = shareProjectId !== null && !selectedProject;
-  const consumer = isConsumer(project) || refusedProject;
+  const projectChosen = audience !== null && audience !== "unlisted";
+  const projectChanged = projectChosen && audience.projectId !== project?.id;
+  const projectNotice = projectChanged
+    ? "This project is no longer available. Reopen the handoff to review access."
+    : isConsumer(project) || refusedProject
+      ? consumerHandoffNotice
+      : null;
+  const canCreate =
+    !submitting &&
+    !loading &&
+    !showStale &&
+    hasMessages &&
+    !noteTooLong &&
+    (audience === "unlisted" || (projectChosen && !projectNotice));
   const selectionSignature = JSON.stringify([
     resource.resourceId,
     orderedMemoryIds,
     trimmedNote,
     effectiveIncludeTools,
     selectedSkills.map(({ id, version }) => [id, version]),
-    shareProjectId,
+    audience,
   ]);
+
+  useEffect(() => {
+    if (!submitting && projectChosen && projectNotice)
+      projectAlertRef.current?.focus();
+  }, [submitting, projectChosen, projectNotice]);
 
   const toggleMemory = (id: string) => {
     setSubmitError(null);
@@ -611,18 +628,7 @@ export function BrowserHandoffDialog({
   };
 
   const submit = async () => {
-    if (
-      submitting ||
-      loading ||
-      showStale ||
-      !candidates ||
-      !hasMessages ||
-      noteTooLong ||
-      projectUnavailable ||
-      !accountId ||
-      !serviceOrigin
-    )
-      return;
+    if (!canCreate || !candidates || !accountId || !serviceOrigin) return;
     const requestId =
       pendingRequestRef.current?.signature === selectionSignature
         ? pendingRequestRef.current.requestId
@@ -643,7 +649,7 @@ export function BrowserHandoffDialog({
           ),
           handoffNote: trimmedNote || null,
           includeToolCalls: effectiveIncludeTools,
-          ...(selectedProject && { projectId: selectedProject.id }),
+          ...(projectChosen && { projectId: audience.projectId }),
           ...(selectedSkills.length > 0 && {
             skillVersions: Object.fromEntries(
               selectedSkills.map((skill) => [skill.id, skill.version]),
@@ -665,7 +671,7 @@ export function BrowserHandoffDialog({
         validatedUrl = validateReceiptUrl(
           result?.url,
           linkOrigin,
-          selectedProject ? (result?.id ?? "") : null,
+          projectChosen ? (result?.id ?? "") : null,
         );
       } catch (error) {
         throw {
@@ -673,7 +679,7 @@ export function BrowserHandoffDialog({
           message:
             error instanceof Error
               ? error.message
-              : "The Orka service returned an unexpected handoff link.",
+              : "The Thencee service returned an unexpected handoff link.",
           preserveRequestId: true,
         };
       }
@@ -681,7 +687,7 @@ export function BrowserHandoffDialog({
       setReceipt({
         ...result,
         url: validatedUrl,
-        projectName: selectedProject?.name ?? null,
+        projectName: projectChosen ? project?.name || "this project" : null,
       });
       setCopyStatus("");
       setReceiptError("");
@@ -709,9 +715,8 @@ export function BrowserHandoffDialog({
       if (!parsed.preserveRequestId) {
         pendingRequestRef.current = null;
       }
-      if (parsed.message === consumerHandoffNotice) {
+      if (projectChosen && parsed.message === consumerHandoffNotice) {
         setRefusedProject(true);
-        setShareProjectId(null);
         return;
       }
       setSubmitError({ kind: parsed.kind, message: parsed.message });
@@ -737,7 +742,8 @@ export function BrowserHandoffDialog({
   const sessionTitle = candidates?.session.title || resource.title;
   const source = candidates?.session.source ?? resource.source;
   const sessionSource = handoffSourceLabel(source);
-  const toolCallsRead = readsToolCalls(resource.source);
+  const localHandoff = Boolean(sessionSelection?.localContentRevision);
+  const toolCallsRead = !localHandoff && readsToolCalls(resource.source);
   const expiresLabel = formatHandoffDate(receipt?.expiresAt);
 
   const footer = showReceipt ? (
@@ -794,14 +800,7 @@ export function BrowserHandoffDialog({
       <Button
         size="sm"
         variant="primary"
-        disabled={
-          submitting ||
-          loading ||
-          !candidates ||
-          !hasMessages ||
-          noteTooLong ||
-          projectUnavailable
-        }
+        disabled={!canCreate}
         onClick={() => void submit()}
       >
         {submitting && <ActivityIndicator />}
@@ -853,18 +852,20 @@ export function BrowserHandoffDialog({
           <div className="browser-handoff-session-facts">
             <span className="browser-handoff-badge">{sessionSource}</span>
             {candidates && (
-              <span>
+              <span aria-live="polite" aria-atomic="true">
+                Includes{" "}
                 {countLabel(
                   candidates.session.messageCount,
                   "message",
                   "messages",
                 )}
-                {toolCallsRead &&
-                  ` · ${countLabel(
-                    candidates.session.toolCallCount,
-                    "tool call",
-                    "tool calls",
-                  )}`}
+                {effectiveIncludeTools &&
+                  ` · ${countLabel(candidates.session.toolCallCount, "tool call", "tool calls")}`}
+                {selectedMemories.length > 0 &&
+                  ` · ${countLabel(selectedMemories.length, "memory", "memories")}`}
+                {selectedSkills.length > 0 &&
+                  ` · ${countLabel(selectedSkills.length, "skill", "skills")}`}
+                {trimmedNote && " · Note"}
               </span>
             )}
           </div>
@@ -952,7 +953,7 @@ export function BrowserHandoffDialog({
           <p className="browser-handoff-status" role="status">
             {copyStatus ||
               (!receipt.projectName &&
-                "Copy this link before closing. Orka cannot show it again.")}
+                "Copy this link before closing. Thencee cannot show it again.")}
           </p>
         </div>
       ) : showStale ? (
@@ -987,41 +988,6 @@ export function BrowserHandoffDialog({
               <p className="browser-handoff-alert" role="alert">
                 This session has no readable conversation to hand off.
               </p>
-            )}
-            {(project || shareProjectId !== null) && (
-              <div className="browser-handoff-tools">
-                <div className="browser-handoff-tools-copy">
-                  <label htmlFor={projectSwitchId}>
-                    Restrict to project members
-                  </label>
-                  <p
-                    id={projectHintId}
-                    role={
-                      projectUnavailable || refusedProject ? "alert" : undefined
-                    }
-                  >
-                    {projectUnavailable
-                      ? "This project is now unavailable. Turn off the restriction to choose an unlisted link."
-                      : consumer
-                        ? consumerHandoffNotice
-                        : `Recipients must sign in to ${project?.name}.`}
-                  </p>
-                </div>
-                <Switch
-                  id={projectSwitchId}
-                  checked={shareProjectId !== null}
-                  disabled={submitting || (consumer && shareProjectId === null)}
-                  aria-describedby={projectHintId}
-                  onChange={(event) => {
-                    setSubmitError(null);
-                    setShareProjectId(
-                      event.currentTarget.checked
-                        ? (project?.id ?? null)
-                        : null,
-                    );
-                  }}
-                />
-              </div>
             )}
             <div className="browser-handoff-attachments">
               <section
@@ -1140,10 +1106,12 @@ export function BrowserHandoffDialog({
                 <label htmlFor={toolsSwitchId}>Include tool calls</label>
                 <p id={toolsHintId}>
                   {hasTools
-                    ? "Tool inputs and outputs are redacted and size-capped."
-                    : toolCallsRead
-                      ? "This session has no tool calls."
-                      : `Handoffs don’t include tool calls from ${sessionSource} sessions.`}
+                    ? `${countLabel(candidates.session.toolCallCount, "tool call", "tool calls")} available. Inputs and outputs are redacted and size-capped.`
+                    : localHandoff
+                      ? "This handoff includes conversation text only."
+                      : toolCallsRead
+                        ? "This session has no tool calls."
+                        : `Handoffs don’t include tool calls from ${sessionSource} sessions.`}
                 </p>
               </div>
               <Switch
@@ -1169,27 +1137,83 @@ export function BrowserHandoffDialog({
                   <strong>Secret blocked this handoff</strong>
                   <p>{submitError.message}</p>
                   <p>
-                    {selectedSkills.length > 0
-                      ? toolCallsRead
-                        ? "Uncheck a memory or skill, or turn off tool calls, then try again."
-                        : "Uncheck a memory or skill, then try again."
-                      : toolCallsRead
-                        ? "Uncheck a memory or turn off tool calls, then try again."
-                        : "Uncheck a memory, then try again."}
+                    {trimmedNote ||
+                    selectedSkills.length ||
+                    selectedMemories.length ||
+                    effectiveIncludeTools
+                      ? "Check your selections for sensitive information, then try again."
+                      : "Review the conversation for sensitive information before sharing."}
                   </p>
                 </div>
               </div>
             )}
           </div>
 
-          <div className="browser-handoff-disclosure">
-            <Icon icon={GlobeIcon} size="sm" variant="secondary" />
-            <p>
-              {shareProjectId === null
-                ? PUBLIC_ACCESS
-                : "This handoff requires project membership."}{" "}
-              Expires in 7 days.
-            </p>
+          <div
+            className="browser-handoff-disclosure browser-handoff-audience"
+            role="radiogroup"
+            aria-labelledby={audienceId}
+            aria-required="true"
+          >
+            <div className="browser-handoff-audience-header">
+              <span className="browser-handoff-section-label" id={audienceId}>
+                Who can view and download this redacted copy?
+              </span>
+              <p>Expires in 7 days</p>
+            </div>
+            <div className="browser-handoff-options">
+              {(project || projectChosen) && (
+                <label>
+                  <input
+                    type="radio"
+                    tabIndex={0}
+                    name={projectNotice ? undefined : audienceId}
+                    checked={projectChosen}
+                    disabled={submitting || !!projectNotice}
+                    aria-labelledby={`${audienceId}-project`}
+                    aria-describedby={projectHintId}
+                    onChange={() => {
+                      if (!project) return;
+                      setSubmitError(null);
+                      setAudience({ projectId: project.id });
+                    }}
+                  />
+                  <span id={`${audienceId}-project`}>Project members</span>
+                  {!projectNotice && (
+                    <span id={projectHintId} title={project?.name}>
+                      Sign in to {project?.name}
+                    </span>
+                  )}
+                </label>
+              )}
+              <label>
+                <input
+                  type="radio"
+                  tabIndex={0}
+                  name={audienceId}
+                  checked={audience === "unlisted"}
+                  disabled={submitting}
+                  aria-labelledby={`${audienceId}-unlisted`}
+                  aria-describedby={unlistedHintId}
+                  onChange={() => {
+                    setSubmitError(null);
+                    setAudience("unlisted");
+                  }}
+                />
+                <span id={`${audienceId}-unlisted`}>Anyone with the link</span>
+                <span id={unlistedHintId}>Unlisted · No sign-in required</span>
+              </label>
+            </div>
+            {projectNotice && (
+              <p
+                id={projectHintId}
+                role={projectChosen ? "alert" : undefined}
+                tabIndex={-1}
+                ref={projectAlertRef}
+              >
+                {projectNotice}
+              </p>
+            )}
           </div>
         </div>
       ) : null}

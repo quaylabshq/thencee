@@ -4,7 +4,6 @@ import {
   FolderSearchIcon,
   GitMergeIcon,
   LinkIcon,
-  PlusIcon,
   TrashIcon,
   UnplugIcon,
   XIcon,
@@ -18,6 +17,7 @@ import {
   type ItemMenuAction,
 } from "../ui/item-menu.js";
 import { RepositoryConnections } from "../projects/repository-connections.js";
+import { ConnectFolderDialog } from "../projects/connect-folder-dialog.js";
 import { CopyLinkButton } from "../ui/copy-link-button.js";
 import type { Project, Snapshot } from "../../types.js";
 import { Button } from "../ui/button.js";
@@ -127,9 +127,17 @@ export function SettingsFolder({
   run: (action: () => Promise<unknown>) => Promise<unknown>;
 }) {
   const connectProject = useConnectProject();
+  const [relinkSource, setRelinkSource] = useState<{
+    scope: string;
+    sourceId?: string;
+    sourceName?: string;
+    defaultPath?: string;
+  } | null>(null);
   const sourceOptions = useRef(new Map<string, HTMLButtonElement>());
   const user = state.user,
     service = state.config?.apiUrl;
+  const scope = JSON.stringify([state.profile, user, service, project.id]);
+  const activeRelink = relinkSource?.scope === scope ? relinkSource : null;
   const notice = useToastNotice();
   const { data } = useWorkspaceQuery(["source-capabilities"], async () => {
     const capabilities = await invoke<{
@@ -197,14 +205,16 @@ export function SettingsFolder({
                   onRecover && source.id && source.remoteKey
                     ? onRecover(source)
                     : source.id
-                      ? void run(() =>
-                          connectProject(
-                            project.id,
-                            source.id,
-                            source.path ?? undefined,
-                          ),
-                        )
-                      : onConnect();
+                      ? setRelinkSource({
+                          scope,
+                          sourceId: source.id,
+                          sourceName: source.name,
+                          defaultPath: source.path ?? undefined,
+                        })
+                      : setRelinkSource({
+                          scope,
+                          defaultPath: source.path ?? undefined,
+                        });
                 const actions: ItemMenuAction[] = [];
                 const conflict = folderState === "repository-conflict";
                 const canLocate =
@@ -215,9 +225,10 @@ export function SettingsFolder({
                   project.role === "owner" &&
                   Boolean(onRecover && source.id && source.remoteKey);
                 const repairFromMenu = !canLocate && canRepair;
-                const connectLabel =
-                  conflict || repairFromMenu
-                    ? "Repair connection"
+                const connectLabel = repairFromMenu
+                  ? "Change folder"
+                  : onRecover && source.remoteKey
+                    ? "Connect folder"
                     : folderState === "locate"
                       ? "Locate Folder"
                       : "Reconnect";
@@ -300,7 +311,7 @@ export function SettingsFolder({
                   onSelect: () =>
                     source.id ? onDisconnectSource(source.id) : onDisconnect(),
                 });
-                if (canReset && source.remoteKey)
+                if (canReset && source.remoteKey && !source.repositoryIdentity)
                   actions.push({
                     id: "reset-repository",
                     label: "Reset Git repository",
@@ -367,14 +378,14 @@ export function SettingsFolder({
                               className="settings-folder-hint"
                               title="This folder needs to be verified against the project's saved repository."
                             >
-                              Sync paused · Git repository mismatch
+                              Sync paused · Check this folder
                             </span>
                           )}
                         </div>
                         {source.path && source.gitRepository === false && (
                           <span
                             className="settings-folder-hint"
-                            title="Orka matches folders across Macs by their Git repository. Check this is the project's folder."
+                            title="Thencee matches folders across Macs by their Git repository. Check this is the project's folder."
                           >
                             Not a Git repository
                           </span>
@@ -412,8 +423,8 @@ export function SettingsFolder({
                             }
                             disabled={busy}
                             aria-label={
-                              conflict
-                                ? `Repair connection for ${source.name}`
+                              onRecover && source.remoteKey
+                                ? `Connect folder for ${source.name}`
                                 : `${folderState === "locate" ? "Locate Folder for" : "Reconnect"} ${source.name}${folderState === "locate" ? "" : " folder"}`
                             }
                             onClick={connect}
@@ -479,7 +490,6 @@ export function SettingsFolder({
                   disabled={busy}
                   onClick={onConnect}
                 >
-                  <Icon icon={PlusIcon} />
                   <span className="settings-add-folder-label">Add Folder</span>
                 </Button>
               </div>
@@ -502,6 +512,17 @@ export function SettingsFolder({
             View sync activity
           </Button>
         </div>
+      )}
+      {activeRelink && (
+        <ConnectFolderDialog
+          projectId={project.id}
+          projectName={project.name}
+          sourceId={activeRelink.sourceId}
+          sourceName={activeRelink.sourceName}
+          defaultPath={activeRelink.defaultPath}
+          onClose={() => setRelinkSource(null)}
+          onConnected={() => run(async () => {}).then(() => {})}
+        />
       )}
     </>
   );

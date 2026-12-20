@@ -9,11 +9,13 @@ use uuid::Uuid;
 
 pub const QUEUE_PATH: &str = db::SELECTED_SHARE_PATH;
 const SELECTED_SHARING_UPGRADE: &str =
-    "Update the Orka service to support one-off sharing. The selected snapshot is queued on this Mac.";
+    "Update the Thencee service to support one-off sharing. The selected snapshot is queued on this Mac.";
 pub(crate) const LEGACY_UNGOVERNED: &str =
     "409: This project does not use approvals. Review the snapshot again to confirm a direct share.";
-const LEGACY_CHANGED: &str =
+const PRE_RENAME_LEGACY_CHANGED: &str =
     "409: The shared item changed before Orka confirmed the earlier share. Check the shared version and review the snapshot again.";
+const LEGACY_CHANGED: &str =
+    "409: The shared item changed before Thencee confirmed the earlier share. Check the shared version and review the snapshot again.";
 
 pub(crate) const OWNER_DECISION_PENDING: &str =
     "503: Memory consolidation pending: owner_decision_pending";
@@ -28,16 +30,16 @@ pub(crate) fn context(db: &Connection, input: &Value) -> Result<Value> {
     let user = db::get(db, "user")?;
     let config = db::get(db, "config")?;
     if !user.is_string() || input["accountId"] != user {
-        return Err("Connect the same Orka account in the plugin and desktop app".into());
+        return Err("Connect the same Thencee account in the plugin and desktop app".into());
     }
     let origin = input["serviceOrigin"]
         .as_str()
         .filter(|s| !s.is_empty())
-        .ok_or("Choose the Orka service")?;
+        .ok_or("Choose the Thencee service")?;
     if Some(origin.trim_end_matches('/'))
         != config["apiUrl"].as_str().map(|s| s.trim_end_matches('/'))
     {
-        return Err("The plugin and desktop app must use the same Orka service".into());
+        return Err("The plugin and desktop app must use the same Thencee service".into());
     }
     let id = input["projectId"].as_str().ok_or("Choose a project")?;
     Uuid::parse_str(id).map_err(|_| "Invalid project")?;
@@ -162,16 +164,15 @@ pub(crate) fn preview_from_local_with_progress(
         .ok_or("Connect this resource's repository on this Mac")?;
     sources::validate(&scoped)?;
     let is_pi = resource["source"] == "pi";
+    let governed_session = scoped["governed"] == true && resource["kind"] == "session";
     let compact = resource["kind"] == "session" && input["compactSession"] == true;
     let include_tools = compact && input["includeToolCalls"] == true;
     let file_source = (compact && input["sessionFiles"] == true).then_some((db, &scoped));
-    let pi_scope = if resource["nativeSession"] == true {
+    let (pi_scope, native_manifest) = if resource["nativeSession"] == true {
         let snapshot = crate::local_resources::live_session(db, project, local)?;
-        if resource["files"] != json!(snapshot.content.manifest()) {
-            return Err(
-                "This session changed while preparing the preview. Open the preview again.".into(),
-            );
-        }
+        // Discovery identifies the session. The preview and its receipt describe
+        // the same capture, even if the transcript grew after discovery.
+        let native_manifest = indexer::manifest_hash(&json!(snapshot.content.manifest()));
         if compact {
             crate::team_compact_session::prepare(
                 &mut resource,
@@ -186,20 +187,52 @@ pub(crate) fn preview_from_local_with_progress(
             .as_object_mut()
             .ok_or("Invalid resource")?
             .remove("nativeSession");
-        (is_pi && !compact)
+        if governed_session {
+            crate::session_forks::inherit_handoff_sources(
+                db,
+                &scoped,
+                &mut resource,
+                &snapshot.redacted_records,
+            )?;
+        }
+        let pi_scope = (is_pi && !compact)
             .then(|| pi_preview_scope(&snapshot.redacted_records))
-            .transpose()?
-    } else if compact {
+            .transpose()?;
+        (pi_scope, Some(native_manifest))
+    } else if compact || is_pi || governed_session {
         let records = crate::history::resource_records(&resource)?;
-        crate::team_compact_session::prepare(&mut resource, &records, include_tools, file_source)?;
-        None
-    } else if is_pi {
-        Some(pi_preview_scope(&crate::history::resource_records(
-            &resource,
-        )?)?)
+        if governed_session {
+            crate::session_forks::inherit_handoff_sources(db, &scoped, &mut resource, &records)?;
+        }
+        if compact {
+            crate::team_compact_session::prepare(
+                &mut resource,
+                &records,
+                include_tools,
+                file_source,
+            )?;
+            (None, None)
+        } else {
+            (is_pi.then(|| pi_preview_scope(&records)).transpose()?, None)
+        }
     } else {
-        None
+        (None, None)
     };
+    if resource["kind"] == "session" {
+        if let Some(refs) = resource["contextSources"].as_array_mut() {
+            crate::session_forks::resolve_publication_sources(
+                db,
+                &scoped,
+                local["resource"]["source"]
+                    .as_str()
+                    .ok_or("Missing provider")?,
+                local["resource"]["resourceId"]
+                    .as_str()
+                    .ok_or("Missing resource")?,
+                refs,
+            )?;
+        }
+    }
     prepared();
     resource = crate::context_sharing::publication_resource(
         db,
@@ -233,10 +266,6 @@ pub(crate) fn preview_from_local_with_progress(
     let change = json!({"version":2,"id":change_id,"projectId":project["id"],"deviceId":db::device(db)?,"baseRevision":base,"resource":resource});
     let edited_at =
         crate::memory_upload_review::edit_time_from_paths(&local["resource"], &local["paths"]);
-    // The shared files of a compact or redacted snapshot differ from the
-    // agent's own session, so the preview keeps the manifest it was made from.
-    let native_manifest = (local["resource"]["nativeSession"] == true)
-        .then(|| indexer::manifest_hash(&local["resource"]["files"]));
     let expires = chrono::Utc::now().timestamp() + 600;
     db::set(
         db,
@@ -258,7 +287,7 @@ pub(crate) fn preview_from_local_with_progress(
     } else if resource["source"] == "opencode" {
         "This snapshot includes reasoning, tool records and OpenCode prompts not shown in the reader. Future turns stay private unless you share again."
     } else if resource["source"] == "antigravity" {
-        "This snapshot includes your messages, replies, reasoning and tool calls Orka could read from the conversation. Browser state, checkpoints and file previews are not included. Future turns stay private unless you share again."
+        "This snapshot includes your messages, replies, reasoning and tool calls Thencee could read from the conversation. Browser state, checkpoints and file previews are not included. Future turns stay private unless you share again."
     } else {
         "This exact snapshot will be shared. Later edits and future turns remain private unless automatic sharing is enabled or you explicitly share again."
     };
@@ -305,16 +334,6 @@ pub fn queue(db: &Connection, project: &Value, input: &Value) -> Result<Value> {
     let id = change["id"].as_str().ok_or("Missing share request")?;
     let key = format!("selected-share:{id}");
     let prior = db::get(&tx, &key)?;
-    if prior.is_null() && change["resource"]["kind"] == "session" {
-        let current = preview["localResourceId"]
-            .as_str()
-            .and_then(|id| crate::local_resources::resource(&tx, id).ok());
-        if let Some(resource) = current {
-            if crate::local_resources::has_oversized_native_session(&tx, &resource)? {
-                return Err(crate::history::SESSION_SIZE_ERROR.into());
-            }
-        }
-    }
     let was_approval_only = prior["requireApproval"] == true;
     let legacy_review = matches!(prior["status"].as_str(), Some("queued" | "superseded"))
         && prior.get("requireApproval").is_none()
@@ -367,7 +386,12 @@ pub fn queue(db: &Connection, project: &Value, input: &Value) -> Result<Value> {
                 }
                 return Ok(prior);
             }
-            if legacy_consent.is_some() && error.as_deref() == Some(LEGACY_CHANGED) {
+            if legacy_consent.is_some()
+                && matches!(
+                    error.as_deref(),
+                    Some(LEGACY_CHANGED | PRE_RENAME_LEGACY_CHANGED)
+                )
+            {
                 return Err(LEGACY_CHANGED.into());
             }
             if legacy_consent == Some("inferred")
@@ -589,7 +613,7 @@ async fn replay_review(db: &Connection, input: &Value, mut receipt: Value) -> Re
     let owner = input["accountId"].as_str().ok_or("Sign in required")?;
     let origin = input["serviceOrigin"]
         .as_str()
-        .ok_or("Choose the Orka service")?;
+        .ok_or("Choose the Thencee service")?;
     let project = input["projectId"].as_str().ok_or("Choose a project")?;
     let token = input["previewToken"]
         .as_str()
@@ -1078,6 +1102,8 @@ async fn hold(
 }
 
 pub(crate) fn queued_receipt(id: &str, error: &str) -> Value {
+    let error = crate::agent_sessions::current_service_upgrade_message(error);
+    let error = error.as_ref();
     let mut receipt =
         json!({"requestId":id,"status":"queued","error":error,"automaticSharingChanged":false});
     if error == SELECTED_SHARING_UPGRADE || crate::agent_sessions::service_upgrade_error(error) {

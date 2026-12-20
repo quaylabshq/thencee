@@ -1,11 +1,6 @@
 import { invoke } from "../platform/product-command.js";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
-import {
-  ArrowDownToLineIcon,
-  ArrowUpToLineIcon,
-  CircleAlertIcon,
-  DownloadIcon,
-} from "lucide-react";
+import { CircleAlertIcon, DownloadIcon } from "lucide-react";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
   SessionSnapshotDownload,
@@ -58,6 +53,7 @@ interface TranscriptReaderProps {
   offline: boolean;
   onDownload?: (snapshot: SessionSnapshotDownload | null) => void;
   onSnapshotChange?: (snapshot: SessionSnapshotDownload | null) => void;
+  onLocalRevisionChange?: (revision: string | null) => void;
   onReady?: () => void;
 }
 
@@ -87,6 +83,12 @@ export function TranscriptReader(props: TranscriptReaderProps) {
     onSnapshotChange?.(snapshot);
     return () => onSnapshotChange?.(null);
   }, [onSnapshotChange, snapshot]);
+  const { onLocalRevisionChange } = props;
+  const localRevision = opened?.localContentRevision ?? null;
+  useLayoutEffect(() => {
+    onLocalRevisionChange?.(localRevision);
+    return () => onLocalRevisionChange?.(null);
+  }, [onLocalRevisionChange, localRevision]);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const openFailureRetry = useRef<HTMLButtonElement>(null);
@@ -947,14 +949,6 @@ function TranscriptText({
                 (!!index && !blocks.length)
               }
             >
-              <Icon
-                icon={
-                  direction === "start"
-                    ? ArrowUpToLineIcon
-                    : ArrowDownToLineIcon
-                }
-                size="xs"
-              />
               {direction === "start" ? "Start" : "End"}
             </Button>
           ))}

@@ -760,7 +760,13 @@ test("a project not on this Mac keeps its rows and explains itself in a pill bes
   await expect(
     panel.getByRole("heading", { name: "Editing access" }),
   ).toHaveCount(0);
-  await panel.getByRole("button", { name: "Connect folder" }).click();
+  const connect = panel.getByRole("button", { name: "Connect folder" });
+  await connect.click();
+  const picker = page.getByRole("dialog", { name: /^Connect folder to / });
+  await expect(
+    picker.getByRole("searchbox", { name: "Search projects" }),
+  ).toBeVisible();
+  await picker.getByRole("button", { name: "Browse folders" }).click();
   await expect
     .poll(() =>
       page.evaluate(() =>
@@ -770,6 +776,9 @@ test("a project not on this Mac keeps its rows and explains itself in a pill bes
       ),
     )
     .toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(picker).toBeHidden();
+  await expect(connect).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
   await expect(pill).toBeFocused();
@@ -984,7 +993,7 @@ test("Could not load gives the cause and one action, Try again", async ({
     state.getByRole("heading", { name: "Couldn’t load memories" }),
   ).toBeVisible();
   await expect(state.locator(".empty-state-description")).toHaveText(
-    "Orka couldn’t check this Mac for memories.",
+    "Thencee couldn’t check this Mac for memories.",
   );
   const cause = state.getByText("Permission denied (os error 13)");
   await expect(cause).toBeHidden();
@@ -1102,3 +1111,29 @@ for (const label of ["Sessions", "Plans", "Memories"])
       .first();
     expect(await whole(name)).toBe(true);
   });
+
+test("local search keeps each collection's query through navigation and reader visits", async ({
+  page,
+}) => {
+  await open(page, "Sessions", { sessions: 40 });
+  const sessions = page.getByRole("searchbox", { name: "Search sessions" });
+  await sessions.fill("Archived session 12");
+  const result = page.locator(".index-table-open");
+  await expect(result).toHaveText(["Archived session 12"]);
+  await result.click();
+  await page.getByRole("button", { name: "Back to Sessions" }).click();
+  await expect(sessions).toHaveValue("Archived session 12");
+  await expect(result).toHaveText(["Archived session 12"]);
+
+  await page.getByRole("button", { name: /^Plans/ }).click();
+  const plans = page.getByRole("searchbox", { name: "Search plans" });
+  await plans.fill("Release checklist");
+  await expect(result).toHaveText(["Release checklist for 0.3.19"]);
+
+  await page.getByRole("button", { name: /^Sessions/ }).click();
+  await expect(sessions).toHaveValue("Archived session 12");
+  await expect(result).toHaveText(["Archived session 12"]);
+  await page.getByRole("button", { name: /^Plans/ }).click();
+  await expect(plans).toHaveValue("Release checklist");
+  await expect(result).toHaveText(["Release checklist for 0.3.19"]);
+});

@@ -1,6 +1,7 @@
 use crate::{
     db::{self, Result},
     git_artifacts::{self, Excludes},
+    git_watch as watch,
     native::Hooks,
     onboarding::discovery::{registered_checkout, worktree_admin_dirs},
     worktrees,
@@ -14,8 +15,6 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
-
-mod watch;
 
 const LEDGER: &str = "worktreeIntegration";
 const MAX_FILE: u64 = 1_000_000;
@@ -319,6 +318,11 @@ fn skills(root: &Path) -> Result<BTreeMap<PathBuf, SkillFile>> {
         for entry in fs::read_dir(directory).map_err(|e| e.to_string())? {
             let entry = entry.map_err(|e| e.to_string())?;
             if !entry.file_type().map_err(|e| e.to_string())?.is_dir()
+                // A skill delivered from Only me items stays in the checkout it
+                // went to. Copies here would outlive its withdrawal, which only
+                // that checkout's record of delivered copies covers. A record
+                // that can't be read counts every skill it covers.
+                || crate::private_cloud::delivery::delivered_folder(&entry.path()).unwrap_or(true)
                 || entry.file_name().to_string_lossy().starts_with('.')
                 || !fs::symlink_metadata(entry.path().join("SKILL.md")).is_ok_and(|m| m.is_file())
             {
@@ -480,7 +484,7 @@ fn install(
     let (bytes, fingerprint, mode) = match destination.artifact {
         Artifact::Skill(skill) => {
             if replacing && !owned {
-                return Err("Existing skill file is not managed by Orka".into());
+                return Err("Existing skill file is not managed by Thencee".into());
             }
             let fingerprint = format!("{}{}", skill_fingerprint_prefix(skill.mode), skill.hash);
             (skill.bytes.as_slice(), fingerprint, skill.mode)

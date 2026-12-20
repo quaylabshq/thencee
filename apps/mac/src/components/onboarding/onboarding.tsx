@@ -4,6 +4,7 @@ import { ProjectsStep } from "./projects-step.js";
 import { SetupStep } from "./setup-step.js";
 import { SharingStep } from "./sharing-step.js";
 import { AgentsStep, type AgentId } from "./agents-step.js";
+import { useFeatureFlags, useFlagExposure } from "../platform/feature-flags.js";
 import { InviteStep } from "./invite-step.js";
 import { WelcomeStep } from "./welcome-step.js";
 import { JoinLink } from "./join-dialog.js";
@@ -19,6 +20,7 @@ import {
 import type { OnboardingToastKind } from "../platform/onboarding-vocabulary.js";
 import type { Snapshot } from "../../types.js";
 import {
+  destinationCandidates,
   readableSelection,
   promptActivity,
   promptSet,
@@ -255,8 +257,12 @@ function AgentsScreen({
     user: state.user,
     service: state.config?.apiUrl,
   });
+  const scope = { accountId: state.user, serviceOrigin: state.config?.apiUrl };
+  const variant = useFeatureFlags(scope).onboarding_mcp_autoconnect;
+  useFlagExposure(scope, "onboarding_mcp_autoconnect", variant, true);
   return (
     <AgentsStep
+      offerMcpSetup={variant === "treatment"}
       states={agents.states}
       busy={agents.busy}
       sync={syncState(flow.draft)}
@@ -265,7 +271,8 @@ function AgentsScreen({
       onSetUp={agents.setUp}
       onContinue={() => {
         const connected = Object.entries(agents.states).filter(
-          ([, state]) => state === "connected" || state === "copied",
+          ([, state]) =>
+            state === "connected" || state === "copied" || state === "prompted",
         );
         onboardingEvents.choice("agent_count", countBucket(connected.length));
         for (const [id] of connected)
@@ -334,17 +341,32 @@ function InviteScreen({
   flow: ReturnType<typeof useOnboarding>;
   onBack: () => void;
 }) {
-  const projects = readableSelection(flow.draft).flatMap((project) =>
-    project.projectId ? [{ id: project.projectId, name: project.name }] : [],
+  const { draft } = flow;
+  const projects = readableSelection(draft).flatMap(
+    ({ projectId, name, path }) =>
+      projectId ? [{ id: projectId, name, path }] : [],
   );
+  const [first] = projects;
+  const only =
+    first && projects.every(({ id }) => id === first.id) ? first : undefined;
+  const match = only && draft.matches?.[only.path];
+  const singleProjectName = only
+    ? (state.projects.find(({ id }) => id === only.id)?.name ??
+      destinationCandidates(draft, only.path).find(({ id }) => id === only.id)
+        ?.name ??
+      (match?.connectedId === only.id ? match.connectedName : undefined) ??
+      only.name)
+    : undefined;
   const invites = useInvites(
     { user: state.user, service: state.config?.apiUrl },
-    projects,
+    only ? [only] : projects,
   );
   return (
     <InviteStep
       projects={projects}
+      singleProjectName={singleProjectName}
       choice={invites.choice}
+      destination={invites.destination}
       all={invites.all}
       emailAvailable={invites.emailAvailable}
       invited={invites.invited}

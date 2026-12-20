@@ -17,6 +17,7 @@ import {
   useOnboardingStep,
 } from "../platform/onboarding-events.js";
 import type { IconGlyph } from "../ui/icons.js";
+import { Button } from "../ui/button.js";
 import {
   OnboardingButton,
   OnboardingFooter,
@@ -357,15 +358,15 @@ export function ProjectsStep({
               </p>
             )}
           </div>
-          <button
-            type="button"
+          <Button
+            size="sm"
             className="ob-pill"
             disabled={busy}
             onClick={addFolder}
           >
             <BookPlusIcon size={12} strokeWidth={1.75} aria-hidden="true" />
             <Label width={70}>Add a folder</Label>
-          </button>
+          </Button>
         </header>
         {step === "scanning" ? (
           <State
@@ -480,9 +481,9 @@ export function ProjectsStep({
                       </span>
                     </label>
                     {blocked ? (
-                      <button
-                        type="button"
-                        className="ob-pill ob-pill--row"
+                      <Button
+                        size="sm"
+                        className="ob-pill"
                         disabled={busy}
                         aria-label={`Give access to ${project.name}`}
                         onClick={() => {
@@ -499,7 +500,7 @@ export function ProjectsStep({
                         }}
                       >
                         <Label width={69}>Give access</Label>
-                      </button>
+                      </Button>
                     ) : (
                       project.sources.length > 0 && (
                         <span className="ob-projects__agents">

@@ -3,6 +3,7 @@ import {
   resourceLibraryFixture,
   type LibraryWindow,
 } from "./fixtures/resource-library.js";
+import { pauseClockAhead } from "./fixtures/clock.js";
 
 const sessionRow = (page: Page, title: string) =>
   page
@@ -70,7 +71,7 @@ test("review and save a session as Only me with an explicit tool choice", async 
   await expect(
     dialog.getByText("2.4 KB before compression", { exact: false }),
   ).toBeVisible();
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
+  await pauseClockAhead(page);
   await dialog
     .getByRole("button", { name: "Save as Only me", exact: true })
     .click();
@@ -176,7 +177,7 @@ for (const viewport of [
     const dialog = page.getByRole("dialog", { name: "Save as Only me" });
     const alert = dialog.getByRole("alert");
     await expect(alert).toHaveText(
-      "This Orka service doesn’t support Only me copies of OpenCode sessions yet. Update the service and try again.",
+      "This Thencee service doesn’t support Only me copies of OpenCode sessions yet. Update the service and try again.",
     );
     await expectReadable(alert);
     await expect(

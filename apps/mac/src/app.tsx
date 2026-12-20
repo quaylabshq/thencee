@@ -1,6 +1,5 @@
 import {
   ArchiveIcon,
-  ArrowLeftIcon,
   FolderIcon,
   FolderOpenIcon,
   LinkIcon,
@@ -41,11 +40,20 @@ import { useWebViewMenuPolicy } from "./hooks/use-web-view-menu-policy.js";
 import { isMemoryConflict } from "./lib/features.js";
 import { isTauri } from "@tauri-apps/api/core";
 import { onboardingEvents } from "./components/platform/onboarding-events.js";
+import {
+  useFeatureFlags,
+  useFlagExposure,
+} from "./components/platform/feature-flags.js";
 import { invoke } from "./components/platform/product-command.js";
 import { listen } from "@tauri-apps/api/event";
 import { Modal } from "./components/ui/modal.js";
 import { SettingsUpdates } from "./components/settings/settings-updates.js";
 import { SettingsPluginConnections } from "./components/settings/settings-plugin-connections.js";
+import {
+  revealSignOuts,
+  signOutNotice,
+  type PluginHost,
+} from "./components/settings/settings-plugin-updates.js";
 import type { WorkspaceResource as Resource } from "./types.js";
 import type { ProjectPage, ProjectResource, Snapshot } from "./types.js";
 import {
@@ -55,7 +63,6 @@ import {
 import { RequestAccess } from "./components/access/request-access.js";
 import { GovernanceDialog } from "./components/access/governance-dialog.js";
 import { SkillReviewOverlay } from "./components/skills/skill-review-overlay.js";
-import { Icon } from "./components/ui/icon.js";
 import { Button } from "./components/ui/button.js";
 import { ProjectHome } from "./components/workspace/project-home.js";
 import {
@@ -63,16 +70,16 @@ import {
   ProjectPicker,
   projectLabel,
 } from "./components/workspace/project-navigation.js";
+import { ArchiveProjectDialog } from "./components/projects/archive-project-dialog.js";
 import { InactiveProject } from "./components/projects/inactive-project.js";
-import {
-  changeProjectArchive,
-  SettingsDanger,
-} from "./components/settings/settings-danger.js";
+import { changeProjectArchive } from "./components/projects/project-inactive.js";
+import { SettingsDanger } from "./components/settings/settings-danger.js";
 import {
   FolderConnectionPrompt,
   ProjectEmptyState,
   ProjectSetupDialog,
 } from "./components/projects/project-setup.js";
+import { ConnectFolderDialog } from "./components/projects/connect-folder-dialog.js";
 import { ResourceIndex } from "./components/library/resource-index.js";
 import {
   ReviewsPage,
@@ -106,6 +113,10 @@ import {
 } from "./components/inbox/use-inbox.js";
 import { Onboarding } from "./components/onboarding/onboarding.js";
 import { HomeSetup } from "./components/onboarding/home-setup.js";
+import {
+  isTeammateSkill,
+  writeHomeChecklist,
+} from "./components/onboarding/home-steps.js";
 import { firstSyncPill } from "./components/onboarding/model.js";
 import { SyncPill } from "./components/ui/onboarding/sync-pill.js";
 import { SignIn } from "./components/account/sign-in.js";
@@ -137,7 +148,6 @@ import { useDeepLinks } from "./components/platform/use-deep-links.js";
 import { PluginAuthorization } from "./components/connectors/plugin-authorization.js";
 import { parseProjectInvite } from "./components/projects/project-invite.js";
 import { useIndexFilters } from "./components/library/use-index-filters.js";
-import { defaultIndexFilters } from "./components/library/index-pages.js";
 import {
   useResourceView,
   type ResourceComparison,
@@ -172,6 +182,14 @@ import {
   useToasts,
 } from "./components/ui/toasts.js";
 
+const loadLive = () => import("./components/sessions/live/live-page.js");
+const LivePage = lazy(() =>
+  loadLive().then(({ LivePage }) => ({ default: LivePage })),
+);
+const LiveAlerts = lazy(() =>
+  loadLive().then(({ LiveAlerts }) => ({ default: LiveAlerts })),
+);
+
 const ResourceDetail = lazy(() =>
   import("./components/reader/resource-detail.js").then(
     ({ ResourceDetail }) => ({
@@ -182,6 +200,7 @@ const ResourceDetail = lazy(() =>
 
 const pageLabels: Record<ProjectPage, string> = {
   home: "home",
+  live: "live",
   members: "Manage",
   reviews: "reviews",
   memory: "memories",
@@ -190,7 +209,7 @@ const pageLabels: Record<ProjectPage, string> = {
   plan: "plans",
 };
 
-const projectUsageScreens: Record<ProjectPage, ProductScreen> = {
+const projectUsageScreens: Partial<Record<ProjectPage, ProductScreen>> = {
   home: "project_home_viewed",
   session: "resource_list_viewed:session",
   memory: "resource_list_viewed:memory",
@@ -311,7 +330,7 @@ function WorkspaceApp({
     run,
     refresh,
     refreshQueue,
-    queue,
+    syncStatus,
     refreshError,
     errorFeedback,
     actionNotice,
@@ -319,34 +338,128 @@ function WorkspaceApp({
   const { notify, queue: toasts } = useToasts();
   const toastShowing = toasts.length > 0;
   const workspaceScope = WorkspaceCache.scope(state);
+  const flagScope = {
+    accountId: state.user,
+    serviceOrigin: state.config?.apiUrl,
+  };
+  const accountFlags = useFeatureFlags(flagScope);
+  const menuHint = accountFlags.menu_bar_first_launch;
+  const [menuHintSeen, setMenuHintSeen] = useState("");
+  const menuHintQueued = useRef("");
+  useEffect(() => {
+    menuHintQueued.current = "";
+  }, [workspaceScope]);
+  const menuHintKey =
+    menuHint && `menu-bar-first-launch:${workspaceScope}:${menuHint}`;
+  useEffect(() => {
+    if (!menuHintKey || state.onboarding?.active || state.platform !== "macos")
+      return;
+    const finish = () => {
+      try {
+        localStorage.setItem(menuHintKey, "1");
+      } catch {
+        return setMenuHintSeen(menuHintKey);
+      }
+      setMenuHintSeen(menuHintKey);
+    };
+    const show = () => {
+      if (
+        document.hidden ||
+        menuHintSeen === menuHintKey ||
+        menuHintQueued.current === menuHintKey
+      )
+        return;
+      let alreadySeen: boolean;
+      try {
+        alreadySeen = Boolean(localStorage.getItem(menuHintKey));
+      } catch {
+        alreadySeen = false;
+      }
+      if (alreadySeen) return;
+      menuHintQueued.current = menuHintKey;
+      if (menuHint === "treatment") {
+        notify({
+          title: "Thencee is available in the Mac menu bar",
+          kind: "info",
+          onShow: finish,
+        });
+      } else finish();
+    };
+    show();
+    document.addEventListener("visibilitychange", show);
+    return () => document.removeEventListener("visibilitychange", show);
+  }, [
+    menuHint,
+    menuHintKey,
+    menuHintSeen,
+    notify,
+    state.onboarding?.active,
+    state.platform,
+  ]);
+  useFlagExposure(
+    flagScope,
+    "menu_bar_first_launch",
+    menuHint,
+    Boolean(menuHintKey && menuHintSeen === menuHintKey),
+  );
   const [inboxScope, setInboxScope] = useState<string | null>(null);
   const [inboxHeaderActions, setInboxHeaderActions] =
     useState<HTMLDivElement | null>(null);
   const inboxOpen = inboxScope === workspaceScope;
   const firstSync = firstSyncPill(state.onboarding);
-  const inboxAccount =
-    state.user && state.config?.apiUrl
-      ? { accountId: state.user, serviceOrigin: state.config.apiUrl }
-      : null;
+  const serviceOrigin = state.config?.apiUrl;
+  const inboxAccount = useMemo(
+    () =>
+      state.user && serviceOrigin
+        ? { accountId: state.user, serviceOrigin }
+        : null,
+    [state.user, serviceOrigin],
+  );
   const openInboxCount = useOpenInboxCount(inboxAccount);
   const refreshInbox = useRefreshInbox();
   const updates = useDesktopUpdates(workspaceScope, state.user);
   const account = useAccount(state.config, !state.user);
   useBackgroundRepositoryAccess(state);
-  const [repositorySetup, setRepositorySetup] = useState("");
+  const [setupTarget, setSetupTarget] = useState<{
+    id: string;
+    scope: string;
+    paths?: string[];
+  }>();
+  const repositorySetup =
+    setupTarget?.scope === workspaceScope ? setupTarget.id : "";
+  const setRepositorySetup = useCallback(
+    (id: string, paths?: string[]) => {
+      setSetupTarget(id ? { id, scope: workspaceScope, paths } : undefined);
+    },
+    [workspaceScope],
+  );
+  const [connectDialog, setConnectDialog] = useState<{
+    projectId: string;
+    projectName: string;
+    scope: string;
+  } | null>(null);
+  const activeConnectDialog =
+    connectDialog?.scope === workspaceScope ? connectDialog : null;
   const connectProject = useConnectProject();
   const setup = useProjectSetup(
     setProject,
     setError,
     state.config?.apiUrl,
-    (id) => setRepositorySetup(id),
+    setRepositorySetup,
     state.projects,
     workspaceScope,
   );
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [standardCollapsed, setStandardCollapsed] = useState(false);
+  const [liveCollapsed, setLiveCollapsed] = useState(true);
   const reducedMotion = useReducedMotion();
   const [sidebarInstant, setSidebarInstant] = useState(false);
-  const [tab, setTab] = useState<ProjectPage>("home");
+  const [requestedTab, setTab] = useState<ProjectPage>("home");
+  const [liveStart, requestLiveStart] = useState<string>();
+  const liveEnabled = state.liveEnabled === true && !!inboxAccount;
+  const tab = requestedTab === "live" && !liveEnabled ? "home" : requestedTab;
+  useEffect(() => {
+    if (requestedTab === "live" && !liveEnabled) setTab("home");
+  }, [requestedTab, liveEnabled]);
   const [resource, setResource] = useState("");
   const [comparison, setComparison] = useState<{
     resourceId: string;
@@ -355,6 +468,10 @@ function WorkspaceApp({
   const [returnFocus, setReturnFocus] = useState("");
   const clearReturnFocus = useCallback(() => setReturnFocus(""), []);
   const [settings, setSettings] = useState<SettingsSection | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] =
+    tab === "live" && !settings
+      ? ([liveCollapsed, setLiveCollapsed] as const)
+      : ([standardCollapsed, setStandardCollapsed] as const);
   const [connectorRequest, setConnectorRequest] = useState<{
     requestId: string;
     scope: string;
@@ -389,21 +506,12 @@ function WorkspaceApp({
         )
       : undefined;
   useEffect(() => {
-    if (!projectLifecycle) return;
-    if (!lifecycleTarget) {
-      setProjectLifecycle(null);
-      return;
-    }
-    const { action } = projectLifecycle;
-    if (action === "delete") return;
-    setProjectLifecycle(null);
-    void act(() => changeProjectArchive(lifecycleTarget, action), {
-      successTitle: "Project archived",
-      errorTitle: "Couldn’t archive project",
-    });
-  }, [act, projectLifecycle, lifecycleTarget]);
+    if (projectLifecycle && !lifecycleTarget) setProjectLifecycle(null);
+  }, [projectLifecycle, lifecycleTarget]);
   const deleteTarget =
     projectLifecycle?.action === "delete" ? lifecycleTarget : undefined;
+  const archiveTarget =
+    projectLifecycle?.action === "archive" ? lifecycleTarget : undefined;
   const leaveSettings = (
     action: () => void,
     onGuardCloseAutoFocus?: (accepted: boolean) => void,
@@ -422,8 +530,7 @@ function WorkspaceApp({
     leaveSettings(
       () => setProjectLifecycle({ id, scope: workspaceScope, action }),
       (accepted) => {
-        if (!accepted || action !== "delete")
-          projectPickerTrigger.current?.focus();
+        if (!accepted) projectPickerTrigger.current?.focus();
       },
     );
   const openProjectSettings = (id: string, section: SettingsSection) => {
@@ -447,6 +554,7 @@ function WorkspaceApp({
     else setSettings(section);
   }, []);
   const canApproveConnector = Boolean(state.user);
+  const countedReconnect = useRef<string | null>(null);
   const activeConnectorRequest =
     connectorRequest?.scope === workspaceScope ? connectorRequest : null;
   useEffect(() => {
@@ -454,11 +562,34 @@ function WorkspaceApp({
     let stopped = false;
     let timer: number | undefined;
     const dialogOpen = () => !!document.querySelector('[role="dialog"]');
+    const notifyConnections = (
+      title: string,
+      id: string,
+      reveal?: () => void,
+    ) =>
+      notify({
+        title,
+        placement: "bottom-right",
+        action: {
+          label: settingsSections.connections.label,
+          onClick: () => {
+            reveal?.();
+            openSettings("connections");
+          },
+        },
+        onDismiss: () => {
+          void invoke("plugin_connection_attention", {
+            allowPrompt: false,
+            reportedNotice: id,
+          }).catch(() => {});
+        },
+      });
     const poll = async () => {
       try {
         if (document.hidden || !document.hasFocus() || dialogOpen()) return;
         const attention = await invoke<{
           requestId?: string;
+          signOuts?: { id: string; hosts: PluginHost[] };
           reconnect?: { id: string; name: string };
         } | null>("plugin_connection_attention", {
           allowPrompt: canApproveConnector,
@@ -470,23 +601,16 @@ function WorkspaceApp({
             requestId: attention.requestId,
             scope: workspaceScope,
           });
+        } else if (attention.signOuts && !toastShowing) {
+          const { id, hosts } = attention.signOuts;
+          notifyConnections(signOutNotice(hosts), id, revealSignOuts);
         } else if (attention.reconnect && !toastShowing) {
           const { id, name } = attention.reconnect;
-          productAction()("connector_reconnect_failed");
-          notify({
-            title: `${name} couldn’t reconnect to Orka`,
-            placement: "bottom-right",
-            action: {
-              label: settingsSections.connections.label,
-              onClick: () => openSettings("connections"),
-            },
-            onDisplay: () => {
-              void invoke("plugin_connection_attention", {
-                allowPrompt: false,
-                reportedNotice: id,
-              }).catch(() => {});
-            },
-          });
+          if (countedReconnect.current !== id) {
+            countedReconnect.current = id;
+            productAction()("connector_reconnect_failed");
+          }
+          notifyConnections(`${name} couldn’t reconnect to Thencee`, id);
         }
       } catch {
         // Connector discovery can continue once the native broker is available.
@@ -609,6 +733,7 @@ function WorkspaceApp({
     if (actionNotice) setNotice(actionNotice.title);
   }, [actionNotice, setNotice]);
   const index = useIndexFilters(projectScope);
+  const offline = state.sync ? !state.sync.online : false;
   const inactiveProject = state.inactive?.find((item) => item.id === project);
   const selectedProject =
     state.projects.find((p) => p.id === project) ?? inactiveProject;
@@ -630,13 +755,15 @@ function WorkspaceApp({
         (!source.path || source.folderState === "reconnect"),
     ) ?? [];
   const alreadyConnectedRepositories = Boolean(
+    !setupTarget?.paths &&
     activeSources(repositorySetupProject?.sources).some(
       (source) => source.repository,
-    ) && unconnectedRepositories.length === 0,
+    ) &&
+    unconnectedRepositories.length === 0,
   );
   useEffect(() => {
     if (alreadyConnectedRepositories) setRepositorySetup("");
-  }, [alreadyConnectedRepositories]);
+  }, [alreadyConnectedRepositories, setRepositorySetup]);
   const repositories = useMemo(() => {
     const sources = selectedProject?.sources ?? [];
     return activeSources(sources).map((source) => ({
@@ -644,14 +771,6 @@ function WorkspaceApp({
       label: source.name + repositoryLabelSuffix(sources, source),
     }));
   }, [selectedProject?.sources]);
-  const collectionFilters =
-    tab === "home" || tab === "members" || tab === "reviews"
-      ? undefined
-      : index.filters[tab];
-  const filters = useMemo(
-    () => ({ ...defaultIndexFilters, ...collectionFilters }),
-    [collectionFilters],
-  );
   const projectPath = selectedProject?.path;
   const localCatalog = useLocalResources({
     scope: workspaceScope,
@@ -662,14 +781,15 @@ function WorkspaceApp({
     syncMinutes: state.config?.syncMinutes,
   });
   const catalogResources = useMemo<ProjectResource[]>(() => {
+    const sourcesByProject = new Map(
+      state.projects.map((project) => [project.id, project.sources]),
+    );
     const onlyMe = new Set(state.privateItems);
     return resourceCatalog(state.resources, [
       ...(state.localSkills ?? []),
       ...localCatalog.resources,
     ]).map((item) => {
-      const sources =
-        state.projects.find((project) => project.id === item.projectId)
-          ?.sources ?? [];
+      const sources = sourcesByProject.get(item.projectId) ?? [];
       return {
         ...item,
         repositoryName: repositoryLabel(sources, item.sourceId),
@@ -747,6 +867,13 @@ function WorkspaceApp({
     state.deviceId,
     selected?.oversizedLocalSession ? sharedConflict : undefined,
   );
+  const teammateSkillOpen = Boolean(
+    selected && isTeammateSkill(selected, project, state.user),
+  );
+  useEffect(() => {
+    if (teammateSkillOpen)
+      writeHomeChecklist(workspaceScope, project, { triedTeammateSkill: true });
+  }, [teammateSkillOpen, workspaceScope, project]);
   useEffect(() => {
     if (comparison && selected?.resourceId === comparison.resourceId) {
       if (comparison.target === "changes") view.setChanges(true);
@@ -776,7 +903,16 @@ function WorkspaceApp({
         const [id, resourceId] = link.pathname.split("/").filter(Boolean);
         setInboxScope(null);
         setProject(id);
-        if (resourceId) setResource(resourceId);
+        if (
+          resourceId === "new-live-chat" &&
+          liveEnabled &&
+          state.projects.some((p) => p.id === id)
+        ) {
+          setResource("");
+          view.setPreview("");
+          setTab("live");
+          requestLiveStart(id);
+        } else if (resourceId) setResource(resourceId);
         else {
           setResource("");
           view.setPreview("");
@@ -816,9 +952,29 @@ function WorkspaceApp({
     act,
     showSyncDetails,
   ]);
+  const attentionRecords = useMemo(
+    () => ({
+      resources: state.resources,
+      bindings: state.bindings,
+      conflicts: state.conflicts,
+      outbox: state.outbox,
+      errors: state.errors,
+      reviewRequests: state.reviewRequests,
+      drafts: state.drafts,
+    }),
+    [
+      state.resources,
+      state.bindings,
+      state.conflicts,
+      state.outbox,
+      state.errors,
+      state.reviewRequests,
+      state.drafts,
+    ],
+  );
   const attention = useMemo(
-    () => projectAttention(state, project),
-    [state, project],
+    () => projectAttention(attentionRecords, project),
+    [attentionRecords, project],
   );
   const statusOf = useMemo(() => {
     const items = new Map(
@@ -848,9 +1004,18 @@ function WorkspaceApp({
                 resource,
                 conflicted: conflicted.has(id),
                 attention: items.get(id),
-                review: skillReviewState(resource, state, {
-                  governed: selectedProject?.governed,
-                }),
+                review: skillReviewState(
+                  resource,
+                  {
+                    bindings: state.bindings,
+                    drafts: state.drafts,
+                    governance: state.governance,
+                    outbox: state.outbox,
+                  },
+                  {
+                    governed: selectedProject?.governed,
+                  },
+                ),
               })
             : listStatus({
                 resource,
@@ -863,7 +1028,16 @@ function WorkspaceApp({
         );
       return cache.get(resource) ?? null;
     };
-  }, [attention, conflicted, state, project, selectedProject?.governed]);
+  }, [
+    attention,
+    conflicted,
+    state.bindings,
+    state.drafts,
+    state.governance,
+    state.outbox,
+    project,
+    selectedProject?.governed,
+  ]);
   const updatesDialog =
     settings === "updates" && (!state.user || state.onboarding?.active) ? (
       <Modal
@@ -1007,7 +1181,7 @@ function WorkspaceApp({
         return leaveSettings(() => {
           void act(
             async () => {
-              await invoke("sign_out");
+              await invoke("sign_out", { signInAgain: true });
               setResource("");
               setTab("home");
             },
@@ -1079,6 +1253,7 @@ function WorkspaceApp({
     connectorDialog ||
     governance ||
     deleteTarget ||
+    archiveTarget ||
     (repositorySetupProject && !alreadyConnectedRepositories)
   );
   const workspaceUsageScreen =
@@ -1104,9 +1279,21 @@ function WorkspaceApp({
     repositories: repositoryProject,
     busy,
     onConnect: () =>
-      repositoryProject
-        ? openSettings("general")
-        : void act(() => connectProject(project)),
+      activeSources(selectedProject?.sources).some(
+        (source) =>
+          source.repositoryIdentity ||
+          (setup.repositoryEnabled && source.remoteKey && !source.repository),
+      )
+        ? setRepositorySetup(project, [])
+        : repositoryProject
+          ? openSettings("general")
+          : selectedProject
+            ? setConnectDialog({
+                projectId: project,
+                projectName: projectLabel(selectedProject),
+                scope: workspaceScope,
+              })
+            : undefined,
   };
   const accessRequest =
     selectedProject &&
@@ -1132,6 +1319,7 @@ function WorkspaceApp({
     <ResourceMenuProvider
       key={workspaceScope}
       scope={projectScope}
+      projectId={inactiveProject ? undefined : selectedProject?.id}
       state={state}
       resources={catalogResources}
       busy={busy}
@@ -1166,6 +1354,11 @@ function WorkspaceApp({
         className="app"
         data-detail-kind={!settings ? selected?.kind : undefined}
       >
+        {liveEnabled && inboxAccount && (
+          <Suspense fallback={null}>
+            <LiveAlerts key={`live-${workspaceScope}`} account={inboxAccount} />
+          </Suspense>
+        )}
         <motion.aside
           initial={false}
           animate={{ width: sidebarCollapsed ? 88 : 240 }}
@@ -1185,6 +1378,11 @@ function WorkspaceApp({
             aria-hidden="true"
           />
           <ProjectNavigation
+            liveScope={
+              liveEnabled && inboxAccount && selectedProject
+                ? { ...inboxAccount, projectId: project }
+                : undefined
+            }
             collapsed={sidebarCollapsed}
             projects={state.projects}
             projectId={project}
@@ -1238,6 +1436,15 @@ function WorkspaceApp({
             <ProjectPicker
               projects={state.projects}
               projectId={project}
+              recentProject={
+                workspace.recentProjectId
+                  ? {
+                      id: workspace.recentProjectId,
+                      variant: accountFlags.project_picker_default_selection,
+                      scope: flagScope,
+                    }
+                  : undefined
+              }
               collapsed={sidebarCollapsed}
               triggerRef={projectPickerTrigger}
               onEmptyAutoFocus={focusSettingsTrigger}
@@ -1366,7 +1573,7 @@ function WorkspaceApp({
                   variant="tertiary"
                   onClick={() => setReview(null)}
                 >
-                  <Icon icon={ArrowLeftIcon} /> Back to Reviews
+                  Back to Reviews
                 </Button>
               ) : !settings && !inboxOpen && inactiveProject ? (
                 <Button
@@ -1383,11 +1590,11 @@ function WorkspaceApp({
                   variant="tertiary"
                   onClick={() => openSettings("projects")}
                 >
-                  <Icon icon={ArrowLeftIcon} /> Back to Projects
+                  Back to Projects
                 </Button>
               ) : !settings && !inboxOpen && selected ? (
                 <Button size="sm" variant="tertiary" onClick={closeDetail}>
-                  <Icon icon={ArrowLeftIcon} /> Back to {collectionLabel}
+                  Back to {collectionLabel}
                 </Button>
               ) : undefined
             }
@@ -1440,7 +1647,7 @@ function WorkspaceApp({
                     syncOpen && syncDetailsRequest > 0 && Boolean(error)
                   }
                   state={state}
-                  queue={queue}
+                  syncStatus={syncStatus}
                   busy={busy}
                   actionError={
                     error
@@ -1522,6 +1729,7 @@ function WorkspaceApp({
               key={inactiveProject.id}
               project={inactiveProject}
               busy={busy}
+              offline={offline}
               run={(action, feedback) => run(action, true, feedback)}
             />
           ) : !selectedProject ? (
@@ -1560,7 +1768,21 @@ function WorkspaceApp({
                       : undefined
                   }
                 />
-                {tab === "reviews" ? (
+                {tab === "live" ? (
+                  inboxAccount && (
+                    <LivePage
+                      startRequest={liveStart}
+                      consumed={() => requestLiveStart(undefined)}
+                      members={
+                        state.governance?.find((g) => g.projectId === project)
+                          ?.catalog.members ?? []
+                      }
+                      key={projectScope}
+                      scope={{ ...inboxAccount, projectId: project }}
+                      project={selectedProject}
+                    />
+                  )
+                ) : tab === "reviews" ? (
                   <ReviewsPage
                     key={projectScope}
                     project={selectedProject}
@@ -1584,8 +1806,7 @@ function WorkspaceApp({
                     key={project}
                     project={selectedProject}
                     state={state}
-                    section="logs"
-                    onSection={openManagement}
+                    onBack={() => openManagement()}
                     onRefresh={refresh}
                   />
                 ) : tab === "home" ? (
@@ -1600,10 +1821,6 @@ function WorkspaceApp({
                       projectSettings: (section) =>
                         openProjectSettings(selectedProject.id, section),
                       repository: () => setRepositorySetup(selectedProject.id),
-                      sessions: () => {
-                        setTab("session");
-                        setResource("");
-                      },
                       open: (item) => {
                         setTab(item.kind);
                         openResource(item.resourceId);
@@ -1648,7 +1865,7 @@ function WorkspaceApp({
                     view={view}
                     act={act}
                     state={state}
-                    offline={state.sync ? !state.sync.online : false}
+                    offline={offline}
                     onRefresh={refresh}
                     onGovernance={() =>
                       selected.local
@@ -1676,8 +1893,7 @@ function WorkspaceApp({
                     skillSummaries={skillSummaries}
                     kind={tab}
                     resources={resources}
-                    filters={filters}
-                    onFilters={(next) => index.set(tab, next)}
+                    indexFilters={index}
                     user={state.user}
                     displayTitle={displayTitle}
                     statusOf={statusOf}
@@ -1745,6 +1961,24 @@ function WorkspaceApp({
               }}
             />
           )}
+          {archiveTarget && (
+            <ArchiveProjectDialog
+              key={archiveTarget.id}
+              project={archiveTarget}
+              onClose={() => setProjectLifecycle(null)}
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                projectPickerTrigger.current?.focus();
+              }}
+              onArchive={() => {
+                setProjectLifecycle(null);
+                void act(() => changeProjectArchive(archiveTarget, "archive"), {
+                  successTitle: "Project archived",
+                  errorTitle: "Couldn’t archive project",
+                });
+              }}
+            />
+          )}
         </main>
         {repositorySetupProject && !alreadyConnectedRepositories && (
           <RepositoryConnections
@@ -1754,6 +1988,7 @@ function WorkspaceApp({
             refresh={refresh}
             initiallyOpen
             dialogOnly
+            initialPaths={setupTarget?.paths}
             initialSource={
               unconnectedRepositories.length === 1
                 ? unconnectedRepositories[0]
@@ -1765,6 +2000,7 @@ function WorkspaceApp({
         )}
         {setup.dialog && (
           <ProjectSetupDialog
+            key={`project-setup:${workspaceScope}`}
             mode={setup.dialog}
             repositoryEnabled={setup.repositoryEnabled}
             sourceMode={setup.sourceMode}
@@ -1812,6 +2048,22 @@ function WorkspaceApp({
             initialResource={governance.resource}
             onClose={() => setGovernance(null)}
             onRefresh={refresh}
+          />
+        )}
+        {activeConnectDialog && (
+          <ConnectFolderDialog
+            projectId={activeConnectDialog.projectId}
+            projectName={activeConnectDialog.projectName}
+            onClose={() => setConnectDialog(null)}
+            onConnected={refresh}
+            onConnectGitHub={
+              setup.repositoryEnabled
+                ? () => {
+                    setConnectDialog(null);
+                    openSettings("general");
+                  }
+                : undefined
+            }
           />
         )}
         {connectorDialog}

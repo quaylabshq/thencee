@@ -177,6 +177,26 @@ impl Service {
                     reply(&mut stream, status, error);
                     continue;
                 }
+                if route == "POST /v2/governance/action" && json_body["action"] == "installation" {
+                    let query = &json_body["input"];
+                    let team = items.lock().unwrap();
+                    let skill = team.iter().find(|r| {
+                        r["resourceId"] == query["resourceId"]
+                            && r["projectId"] == query["projectId"]
+                            && r["revision"] == query["expectedRevision"]
+                    });
+                    if let Some(skill) = skill {
+                        let access = skill
+                            .get("access")
+                            .cloned()
+                            .unwrap_or_else(|| json!({"mode":"publish"}));
+                        let response = json!({"resource":skill, "access":access});
+                        reply(&mut stream, 200, response.to_string().as_bytes());
+                    } else {
+                        reply(&mut stream, 409, br#"{"error":"Skill changed"}"#);
+                    }
+                    continue;
+                }
                 let answer = set
                     .lock()
                     .unwrap()
@@ -472,8 +492,14 @@ impl crate::host::Host for Updates {
     fn account_changed(&self) {
         crate::test_host().account_changed();
     }
-    fn record_usage(&self, account: &str, origin: &str, name: &'static str) {
-        crate::test_host().record_usage(account, origin, name);
+    fn record_usage(
+        &self,
+        account: &str,
+        origin: &str,
+        names: &[&str],
+        limited: Option<crate::host::LimitedSignal>,
+    ) {
+        crate::test_host().record_usage(account, origin, names, limited);
     }
     fn update_pending(&self) -> bool {
         let pending = self.installing.load(Ordering::Relaxed);
@@ -689,7 +715,7 @@ fn only_an_installing_update_exits_5() {
     assert_eq!(output["error"]["code"], "launch_refused");
     assert_eq!(
         output["error"]["message"],
-        "Open Orka to update or recover it."
+        "Open Thencee to update or recover it."
     );
 
     updates.installing.store(true, Ordering::Relaxed);
@@ -952,6 +978,7 @@ fn an_upload_waiting_for_the_owner_s_review_counts_as_pushed() {
 fn governed_fixture() -> (Fixture, Service, String) {
     let mut f = Fixture::new();
     f.project["governed"] = json!(true);
+    f.project["role"] = json!("owner");
     f.project["sharing"] = json!({"memory": true, "skill": true});
     let service = Service::start(vec![f.project.clone()]);
     service.answer(
@@ -1018,6 +1045,11 @@ fn a_governed_project_publishes_a_new_skill_and_memory_in_one_pass() {
         assert_eq!(code, 0, "{output}");
         assert_eq!(output["projects"][0]["pushed"], 2, "{output}");
         assert_eq!(uploaded_kinds(service), ["memory", "skill"]);
+        assert!(db::home()
+            .unwrap()
+            .join(".agents/skills/release/SKILL.md")
+            .is_file());
+        assert!(!f.root.join(".agents/skills/release").exists());
     });
 }
 
@@ -1029,7 +1061,465 @@ fn a_fresh_cache_publishes_a_new_skill_and_memory_on_its_first_pass() {
         assert_eq!(code, 0, "{output}");
         assert_eq!(output["projects"][0]["pushed"], 2, "{output}");
         assert_eq!(uploaded_kinds(service), ["memory", "skill"]);
+        assert!(db::home()
+            .unwrap()
+            .join(".agents/skills/release/SKILL.md")
+            .is_file());
+        assert!(!f.root.join(".agents/skills/release").exists());
     });
+}
+
+fn skill_git(f: &Fixture, args: &[&str]) -> String {
+    let result = orka_core::checkout::command(
+        &f.root,
+        &[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=test@example.invalid",
+        ],
+    )
+    .env("GIT_CONFIG_GLOBAL", "/dev/null")
+    .env("GIT_CONFIG_NOSYSTEM", "1")
+    .args(args)
+    .output()
+    .unwrap();
+    assert!(
+        result.status.success(),
+        "{:?}: {}",
+        args,
+        String::from_utf8_lossy(&result.stderr)
+    );
+    String::from_utf8(result.stdout).unwrap()
+}
+
+fn track_skills(f: &Fixture) {
+    skill_git(f, &["init", "-q", "--template="]);
+    skill_git(f, &["add", "-f", ".agents/skills"]);
+    skill_git(f, &["commit", "-qm", "Track shared skills"]);
+}
+
+fn add_branch_without_skills(f: &Fixture) {
+    skill_git(f, &["switch", "-qc", "refactor/use-global-skills"]);
+    skill_git(f, &["rm", "-qr", ".agents/skills"]);
+    skill_git(f, &["commit", "-qm", "Use global skills"]);
+    skill_git(f, &["switch", "-q", "-"]);
+}
+
+fn move_checks(service: &Service) -> usize {
+    service
+        .received
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, _, body)| body["action"] == "installation")
+        .count()
+}
+
+#[test]
+fn tracked_skills_move_after_publication_and_again_when_a_branch_restores_them() {
+    governed_passes(|f, service, request| {
+        for name in ["lint", "release"] {
+            checkout_skill(f, name, name);
+        }
+        track_skills(f);
+        add_branch_without_skills(f);
+        let index = f.root.join(".git/index");
+        let sync_copies = |checks| {
+            let before = fs::read(&index).unwrap();
+            let (code, output) = exit(&request.execute(proceed));
+            assert_eq!(code, 0, "{output}");
+            assert_eq!(uploaded_kinds(service), ["skill", "skill"]);
+            assert_eq!(
+                output["projects"][0]["movedToGlobal"],
+                json!(["lint", "release"])
+            );
+            assert_eq!(fs::read(&index).unwrap(), before);
+            assert_eq!(move_checks(service), checks, "{output}");
+            assert_eq!(
+                skill_git(f, &["diff", "--name-status"]),
+                "D\t.agents/skills/lint/SKILL.md\nD\t.agents/skills/release/SKILL.md\n"
+            );
+            for name in ["lint", "release"] {
+                let path = format!(".agents/skills/{name}/SKILL.md");
+                assert!(!f.root.join(&path).exists());
+                assert_eq!(
+                    fs::read_to_string(db::home().unwrap().join(path)).unwrap(),
+                    name
+                );
+            }
+        };
+        sync_copies(2);
+        skill_git(f, &["switch", "-q", "refactor/use-global-skills"]);
+        skill_git(f, &["switch", "-q", "-"]);
+        assert!(f.root.join(".agents/skills/lint/SKILL.md").is_file());
+        assert!(f.root.join(".agents/skills/release/SKILL.md").is_file());
+        sync_copies(4);
+
+        let (code, output) = exit(&request.execute(proceed));
+        assert_eq!(code, 0, "{output}");
+        assert!(output["projects"][0].get("movedToGlobal").is_none());
+        assert_eq!(move_checks(service), 4);
+        assert_eq!(uploaded_kinds(service), ["skill", "skill"]);
+    });
+}
+
+#[tokio::test]
+async fn skill_watcher_reconciles_switch_and_fast_forward_without_a_sync() {
+    let (f, service, _) = governed_fixture();
+    let project = f.project["id"].as_str().unwrap();
+    for name in ["lint", "release"] {
+        checkout_skill(&f, name, name);
+        service.team_has(&team_skill(project, name, name));
+    }
+    track_skills(&f);
+    add_branch_without_skills(&f);
+    let original = skill_git(&f, &["branch", "--show-current"]);
+    let without = "refactor/use-global-skills";
+    let restore = "feat/restore-shared-skills";
+    skill_git(&f, &["switch", "-qc", restore, without]);
+    skill_git(&f, &["checkout", original.trim(), "--", ".agents/skills"]);
+    skill_git(&f, &["commit", "-qm", "Restore skills"]);
+    skill_git(&f, &["switch", "-q", original.trim()]);
+    crate::sync::once().await.unwrap();
+    let lint = f.root.join(".agents/skills/lint/SKILL.md");
+    let release = f.root.join(".agents/skills/release/SKILL.md");
+    let index = f.root.join(".git/index");
+    assert!(!lint.exists() && !release.exists());
+    assert_eq!(move_checks(&service), 2);
+    service.received.lock().unwrap().clear();
+    crate::tests::global_skill_tests::mock_skill_refresh(&f);
+    let reader = crate::native::codex_home().unwrap();
+    fs::create_dir_all(&reader).unwrap();
+    fs::write(reader.join("refresh-fails"), "").unwrap();
+    crate::codex_skills::retry_project(&f.db, project).unwrap();
+    assert!(!crate::sync::project_failures(&f.db, project)
+        .unwrap()
+        .is_empty());
+    fs::remove_file(reader.join("refresh-fails")).unwrap();
+    fs::remove_file(reader.join("skill-refresh.jsonl")).unwrap();
+
+    let (_stop, stopped) = tokio::sync::watch::channel(false);
+    let mut watches = crate::git_watch::Watches::checkouts();
+    crate::skill_watch::check(&mut watches, &mut Default::default(), &stopped)
+        .await
+        .unwrap();
+    assert_eq!(watches.counts(), (1, 1));
+    let deadline = || tokio::time::Instant::now() + Duration::from_secs(10);
+    let mut initial = watches
+        .changes_until(deadline())
+        .await
+        .expect("registration");
+    crate::skill_watch::check(&mut watches, &mut initial, &stopped)
+        .await
+        .unwrap();
+    assert_eq!(move_checks(&service), 0);
+    skill_git(&f, &["switch", "-q", without]);
+    skill_git(&f, &["switch", "-q", "-"]);
+    assert!(lint.exists() && release.exists());
+    fs::write(&release, "My edits").unwrap();
+    let before = fs::read(&index).unwrap();
+    let mut changed = watches
+        .changes_until(deadline())
+        .await
+        .expect("switch event");
+    crate::skill_watch::check(&mut watches, &mut changed, &stopped)
+        .await
+        .unwrap();
+    assert!(!lint.exists());
+    assert_eq!(fs::read_to_string(&release).unwrap(), "My edits");
+    assert!(crate::sync::project_failures(&f.db, project)
+        .unwrap()
+        .is_empty());
+    assert_eq!(fs::read(&index).unwrap(), before);
+    assert_eq!(move_checks(&service), 1);
+
+    fs::write(&release, "release").unwrap();
+    skill_git(&f, &["switch", "-q", without]);
+    let mut changed = watches
+        .changes_until(deadline())
+        .await
+        .expect("switch away");
+    crate::skill_watch::check(&mut watches, &mut changed, &stopped)
+        .await
+        .unwrap();
+    let head = fs::read(f.root.join(".git/HEAD")).unwrap();
+    skill_git(&f, &["pull", "-q", "--ff-only", ".", restore]);
+    assert_eq!(fs::read(f.root.join(".git/HEAD")).unwrap(), head);
+    assert!(lint.exists() && release.exists());
+    let before = fs::read(&index).unwrap();
+    let mut changed = watches.changes_until(deadline()).await.expect("pull event");
+    let lock = f.root.join(".git/index.lock");
+    fs::write(&lock, "busy").unwrap();
+    crate::skill_watch::check(&mut watches, &mut changed, &stopped)
+        .await
+        .unwrap();
+    assert!(lint.exists() && release.exists());
+    assert_eq!(move_checks(&service), 1);
+    fs::remove_file(lock).unwrap();
+    let shared = crate::shared_skills::lock().unwrap();
+    crate::skill_watch::check(&mut watches, &mut changed, &stopped)
+        .await
+        .unwrap();
+    assert!(!changed.is_empty());
+    assert!(lint.exists() && release.exists());
+    assert_eq!(move_checks(&service), 1);
+    drop(shared);
+    crate::skill_watch::check(&mut watches, &mut changed, &stopped)
+        .await
+        .unwrap();
+    assert!(!lint.exists() && !release.exists());
+    assert_eq!(fs::read(&index).unwrap(), before);
+    assert_eq!(move_checks(&service), 3);
+    assert_eq!(service.received.lock().unwrap().len(), 3);
+    let log = reader.join("skill-refresh.jsonl");
+    assert_eq!(
+        fs::read_to_string(log).unwrap().lines().count(),
+        2,
+        "one reader refresh per batch"
+    );
+    for name in ["lint", "release"] {
+        let global = db::home()
+            .unwrap()
+            .join(format!(".agents/skills/{name}/SKILL.md"));
+        assert_eq!(fs::read_to_string(global).unwrap(), name);
+    }
+}
+
+#[tokio::test]
+async fn skill_watcher_catches_a_restore_before_registration_and_keeps_listening() {
+    let (f, service, _) = governed_fixture();
+    let project = f.project["id"].as_str().unwrap();
+    checkout_skill(&f, "lint", "lint");
+    track_skills(&f);
+    add_branch_without_skills(&f);
+    service.team_has(&team_skill(project, "lint", "lint"));
+    crate::sync::once().await.unwrap();
+    let path = ".agents/skills/lint/SKILL.md";
+    skill_git(&f, &["restore", "--", path]);
+    let wait_for_removal = || async {
+        assert!(f.root.join(path).exists());
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while f.root.join(path).exists() || f.root.join(".git/index.lock").exists() {
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+        })
+        .await
+        .expect("cleanup without another sync");
+    };
+    let workers = crate::sync::workers::Workers::start();
+    wait_for_removal().await;
+    skill_git(&f, &["switch", "-q", "refactor/use-global-skills"]);
+    skill_git(&f, &["switch", "-q", "-"]);
+    wait_for_removal().await;
+    assert_eq!(move_checks(&service), 3);
+
+    // A handoff during the next authorization must leave the copy alone.
+    let stop = workers.stop.clone();
+    service.before("POST /v2/governance/action", move || {
+        stop.send_replace(true);
+    });
+    skill_git(&f, &["switch", "-q", "refactor/use-global-skills"]);
+    skill_git(&f, &["switch", "-q", "-"]);
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !*workers.stop.borrow() {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .unwrap();
+    drop(workers);
+    assert_eq!(move_checks(&service), 4);
+    assert_eq!(fs::read_to_string(f.root.join(path)).unwrap(), "lint");
+    assert!(uploaded_skills(&service).is_empty());
+}
+
+#[tokio::test]
+async fn skill_watcher_respects_access_cancellation_and_disconnection() {
+    use crate::sync_queue::{Priority, SyncQueue};
+    let (f, service, _) = governed_fixture();
+    let project = f.project["id"].as_str().unwrap();
+    checkout_skill(&f, "lint", "lint");
+    track_skills(&f);
+    service.team_has(&team_skill(project, "lint", "lint"));
+    let (_stop, stopped) = tokio::sync::watch::channel(false);
+    let mut watches = crate::git_watch::Watches::checkouts();
+    crate::skill_watch::check(&mut watches, &mut Default::default(), &stopped)
+        .await
+        .unwrap();
+    assert_eq!(watches.counts(), (0, 0));
+    crate::sync::once().await.unwrap();
+    let path = ".agents/skills/lint/SKILL.md";
+    assert!(!f.root.join(path).exists());
+    let event = || {
+        [f.root.join(".git").canonicalize().unwrap()]
+            .into_iter()
+            .collect()
+    };
+    skill_git(&f, &["restore", "--", path]);
+    service.team.lock().unwrap()[0]["access"]["mode"] = json!("read");
+    crate::skill_watch::check(&mut watches, &mut event(), &stopped)
+        .await
+        .unwrap();
+    assert_eq!(watches.counts(), (1, 1));
+    assert_eq!(move_checks(&service), 2);
+    assert!(f.root.join(path).exists());
+
+    service.team.lock().unwrap()[0]["access"]["mode"] = json!("publish");
+    let target = project.to_owned();
+    service.before("POST /v2/governance/action", move || {
+        let _workspace = crate::projects::try_lock()
+            .unwrap()
+            .expect("authorization must yield to workspace operations");
+        let db = db::open().unwrap();
+        SyncQueue::request(&db, &target, Priority::Local, "test").unwrap();
+        SyncQueue::cancel(&db, &target).unwrap();
+    });
+    crate::skill_watch::check(&mut watches, &mut event(), &stopped)
+        .await
+        .unwrap();
+    assert_eq!(move_checks(&service), 3);
+    assert!(f.root.join(path).exists());
+    crate::skill_watch::check(&mut watches, &mut event(), &stopped)
+        .await
+        .unwrap();
+    assert_eq!(move_checks(&service), 3);
+    assert!(f.root.join(path).exists());
+
+    let mut disconnected = f.project.clone();
+    disconnected["path"] = Value::Null;
+    db::upsert(&f.db, "projects", project, "", &disconnected).unwrap();
+    crate::skill_watch::check(&mut watches, &mut event(), &stopped)
+        .await
+        .unwrap();
+    assert_eq!(watches.counts(), (0, 0));
+    assert_eq!(move_checks(&service), 3);
+    assert_eq!(fs::read_to_string(f.root.join(path)).unwrap(), "lint");
+}
+
+#[test]
+fn tracked_skills_preserve_divergent_branch_files_and_local_edits_after_a_switch() {
+    governed_passes(|f, service, request| {
+        let project = f.project["id"].as_str().unwrap();
+        for name in ["format", "lint", "release"] {
+            service.team_has(&team_skill(project, name, name));
+            checkout_skill(f, name, name);
+        }
+        track_skills(f);
+        add_branch_without_skills(f);
+        skill_git(f, &["switch", "-qc", "feat/custom-lint-rules"]);
+        checkout_skill(f, "lint", "Branch rules");
+        skill_git(f, &["commit", "-qam", "Customize lint rules"]);
+        skill_git(f, &["switch", "-q", "-"]);
+        let (code, output) = exit(&request.execute(proceed));
+        assert_eq!(code, 0, "{output}");
+        assert_eq!(
+            output["projects"][0]["movedToGlobal"],
+            json!(["format", "lint", "release"])
+        );
+
+        skill_git(f, &["switch", "-q", "refactor/use-global-skills"]);
+        skill_git(f, &["switch", "-q", "feat/custom-lint-rules"]);
+        checkout_skill(f, "release", "Uncommitted steps");
+        let lint = ".agents/skills/lint/SKILL.md";
+        let release = ".agents/skills/release/SKILL.md";
+        let home = db::home().unwrap();
+        fs::write(home.join(release), "Edited globally").unwrap();
+        let (code, output) = exit(&request.execute(proceed));
+        assert_eq!(code, 0, "{output}");
+        assert_eq!(output["projects"][0]["movedToGlobal"], json!(["format"]));
+        assert_eq!(move_checks(service), 4);
+        assert!(uploaded_skills(service).is_empty());
+        assert!(!f.root.join(".agents/skills/format/SKILL.md").exists());
+        assert_eq!(
+            fs::read_to_string(f.root.join(lint)).unwrap(),
+            "Branch rules"
+        );
+        assert_eq!(fs::read_to_string(home.join(lint)).unwrap(), "lint");
+        assert_eq!(
+            fs::read_to_string(f.root.join(release)).unwrap(),
+            "Uncommitted steps"
+        );
+        assert_eq!(
+            fs::read_to_string(home.join(release)).unwrap(),
+            "Edited globally"
+        );
+        assert!(skill_git(f, &["diff", "--cached", "--name-only"]).is_empty());
+    });
+}
+
+#[test]
+fn tracked_skills_retry_the_same_revision_after_permission_and_git_checks_pass() {
+    let (f, service, owner) = governed_fixture();
+    let project = f.project["id"].as_str().unwrap();
+    checkout_skill(&f, "release", "Published");
+    track_skills(&f);
+    let mut team = team_skill(project, "release", "Published");
+    team["access"]["mode"] = json!("read");
+    service.team_has(&team);
+    let folder = ".agents/skills/release";
+    let file = f.root.join(folder).join("SKILL.md");
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let sync = || runtime.block_on(crate::sync::once()).unwrap();
+    sync();
+    assert_eq!(move_checks(&service), 1);
+    assert!(file.is_file());
+    assert!(db::home().unwrap().join(folder).join("SKILL.md").is_file());
+
+    // Another file at the same logical path may belong to Only me.
+    let id = crate::sources::resource_id(&f.project, "skill", "release").unwrap();
+    keep_only_me(&f, &owner, json!([id]));
+    service.team.lock().unwrap()[0]["access"]["mode"] = json!("publish");
+    sync();
+    assert!(file.is_file());
+    assert_eq!(move_checks(&service), 1);
+    keep_only_me(&f, &owner, json!([]));
+
+    fs::write(&file, "Staged work").unwrap();
+    skill_git(&f, &["add", "-f", folder]);
+    fs::write(&file, "Published").unwrap();
+    sync();
+    assert!(file.is_file());
+    assert_eq!(move_checks(&service), 1);
+    assert_eq!(
+        skill_git(&f, &["show", ":.agents/skills/release/SKILL.md"]),
+        "Staged work"
+    );
+    skill_git(&f, &["restore", "--staged", "--", folder]);
+
+    // A matching revision number alone cannot authorize a different package.
+    service.team.lock().unwrap()[0]["files"][0]["hash"] = json!(db::digest(b"Different"));
+    sync();
+    assert_eq!(move_checks(&service), 2);
+    assert!(file.is_file());
+    service.team.lock().unwrap()[0]["files"] = team["files"].clone();
+    sync();
+    assert_eq!(move_checks(&service), 3);
+    assert!(!file.exists());
+
+    // A global edit while the service reauthorizes a restored copy must
+    // preserve both directories even when Git still reports a clean skill.
+    skill_git(&f, &["restore", "--", folder]);
+    let global = db::home().unwrap().join(folder).join("SKILL.md");
+    let edit = global.clone();
+    let requests = Arc::clone(&service.received);
+    service.before("POST /v2/governance/action", move || {
+        if requests.lock().unwrap().last().unwrap().2["action"] == "installation" {
+            fs::write(&edit, "Edited during authorization").unwrap();
+        }
+    });
+    sync();
+    assert_eq!(move_checks(&service), 4);
+    assert_eq!(fs::read_to_string(&file).unwrap(), "Published");
+    assert_eq!(
+        fs::read_to_string(global).unwrap(),
+        "Edited during authorization"
+    );
+    assert!(skill_git(&f, &["diff", "--cached", "--name-only"]).is_empty());
+    assert!(uploaded_skills(&service).is_empty());
+    assert!(crate::sync::project_failures(&f.db, project)
+        .unwrap()
+        .is_empty());
 }
 
 /// A consumer reads the team's items and shares nothing of its own: neither a
@@ -1355,7 +1845,11 @@ fn a_warm_cache_scans_before_it_pulls_and_sends_an_edit_of_a_team_skill() {
             )
             .unwrap();
         });
-        checkout_skill(f, "format", "# Format\nRun the formatter, then commit.\n");
+        fs::write(
+            db::home().unwrap().join(".agents/skills/format/SKILL.md"),
+            "# Format\nRun the formatter, then commit.\n",
+        )
+        .unwrap();
         checkout_skill(f, "release", "# Release\nTag, then publish.\n");
         let (code, output) = exit(&request.execute(proceed));
         assert_eq!(code, 0, "{output}");
@@ -1915,7 +2409,7 @@ fn session_storage_maintenance_keeps_a_sync_busy() {
     assert_eq!(output["error"]["code"], "busy");
     assert_eq!(
         output["error"]["message"],
-        "Orka session storage maintenance is running. Try again shortly."
+        "Thencee session storage maintenance is running. Try again shortly."
     );
 }
 
@@ -2721,7 +3215,7 @@ fn each_failure_prints_one_json_line_on_stdout_and_exits_with_its_code() {
     assert!(out.is_empty());
     assert_eq!(
         String::from_utf8(err).unwrap(),
-        "Orka sync: Orka isn't signed in on this computer. Open Orka and sign in.\n"
+        "Thencee sync: Thencee isn't signed in on this computer. Open Thencee and sign in.\n"
     );
 
     let synced = json!({"ok": true, "projects": []});

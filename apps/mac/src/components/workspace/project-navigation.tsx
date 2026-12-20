@@ -1,21 +1,25 @@
+import type { Scope } from "../sessions/live/session.js";
 import { productAction } from "../platform/desktop-usage.js";
 import {
   CheckIcon,
-  ChevronUpIcon,
+  ChevronsUpDownIcon,
   FileIcon,
   FolderIcon,
   HouseIcon,
+  InboxIcon,
   LayersIcon,
+  ListChecksIcon,
   MessagesSquareIcon,
+  RadioIcon,
   ScrollTextIcon,
 } from "lucide-react";
-import { ChecklistIcon, InboxIcon } from "@primer/octicons-react";
 import React from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { motion, useReducedMotion } from "motion/react";
-import type { WorkspaceResource as Resource } from "../../types.js";
+import type { ProjectResource as Resource } from "../../types.js";
 import type { Project, ProjectPage } from "../../types.js";
 import { displayText } from "../library/resource-presentation.js";
+import { groupSkillCopies } from "../library/resource-catalog.js";
 import { spring } from "../../lib/springs.js";
 import {
   useFluidHover,
@@ -24,15 +28,27 @@ import {
 import { FluidHoverHighlight } from "../ui/fluid-hover-highlight.js";
 import { ItemContextMenu, type ItemMenuAction } from "../ui/item-menu.js";
 import type { LocalKind } from "../library/use-local-resources.js";
+import {
+  useFlagExposure,
+  type FlagScope,
+  type Variant,
+} from "../platform/feature-flags.js";
+
+const LiveIndicator = React.lazy(() =>
+  import("../sessions/live/live-page.js").then(({ LiveIndicator }) => ({
+    default: LiveIndicator,
+  })),
+);
 
 const sections = [
   { kind: "home", label: "Home", icon: HouseIcon },
   { kind: "inbox", label: "Inbox", icon: InboxIcon },
   { kind: "memory", label: "Memories", icon: LayersIcon },
   { kind: "skill", label: "Skills", icon: FileIcon },
+  { kind: "live", label: "Live", icon: RadioIcon },
   { kind: "session", label: "Sessions", icon: MessagesSquareIcon },
   { kind: "plan", label: "Plans", icon: ScrollTextIcon },
-  { kind: "reviews", label: "Reviews", icon: ChecklistIcon },
+  { kind: "reviews", label: "Reviews", icon: ListChecksIcon },
 ] as const;
 type NavigationSection = (typeof sections)[number];
 type SidebarPage = ProjectPage | "inbox";
@@ -55,6 +71,7 @@ type RegisterItem = ReturnType<typeof useFluidHover>["registerItem"];
 function ProjectOption({
   project,
   selected,
+  recent,
   index,
   registerItem,
   onChoose,
@@ -62,6 +79,7 @@ function ProjectOption({
 }: {
   project: Project;
   selected: boolean;
+  recent?: boolean;
   index: number;
   registerItem: RegisterItem;
   onChoose: () => void;
@@ -85,6 +103,7 @@ function ProjectOption({
       >
         <FolderIcon size={16} aria-hidden="true" />
         <span>{projectLabel(project)}</span>
+        {recent && <small className="project-menu-recent">Last opened</small>}
         {selected && (
           <CheckIcon
             className="project-menu-selected"
@@ -105,6 +124,7 @@ export function ProjectPicker({
   onEmptyAutoFocus,
   triggerRef,
   projectActions,
+  recentProject,
 }: {
   projects: Project[];
   projectId: string;
@@ -113,15 +133,20 @@ export function ProjectPicker({
   onEmptyAutoFocus: () => void;
   triggerRef?: React.RefObject<HTMLButtonElement | null>;
   projectActions?: (project: Project) => ItemMenuAction[];
+  recentProject?: { id: string; variant?: Variant; scope: FlagScope };
 }) {
   const selected = projects.find((p) => p.id === projectId);
   const label = selected ? projectLabel(selected) : "Select project";
   const [requestedOpen, setOpen] = React.useState(false);
   const hasProjects = projects.length > 0;
   const open = requestedOpen && hasProjects;
+  useFlagExposure(
+    recentProject?.scope ?? {},
+    "project_picker_default_selection",
+    recentProject?.variant,
+    open && projects.some((project) => project.id === recentProject?.id),
+  );
   const hadProjects = React.useRef(hasProjects);
-  const [keyboard, setKeyboard] = React.useState(false);
-  const reduced = useReducedMotion();
   const listRef = React.useRef<HTMLDivElement>(null);
   React.useLayoutEffect(() => {
     const becameEmpty = hadProjects.current && !hasProjects;
@@ -139,6 +164,7 @@ export function ProjectPicker({
   const actionAfterClose = React.useRef<(() => void) | null>(null);
   const typeahead = React.useRef({ text: "", time: 0 });
   const listId = React.useId();
+  const summaryId = React.useId();
   const hover = useFluidHover(listRef, {
     axis: "y",
     isItemDisabled: (el) => el.matches(":disabled"),
@@ -215,15 +241,13 @@ export function ProjectPicker({
             aria-haspopup="listbox"
             aria-expanded={open}
             className="project-selector"
-            data-selected={Boolean(selected)}
             disabled={!hasProjects}
             aria-label={
               collapsed ? "Select project: " + label : "Select project"
             }
+            aria-describedby={selected && !collapsed ? summaryId : undefined}
             title={label}
-            onPointerDown={() => setKeyboard(false)}
             onKeyDown={(event) => {
-              setKeyboard(true);
               if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
                 event.preventDefault();
                 focusEdge.current =
@@ -236,20 +260,22 @@ export function ProjectPicker({
               }
             }}
           >
-            <FolderIcon
-              className="project-selector-symbol"
+            <span className="project-selector-symbol" aria-hidden="true">
+              <FolderIcon size={16} />
+            </span>
+            <span id={summaryId} className="project-selector-copy">
+              <span className="project-selector-label">{label}</span>
+              {selected && (
+                <span className="project-selector-subtitle">
+                  {selected.role}
+                </span>
+              )}
+            </span>
+            <ChevronsUpDownIcon
+              className="project-selector-chevron"
               size={16}
               aria-hidden="true"
             />
-            <span className="project-selector-label">{label}</span>
-            <motion.span
-              className="project-selector-chevron"
-              initial={false}
-              animate={{ rotate: open ? 180 : 0 }}
-              transition={reduced || keyboard ? { duration: 0 } : spring.fast}
-            >
-              <ChevronUpIcon size={16} aria-hidden="true" />
-            </motion.span>
           </button>
         </Popover.Trigger>
       </ItemContextMenu>
@@ -261,8 +287,6 @@ export function ProjectPicker({
           sideOffset={6}
           collisionPadding={12}
           aria-label="Project menu"
-          onKeyDownCapture={() => setKeyboard(true)}
-          onPointerDownCapture={() => setKeyboard(false)}
           onCloseAutoFocus={(event) => {
             const action = actionAfterClose.current;
             if (action) {
@@ -306,6 +330,10 @@ export function ProjectPicker({
                 key={project.id}
                 project={project}
                 selected={project.id === projectId}
+                recent={
+                  recentProject?.variant === "treatment" &&
+                  project.id === recentProject.id
+                }
                 index={index}
                 registerItem={hover.registerItem}
                 actions={actions(project)}
@@ -327,6 +355,7 @@ export function ProjectPicker({
 function Section({
   item,
   index,
+  liveScope,
   count,
   queueCount,
   selected,
@@ -336,6 +365,7 @@ function Section({
   onNavigate,
 }: {
   item: NavigationSection;
+  liveScope?: Scope;
   index: number;
   count?: number;
   queueCount?: QueueCount;
@@ -355,11 +385,15 @@ function Section({
       type="button"
       className="project-section"
       title={
-        collapsed
-          ? [item.label, queueCount?.description].filter(Boolean).join(" · ")
-          : undefined
+        item.kind === "live"
+          ? "Live · Experimental"
+          : collapsed
+            ? [item.label, queueCount?.description].filter(Boolean).join(" · ")
+            : undefined
       }
-      aria-label={collapsed || queueCount ? item.label : undefined}
+      aria-label={
+        collapsed || queueCount || item.kind === "live" ? item.label : undefined
+      }
       aria-describedby={queueCount ? descriptionId : undefined}
       aria-current={selected ? "page" : undefined}
       disabled={disabled}
@@ -372,6 +406,11 @@ function Section({
         focusable="false"
       />
       <span>{item.label}</span>
+      {item.kind === "live" && liveScope && !selected && (
+        <React.Suspense fallback={null}>
+          <LiveIndicator key={JSON.stringify(liveScope)} scope={liveScope} />
+        </React.Suspense>
+      )}
       {count !== undefined && (
         <small className="project-section-total">{count}</small>
       )}
@@ -402,6 +441,7 @@ export function ProjectNavigation({
   pendingCounts,
   inbox,
   reviewCount,
+  liveScope,
   onNavigate,
   collapsed,
 }: {
@@ -412,6 +452,7 @@ export function ProjectNavigation({
   pendingCounts: readonly LocalKind[];
   inbox?: { openCount?: number };
   reviewCount?: number;
+  liveScope?: Scope;
   onNavigate: (kind: SidebarPage) => void;
   collapsed: boolean;
 }) {
@@ -419,6 +460,7 @@ export function ProjectNavigation({
     selected = projects.find((project) => project.id === projectId);
   const visibleSections = sections.filter(
     (item) =>
+      (liveScope || item.kind !== "live") &&
       (inbox || item.kind !== "inbox") &&
       (reviewCount !== undefined || item.kind !== "reviews"),
   );
@@ -450,9 +492,13 @@ export function ProjectNavigation({
   };
   const counts = React.useMemo(() => {
     const result: Partial<Record<Resource["kind"], number>> = {};
-    for (const r of resources)
-      if (r.projectId === projectId && !r.deleted)
-        result[r.kind] = (result[r.kind] ?? 0) + 1;
+    const skills: Resource[] = [];
+    for (const r of resources) {
+      if (r.projectId !== projectId || r.deleted) continue;
+      if (r.kind === "skill") skills.push(r);
+      else result[r.kind] = (result[r.kind] ?? 0) + 1;
+    }
+    result.skill = groupSkillCopies(skills).length;
     return result;
   }, [resources, projectId]);
   return (
@@ -477,12 +523,14 @@ export function ProjectNavigation({
       {visibleSections.map((item, index) => (
         <Section
           key={item.kind}
+          liveScope={liveScope}
           item={item}
           index={index}
           count={
             item.kind === "inbox" ||
             item.kind === "reviews" ||
             item.kind === "home" ||
+            item.kind === "live" ||
             pendingCounts.some((kind) => kind === item.kind)
               ? undefined
               : (counts[item.kind] ?? 0)

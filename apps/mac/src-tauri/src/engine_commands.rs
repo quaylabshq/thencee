@@ -6,19 +6,20 @@
 
 use crate::{
     db::Result,
+    desktop_usage,
     global_skills::{self, Scan},
     governance,
-    handoffs::{self, CreateHandoffError},
+    handoffs::{self, CreateHandoffError, HandoffSessionSelection},
     host::{Completion, Progress},
     local_resources,
-    onboarding::run_onboarding_command,
+    onboarding::{discovery, run_onboarding_command},
     projects,
     repositories::{run_repository_command, Context},
     resource_commands::run_command,
     settings,
     skill_usage::{self, Usage},
     sources,
-    transcript::{self, SessionSnapshotSelection, TranscriptOpen, TranscriptPage},
+    transcript::{self, TranscriptOpen, TranscriptPage},
 };
 use serde_json::Value;
 
@@ -53,7 +54,7 @@ pub async fn governance_command(action: String, input: Value) -> Result<Value> {
 #[tauri::command]
 pub async fn handoff_candidates(
     session_id: String,
-    session_snapshot: Option<SessionSnapshotSelection>,
+    session_snapshot: Option<HandoffSessionSelection>,
     account_id: Option<String>,
     service_origin: Option<String>,
     include_skills: Option<bool>,
@@ -163,7 +164,23 @@ pub async fn settings_command(
     context: Value,
     input: Option<Value>,
 ) -> Result<Value> {
-    settings::settings_command(action, context, input).await
+    let cloud_setup = if action == "set-analytics-preference"
+        && input
+            .as_ref()
+            .is_some_and(|value| value[settings::OPT_OUT] == false)
+    {
+        context["user"]
+            .as_str()
+            .zip(context["service"].as_str())
+            .map(|(account, origin)| (account.to_owned(), origin.to_owned()))
+    } else {
+        None
+    };
+    let result = settings::settings_command(action, context, input).await?;
+    if let Some((account, origin)) = cloud_setup.filter(|_| result[settings::OPT_OUT] == false) {
+        desktop_usage::report_cloud_setup(account, origin);
+    }
+    Ok(result)
 }
 
 #[tauri::command]
@@ -184,6 +201,25 @@ pub fn start_source_sync(id: String, source_id: String) -> Result<()> {
 #[tauri::command]
 pub fn scan_project_folders(path: String) -> Result<Vec<Value>> {
     sources::scan_project_folders(path)
+}
+
+#[tauri::command]
+pub async fn discover_projects(
+    force: Option<bool>,
+    path: Option<String>,
+    project_id: Option<String>,
+    source_id: Option<String>,
+) -> Result<Value> {
+    tauri::async_runtime::spawn_blocking(move || {
+        discovery::discover_projects_sync(
+            force.unwrap_or(false),
+            path.as_deref(),
+            project_id.as_deref(),
+            source_id.as_deref(),
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]

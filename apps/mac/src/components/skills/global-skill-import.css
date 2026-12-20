@@ -8,9 +8,9 @@
   z-index: 110;
   width: 380px;
   max-width: calc(100vw - 24px);
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--border-edge);
   border-radius: var(--radius-surface);
-  background: var(--surface-tertiary);
+  background: var(--bg-panel);
   box-shadow: var(--shadow-workspace);
   color: var(--text-primary);
   font-size: 14px;
@@ -43,7 +43,7 @@
   align-items: center;
   gap: 12px;
   padding: 14px 16px;
-  border-bottom: 1px solid var(--border-default);
+  border-bottom: 1px solid var(--border-subtle);
   color: var(--text-tertiary);
 }
 
@@ -94,7 +94,7 @@
   gap: 12px;
   margin-inline: 16px;
   padding: 10px 0;
-  border-bottom: 1px solid var(--border-default);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .add-skills-repository > svg {
@@ -117,7 +117,7 @@
   margin-right: -4px;
   padding: 6px 6px 6px 10px;
   border: 0;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-md);
   background: var(--state-pressed);
   color: var(--text-primary);
   font-size: 12px;
@@ -164,7 +164,7 @@
   flex-shrink: 0;
   margin: 0;
   border: 1px solid var(--border-focus);
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: transparent;
   appearance: none;
 }
@@ -225,7 +225,7 @@
   align-items: center;
   gap: 12px;
   padding: 9px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
 
 .add-skills-row:hover,
@@ -255,7 +255,7 @@
 
 .add-skills-failed {
   flex-shrink: 0;
-  color: var(--red-text);
+  color: var(--fg-danger);
 }
 
 .add-skills-agents {
@@ -282,7 +282,7 @@
   flex-direction: column;
   gap: 10px;
   padding: 12px;
-  border-top: 1px solid var(--border-default);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .add-skills-submit {
@@ -305,11 +305,11 @@
   height: 20px;
   flex-shrink: 0;
   align-items: center;
-  color: var(--amber-text);
+  color: var(--fg-warning);
 }
 
 .add-skills-note[data-tone="error"] .add-skills-note-icon {
-  color: var(--red-text);
+  color: var(--fg-danger);
 }
 
 .add-skills-message {
@@ -351,7 +351,7 @@
   width: 62%;
   height: 8px;
   border-radius: var(--radius-detail);
-  background: var(--border-default);
+  background: var(--bg-tint);
 }
 
 .add-skills-loading > span:nth-child(even) {
@@ -420,7 +420,7 @@
 }
 
 .add-skills-peek-error {
-  color: var(--red-text);
+  color: var(--fg-danger);
 }
 
 .add-skills-peek-meta[data-agents] > svg,

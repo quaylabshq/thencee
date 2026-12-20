@@ -41,7 +41,7 @@
   fill: var(--surface-tertiary);
 }
 .ob-ring__done {
-  fill: var(--brand-accent);
+  fill: var(--bg-accent);
 }
 .ob-home__steps {
   display: flex;
@@ -49,7 +49,7 @@
   margin: 0;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-surface);
   background: var(--onboarding-checklist-wash), var(--surface-secondary);
   list-style: none;
@@ -64,7 +64,7 @@
 }
 .ob-home__step + .ob-home__step {
   min-height: 57px;
-  border-top: 1px solid var(--border-default);
+  border-top: 1px solid var(--border-subtle);
 }
 .ob-home__step[data-state="done"] {
   opacity: 0.7;
@@ -95,41 +95,6 @@ img.ob-home__status {
 .ob-home__step[data-state="done"] .ob-home__title {
   color: var(--text-secondary);
 }
-.ob-home__action {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 32px;
-  padding: 7px 12px;
-  border: 0;
-  border-radius: var(--onboarding-radius-pill);
-  background: var(--surface-tertiary);
-  font-size: var(--onboarding-small-font-size);
-  line-height: 18px;
-  letter-spacing: var(--onboarding-small-letter-spacing);
-  font-weight: var(--font-weight-medium);
-  color: var(--text-primary);
-  white-space: nowrap;
-}
-.ob-home__action:hover:not(:disabled) {
-  box-shadow: var(--onboarding-hover-overlay);
-}
-.ob-home__action:active:not(:disabled) {
-  box-shadow: var(--onboarding-pressed-overlay);
-}
-.ob-home__action:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 2px;
-}
-.ob-home__action:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-.ob-home__step[data-state="done"] .ob-home__action {
-  background: transparent;
-}
 .ob-home-toast {
   position: absolute;
   bottom: 20px;
@@ -145,7 +110,7 @@ img.ob-home__status {
 }
 
 .overlay-backdrop.ob-background-scrim {
-  background: var(--onboarding-modal-scrim);
+  background: var(--scrim);
 }
 .modal.toast-host-modal.ob-background {
   inset: 0;
@@ -159,9 +124,9 @@ img.ob-home__status {
   margin: auto;
   padding: 12px 20px 12px 12px;
   overflow: hidden;
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--border-edge);
   border-radius: var(--onboarding-radius-panel);
-  background: var(--surface-secondary);
+  background: var(--bg-panel);
   box-shadow: none;
   color: var(--text-primary);
   font-family: var(--onboarding-font-family);
@@ -198,7 +163,7 @@ img.ob-home__status {
   justify-content: flex-end;
   gap: 2.528px;
   padding: 5.898px;
-  border-bottom: 0.421px solid var(--border-default);
+  border-bottom: 0.421px solid var(--border-subtle);
   color: var(--text-disabled);
 }
 .ob-background__bar > img {
@@ -214,9 +179,9 @@ img.ob-home__status {
   gap: 6px;
   width: 168.422px;
   padding: 4.356px 4px;
-  border: 0.726px solid var(--border-default);
+  border: 0.726px solid var(--border-edge);
   border-radius: var(--onboarding-radius-visual-popover);
-  background: var(--surface-secondary);
+  background: var(--bg-panel);
 }
 .ob-background__status {
   display: flex;
@@ -229,15 +194,15 @@ img.ob-home__status {
   gap: 4px;
   padding: 2px 4px;
   border-radius: var(--onboarding-radius-pill);
-  background: var(--amber-surface);
-  color: var(--amber-text);
+  background: var(--bg-warning-subtle);
+  color: var(--fg-warning);
 }
 .ob-background__status i {
   display: block;
   width: 4px;
   height: 4px;
   border-radius: var(--radius-full);
-  background: var(--amber-text);
+  background: var(--fg-warning);
 }
 .ob-background__popover ul {
   margin: 0;
@@ -254,7 +219,7 @@ img.ob-home__status {
   color: var(--text-primary);
 }
 .ob-background__popover li + li {
-  border-top: 0.5px solid var(--border-default);
+  border-top: 0.5px solid var(--border-subtle);
 }
 .ob-background__popover li:nth-child(3) {
   opacity: 0.7;
@@ -354,19 +319,16 @@ img.ob-home__status {
   box-shadow: var(--onboarding-hover-overlay);
 }
 .ob-background__button--primary:hover:not(:disabled) {
-  background: var(--action-solid-hover);
   box-shadow: none;
+  opacity: var(--opacity-hover);
 }
 .ob-background__button:focus-visible {
   outline: 2px solid var(--border-focus);
   outline-offset: 2px;
 }
 .ob-background__button:disabled {
-  opacity: 0.5;
+  opacity: var(--opacity-disabled);
   cursor: default;
-}
-.ob-background__button--primary:disabled {
-  opacity: 0.6;
 }
 .ob-background__toast {
   position: fixed;

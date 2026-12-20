@@ -99,7 +99,7 @@ test("the wide reader shows frontmatter, facts, files, and header navigation", a
   const card = info.locator(".detail-info");
   await expect(card).toHaveCSS("padding", "0px");
   await card.hover();
-  await expect(card).toHaveCSS("background-color", "rgb(28, 28, 28)");
+  await expect(card).toHaveCSS("background-color", "rgb(18, 18, 18)");
   expect(await card.boundingBox()).toEqual({
     x: 1096,
     y: 92,
@@ -108,11 +108,11 @@ test("the wide reader shows frontmatter, facts, files, and header navigation", a
   });
   await expect(info.locator('.detail-file[aria-current="true"]')).toHaveCSS(
     "background-color",
-    "rgba(255, 255, 255, 0.1)",
+    "color(srgb 1 1 1 / 0.1)",
   );
   await expect(
     info.getByRole("button", { name: "View changes", exact: true }),
-  ).toHaveCSS("background-color", "rgba(255, 255, 255, 0.06)");
+  ).toHaveCSS("background-color", "color(srgb 1 1 1 / 0.06)");
   await expect(info.getByRole("button", { name: /Review local/ })).toHaveCount(
     0,
   );
@@ -381,7 +381,7 @@ test("unsupported diff features keep the file and editor reachable", async ({
     card.getByRole("heading", { name: "SKILL.md", exact: true }),
   ).toBeVisible();
   await expect(card.locator(".diff-card-summary")).toHaveText(
-    "Diff preview unavailable in this macOS webview. Use Open in editor to inspect the files.",
+    "Diff preview unavailable in this window. Use Open in editor to inspect the files.",
   );
   await expect(card.locator("diffs-container")).toHaveCount(0);
   expect(adapterRequests).toEqual([]);

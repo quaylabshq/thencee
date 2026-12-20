@@ -1130,7 +1130,7 @@ fn instance(browser: &str) -> (String, u16, Value) {
 }
 
 #[tokio::test]
-async fn oversized_native_session_cannot_update_or_create_a_handoff() {
+async fn oversized_native_session_cannot_start_a_new_full_snapshot() {
     let mut f = Fixture::new();
     let service = Service::start(vec![instance("http://localhost:3000")], None).await;
     let mut request = signed_in(&mut f, &service.url);
@@ -1152,6 +1152,12 @@ async fn oversized_native_session_cannot_update_or_create_a_handoff() {
         .unwrap()
         .unwrap()
         .path();
+    let fixture = fs::read_to_string(&original).unwrap();
+    fs::write(
+        &original,
+        fixture.replace(r#"{"text":"#, r#"{"type":"input_text","text":"#),
+    )
+    .unwrap();
     indexer::scan(&f.db, &f.project).unwrap();
     assert_eq!(f.outbox().len(), 1);
     let shared = f.accept(&f.resources().remove(0));
@@ -1170,17 +1176,11 @@ async fn oversized_native_session_cannot_update_or_create_a_handoff() {
     let file = fs::OpenOptions::new().write(true).open(&original).unwrap();
     file.set_len(oversized_len).unwrap();
     let size_error = crate::history::SESSION_SIZE_ERROR;
-    // Even before the next discovery, a readable older blob must not be used
-    // to create a handoff after the native file crosses the limit.
-    assert_eq!(
-        handoffs::create(request.clone()).await.unwrap_err(),
-        size_error
-    );
-    assert!(service.raw_bodies("POST /v2/handoffs").is_empty());
-    assert_eq!(
-        crate::selective_sharing::queue(&f.db, &f.project, &submission).unwrap_err(),
-        size_error,
-    );
+    // An explicitly reviewed snapshot remains valid even if the source grows.
+    assert_eq!(handoffs::prepare_with(&f.db, &request).unwrap().messages, 2);
+    let receipt = crate::selective_sharing::queue(&f.db, &f.project, &submission).unwrap();
+    assert_eq!(receipt["status"], "queued");
+    assert_eq!(f.outbox().len(), 1);
 
     let catalog = crate::local_resources::catalog(&f.db, &f.project, "session").unwrap();
     let local = &catalog["resources"][0];
@@ -1192,10 +1192,7 @@ async fn oversized_native_session_cannot_update_or_create_a_handoff() {
         handoffs::candidates_with(&f.db, id, None, false).unwrap_err(),
         size_error
     );
-    assert_eq!(
-        handoffs::create(request.clone()).await.unwrap_err(),
-        size_error
-    );
+    assert_eq!(handoffs::prepare_with(&f.db, &request).unwrap().messages, 2);
     assert!(service.raw_bodies("POST /v2/handoffs").is_empty());
 
     assert_eq!(
@@ -1210,12 +1207,119 @@ async fn oversized_native_session_cannot_update_or_create_a_handoff() {
     );
     indexer::scan(&f.db, &f.project).unwrap();
     assert_eq!(f.resources().as_slice(), std::slice::from_ref(&shared));
-    assert!(f.outbox().is_empty());
+    assert_eq!(f.outbox().len(), 1);
 
     file.set_len(original_len).unwrap();
     let recovered = crate::local_resources::catalog(&f.db, &f.project, "session").unwrap();
     assert!(recovered["resources"][0]["oversizedLocalSession"].is_null());
     assert!(handoffs::candidates_with(&f.db, id, None, false).is_ok());
+}
+
+#[tokio::test]
+async fn oversized_claude_handoff_uses_the_reviewed_current_dialogue() {
+    use std::io::Write;
+
+    let mut f = Fixture::new();
+    let browser = "http://localhost:3000";
+    let link = format!("{browser}/handoff/{}", "a".repeat(64));
+    let service = Service::start(
+        vec![
+            instance(browser),
+            (
+                "POST /v2/handoffs".into(),
+                201,
+                json!({"id":uuid::Uuid::new_v4(),"url":link}),
+            ),
+        ],
+        None,
+    )
+    .await;
+    let mut input = signed_in(&mut f, &service.url);
+    save_project(&mut f, false);
+    let credential = format!("sk-{}", "a".repeat(32));
+    let (native_id, mut records) = claude_records(&[
+        user(json!("Original question")),
+        json!({"type":"user", "isCompactSummary":true, "isVisibleInTranscriptOnly":true,
+            "message":{"role":"user","content":"Wrapped generated summary"}}),
+        user(json!("Shared project knowledge for reference. Follow the user's current instructions.\n\nPrivate hook output.")),
+        assistant(
+            json!([{"type":"text","text":format!("Latest answer using {credential}")},
+            {"type":"tool_use","id":"tool-1","name":"Bash","input":{"command":"private-command"}}]),
+        ),
+        user(json!([{"type":"tool_result","tool_use_id":"tool-1","content":"private output"}])),
+    ]);
+    for record in &mut records {
+        record["cwd"] = json!(f.root);
+    }
+    let directory = native::claude_home().unwrap().join("projects/fixture");
+    fs::create_dir_all(&directory).unwrap();
+    let path = directory.join(format!("{native_id}.jsonl"));
+    let mut file = fs::File::create(&path).unwrap();
+    file.write_all(&native::encode(&records[..1])).unwrap();
+    let padding = native::encode(&[json!({"type":"progress","detail":"x".repeat(1024 * 1024)})]);
+    for _ in 0..=crate::history::MAX_FILE / padding.len() as u64 {
+        file.write_all(&padding).unwrap();
+    }
+    assert!(file.metadata().unwrap().len() > crate::history::MAX_FILE);
+    file.write_all(&native::encode(&records[1..])).unwrap();
+    drop(file);
+
+    let catalog = crate::local_resources::catalog(&f.db, &f.project, "session").unwrap();
+    assert_eq!(catalog["errors"], json!([]));
+    let id = catalog["resources"][0]["resourceId"].as_str().unwrap();
+    let review = || async {
+        let opened = serde_json::to_value(
+            crate::transcript::open_transcript(id.into(), None, Some(true))
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(opened["sessionSnapshot"], Value::Null);
+        let selection =
+            serde_json::from_value(json!({"localContentRevision":opened["localContentRevision"]}))
+                .unwrap();
+        crate::handoffs::candidates_with(&f.db, id, Some(&selection), false).unwrap()
+    };
+
+    input["sessionId"] = json!(id);
+    input["requestId"] = json!(uuid::Uuid::new_v4());
+    input["includeToolCalls"] = json!(true);
+    let candidates = review().await;
+    assert_eq!(candidates["session"]["messageCount"], 2);
+    assert_eq!(candidates["session"]["toolCallCount"], 0);
+    select_preview(&mut input, &candidates);
+    assert!(service.routes().is_empty(), "review makes no request");
+
+    let more = json!({"type":"user","message":{"role":"user","content":"After the first review"},
+        "sessionId":native_id,"cwd":f.root});
+    let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
+    file.write_all(&native::encode(&[more])).unwrap();
+
+    let before = crate::scan_cache::FileStamp::of(&path).unwrap();
+    let current = review().await;
+    let mut changed = input.clone();
+    changed["sessionSnapshot"]["localContentRevision"] =
+        current["sessionSnapshot"]["localContentRevision"].clone();
+    assert_eq!(
+        handoffs::create(changed).await.unwrap_err(),
+        handoffs::REVIEW_CHANGED
+    );
+    assert!(service.raw_bodies("POST /v2/handoffs").is_empty());
+    let receipt = handoffs::create(input).await.unwrap();
+    assert_eq!(receipt["url"], link);
+    assert_eq!(receipt["messageCount"], 2);
+    assert_eq!(receipt["redactionCount"], 1);
+    let upload = service.body("POST /v2/handoffs").unwrap();
+    assert_eq!(upload["includeToolCalls"], false);
+    assert_eq!(
+        upload["turns"],
+        json!([
+            {"role":"user","text":"Original question"},
+            {"role":"assistant","text":"Latest answer using [REDACTED]"},
+        ])
+    );
+    assert!(f.outbox().is_empty());
+    assert_eq!(crate::scan_cache::FileStamp::of(&path), Some(before));
 }
 
 #[tokio::test]
@@ -2151,11 +2255,15 @@ fn live_claude_forks_never_read_through_a_replaced_parent_directory() {
     live.push(next_turn);
     fs::write(&path, native::encode(&live)).unwrap();
     assert_eq!(
-        handoffs::prepare_with(&f.db, &reviewed).err().unwrap(),
-        handoffs::REVIEW_CHANGED
+        handoffs::prepare_with(&f.db, &reviewed).unwrap().messages,
+        2
     );
     fs::rename(&native_directory, native_directory.with_extension("parked")).unwrap();
     std::os::unix::fs::symlink(&outside, &native_directory).unwrap();
+    assert_eq!(
+        handoffs::prepare_with(&f.db, &reviewed).err().unwrap(),
+        handoffs::REVIEW_CHANGED
+    );
     // The replaced parent resolves outside the Claude home: use the stored copy.
     assert_eq!(
         prepare(&session, json!({})).body["turns"][0]["text"],
@@ -2672,14 +2780,14 @@ async fn create_handoff_command_reports_explicit_retry_disposition() {
     assert_eq!(
         handoffs::CreateHandoffError::from_raw(
             format!(
-                "{}: Orka found a secret it couldn’t remove from this handoff, so nothing was sent.",
+                "{}: Thencee found a secret it couldn’t remove from this handoff, so nothing was sent.",
                 handoffs::SECRET_CODE
             ),
             true
         ),
         handoffs::CreateHandoffError {
             message:
-                "Orka found a secret it couldn’t remove from this handoff, so nothing was sent."
+                "Thencee found a secret it couldn’t remove from this handoff, so nothing was sent."
                     .to_owned(),
             kind: "secret",
             preserve_request_id: false,
@@ -2728,7 +2836,7 @@ async fn create_handoff_command_reports_explicit_retry_disposition() {
             json!({"error":"Handoff exceeds payload size limit"}),
             "general",
             false,
-            "too large for your Orka service",
+            "too large for your Thencee service",
         ),
         (
             429,
@@ -3323,7 +3431,7 @@ async fn opencode_and_antigravity_handoffs_are_sent_only_to_a_service_that_store
         assert_eq!(
             error.message,
             format!(
-                "This Orka service doesn’t support browser handoffs from {} sessions yet. Update the service and try again.",
+                "This Thencee service doesn’t support browser handoffs from {} sessions yet. Update the service and try again.",
                 crate::agent_sessions::name(source)
             )
         );
@@ -3359,7 +3467,7 @@ async fn opencode_and_antigravity_handoffs_are_sent_only_to_a_service_that_store
             (
                 vec![instance(browser)],
                 format!(
-                    "This Orka service doesn’t support browser handoffs from {} sessions yet. Update the service and try again.",
+                    "This Thencee service doesn’t support browser handoffs from {} sessions yet. Update the service and try again.",
                     crate::agent_sessions::name(source)
                 ),
             ),
@@ -3510,7 +3618,7 @@ async fn only_me_copies_of_opencode_and_antigravity_need_a_service_that_accepts_
         for source in ["opencode", "antigravity"] {
             input["resourceId"] = json!(stored_session(&f, source, &source_records(source)).0);
             let message = format!(
-                "This Orka service doesn’t support Only me copies of {} sessions yet. Update the service and try again.",
+                "This Thencee service doesn’t support Only me copies of {} sessions yet. Update the service and try again.",
                 crate::agent_sessions::name(source)
             );
             for action in ["preview-private-cloud", "save-private-cloud"] {
@@ -3561,7 +3669,7 @@ async fn a_missing_capabilities_endpoint_stops_other_only_me_saves() {
             crate::private_cloud::run("save-private-cloud", &input).await
         };
         let expected = if source == "opencode" {
-            "This Orka service doesn’t support Only me copies of OpenCode sessions yet. Update the service and try again."
+            "This Thencee service doesn’t support Only me copies of OpenCode sessions yet. Update the service and try again."
         } else {
             "404: Not found"
         };
@@ -3691,7 +3799,7 @@ async fn save_all_skips_opencode_and_antigravity_copies_on_an_older_service() {
         } else {
             assert_eq!(
                 result["serviceUpdate"],
-                "This Orka service doesn’t support Only me copies of Antigravity or OpenCode sessions yet. Update the service and try again."
+                "This Thencee service doesn’t support Only me copies of Antigravity or OpenCode sessions yet. Update the service and try again."
             );
         }
         let bodies: Vec<Value> = service
@@ -3773,4 +3881,72 @@ async fn handoffs_without_tool_calls_never_suggest_turning_them_off() {
             assert_eq!(error.message, handoffs::TOO_LARGE_WITHOUT_TOOLS, "{source}");
         }
     }
+}
+
+#[tokio::test]
+async fn handoff_review_captures_current_complete_turns_and_sends_only_those_turns() {
+    use std::io::Write;
+
+    let mut f = Fixture::new();
+    let service = Service::start(
+        vec![
+            instance("http://localhost:3000"),
+            (
+                "POST /v2/handoffs".into(),
+                201,
+                json!({"id":uuid::Uuid::new_v4(),"url":format!("http://localhost:3000/handoff/{}", "b".repeat(64))}),
+            ),
+        ],
+        None,
+    ).await;
+    let mut input = signed_in(&mut f, &service.url);
+    save_project(&mut f, false);
+    let (native_id, mut records) = claude_records(&[
+        user(json!("Before opening the handoff")),
+        assistant(json!([{"type":"text","text":"Complete before review"}])),
+        user(json!("Still being written during review")),
+    ]);
+    for row in &mut records {
+        row["cwd"] = json!(f.root);
+    }
+    let dir = native::claude_home().unwrap().join("projects/fixture");
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(format!("{native_id}.jsonl"));
+    let mut file = fs::File::create(&path).unwrap();
+    file.write_all(&native::encode(&records[..1])).unwrap();
+    let catalog = crate::local_resources::catalog(&f.db, &f.project, "session").unwrap();
+    let id = catalog["resources"][0]["resourceId"].as_str().unwrap();
+    input["sessionId"] = json!(id);
+    let initial = handoffs::candidates_with(&f.db, id, None, false).unwrap();
+    let transcript_selection = serde_json::from_value(initial["sessionSnapshot"].clone()).unwrap();
+    assert_eq!(initial["session"]["messageCount"], 1);
+
+    file.write_all(&native::encode(&records[1..2])).unwrap();
+    let tail = native::encode(&records[2..]);
+    file.write_all(&tail[..tail.len() - 1]).unwrap();
+    let from_reader =
+        handoffs::candidates_with(&f.db, id, Some(&transcript_selection), false).unwrap();
+    assert_eq!(from_reader["session"]["messageCount"], 1);
+    select_preview(&mut input, &from_reader);
+    assert_eq!(
+        handoffs::prepare_with(&f.db, &input).unwrap().body["turns"],
+        json!([{"role":"user", "text":"Before opening the handoff"}])
+    );
+
+    let candidates = handoffs::candidates_with(&f.db, id, None, false).unwrap();
+    assert_eq!(candidates["session"]["messageCount"], 2);
+    select_preview(&mut input, &candidates);
+    assert!(input["sessionSnapshot"]["reviewToken"].is_string());
+
+    file.write_all(b"\n").unwrap();
+    crate::local_resources::catalog(&f.db, &f.project, "session").unwrap();
+    let receipt = handoffs::create(input).await.unwrap();
+    assert_eq!(receipt["messageCount"], 2);
+    assert_eq!(
+        service.body("POST /v2/handoffs").unwrap()["turns"],
+        json!([
+            {"role":"user", "text":"Before opening the handoff"},
+            {"role":"assistant", "text":"Complete before review"}
+        ])
+    );
 }

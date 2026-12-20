@@ -35,7 +35,8 @@ export type ToastInput = {
   placement?: "bottom-right";
   overPopover?: boolean;
   returnFocusTo?: HTMLElement | null;
-  onDisplay?: () => void;
+  onShow?: () => void;
+  onDismiss?: () => void;
 };
 type Toast = ToastInput & {
   id: number;
@@ -152,6 +153,7 @@ export function ToastProvider({
   const dismiss = useCallback(
     (id: number, restoreFocus = false) => {
       const item = items.find((entry) => entry.id === id);
+      if (closingRef.current !== id) item?.onDismiss?.();
       if (
         (restoreFocus ||
           document.activeElement?.closest("[data-orka-toast]")) &&
@@ -384,9 +386,19 @@ export function ToastViewport({ modal = false }: { modal?: boolean }) {
       ? context.modalHosts[context.modalHosts.length - 1] === id
       : !context.modalHosts.length);
   const active = hostActive ? context?.queue[0] : undefined;
+  const shown = useRef<number | undefined>(undefined);
+  const closing = context?.closing;
   useEffect(() => {
-    active?.onDisplay?.();
-  }, [active]);
+    if (!active?.onShow || closing === active.id) return;
+    const announce = () => {
+      if (document.hidden || shown.current === active.id) return;
+      shown.current = active.id;
+      active.onShow?.();
+    };
+    announce();
+    document.addEventListener("visibilitychange", announce);
+    return () => document.removeEventListener("visibilitychange", announce);
+  }, [active, closing]);
   if (!context) return null;
   const corner = active?.placement === "bottom-right";
   const overPopover = !modal && active?.overPopover;

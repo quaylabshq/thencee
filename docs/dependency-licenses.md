@@ -36,9 +36,8 @@ Declared licenses are upstream metadata. Preserve the actual license notices and
 | [@floating-ui/dom](https://www.npmjs.com/package/@floating-ui/dom/v/1.8.0) | 1.8.0 | MIT |
 | [@floating-ui/react-dom](https://www.npmjs.com/package/@floating-ui/react-dom/v/2.1.9) | 2.1.9 | MIT |
 | [@floating-ui/utils](https://www.npmjs.com/package/@floating-ui/utils/v/0.2.12) | 0.2.12 | MIT |
+| [@fontsource-variable/geist-mono](https://www.npmjs.com/package/@fontsource-variable/geist-mono/v/5.3.1) | 5.3.1 | OFL-1.1 |
 | [@fontsource-variable/inter](https://www.npmjs.com/package/@fontsource-variable/inter/v/5.3.0) | 5.3.0 | OFL-1.1 |
-| [@fontsource/ibm-plex-mono](https://www.npmjs.com/package/@fontsource/ibm-plex-mono/v/5.3.0) | 5.3.0 | OFL-1.1 |
-| [@fontsource/ibm-plex-sans](https://www.npmjs.com/package/@fontsource/ibm-plex-sans/v/5.3.0) | 5.3.0 | OFL-1.1 |
 | [@iconify/types](https://www.npmjs.com/package/@iconify/types/v/2.0.0) | 2.0.0 | MIT |
 | [@iconify/utils](https://www.npmjs.com/package/@iconify/utils/v/3.1.7) | 3.1.7 | MIT |
 | [@jridgewell/gen-mapping](https://www.npmjs.com/package/@jridgewell/gen-mapping/v/0.3.13) | 0.3.13 | MIT |
@@ -55,8 +54,7 @@ Declared licenses are upstream metadata. Preserve the actual license notices and
 | [@pierre/theme](https://www.npmjs.com/package/@pierre/theme/v/2.0.0) | 2.0.0 | apache-2.0 |
 | [@pierre/theming](https://www.npmjs.com/package/@pierre/theming/v/1.0.2) | 1.0.2 | apache-2.0 |
 | [@playwright/test](https://www.npmjs.com/package/@playwright/test/v/1.64.1) | 1.64.1 | Apache-2.0 |
-| [@portable/protocol](https://www.npmjs.com/package/@portable/protocol/v/0.7.19-env-retired.1) | 0.7.19-env-retired.1 | MIT |
-| [@primer/octicons-react](https://www.npmjs.com/package/@primer/octicons-react/v/19.42.0) | 19.42.0 | MIT |
+| [@portable/protocol](https://www.npmjs.com/package/@portable/protocol/v/0.7.19-retired-compat-cleanup.1) | 0.7.19-retired-compat-cleanup.1 | MIT |
 | [@radix-ui/number](https://www.npmjs.com/package/@radix-ui/number/v/1.1.3) | 1.1.3 | MIT |
 | [@radix-ui/primitive](https://www.npmjs.com/package/@radix-ui/primitive/v/1.2.0) | 1.2.0 | MIT |
 | [@radix-ui/react-arrow](https://www.npmjs.com/package/@radix-ui/react-arrow/v/1.1.17) | 1.1.17 | MIT |
@@ -620,6 +618,7 @@ Declared licenses are upstream metadata. Preserve the actual license notices and
 | [darling](https://crates.io/crates/darling/0.24.1) | 0.24.1 | MIT |
 | [darling_core](https://crates.io/crates/darling_core/0.24.1) | 0.24.1 | MIT |
 | [darling_macro](https://crates.io/crates/darling_macro/0.24.1) | 0.24.1 | MIT |
+| [data-encoding](https://crates.io/crates/data-encoding/2.11.1) | 2.11.1 | MIT |
 | [dbus](https://crates.io/crates/dbus/0.9.12) | 0.9.12 | Apache-2.0/MIT |
 | [dbus-secret-service](https://crates.io/crates/dbus-secret-service/4.1.0) | 4.1.0 | MIT OR Apache-2.0 |
 | [defmt](https://crates.io/crates/defmt/1.1.1) | 1.1.1 | MIT OR Apache-2.0 |
@@ -913,6 +912,7 @@ Declared licenses are upstream metadata. Preserve the actual license notices and
 | [serialize-to-javascript-impl](https://crates.io/crates/serialize-to-javascript-impl/0.1.2) | 0.1.2 | MIT OR Apache-2.0 |
 | [servo_arc](https://crates.io/crates/servo_arc/0.4.3) | 0.4.3 | MIT OR Apache-2.0 |
 | [sha1](https://crates.io/crates/sha1/0.10.7) | 0.10.7 | MIT OR Apache-2.0 |
+| [sha1](https://crates.io/crates/sha1/0.11.0) | 0.11.0 | MIT OR Apache-2.0 |
 | [sha1_smol](https://crates.io/crates/sha1_smol/1.0.1) | 1.0.1 | BSD-3-Clause |
 | [sha2](https://crates.io/crates/sha2/0.10.9) | 0.10.9 | MIT OR Apache-2.0 |
 | [sha2](https://crates.io/crates/sha2/0.11.0) | 0.11.0 | MIT OR Apache-2.0 |
@@ -970,6 +970,7 @@ Declared licenses are upstream metadata. Preserve the actual license notices and
 | [tokio](https://crates.io/crates/tokio/1.53.3) | 1.53.3 | MIT |
 | [tokio-macros](https://crates.io/crates/tokio-macros/2.7.2) | 2.7.2 | MIT |
 | [tokio-rustls](https://crates.io/crates/tokio-rustls/0.26.6) | 0.26.6 | MIT OR Apache-2.0 |
+| [tokio-tungstenite](https://crates.io/crates/tokio-tungstenite/0.30.0) | 0.30.0 | MIT |
 | [tokio-util](https://crates.io/crates/tokio-util/0.7.19) | 0.7.19 | MIT |
 | [toml](https://crates.io/crates/toml/0.8.2) | 0.8.2 | MIT OR Apache-2.0 |
 | [toml](https://crates.io/crates/toml/1.1.6+spec-1.1.0) | 1.1.6+spec-1.1.0 | MIT OR Apache-2.0 |
@@ -989,6 +990,7 @@ Declared licenses are upstream metadata. Preserve the actual license notices and
 | [tracing-core](https://crates.io/crates/tracing-core/0.1.36) | 0.1.36 | MIT |
 | [tray-icon](https://crates.io/crates/tray-icon/0.25.1) | 0.25.1 | MIT OR Apache-2.0 |
 | [try-lock](https://crates.io/crates/try-lock/0.2.5) | 0.2.5 | MIT |
+| [tungstenite](https://crates.io/crates/tungstenite/0.30.0) | 0.30.0 | MIT OR Apache-2.0 |
 | [typed-path](https://crates.io/crates/typed-path/0.12.3) | 0.12.3 | MIT OR Apache-2.0 |
 | [typeid](https://crates.io/crates/typeid/1.0.3) | 1.0.3 | MIT OR Apache-2.0 |
 | [typenum](https://crates.io/crates/typenum/1.20.1) | 1.20.1 | MIT OR Apache-2.0 |

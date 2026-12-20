@@ -8,9 +8,9 @@
   );
   overflow-y: auto;
   padding: 5px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-control);
-  background: var(--surface-secondary);
+  border: 1px solid var(--border-edge);
+  border-radius: var(--radius-md);
+  background: var(--bg-panel);
   color: var(--text-primary);
   font-size: 13px;
   line-height: 1.5;
@@ -18,8 +18,7 @@
 }
 
 [inert] > :is(.item-menu-content, .resource-actions-popover) {
-  animation: overlay-fade-out var(--motion-duration-50) var(--motion-ease)
-    forwards;
+  animation: overlay-fade-out var(--duration-fast) var(--motion-ease) forwards;
   pointer-events: none;
 }
 
@@ -32,7 +31,7 @@
   border-radius: var(--radius-detail);
   outline: none;
   cursor: default;
-  transition: background-color var(--motion-duration-150) var(--motion-ease);
+  transition: background-color var(--duration-base) var(--motion-ease);
 }
 
 .item-menu-action[data-highlighted],
@@ -46,12 +45,13 @@
 }
 
 .item-menu-action[data-danger]:not([data-disabled]) {
-  color: var(--red-text);
+  color: var(--fg-danger);
 }
 
 .item-menu-label {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .item-menu-icon {
@@ -68,10 +68,12 @@
 .item-menu-separator {
   height: 1px;
   margin: 5px 4px;
-  background: var(--border-default);
+  background: var(--border-subtle);
 }
 
-.modal.toast-host-modal.ui-modal.resource-command-dialog {
+.modal.toast-host-modal.ui-modal.resource-command-dialog:not(
+    .skill-command-dialog
+  ) {
   height: min(560px, calc(100vh - 48px));
 }
 
@@ -97,7 +99,7 @@
 .artifact-link-item {
   min-width: 0;
   padding: 8px 10px;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-md);
   background: var(--surface-tertiary);
 }
 
@@ -107,7 +109,7 @@
   height: 32px;
   place-items: center;
   border-radius: var(--radius-detail);
-  background: var(--surface-secondary);
+  background: var(--bg-panel);
 }
 
 .artifact-link-item-name {
@@ -164,16 +166,12 @@
   align-items: end;
 }
 
-.artifact-link-address .ui-field__control {
-  box-shadow: inset 0 0 0 1px var(--border-default);
-}
-
 .artifact-link-address button {
   flex-shrink: 0;
 }
 
 .artifact-link-dialog p[role="alert"] {
-  color: var(--red-text);
+  color: var(--fg-danger);
 }
 
 .artifact-link-status:empty {
@@ -194,9 +192,9 @@
   flex: 0 0 84px;
   overflow: hidden;
   padding: 12px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-control);
-  background: var(--surface-secondary);
+  border: 1px solid var(--border-edge);
+  border-radius: var(--radius-md);
+  background: var(--bg-tint);
 }
 
 .resource-command-item > .ui-icon {
@@ -253,8 +251,9 @@
   flex-direction: column;
   min-height: 78px;
   overflow: hidden;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-control);
+  border: 1px solid var(--border-edge);
+  background: var(--bg-tint);
+  border-radius: var(--radius-md);
 }
 
 .resource-command-manifest-heading {
@@ -293,7 +292,7 @@
   align-items: flex-start;
   gap: 8px;
   padding: 10px 12px;
-  border-top: 1px solid var(--border-default);
+  border-top: 1px solid var(--border-subtle);
   font-size: var(--body-xs-font-size);
   line-height: var(--body-xs-line-height);
 }
@@ -331,8 +330,9 @@
   overflow-y: auto;
   margin: 8px 0 0;
   padding: 10px 12px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-control);
+  border: 1px solid var(--border-edge);
+  background: var(--bg-tint);
+  border-radius: var(--radius-md);
   color: var(--text-secondary);
   font-size: var(--body-xs-font-size);
   line-height: var(--body-xs-line-height);
@@ -344,11 +344,70 @@
   margin-top: 6px;
 }
 
+.modal.toast-host-modal.ui-modal.skill-command-dialog {
+  max-height: min(440px, calc(100vh - 48px));
+}
+
+.skill-command-dialog .resource-command-item {
+  flex-basis: auto;
+  padding: 8px 10px;
+}
+
+.skill-command-dialog .resource-command-item > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.skill-command-dialog .resource-command-kind {
+  margin-bottom: 0;
+}
+
+.modal.skill-command-dialog .resource-command-item p {
+  height: auto;
+}
+
+.skill-command-dialog .resource-command-workspace {
+  flex-basis: auto;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.skill-command-dialog .resource-command-workspace[data-preparing] {
+  flex-basis: 120px;
+  justify-content: center;
+}
+
+.skill-command-dialog
+  .resource-command-workspace[data-preparing="move-to-global"] {
+  flex-basis: 186px;
+}
+
+.skill-command-dialog .resource-command-progress {
+  flex-basis: auto;
+  padding: 10px 12px;
+}
+
+.skill-command-dialog .resource-command-progress-status {
+  height: auto;
+}
+
+.skill-command-dialog .resource-command-progress-track {
+  margin-top: 10px;
+}
+
+.skill-command-dialog .resource-command-paths ul {
+  max-height: none;
+  overflow: visible;
+  margin-top: 4px;
+  padding: 6px 10px;
+}
+
 .resource-command-progress {
   flex: 0 0 84px;
   padding: 12px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-control);
+  border: 1px solid var(--border-edge);
+  border-radius: var(--radius-md);
   background: var(--surface-tertiary);
 }
 
@@ -392,8 +451,8 @@
   height: 4px;
   overflow: hidden;
   margin-top: 12px;
-  border-radius: 999px;
-  background: var(--border-default);
+  border-radius: var(--radius-full);
+  background: var(--bg-tint);
 }
 
 .resource-command-progress-track > span {
@@ -424,7 +483,7 @@
 }
 
 .modal.resource-command-dialog p[role="alert"] {
-  color: var(--red-text);
+  color: var(--fg-danger);
 }
 
 .modal.resource-command-dialog .resource-command-confirm {

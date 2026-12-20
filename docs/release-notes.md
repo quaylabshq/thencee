@@ -1,6 +1,364 @@
 # Release notes
 
-## Unreleased
+## 0.3.59
+
+- You can share a session fork while the original is private or waiting for
+  its first upload. Live and saved sessions keep the access requirements of
+  the shared items they inherited.
+- Fixed a repeat sharing error for sessions resumed in an earlier version.
+
+## 0.3.58
+
+- Typing in Live stays responsive while long conversations receive agent updates.
+- Workspace sync updates leave unchanged collections, readers and Inbox messages
+  alone. Search reuses sorted resources, keeping large libraries responsive.
+- Folder connections can recognize renamed or transferred GitHub repositories
+  and recover the correct checkout with the existing access and approval rules.
+
+## 0.3.57
+
+- You can share a session even if a skill it used was later removed. If a
+  required item is missing or restricted, Live explains what to check and
+  keeps your sharing choices for another attempt.
+- **Continue here** moves immediately. If the original app keeps exclusive
+  control, Live opens a fork with the saved messages. The original can keep
+  working in the same folder.
+
+## 0.3.56
+
+- Choose **Continue here** at the bottom of a Live conversation. The button
+  stays in place as you scroll. You can open the original app as usual.
+- Live keeps the original thread when available. If the original app keeps
+  control, Live waits for the current reply to finish or stop, then opens a
+  fork with the saved history in the same folder.
+- Once you have control in Live, you can review requests, change settings
+  and send another message immediately after **Stop**.
+
+## 0.3.55
+
+- Live lists team sessions first. A person icon marks sessions you share,
+  and initials identify teammates. Stop sharing to move a running session
+  back to **On this Mac**.
+- Use **+** to find skills and MCP tools in the same menu you see when you
+  type `/`. Search by name or description, then press Enter or Tab to insert
+  at the cursor. Escape returns to your draft.
+
+## 0.3.54
+
+- To continue the same conversation right after **Stop**, launch the desktop
+  app from the Live sidebar each time you open it. Both windows share control
+  through a local server.
+- If the original app has exclusive control, send your next message in Live
+  once. Live starts it when the app releases the session, which may require
+  quitting that app. You can cancel a waiting private message.
+- Fixed a timing issue that could end a shared session while a teammate’s
+  message was waiting for control.
+
+## 0.3.53
+
+- Choose **Move session** in Live to continue the same conversation in one
+  click, even during a reply. A separate conversation requires **Fork session**.
+- Live can now send text and images through the original window’s input
+  queue while that window stays open. You can cancel a pending private message.
+- After Stop, a shared server can start your next message automatically.
+  If a private window pauses its queue, **Open original** takes you to that
+  conversation to start the message.
+
+## 0.3.52
+
+- Choose Connect in Live to continue a running conversation from either
+  window when the original app supports it. Text-only sessions keep image
+  attachments, approvals and settings in the original window.
+- If the original app allows one connection, Live keeps watching and resumes
+  the same conversation when the app releases it. You can cancel the wait.
+- To start a separate conversation, choose Fork session from the session
+  menu and confirm. Connecting never creates a fork.
+
+## 0.3.51
+
+- Move control while a session is running. If the original is still open,
+  Live continues from its saved messages in the same folder. Both sessions
+  can edit the same files. New replies stay in their respective windows.
+- Running sessions appear sooner while the Mac checks for new conversations
+  in the background. You can start reading as soon as a session opens.
+- Hover over a sender’s avatar or focus it to see their name. Live shows the
+  host once and removes the repeated project name from the sidebar.
+
+## 0.3.50
+
+- New local sessions start sharing with your project on the first prompt.
+  Turn off Share live before sending to keep the session out of Live.
+  Project writers can prompt with your local account and access.
+- Type `@` in Live to find a skill, connected tool or project file. Writers
+  get suggestions as they open the session. The index updates when files,
+  integrations or synced skills change. File contents stay on the host Mac.
+- See the model name reported by the local agent and adjust reasoning from
+  the same menu. A translucent composer keeps the conversation in view.
+
+## 0.3.49
+
+- Live formats tables, lists and code as replies arrive. Copy code from a
+  reply or open Sources to inspect shared changes and jump to the message.
+- Find session settings and access in the session menu. Hover over a message
+  or right-click to add a team note. Steer a queued prompt from the queue.
+- New local sessions select full access or bypass mode and enable local skills
+  and MCP tools. You can change the mode before starting.
+- Sharing a controllable session lets project writers prompt by default.
+  They use your account and local tools, even when you are away. You can
+  choose watch-only access for the project or individual teammates.
+- Keep sharing while new replies arrive without repeating the review.
+
+## 0.3.48
+
+- Answer Plan questions on the host Mac. Choose one or more options, type a
+  response, or skip a question set and let the agent continue.
+- Rename running sessions, change the agent’s mode and review requests in Live.
+- Attach images to prompts and steer an active reply from the composer or queue.
+- Inspect grouped commands and browse shared files and changes in the floating
+  Sources panel without leaving the conversation.
+
+## 0.3.46
+
+- Invited teams can try Live to follow a session running on a teammate’s Mac.
+  The owner chooses what to share and whether teammates can send prompts.
+- Follow tool activity, review shared sources, and edit or reorder queued
+  prompts. The owner has eight seconds to cancel a teammate’s steer.
+- Find the reviewed conversation in Shared Sessions after Live ends.
+
+## 0.3.45
+
+- Skills now lists identical copies from multiple repositories in one row.
+  Choose a repository from the row’s actions menu to open or manage its copy.
+  Versions with different files or executable permissions stay separate.
+- Home and the sidebar count each distinct skill version once.
+
+## 0.3.44
+
+- Create a handoff link, fork a session, or share with your team while the
+  original session keeps running. Handoffs and team shares use the reviewed
+  snapshot, and later messages stay outside that copy.
+- The Mac reports new Cloud setup only after you explicitly enable usage
+  analytics.
+
+## 0.3.43
+
+- Signed-in onboarding offers MCP setup with explicit consent. The project
+  picker can suggest the last accessible project, and the Mac shows a one-time
+  hint for its menu bar controls.
+- New share dialogs start with Only me and explain the optional tool details
+  when sharing a compact session with the team.
+- Open team Inbox items make the Assign to me action easier to find.
+
+## 0.3.42
+
+- Integration updates queued during a workspace-wide sync resume automatically
+  when the sync finishes. Project sync no longer blocks integration updates.
+- The app icon fills its tile in the macOS Dock.
+- The sidebar no longer shows a divider above the project selector.
+
+## 0.3.41
+
+- Review the message count, choose optional memories and skills, and select
+  who can open a session handoff link before creating it.
+- Reconnect agents directly from setup when their sign-in expires. After you
+  copy a setup prompt, the button returns after two seconds so you can copy it
+  again.
+- When inviting teammates, see the project name and copy the full invite link
+  manually if clipboard access fails. Invitations now give clearer feedback
+  when someone is already on the team or a join link can't be used.
+- Setup explains when it can't reach Thencee Cloud or when sharing needs a
+  project selection. It also makes additional invitations easier to spot.
+
+## 0.3.40
+
+### Desktop and connections
+
+- The Mac app is now named Thencee. The updater replaces the existing app in place.
+- **Settings → Connections** shows how each assistant connects. More assistants
+  can sign in through Hosted MCP when the service supports them. In the default
+  profile, signing out or changing accounts or services also signs out supported
+  assistants. A one-time notice gives you steps for any sign-out you need to finish.
+- The same project picker is available during onboarding and when connecting a
+  folder. Workspace refreshes are faster.
+
+### Sessions, sync and privacy
+
+- Share handoff links from larger local sessions and carry relevant context when
+  opening a session in another assistant.
+- Edits to project memory can queue for sync after an earlier upload settles.
+  Disconnecting a folder removes the hooks the app installed for it.
+- You can turn off desktop usage analytics in **Settings → Profile** on
+  services that support it.
+
+## 0.3.39
+
+New Thencee Cloud connections use `api.thencee.com`. Installed profiles keep
+their current service address and sign-in. Managed project invites work with
+either API hostname. The app opens the Thencee website for terms and privacy,
+and release checks reach the new endpoint.
+
+Only me skills on your other Macs stay out of Git and team sharing in more
+cases:
+
+- When Orka takes a delivered skill off a Mac and the repository tracks only
+  some of its files, Orka now removes the files it delivered, or keeps the whole
+  copy out of Git and team sharing if you changed it. Before, those files stayed
+  behind, where Git and team sharing could pick them up.
+- A folder that becomes a repository after a skill arrives gets its Git ignore
+  rule at Orka's next full sync, even if Orka can't reach the service. Before,
+  that took up to 15 minutes, and some skills with accented names never got
+  one.
+- In a checkout whose Git folder is gone, such as a linked worktree whose
+  repository moved, Orka holds back its skills only if it delivered Only me
+  skills there. 0.3.37 held back every skill in such a checkout and listed them
+  under **Needs you**.
+
+See [Only me items](usage.md#only-me-items).
+
+## 0.3.37
+
+### New onboarding
+
+Onboarding is rebuilt, from sign-in to your first Home screen. Its screens use
+the name Thencee, which Orka is moving to.
+
+- **Sign in** is one screen for new and returning people: continue with GitHub,
+  or enter your email address and a 6-digit code. A self-hosted server that
+  offers only passwords asks for your email address and password.
+- **Profile** asks for your name, role and the agents you use. **Setup** lets
+  you set up for a team or just for yourself, and shows invitations waiting for
+  you.
+- **Projects** lists the folders in your Claude Code and Codex history, most
+  recent first. **Add a folder** adds one that isn't listed.
+- **Sharing** sets Sessions, Skills and Memories separately: off, **Private
+  cloud**, which keeps a private copy in your account, or **Team shared**.
+  Sessions start private, and Skills and Memories start shared with the team.
+- Sync starts when you continue from Sharing and keeps running while you
+  finish. A pill in the header shows **Syncing**, **Synced**, **Offline** or
+  **Needs attention**, and no sync problem blocks a step.
+- **Connect agents** connects Claude Code and Codex on this Mac in one click,
+  and Claude Code on the web and Codex cloud through your server's hosted
+  address. Other agents offer **Set up** on a service with a Hosted MCP
+  address, and read **Not on this server** otherwise. **Try a prompt** comes
+  next.
+- **Invite team** sends invitations to a list of email addresses, or copies an
+  invite link.
+- **Home** shows a setup checklist, and Orka offers to turn on background sync.
+  An invite link opened during onboarding offers to join its project.
+
+**Set up later** and the Sync panel's **Resume** for a paused setup are gone. If a project
+from setup doesn't sync, choose **Sync now**. The smallest window is now
+1160 × 800, up from 900 × 640.
+
+### Only me on your other Macs
+
+Your Only me memories and skills now follow you to your other Macs signed in to
+the same account, for the projects each Mac has. A memory joins the context that
+hooks add to prompts in its project, marked **Only me**. A skill installs into
+the repository you saved it from, and Git ignores the copy. Orka doesn't share a
+delivered copy with your team automatically. The team's items win over yours.
+Pausing **Allow read-only access via MCP** takes your delivered items off your
+Macs, and signing out or switching accounts takes them off that Mac. Skill
+copies you changed stay. See
+[Only me items](usage.md#only-me-items).
+
+A session you share leaves out what hooks added, but not a reply in which the
+assistant quotes an Only me memory. In a project where you use Only me memories,
+keep Sessions on **Only when asked** under **Settings → General → Sharing**.
+
+### Recent uploads
+
+The Sync menu has a **Recent** tab with the latest upload of each item in your
+projects, newest first, and what the service decided about it. It appears on
+services that report those decisions.
+
+### Changes from cloud connections
+
+**Settings → Connections** lists the cloud assistant connections that changed
+Team items. **Revert changes…** previews their changes, lets you choose which to
+revert, and reports what was reverted and what was skipped. Project Owners and
+Admins can do the same for every member under **Project settings → Members**.
+This needs a service that offers connection reverts. On a self-hosted server,
+it's the only place to revert them.
+
+### Lists, menus and dialogs
+
+- Resting the pointer on a row in Sessions, Plans, Memories or Skills opens its
+  preview after 250 ms instead of 400 ms. Moving to another row moves the same
+  preview.
+- Hovering or focusing a row in Memories, Plans or Skills prepares it, so
+  opening it shows its content without a loading state.
+- Reviews, project activity and Settings show what they last loaded straight
+  away while they refresh.
+- Popovers open at once, menus and popovers fade out in 50 ms, and dialogs grow
+  slightly as they fade in. With reduced motion, list highlights change at once.
+
+### Fixes
+
+- Assistants' Orka tools that the service answers now work while a sync runs.
+  Tools that work on this Mac wait up to five seconds for the sync before
+  answering busy, so listing and previewing memories, sessions and plans can
+  still answer busy during a long sync.
+- A [headless sync](usage.md#headless-sync) now sends new memories and skills
+  that are shared automatically in the same run, so a single run, as in a CI
+  job, publishes them. Before, they waited for a next run.
+- An Only me plan, skill or Claude memory is no longer uploaded to the team
+  when a teammate publishes an item at the same path. Before, Orka could upload
+  it under the teammate's item.
+- Operating-system files such as `.DS_Store`, `Thumbs.db` and `__MACOSX/` no
+  longer count as part of a skill.
+
+### Orka plugin
+
+Orka includes plugin 0.3.6. Its skills now start with Hosted MCP, which Codex
+and Claude Code use on Orka Cloud, and keep the local connector's steps for
+assistants that connect through it.
+
+On a self-hosted service with Hosted MCP turned on, Codex and Claude Code now
+use the local connector unless the service lists them for Hosted MCP. Since
+0.3.36, Orka set them up for a Hosted MCP sign-in that such a service refuses,
+so they couldn't connect. Nothing changes on Orka Cloud.
+
+To update an installed plugin, or switch it to the local connector, choose
+**Update Orka Plugin** in **Settings → Connections**. While Orka runs from its
+disk image, Settings asks you to move Orka to Applications and reopen it
+first.
+
+### Self-hosted server
+
+The public server in `server/` is now the v0.7.36 backend.
+
+### Updating
+
+You can't roll back to 0.3.36 from the updater. Orka 0.3.37 delivers Only me
+skills to your other Macs as Git-ignored copies, and 0.3.36 could share those
+copies with your team. To use 0.3.36 again, first sign out of Orka 0.3.37,
+which removes the delivered copies you haven't changed. Then delete any
+delivered copies still in your repositories: each repository's
+`.git/info/orka-only-me.json` lists them. Then restore a complete backup of
+Orka's app data taken before you updated.
+
+After the update, expect each shared session that held context from Orka's hooks
+to upload once more, as a new revision without that context.
+
+### Known issues
+
+- Orka can't approve scripts in Only me skills yet, so your other Macs keep the
+  version they have instead of installing one with new scripts. The Sync panel
+  notes it under **Up next**.
+- On Orka Cloud, the Claude Code on the web and Codex cloud rows in **Connect
+  agents** read **Not on this server** until the service is updated. Claude
+  Code and Codex on this Mac connect as usual.
+- If you already use Orka's OpenCode integration, **Set up** for OpenCode during
+  onboarding adds a second server, `thencee`, next to the existing `orka`.
+- On a self-hosted service, Codex and Claude Code on this Mac use the local
+  connector even with Hosted MCP turned on, and the Claude Code on the web and
+  Codex cloud rows read **Not on this server**. Both need a service that lists
+  them for Hosted MCP, which the server in `server/` doesn't yet.
+- Orka offers 0.3.37 as an in-app update only after it's approved for release.
+  Until then, install it from the DMG on GitHub.
+
+## 0.3.36 and earlier
 
 ### Only me items
 

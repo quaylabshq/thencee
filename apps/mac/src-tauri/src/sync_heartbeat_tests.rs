@@ -1,6 +1,7 @@
 use super::*;
 use crate::{
     db,
+    sync::workers::{Workers, STOP_WAIT},
     sync_queue::{Job, Outcome, Priority, SyncQueue, WORKSPACE},
     test_http::{read_request, respond},
     tests::Fixture,
@@ -427,7 +428,7 @@ async fn a_new_profile_heartbeats_within_seconds() {
     service.refuse();
     service.register();
     service.quiet();
-    let heartbeats = Heartbeats::start();
+    let heartbeats = Workers::start();
     let started = Instant::now();
     while service.seen.lock().unwrap().len() < 5 {
         assert!(
@@ -1204,12 +1205,12 @@ fn a_failing_heartbeat_is_noted_once_with_only_how_it_failed() {
     assert_eq!(
         noted.map(|line| line.unwrap_or_default()),
         [
-            "Orka sync heartbeat failed: the service answered 400",
+            "Thencee sync heartbeat failed: the service answered 400",
             "",
-            "Orka sync heartbeat failed: this Mac is offline",
+            "Thencee sync heartbeat failed: this Mac is offline",
             "",
-            "Orka sync heartbeat failed: on this Mac",
-            "Orka sync heartbeat: sent again",
+            "Thencee sync heartbeat failed: on this Mac",
+            "Thencee sync heartbeat: sent again",
             "",
         ]
     );
@@ -2430,7 +2431,7 @@ async fn a_stop_during_a_session_refresh_still_saves_the_rotated_token() {
     );
     service.takes_heartbeats();
     service.quiet();
-    let heartbeats = Heartbeats::start();
+    let heartbeats = Workers::start();
     tokio::task::spawn_blocking(move || {
         refresh.recv().unwrap();
         heartbeats.stop.send_replace(true);

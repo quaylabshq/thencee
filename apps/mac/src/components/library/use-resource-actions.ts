@@ -62,7 +62,7 @@ export function useResourceActions({
   scope: string;
   sessionSelection?: SessionSnapshotSelection | null;
 }) {
-  const { resourceId: id, source, owner, title, kind } = resource;
+  const { resourceId: id, owner, title, kind } = resource;
   const commandKey = JSON.stringify([
     scope,
     id,
@@ -88,6 +88,11 @@ export function useResourceActions({
     key: string;
     message: string;
   } | null>(null);
+  const [pendingHandoffState, setPendingHandoff] = useState<{
+    key: string;
+    from: SessionTool;
+    to: SessionTool;
+  } | null>(null);
   const manualCommand =
     manualResume?.key === commandKey ? manualResume.command : null;
   const launchError =
@@ -98,6 +103,10 @@ export function useResourceActions({
       manualDestination:
         manualResume?.key === commandKey ? manualResume.label : null,
       launchError,
+      pendingHandoff:
+        pendingHandoffState?.key === commandKey
+          ? { from: pendingHandoffState.from, to: pendingHandoffState.to }
+          : null,
       dismissManualCommand: () => setManualCommand(null),
       openEditor: (file: string) =>
         act(() => invoke("open_editor", { id, file }), {
@@ -131,16 +140,24 @@ export function useResourceActions({
         return result.text;
       },
       resume: (
-        target?: Pick<SessionLaunchOption, "tool" | "destination">,
+        target: Pick<SessionLaunchOption, "tool" | "destination">,
         fork = false,
       ) => {
         if (launching.current) return Promise.resolve();
         launching.current = true;
         const record = productAction();
         record(fork ? "session_fork_started" : "session_resume_started");
+        const sourceTool = sessionTool(resource.source);
         return act(
           async () => {
             setLaunchFailure(null);
+            if (!fork && sourceTool && target.tool !== sourceTool) {
+              setPendingHandoff({
+                key: commandKey,
+                from: sourceTool,
+                to: target.tool,
+              });
+            }
             const r = await invoke<{
               instruction?: string;
               opened?: boolean;
@@ -150,10 +167,8 @@ export function useResourceActions({
               destinationLabel?: string;
             }>("resume_session", {
               id,
-              tool: source,
-              ...(target
-                ? { tool: target.tool, destination: target.destination }
-                : {}),
+              tool: target.tool,
+              destination: target.destination,
               ...(fork ? { fork: true } : {}),
             }).catch((error: unknown) => {
               record("session_launch_failed");
@@ -167,9 +182,13 @@ export function useResourceActions({
               r.opened === true &&
               !r.manualCommand &&
               !r.handoff &&
-              target?.destination !== "iterm2";
+              target.destination !== "iterm2";
             if (fork ? r.forked === true : resumed)
-              record(fork ? "session_forked" : "session_resumed");
+              record(
+                fork ? "session_forked" : "session_resumed",
+                target.tool,
+                target.destination,
+              );
             if (activeKey.current !== commandKey) return;
             if (r.manualCommand) {
               setManualCommand({
@@ -189,6 +208,9 @@ export function useResourceActions({
           { errorTitle: "Couldn’t open session" },
         ).finally(() => {
           launching.current = false;
+          setPendingHandoff((current) =>
+            current?.key === commandKey ? null : current,
+          );
         });
       },
       exportZip: (
@@ -231,8 +253,9 @@ export function useResourceActions({
         conflictId: string | null = null,
         selected: SessionVersion | null = null,
         recovery = false,
-      ) =>
-        act(
+      ) => {
+        const record = productAction();
+        return act(
           async () => {
             if (recovery && conflictId) {
               await invoke("resolve_session_recovery", {
@@ -255,6 +278,8 @@ export function useResourceActions({
                 conflictId,
                 selected,
               });
+            if (conflictId && action !== "delete")
+              record("conflict_resolved", kind, action);
             onNotice(
               action === "copy"
                 ? "Session copy queued"
@@ -271,12 +296,12 @@ export function useResourceActions({
                   ? "Couldn’t queue session removal"
                   : "Couldn’t queue conflict choice",
           },
-        ),
+        );
+      },
     }),
     [
       act,
       id,
-      source,
       owner,
       title,
       kind,
@@ -286,6 +311,8 @@ export function useResourceActions({
       commandKey,
       launchError,
       manualResume,
+      pendingHandoffState,
+      resource.source,
       resource.revision,
       resource.projectId,
       sessionSelection,

@@ -22,6 +22,7 @@ export interface LibraryState {
   /** IDs of items the account saved as Only me. */
   privateItems: string[];
   privateSaving?: boolean;
+  emitLiveChange: () => void;
 }
 
 export type LibraryWindow = Window & { library: LibraryState };
@@ -29,6 +30,7 @@ export type LibraryWindow = Window & { library: LibraryState };
 export async function resourceLibraryFixture(
   page: Page,
   options: {
+    liveEnabled?: boolean;
     emptyShared?: boolean;
     emptyLocal?: boolean;
     defer?: boolean;
@@ -79,6 +81,9 @@ export async function resourceLibraryFixture(
 ) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript((options) => {
+    const callbacks = new Map<number, (event: unknown) => void>();
+    const liveListeners = new Set<number>();
+    let nextCallback = 0;
     const library: LibraryState = {
       user: "user",
       apiUrl: "https://library.example",
@@ -93,6 +98,10 @@ export async function resourceLibraryFixture(
       syncMinutes: 1,
       privateItems: [],
       privateSaving: options.privateSaving,
+      emitLiveChange: () => {
+        for (const id of liveListeners)
+          callbacks.get(id)?.({ payload: { kind: "local" } });
+      },
     };
     const resource = (
       kind: "memory" | "session" | "plan" | "skill",
@@ -316,12 +325,27 @@ export async function resourceLibraryFixture(
     Object.assign(window, {
       library,
       isTauri: true,
-      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
+      __TAURI_EVENT_PLUGIN_INTERNALS__: {
+        unregisterListener: (_event: string, id: number) =>
+          liveListeners.delete(id),
+      },
       __TAURI_INTERNALS__: {
-        transformCallback: () => 1,
-        unregisterCallback: () => {},
+        transformCallback: (callback: (event: unknown) => void) => {
+          const id = ++nextCallback;
+          callbacks.set(id, callback);
+          return id;
+        },
+        unregisterCallback: (id: number) => callbacks.delete(id),
         invoke: async (command: string, args: Record<string, unknown> = {}) => {
           library.calls.push({ command, args });
+          if (
+            command === "plugin:event|listen" &&
+            args.event === "live-change"
+          ) {
+            const id = Number(args.handler);
+            liveListeners.add(id);
+            return id;
+          }
           if (command === "governance_command" && args.action === "catalog")
             return options.knowledgeRole
               ? {
@@ -345,6 +369,7 @@ export async function resourceLibraryFixture(
           if (command === "snapshot")
             return {
               user: library.user,
+              liveEnabled: options.liveEnabled,
               accountProfile: {
                 displayName: "Alex",
                 avatarData:
@@ -491,7 +516,7 @@ export async function resourceLibraryFixture(
               options.privateCloudOutdated &&
               input.resourceId === "session-opencode"
             )
-              throw "This Orka service doesn’t support Only me copies of OpenCode sessions yet. Update the service and try again.";
+              throw "This Thencee service doesn’t support Only me copies of OpenCode sessions yet. Update the service and try again.";
             return {
               title: "Private session notes",
               snapshotHash: input.includeToolCalls ? "with-tools" : "no-tools",

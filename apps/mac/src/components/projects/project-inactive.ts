@@ -1,4 +1,6 @@
+import { createRequestId } from "../../lib/request-id.js";
 import type { Project } from "../../types.js";
+import { invoke } from "../platform/product-command.js";
 
 export type InactiveReason = "archived" | "deleted" | "purged" | "removed";
 
@@ -8,6 +10,20 @@ export function inactiveReason(project: Project): InactiveReason | null {
   if (project.deletedAt) return "deleted";
   if (project.archivedAt) return "archived";
   return null;
+}
+
+export function changeProjectArchive(
+  target: Project,
+  action: "archive" | "restore",
+) {
+  return invoke("project_command", {
+    action,
+    input: {
+      projectId: target.id,
+      requestId: createRequestId(),
+      expectedRevision: target.lifecycleRevision ?? 0,
+    },
+  });
 }
 
 function restoreDeadline(project: Project): string | null {
@@ -39,7 +55,7 @@ export function inactiveMessage(project: Project): string {
         held > 0
           ? `${held} ${held === 1 ? "change is" : "changes are"} queued to sync if restored by ${deadline}.`
           : `Sync can resume if the project is restored by ${deadline}.`;
-      return `${reason} Orka keeps capturing your changes on this Mac. ${waiting} Captured edits become local drafts if the project is purged.`;
+      return `${reason} Thencee keeps capturing your changes on this Mac. ${waiting} Captured edits become local drafts if the project is purged.`;
     }
     case "purged":
       return "This project was permanently deleted. Its shared content is no longer available.";
@@ -50,14 +66,35 @@ export function inactiveMessage(project: Project): string {
   }
 }
 
+const restoreProblems: [RegExp, string][] = [
+  [
+    /^Cloud unavailable; local work stays queued$/,
+    "Thencee couldn’t reach the service. Check your connection and try again.",
+  ],
+  [
+    /^409: The project restore window has expired/,
+    "This project can no longer be restored. Its restore window has ended.",
+  ],
+  [/^409: /, "This project changed. Try again."],
+  [/^403: /, "Only the project owner can restore it."],
+  [
+    /^Another operation is in progress\. Try again shortly\.$/,
+    "Another operation is in progress. Try again shortly.",
+  ],
+];
+
+export function restoreProblem(error: unknown): string {
+  const text = String(error).replace(/^Error:\s*/, "");
+  return (
+    restoreProblems.find(([pattern]) => pattern.test(text))?.[1] ??
+    "Couldn’t restore this project. Try again."
+  );
+}
+
 export function removalWarning(project?: Project): string {
   const pending = changeCount(project?.pendingChanges);
   const included = pending
     ? `${pending} pending ${pending === 1 ? "change" : "changes"}`
     : "pending changes";
-  const encrypted = changeCount(project?.pendingEnvPublications);
-  const env = encrypted
-    ? ` The export excludes ${encrypted} encrypted ENV ${encrypted === 1 ? "publication" : "publications"}.`
-    : "";
-  return `Export first to save captured project content.${env} Removing this project clears cached files and ${included} on this Mac. Saved local drafts and your project folders stay on disk.`;
+  return `Export first to save captured project content. Removing this project clears cached files and ${included} on this Mac. Saved local drafts and your project folders stay on disk.`;
 }

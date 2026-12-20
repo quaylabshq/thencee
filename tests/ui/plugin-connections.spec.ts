@@ -48,7 +48,7 @@ const openConnection = async (page: Page) => {
     .getByRole("button", { name: "Review request", exact: true })
     .click();
   return page.getByRole("dialog", {
-    name: "Connect to Orka",
+    name: "Connect to Thencee",
     exact: true,
   });
 };
@@ -68,7 +68,7 @@ test("desktop consent includes product feedback by default", async ({
   ).toBeVisible();
   await expect(
     dialog.getByText(
-      /Read project context and Inbox messages.*send product feedback to Orka administrators/,
+      /Read project context and Inbox messages.*send product feedback to Thencee administrators/,
     ),
   ).toBeVisible();
   await expect(dialog.locator(".connector-client-tile img")).toHaveAttribute(
@@ -94,7 +94,7 @@ test("desktop consent includes product feedback by default", async ({
     name: "Connection approved",
   });
   await expect(confirmation.getByRole("status")).toHaveText(
-    "Return to your assistant to use Orka.",
+    "Return to your assistant to use Thencee.",
   );
   expect(
     await confirmation.evaluate((element) => element.clientHeight),
@@ -249,7 +249,7 @@ test("a verified first connection opens consent from Home", async ({
     pluginClientName: "Codex",
     pluginRemembered: true,
   });
-  const dialog = page.getByRole("dialog", { name: "Connect to Orka" });
+  const dialog = page.getByRole("dialog", { name: "Connect to Thencee" });
   await expect(
     dialog.getByRole("heading", { name: "Connect Codex", exact: true }),
   ).toBeVisible();
@@ -295,7 +295,7 @@ for (const previewBusy of [false, true]) {
         ? "A sync or project operation is in progress."
         : undefined,
     });
-    const dialog = page.getByRole("dialog", { name: "Connect to Orka" });
+    const dialog = page.getByRole("dialog", { name: "Connect to Thencee" });
     if (previewBusy)
       await expect(dialog.getByRole("alert")).toContainText(
         "A sync or project operation",
@@ -333,12 +333,12 @@ test("a failed reconnect shows a quiet bottom-right toast with a Connections act
   });
   const toast = page.locator("[data-orka-toast]");
   await expect(toast.getByRole("status")).toHaveText(
-    "Claude Code couldn’t reconnect to Orka",
+    "Claude Code couldn’t reconnect to Thencee",
   );
   await expect(toast.getByRole("alert")).toHaveCount(0);
   await expect(settings).toBeFocused();
   await expect(
-    page.getByRole("dialog", { name: "Connect to Orka" }),
+    page.getByRole("dialog", { name: "Connect to Thencee" }),
   ).toHaveCount(0);
   await expect
     .poll(async () => {
@@ -358,9 +358,222 @@ test("a failed reconnect shows a quiet bottom-right toast with a Connections act
     panel.getByRole("button", { name: "Review request" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("dialog", { name: "Connect to Orka" }),
+    page.getByRole("dialog", { name: "Connect to Thencee" }),
   ).toHaveCount(0);
 });
+
+const antigravitySignOut =
+  "Sign out of Thencee in Antigravity from MCP Servers → Sign Out.";
+
+/** What signing in as another account leaves, as the native side records it. */
+const leaveSignOuts = (page: Page, hosts: string[]) =>
+  page.evaluate((hosts) => {
+    const controls = (window as any).settingsControls;
+    controls.pluginUpdateStatus.signOuts = hosts;
+    controls.pluginSignOutNotice = "fixture-sign-outs";
+  }, hosts);
+
+const reportedNotices = async (page: Page) =>
+  (await settingsCalls(page))
+    .filter(
+      ({ command, args }) =>
+        command === "plugin_connection_attention" && args.reportedNotice,
+    )
+    .map(({ args }) => args.reportedNotice);
+
+test("assistants a change left to sign out are named once, with a Connections action", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await settingsFixture(page, { openSettings: false });
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  await settings.focus();
+  await expect(settings).toBeFocused();
+  await leaveSignOuts(page, ["claude", "antigravity"]);
+  const toast = page.locator("[data-orka-toast]");
+  await expect(toast.getByRole("status")).toHaveText(
+    "Sign Claude Code and Antigravity out of Thencee",
+  );
+  await expect(toast.getByRole("alert")).toHaveCount(0);
+  await expect(settings).toBeFocused();
+  await expect
+    .poll(async () => {
+      const bounds = await toast.boundingBox();
+      return (
+        bounds && [
+          Math.round(bounds.x + bounds.width),
+          Math.round(bounds.y + bounds.height),
+        ]
+      );
+    })
+    .toEqual([1136, 776]);
+  // It counts as shown once it closes, not while it shows.
+  expect(await reportedNotices(page)).toEqual([]);
+  await toast.getByRole("button", { name: "Connections" }).click();
+  await expect.poll(() => reportedNotices(page)).toEqual(["fixture-sign-outs"]);
+  const panel = page.locator('.settings-panel[data-section="connections"]');
+  await expect(
+    panel.getByText("Couldn’t sign Claude Code out of Thencee."),
+  ).toBeInViewport();
+  await expect(panel.getByText(antigravitySignOut)).toBeInViewport();
+  await page.waitForTimeout(1300);
+  await expect(toast).toHaveCount(0);
+});
+
+const reconnectsCounted = async (page: Page) =>
+  (await settingsCalls(page))
+    .filter(({ command }) => command === "record_desktop_usage")
+    .flatMap(({ args }) => args.events)
+    .filter((event) => event === "connector_reconnect_failed").length;
+
+for (const notice of [
+  {
+    kind: "sign-out",
+    named: "Sign Antigravity out of Thencee",
+    id: "fixture-sign-outs",
+    counted: 0,
+    leave: (page: Page) => leaveSignOuts(page, ["antigravity"]),
+  },
+  {
+    kind: "reconnect",
+    named: "Claude Code couldn’t reconnect to Thencee",
+    id: "fixture-connection",
+    counted: 1,
+    leave: (page: Page) =>
+      page.evaluate(() => {
+        (window as any).settingsControls.pluginReconnectNotice = "Claude Code";
+      }),
+  },
+]) {
+  test(`a ${notice.kind} notice a project switch clears before it closes shows again`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await settingsFixture(page, { openSettings: false });
+    await notice.leave(page);
+    const toast = page.locator("[data-orka-toast]");
+    await expect(toast.getByRole("status")).toHaveText(notice.named);
+    const first = await toast.elementHandle();
+    await page
+      .getByRole("combobox", { name: "Select project", exact: true })
+      .click();
+    await page
+      .getByRole("listbox", { name: "Projects", exact: true })
+      .getByRole("option", { name: "Website" })
+      .click();
+    await expect
+      .poll(() => first.evaluate((node) => node.isConnected))
+      .toBe(false);
+    await expect(toast.getByRole("status")).toHaveText(notice.named);
+    expect(await reportedNotices(page)).toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(toast).toHaveCount(0);
+    await expect.poll(() => reportedNotices(page)).toEqual([notice.id]);
+    await expect.poll(() => reconnectsCounted(page)).toBe(notice.counted);
+    await page.waitForTimeout(1500);
+    await expect(toast).toHaveCount(0);
+    expect(await reconnectsCounted(page)).toBe(notice.counted);
+  });
+}
+
+test("a notice closed twice while it fades reports once", async ({ page }) => {
+  await settingsFixture(page, { openSettings: false });
+  await leaveSignOuts(page, ["antigravity"]);
+  const toast = page.locator("[data-orka-toast]");
+  await expect(toast.getByRole("status")).toHaveText(
+    "Sign Antigravity out of Thencee",
+  );
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(toast).toHaveCount(0);
+  expect(await reportedNotices(page)).toEqual(["fixture-sign-outs"]);
+});
+
+test("Connections from a notice with nothing left to sign out doesn't scroll a later visit", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const settings = await settingsFixture(page, { openSettings: false });
+  await leaveSignOuts(page, ["antigravity"]);
+  const toast = page.locator("[data-orka-toast]");
+  await expect(toast.getByRole("status")).toHaveText(
+    "Sign Antigravity out of Thencee",
+  );
+  // Done elsewhere while the notice shows leaves nothing to scroll to.
+  await page.evaluate(() => {
+    (window as any).settingsControls.pluginUpdateStatus.signOuts = [];
+  });
+  await toast.getByRole("button", { name: "Connections" }).click();
+  const panel = page.locator('.settings-panel[data-section="connections"]');
+  await expect(
+    panel.getByRole("heading", { name: "Connections" }),
+  ).toBeVisible();
+  await expect(panel.getByText(antigravitySignOut)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
+  await page.evaluate(() => {
+    (window as any).settingsControls.pluginUpdateStatus.signOuts = [
+      "antigravity",
+    ];
+  });
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await settings
+    .getByRole("button", { name: "Connections", exact: true })
+    .click();
+  await expect(panel.getByText(antigravitySignOut)).toBeAttached();
+  await page.waitForTimeout(300);
+  expect(await panel.evaluate((node) => node.scrollTop)).toBe(0);
+});
+
+for (const change of ["Sign out", "Switch service"] as const) {
+  test(`after ${change}, the sign-in screen names the assistants left to sign out and opens Connections`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const settings = await settingsFixture(page, {
+      pluginSignOutsLeft: ["antigravity"],
+    });
+    const button = (name: string) =>
+      settings.getByRole("button", { name, exact: true });
+    await button("Profile").click();
+    if (change === "Sign out") {
+      await button("Sign out").click();
+      await page
+        .getByRole("dialog", { name: "Sign out?", exact: true })
+        .getByRole("button", { name: "Sign out", exact: true })
+        .click();
+    } else {
+      await button("Move to self-hosted").click();
+      await button("Self-hosted").click();
+      await settings
+        .getByRole("textbox", { name: "Self-hosted service URL", exact: true })
+        .fill("https://other.orka");
+      await button("Review change").click();
+      await button("Switch service and sign in").click();
+    }
+    await expect(
+      page.getByRole("heading", { name: "Sign in to Thencee" }),
+    ).toBeVisible();
+    const toast = page.locator("[data-orka-toast]");
+    await expect(toast.getByRole("status")).toHaveText(
+      "Sign Antigravity out of Thencee",
+    );
+    const connections = toast.getByRole("button", { name: "Connections" });
+    await expect(connections).not.toBeFocused();
+    await connections.click();
+    const dialog = page.getByRole("dialog", {
+      name: "Connections",
+      exact: true,
+    });
+    await expect(dialog.getByText(antigravitySignOut)).toBeInViewport();
+    await dialog.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await reportedNotices(page)).toEqual(["fixture-sign-outs-1"]);
+    // Antigravity is still listed, and the notice doesn't come back.
+    await page.waitForTimeout(1300);
+    await expect(toast).toHaveCount(0);
+  });
+}
 
 test("requests stay in Settings and an expired request closes quietly", async ({
   page,
@@ -373,7 +586,7 @@ test("requests stay in Settings and an expired request closes quietly", async ({
     page.getByRole("button", { name: "Settings", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("dialog", { name: "Connect to Orka" }),
+    page.getByRole("dialog", { name: "Connect to Thencee" }),
   ).toHaveCount(0);
   expect(
     (await settingsCalls(page)).filter(
@@ -390,7 +603,7 @@ test("requests stay in Settings and an expired request closes quietly", async ({
   await expect(review).toBeVisible();
   await capture(page, "pending");
   await review.click();
-  const dialog = page.getByRole("dialog", { name: "Connect to Orka" });
+  const dialog = page.getByRole("dialog", { name: "Connect to Thencee" });
   await expect(
     dialog.getByRole("button", { name: "Allow connection", exact: true }),
   ).toBeEnabled();
@@ -410,11 +623,11 @@ test("a transient preview failure can retry a fresh native review", async ({
   page,
 }) => {
   await settingsFixture(page, {
-    pluginError: "Another Orka operation is in progress. Try again.",
+    pluginError: "Another Thencee operation is in progress. Try again.",
   });
   const dialog = await openConnection(page);
   await expect(dialog.getByRole("alert")).toContainText(
-    "Another Orka operation",
+    "Another Thencee operation",
   );
   await expect(
     dialog.getByRole("button", { name: "Allow connection", exact: true }),
@@ -486,7 +699,7 @@ test("connections show reconnect instructions and refresh recorded approval", as
     "Connection checked. Reconnect required",
   );
   await expect(
-    panel.getByText(/Review requests from local connectors here\./),
+    panel.getByText(/Approve requests from the local connector here\./),
   ).toBeVisible();
   await page.screenshot({
     path: info.outputPath("desktop-reconnect.png"),
@@ -533,6 +746,108 @@ const outdatedPlugins = pluginReport(
   { host: "claude", status: "update_available", installedVersion: "0.3.2" },
 );
 
+async function showAvailableIntegrations(plugins: Locator) {
+  const summary = plugins.getByText("Add an integration", { exact: true });
+  if ((await summary.locator("..").getAttribute("open")) === null)
+    await summary.click();
+}
+
+test("keeps available integrations out of the main view and resumes a waiting update", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 640 });
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  const settings = await settingsFixture(page, {
+    noProjects: true,
+    pluginUpdates: {
+      status: pluginReport(
+        ...outdatedPlugins.hosts.slice(0, 2),
+        ...(["opencode", "pi", "antigravity"] as const).map((host) => ({
+          host,
+          status: "not_installed" as const,
+          installedVersion: null,
+        })),
+      ),
+      waitForWorkspace: true,
+      results: [
+        pluginReport(
+          { host: "codex", status: "updated", installedVersion: "0.3.3" },
+          { host: "claude", status: "updated", installedVersion: "0.3.3" },
+        ),
+      ],
+    },
+  });
+  const connections = settings.getByRole("button", {
+    name: "Connections",
+    exact: true,
+  });
+  await connections.click();
+  const plugins = page.getByRole("region", { name: "Thencee plugin" });
+  const add = plugins.getByText("Add an integration", { exact: true });
+  const installs = plugins.getByRole("button", {
+    name: /^Install Thencee plugin for/,
+  });
+  await expect(add).toBeVisible();
+  await expect(plugins.getByText("Codex", { exact: true })).toBeVisible();
+  await expect(plugins.getByText("Claude Code", { exact: true })).toBeVisible();
+  await expect(installs).toHaveCount(0);
+  await capture(page, "integrations");
+  await add.press("Enter");
+  await expect(installs).toHaveCount(3);
+  await expect(installs.first()).toBeInViewport();
+  await capture(page, "integrations-expanded");
+  await add.press("Enter");
+  await expect(installs).toHaveCount(0);
+
+  await plugins.getByRole("button", { name: "Update plugin" }).click();
+  await expect(plugins.getByRole("status")).toHaveText(
+    /Waiting for sync or other workspace activity to finish/,
+  );
+  await expect(
+    plugins.getByRole("button", { name: "Waiting…" }),
+  ).toBeDisabled();
+  await capture(page, "waiting-for-workspace");
+  await settings.getByRole("button", { name: "Profile", exact: true }).click();
+  await connections.click();
+  await expect(plugins.getByRole("status")).toBeVisible();
+  await page.evaluate(() =>
+    (window as any).settingsControls.finishPluginWorkspace(),
+  );
+  await expect(
+    plugins.getByText("0.3.3 · Updated", { exact: false }),
+  ).toHaveCount(2);
+  await expect(
+    plugins.getByText("Reopen Codex and Claude Code to use the update."),
+  ).toBeVisible();
+  expect(
+    (await settingsCalls(page)).filter(
+      ({ command }) => command === "update_orka_plugins",
+    ),
+  ).toHaveLength(1);
+});
+
+test("shows the plugin update failure and keeps retry available", async ({
+  page,
+}) => {
+  const updateError =
+    "The local marketplace is read-only. Check its permissions and try again.";
+  const settings = await settingsFixture(page, {
+    noProjects: true,
+    pluginUpdates: { status: outdatedPlugins, updateError },
+  });
+  await settings
+    .getByRole("button", { name: "Connections", exact: true })
+    .click();
+  const plugins = page.getByRole("region", { name: "Thencee plugin" });
+  await plugins.getByRole("button", { name: "Update plugin" }).click();
+  await expect(plugins.getByRole("alert")).toHaveText(updateError);
+  const retry = plugins.getByRole("button", { name: "Retry plugin update" });
+  await expect(retry).toBeEnabled();
+  await capture(page, "update-error");
+  await retry.click();
+  await expect(plugins.getByRole("alert")).toHaveCount(0);
+});
+
 test("can install a missing plugin and still update the other host", async ({
   page,
 }) => {
@@ -558,16 +873,17 @@ test("can install a missing plugin and still update the other host", async ({
     .getByRole("button", { name: "Connections", exact: true })
     .click();
   const plugins = page.getByRole("region", {
-    name: "Orka plugin",
+    name: "Thencee plugin",
     exact: true,
   });
-  const update = plugins.getByRole("button", { name: "Update Orka Plugin" });
+  const update = plugins.getByRole("button", { name: "Update plugin" });
   await expect(update).toBeEnabled();
+  await showAvailableIntegrations(plugins);
   await plugins
-    .getByRole("button", { name: /^Install Orka plugin for/ })
+    .getByRole("button", { name: /^Install Thencee plugin for/ })
     .press("Enter");
   await expect(
-    plugins.getByRole("button", { name: /^Installing Orka plugin for/ }),
+    plugins.getByRole("button", { name: /^Installing Thencee plugin for/ }),
   ).toBeDisabled();
   await expect(update).toBeDisabled();
   await expect(plugins.getByRole("alert")).toHaveText("Couldn’t install");
@@ -575,7 +891,7 @@ test("can install a missing plugin and still update the other host", async ({
   await expect(plugins).toContainText("0.3.3 · Installed");
   await expect(plugins).toContainText(/Reopen .+ to use the plugin\./);
   await expect(
-    plugins.getByRole("button", { name: /^Install Orka plugin for/ }),
+    plugins.getByRole("button", { name: /^Install Thencee plugin for/ }),
   ).toHaveCount(0);
   await update.click();
   await expect(plugins).toContainText("0.3.3 · Updated");
@@ -589,9 +905,18 @@ test("can install a missing plugin and still update the other host", async ({
       ].includes(command),
     ),
   ).toEqual([
-    { command: "install_orka_plugin", args: { host: first.host } },
-    { command: "install_orka_plugin", args: { host: first.host } },
-    { command: "update_orka_plugins", args: {} },
+    {
+      command: "install_orka_plugin",
+      args: { host: first.host },
+    },
+    {
+      command: "install_orka_plugin",
+      args: { host: first.host },
+    },
+    {
+      command: "update_orka_plugins",
+      args: { onProgress: { id: expect.any(Number) } },
+    },
   ]);
 });
 
@@ -620,7 +945,7 @@ test("retains a pending plugin install when reopening Connections", async ({
     exact: true,
   });
   const plugins = settings.getByRole("region", {
-    name: "Orka plugin",
+    name: "Thencee plugin",
     exact: true,
   });
   const pluginCalls = async () =>
@@ -630,11 +955,12 @@ test("retains a pending plugin install when reopening Connections", async ({
   expect(await pluginCalls()).toHaveLength(0);
 
   await connectors.click();
+  await showAvailableIntegrations(plugins);
   await plugins
-    .getByRole("button", { name: /^Install Orka plugin for/ })
+    .getByRole("button", { name: /^Install Thencee plugin for/ })
     .click();
   const installing = plugins.getByRole("button", {
-    name: /^Installing Orka plugin for/,
+    name: /^Installing Thencee plugin for/,
   });
   await expect(installing).toBeDisabled();
   await profile.click();
@@ -648,7 +974,10 @@ test("retains a pending plugin install when reopening Connections", async ({
   await expect(installing).toBeDisabled();
   expect(await pluginCalls()).toEqual([
     { command: "plugin_update_status", args: {} },
-    { command: "install_orka_plugin", args: { host: host.host } },
+    {
+      command: "install_orka_plugin",
+      args: { host: host.host },
+    },
   ]);
 
   await page.evaluate(() =>
@@ -699,13 +1028,13 @@ test("can update the local plugin package before installing", async ({
     .getByRole("button", { name: "Connections", exact: true })
     .click();
   const plugins = settings.getByRole("region", {
-    name: "Orka plugin",
+    name: "Thencee plugin",
     exact: true,
   });
   const install = plugins.getByRole("button", {
-    name: /^Install Orka plugin for/,
+    name: /^Install Thencee plugin for/,
   });
-  const update = plugins.getByRole("button", { name: "Update Orka Plugin" });
+  const update = plugins.getByRole("button", { name: "Update plugin" });
 
   await expect(plugins).toContainText(
     "Update the local plugin package to install",
@@ -721,11 +1050,12 @@ test("can update the local plugin package before installing", async ({
   await expect(install).toHaveCount(0);
   await update.click();
   await plugins.getByRole("button", { name: "Retry plugin update" }).click();
+  await showAvailableIntegrations(plugins);
   await expect(install).toBeEnabled();
   await expect(update).toBeDisabled();
 });
 
-test("updates both installed Orka plugins with one action", async ({
+test("updates both installed Thencee plugins with one action", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -746,13 +1076,13 @@ test("updates both installed Orka plugins with one action", async ({
     .getByRole("button", { name: "Connections", exact: true })
     .click();
   const plugins = page.getByRole("region", {
-    name: "Orka plugin",
+    name: "Thencee plugin",
     exact: true,
   });
-  const update = plugins.getByRole("button", { name: "Update Orka Plugin" });
+  const update = plugins.getByRole("button", { name: "Update plugin" });
   await expect(page.getByText("Not connected", { exact: true })).toBeVisible();
   await expect(update).toBeEnabled();
-  await expect(plugins).toContainText("Version 0.3.3 included with Orka");
+  await expect(plugins).toContainText("Bundled version 0.3.3");
   await expect(plugins).toContainText("0.3.0 · Update available");
   await expect(plugins).toContainText("0.3.2 · Update available");
   await capture(page, "plugin-update-available");
@@ -772,10 +1102,15 @@ test("updates both installed Orka plugins with one action", async ({
     (await settingsCalls(page)).filter(({ command }) =>
       ["update_orka_plugins", "plugin_authorization"].includes(command),
     ),
-  ).toEqual([{ command: "update_orka_plugins", args: {} }]);
+  ).toEqual([
+    {
+      command: "update_orka_plugins",
+      args: { onProgress: { id: expect.any(Number) } },
+    },
+  ]);
 });
 
-test("can retry a partial Orka plugin update in a compact window", async ({
+test("can retry a partial Thencee plugin update in a compact window", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 900, height: 640 });
@@ -800,10 +1135,10 @@ test("can retry a partial Orka plugin update in a compact window", async ({
     .getByRole("button", { name: "Connections", exact: true })
     .click();
   const plugins = page.getByRole("region", {
-    name: "Orka plugin",
+    name: "Thencee plugin",
     exact: true,
   });
-  await plugins.getByRole("button", { name: "Update Orka Plugin" }).click();
+  await plugins.getByRole("button", { name: "Update plugin" }).click();
   await expect(plugins).toContainText("Couldn’t update");
   await expect(plugins).toContainText("Reopen Codex to use the update.");
   const retry = plugins.getByRole("button", { name: "Retry plugin update" });
@@ -827,7 +1162,7 @@ test("can retry a partial Orka plugin update in a compact window", async ({
     "Reopen Codex and Claude Code to use the update.",
   );
   await expect(
-    plugins.getByRole("button", { name: "Update Orka Plugin" }),
+    plugins.getByRole("button", { name: "Update plugin" }),
   ).toBeDisabled();
 });
 
@@ -847,7 +1182,7 @@ test("rechecks plugin status without changing disabled or unavailable installs",
     .getByRole("button", { name: "Connections", exact: true })
     .click();
   const plugins = page.getByRole("region", {
-    name: "Orka plugin",
+    name: "Thencee plugin",
     exact: true,
   });
   await expect(plugins.getByRole("alert")).toHaveText(
@@ -859,10 +1194,10 @@ test("rechecks plugin status without changing disabled or unavailable installs",
   );
   await expect(plugins).toContainText("Plugin controls unavailable");
   await expect(
-    plugins.getByRole("button", { name: /^Install Orka plugin for/ }),
+    plugins.getByRole("button", { name: /^Install Thencee plugin for/ }),
   ).toHaveCount(0);
   await expect(
-    plugins.getByRole("button", { name: "Update Orka Plugin" }),
+    plugins.getByRole("button", { name: "Update plugin" }),
   ).toBeDisabled();
   const calls = await settingsCalls(page);
   expect(
@@ -922,18 +1257,20 @@ for (const viewport of [
       .getByRole("button", { name: "Connections", exact: true })
       .click();
     const plugins = page.getByRole("region", {
-      name: "Orka plugin",
+      name: "Thencee plugin",
       exact: true,
     });
-    const update = plugins.getByRole("button", { name: "Update Orka Plugin" });
+    const update = plugins.getByRole("button", {
+      name: "Update plugin",
+    });
     const remove = plugins.getByRole("button", {
-      name: "Remove Orka plugin from OpenCode",
+      name: "Remove Thencee plugin from OpenCode",
       exact: true,
     });
     await expect(plugins).toContainText("OpenCode0.3.2 · Update available");
     await expect(remove).toBeEnabled();
     await expect(
-      plugins.getByRole("button", { name: /^Remove Orka plugin from/ }),
+      plugins.getByRole("button", { name: /^Remove Thencee plugin from/ }),
     ).toHaveCount(1);
     await update.click();
     await expect(plugins).toContainText("Reopen OpenCode to use the update.");
@@ -942,14 +1279,14 @@ for (const viewport of [
 
     await remove.press("Enter");
     const removing = plugins.getByRole("button", {
-      name: "Removing Orka plugin from OpenCode",
+      name: "Removing Thencee plugin from OpenCode",
       exact: true,
     });
     await expect(removing).toBeDisabled();
     await expect(removing).toHaveText("Removing…");
     await expect(update).toBeDisabled();
     const removed =
-      "Removed Orka’s plugin and skills from OpenCode, except ~/.config/opencode/skills/orka-operate and ~/.config/opencode/skills/orka-share-selected, which differ from Orka’s copies. The orka connector stays in OpenCode’s configuration until you delete it there.";
+      "Removed Thencee’s plugin and skills from OpenCode, except ~/.config/opencode/skills/orka-operate and ~/.config/opencode/skills/orka-share-selected, which differ from Thencee’s copies. The orka connector stays in OpenCode’s configuration until you delete it there.";
     await expect(plugins.getByText(removed, { exact: true })).toBeVisible();
     await expectPathsWrapAtSlashes(plugins.getByText(removed, { exact: true }));
     await expect(plugins).toContainText("OpenCodeNot installed");
@@ -969,9 +1306,10 @@ for (const viewport of [
       ).violations,
     ).toEqual([]);
 
+    await showAvailableIntegrations(plugins);
     await plugins
       .getByRole("button", {
-        name: "Install Orka plugin for OpenCode",
+        name: "Install Thencee plugin for OpenCode",
         exact: true,
       })
       .click();
@@ -987,9 +1325,15 @@ for (const viewport of [
         ].includes(command),
       ),
     ).toEqual([
-      { command: "update_orka_plugins", args: {} },
+      {
+        command: "update_orka_plugins",
+        args: { onProgress: { id: expect.any(Number) } },
+      },
       { command: "remove_orka_plugin", args: { host: "opencode" } },
-      { command: "install_orka_plugin", args: { host: "opencode" } },
+      {
+        command: "install_orka_plugin",
+        args: { host: "opencode" },
+      },
     ]);
   });
 }
@@ -1061,16 +1405,18 @@ for (const viewport of [
       .getByRole("button", { name: "Connections", exact: true })
       .click();
     const plugins = page.getByRole("region", {
-      name: "Orka plugin",
+      name: "Thencee plugin",
       exact: true,
     });
-    const update = plugins.getByRole("button", { name: "Update Orka Plugin" });
+    const update = plugins.getByRole("button", {
+      name: "Update plugin",
+    });
     const remove = plugins.getByRole("button", {
-      name: "Remove Orka plugin from Pi",
+      name: "Remove Thencee plugin from Pi",
       exact: true,
     });
     const removeOpenCode = plugins.getByRole("button", {
-      name: "Remove Orka plugin from OpenCode",
+      name: "Remove Thencee plugin from OpenCode",
       exact: true,
     });
     await expect(plugins).toContainText("Pi0.3.2 · Update available");
@@ -1085,7 +1431,7 @@ for (const viewport of [
 
     await remove.press("Enter");
     const removing = plugins.getByRole("button", {
-      name: "Removing Orka plugin from Pi",
+      name: "Removing Thencee plugin from Pi",
       exact: true,
     });
     await expect(removing).toBeDisabled();
@@ -1095,7 +1441,7 @@ for (const viewport of [
     await expect(removeOpenCode).toHaveText("Remove");
     await expect(update).toBeDisabled();
     const removed =
-      "Removed Orka’s extension, skills and connector from Pi, except ~/.pi/agent/skills/orka-operate and ~/.pi/agent/skills/orka-share-selected, which differ from Orka’s copies.";
+      "Removed Thencee’s extension, skills and connector from Pi, except ~/.pi/agent/skills/orka-operate and ~/.pi/agent/skills/orka-share-selected, which differ from Thencee’s copies.";
     await expect(plugins.getByText(removed, { exact: true })).toBeVisible();
     await expectPathsWrapAtSlashes(plugins.getByText(removed, { exact: true }));
     await expect(plugins).toContainText("PiNot installed");
@@ -1116,8 +1462,12 @@ for (const viewport of [
       ).violations,
     ).toEqual([]);
 
+    await showAvailableIntegrations(plugins);
     await plugins
-      .getByRole("button", { name: "Install Orka plugin for Pi", exact: true })
+      .getByRole("button", {
+        name: "Install Thencee plugin for Pi",
+        exact: true,
+      })
       .click();
     await expect(plugins).toContainText(
       "Restart Pi or run /reload to use the extension.",
@@ -1133,9 +1483,15 @@ for (const viewport of [
         ].includes(command),
       ),
     ).toEqual([
-      { command: "update_orka_plugins", args: {} },
+      {
+        command: "update_orka_plugins",
+        args: { onProgress: { id: expect.any(Number) } },
+      },
       { command: "remove_orka_plugin", args: { host: "pi" } },
-      { command: "install_orka_plugin", args: { host: "pi" } },
+      {
+        command: "install_orka_plugin",
+        args: { host: "pi" },
+      },
     ]);
   });
 }
@@ -1144,7 +1500,7 @@ test("says when Pi keeps its connector and retries a failed Pi removal", async (
   page,
 }) => {
   const reason =
-    "Orka won’t delete files in ~/.pi/agent/extensions/orka, because it’s a link or a file, not a folder. Move it away, then try again.";
+    "Thencee won’t delete files in ~/.pi/agent/extensions/orka, because it’s a link or a file, not a folder. Move it away, then try again.";
   const kept =
     "The orka connector stays in Pi’s configuration until you remove it there.";
   const settings = await settingsFixture(page, {
@@ -1175,23 +1531,23 @@ test("says when Pi keeps its connector and retries a failed Pi removal", async (
     .getByRole("button", { name: "Connections", exact: true })
     .click();
   const plugins = page.getByRole("region", {
-    name: "Orka plugin",
+    name: "Thencee plugin",
     exact: true,
   });
   await expect(plugins).toContainText(
-    "PiNot found on this Mac · Orka plugin files remain",
+    "PiNot found on this Mac · Thencee plugin files remain",
   );
   await expect(plugins).not.toContainText("0.3.3 · Not found");
   await expect(
-    plugins.getByRole("button", { name: "Install Orka plugin for Pi" }),
+    plugins.getByRole("button", { name: "Install Thencee plugin for Pi" }),
   ).toHaveCount(0);
   const remove = plugins.getByRole("button", {
-    name: "Remove Orka plugin from Pi",
+    name: "Remove Thencee plugin from Pi",
     exact: true,
   });
   await page.setViewportSize({ width: 900, height: 640 });
   const status = await plugins
-    .getByText("Not found on this Mac · Orka plugin files remain", {
+    .getByText("Not found on this Mac · Thencee plugin files remain", {
       exact: true,
     })
     .boundingBox();
@@ -1208,9 +1564,12 @@ test("says when Pi keeps its connector and retries a failed Pi removal", async (
   await remove.click();
   await expect(plugins.getByRole("alert")).toHaveCount(0);
   await expect(
-    plugins.getByText(`Removed Orka’s extension and skills from Pi. ${kept}`, {
-      exact: true,
-    }),
+    plugins.getByText(
+      `Removed Thencee’s extension and skills from Pi. ${kept}`,
+      {
+        exact: true,
+      },
+    ),
   ).toBeVisible();
   await expect(remove).toHaveCount(0);
 });
@@ -1237,14 +1596,14 @@ test("names only what Remove took from Pi when the connector was already gone", 
     .getByRole("button", { name: "Connections", exact: true })
     .click();
   const plugins = page.getByRole("region", {
-    name: "Orka plugin",
+    name: "Thencee plugin",
     exact: true,
   });
   await plugins
-    .getByRole("button", { name: "Remove Orka plugin from Pi", exact: true })
+    .getByRole("button", { name: "Remove Thencee plugin from Pi", exact: true })
     .click();
   await expect(
-    plugins.getByText("Removed Orka’s extension and skills from Pi.", {
+    plugins.getByText("Removed Thencee’s extension and skills from Pi.", {
       exact: true,
     }),
   ).toBeVisible();
@@ -1266,7 +1625,7 @@ test("asks for a newer Pi before installing", async ({ page }) => {
     .getByRole("button", { name: "Connections", exact: true })
     .click();
   const plugins = page.getByRole("region", {
-    name: "Orka plugin",
+    name: "Thencee plugin",
     exact: true,
   });
   await expect(plugins).toContainText(
@@ -1324,12 +1683,14 @@ for (const viewport of [
       .getByRole("button", { name: "Connections", exact: true })
       .click();
     const plugins = page.getByRole("region", {
-      name: "Orka plugin",
+      name: "Thencee plugin",
       exact: true,
     });
-    const update = plugins.getByRole("button", { name: "Update Orka Plugin" });
+    const update = plugins.getByRole("button", {
+      name: "Update plugin",
+    });
     const remove = plugins.getByRole("button", {
-      name: "Remove Orka plugin from Antigravity",
+      name: "Remove Thencee plugin from Antigravity",
       exact: true,
     });
     await expect(plugins).toContainText("Antigravity0.3.2 · Update available");
@@ -1341,14 +1702,14 @@ for (const viewport of [
 
     await remove.press("Enter");
     const removing = plugins.getByRole("button", {
-      name: "Removing Orka plugin from Antigravity",
+      name: "Removing Thencee plugin from Antigravity",
       exact: true,
     });
     await expect(removing).toBeDisabled();
     await expect(removing).toHaveText("Removing…");
     await expect(update).toBeDisabled();
     const removed =
-      "Removed Orka’s plugin, skills and connector from Antigravity, except ~/.gemini/config/plugins/orka/skills/orka-operate, which differs from Orka’s copy.";
+      "Removed Thencee’s plugin, skills and connector from Antigravity, except ~/.gemini/config/plugins/orka/skills/orka-operate, which differs from Thencee’s copy.";
     await expect(plugins.getByText(removed, { exact: true })).toBeVisible();
     await expectPathsWrapAtSlashes(plugins.getByText(removed, { exact: true }));
     await expect(plugins).toContainText("AntigravityNot installed");
@@ -1368,9 +1729,10 @@ for (const viewport of [
       ).violations,
     ).toEqual([]);
 
+    await showAvailableIntegrations(plugins);
     await plugins
       .getByRole("button", {
-        name: "Install Orka plugin for Antigravity",
+        name: "Install Thencee plugin for Antigravity",
         exact: true,
       })
       .click();
@@ -1388,9 +1750,15 @@ for (const viewport of [
         ].includes(command),
       ),
     ).toEqual([
-      { command: "update_orka_plugins", args: {} },
+      {
+        command: "update_orka_plugins",
+        args: { onProgress: { id: expect.any(Number) } },
+      },
       { command: "remove_orka_plugin", args: { host: "antigravity" } },
-      { command: "install_orka_plugin", args: { host: "antigravity" } },
+      {
+        command: "install_orka_plugin",
+        args: { host: "antigravity" },
+      },
     ]);
   });
 }
@@ -1420,18 +1788,18 @@ test("says when Antigravity keeps the person’s own orka connector", async ({
     .getByRole("button", { name: "Connections", exact: true })
     .click();
   const plugins = page.getByRole("region", {
-    name: "Orka plugin",
+    name: "Thencee plugin",
     exact: true,
   });
   await plugins
     .getByRole("button", {
-      name: "Remove Orka plugin from Antigravity",
+      name: "Remove Thencee plugin from Antigravity",
       exact: true,
     })
     .click();
   await expect(
     plugins.getByText(
-      `Removed Orka’s plugin and skills from Antigravity. ${kept}`,
+      `Removed Thencee’s plugin and skills from Antigravity. ${kept}`,
       {
         exact: true,
       },
@@ -1443,7 +1811,7 @@ test("explains why the Antigravity plugin couldn’t install", async ({
   page,
 }) => {
   const message =
-    "Antigravity already has a plugin at ~/.gemini/config/plugins/orka that Orka didn’t install. Move it away, then try again.";
+    "Antigravity already has a plugin at ~/.gemini/config/plugins/orka that Thencee didn’t install. Move it away, then try again.";
   const settings = await settingsFixture(page, {
     noProjects: true,
     pluginUpdates: {
@@ -1463,13 +1831,14 @@ test("explains why the Antigravity plugin couldn’t install", async ({
     .getByRole("button", { name: "Connections", exact: true })
     .click();
   const plugins = page.getByRole("region", {
-    name: "Orka plugin",
+    name: "Thencee plugin",
     exact: true,
   });
   await page.setViewportSize({ width: 900, height: 640 });
+  await showAvailableIntegrations(plugins);
   await plugins
     .getByRole("button", {
-      name: "Install Orka plugin for Antigravity",
+      name: "Install Thencee plugin for Antigravity",
       exact: true,
     })
     .click();
@@ -1517,23 +1886,23 @@ test("can retry removing the OpenCode setup after a failure", async ({
     .getByRole("button", { name: "Connections", exact: true })
     .click();
   const plugins = page.getByRole("region", {
-    name: "Orka plugin",
+    name: "Thencee plugin",
     exact: true,
   });
   await expect(plugins).toContainText("CodexNot found on this Mac");
   await expect(
-    plugins.getByText("Not found on this Mac · Orka plugin files remain", {
+    plugins.getByText("Not found on this Mac · Thencee plugin files remain", {
       exact: true,
     }),
   ).toBeVisible();
   await expect(plugins).not.toContainText("0.3.3 · Not found");
   const remove = plugins.getByRole("button", {
-    name: "Remove Orka plugin from OpenCode",
+    name: "Remove Thencee plugin from OpenCode",
     exact: true,
   });
   await page.setViewportSize({ width: 900, height: 640 });
   const status = await plugins
-    .getByText("Not found on this Mac · Orka plugin files remain", {
+    .getByText("Not found on this Mac · Thencee plugin files remain", {
       exact: true,
     })
     .boundingBox();
@@ -1555,7 +1924,7 @@ test("explains why the OpenCode setup couldn’t install and what it kept", asyn
   page,
 }) => {
   const message =
-    "OpenCode already has a plugin at ~/.config/opencode/plugins/orka/index.ts that Orka didn’t install. Move it away, then try again.";
+    "OpenCode already has a plugin at ~/.config/opencode/plugins/orka/index.ts that Thencee didn’t install. Move it away, then try again.";
   const settings = await settingsFixture(page, {
     noProjects: true,
     pluginUpdates: {
@@ -1572,12 +1941,13 @@ test("explains why the OpenCode setup couldn’t install and what it kept", asyn
     .getByRole("button", { name: "Connections", exact: true })
     .click();
   const plugins = page.getByRole("region", {
-    name: "Orka plugin",
+    name: "Thencee plugin",
     exact: true,
   });
+  await showAvailableIntegrations(plugins);
   await plugins
     .getByRole("button", {
-      name: "Install Orka plugin for OpenCode",
+      name: "Install Thencee plugin for OpenCode",
       exact: true,
     })
     .click();
@@ -1590,11 +1960,11 @@ test("explains why the OpenCode setup couldn’t install and what it kept", asyn
   await expect(plugins.getByRole("alert")).toHaveCount(0);
   await expect(plugins).toContainText("Reopen OpenCode to use the plugin.");
   await expect(plugins).toContainText(
-    "Kept ~/.config/opencode/skills/orka-operate, which differs from Orka’s copy.",
+    "Kept ~/.config/opencode/skills/orka-operate, which differs from Thencee’s copy.",
   );
   await expect(
     plugins.getByRole("button", {
-      name: "Remove Orka plugin from OpenCode",
+      name: "Remove Thencee plugin from OpenCode",
       exact: true,
     }),
   ).toBeEnabled();
@@ -1614,7 +1984,11 @@ test("connector installation instructions open the maintained guide and recover 
     name: "Installation instructions",
     exact: true,
   });
-  await expect(instructions).toHaveCSS("box-shadow", /inset/);
+  await expect(instructions).toHaveCSS("box-shadow", "none");
+  await expect(instructions).not.toHaveCSS(
+    "background-color",
+    "rgba(0, 0, 0, 0)",
+  );
   await expect
     .poll(() =>
       setup.evaluate((card) => {
@@ -1668,16 +2042,16 @@ test("Connections keeps account details visible during recheck and reports retry
     exact: true,
   });
   const resting = await check.boundingBox();
-  const overlay = await check.evaluate(
-    (element) => getComputedStyle(element).boxShadow,
+  const fill = await check.evaluate(
+    (element) => getComputedStyle(element).backgroundColor,
   );
   await check.hover();
   expect(await check.boundingBox()).toEqual(resting);
   await expect
     .poll(() =>
-      check.evaluate((element) => getComputedStyle(element).boxShadow),
+      check.evaluate((element) => getComputedStyle(element).backgroundColor),
     )
-    .not.toBe(overlay);
+    .not.toBe(fill);
   await page.evaluate(() => {
     (window as any).settingsControls.pluginStatusDelay = 1200;
   });
@@ -2058,7 +2432,7 @@ test("legacy plugin links cannot create approval and Connections opens without a
   });
   await page.waitForTimeout(1300);
   await expect(
-    page.getByRole("dialog", { name: "Connect to Orka", exact: true }),
+    page.getByRole("dialog", { name: "Connect to Thencee", exact: true }),
   ).toHaveCount(0);
   expect(
     (await settingsCalls(page)).filter(
@@ -2110,7 +2484,7 @@ test("connector skeletons never persist account or service details", async ({
     panel.getByText("morgan@example.com", { exact: true }),
   ).toBeVisible();
   await expect(
-    panel.getByText("Version 0.3.3 included with Orka", { exact: true }),
+    panel.getByText("Bundled version 0.3.3", { exact: true }),
   ).toBeVisible();
   await page.clock.runFor(1000);
   expect(
@@ -2252,7 +2626,7 @@ for (const viewport of [
         await expect(
           panel.getByText("Checking installed plugins…", { exact: true }),
         ).toHaveAttribute("aria-live", "polite");
-        const loading = await connectorAnchors(panel);
+        let anchors = await connectorAnchors(panel);
 
         const expectCheckResult = async (
           check: ConnectorCheck,
@@ -2278,14 +2652,16 @@ for (const viewport of [
               panel.getByText(
                 failed
                   ? "Couldn’t check installed plugins."
-                  : "Version 0.3.3 included with Orka",
+                  : "Bundled version 0.3.3",
                 { exact: true },
               ),
             ).toBeVisible();
             if (failed || retry)
               await expect(
-                panel.getByRole("button", { name: /^Install Orka plugin for/ }),
-              ).toHaveCount(failed ? 0 : 3);
+                panel.getByRole("button", {
+                  name: /^Install Thencee plugin for/,
+                }),
+              ).toHaveCount(0);
           }
         };
         const order: ConnectorCheck[] = [
@@ -2298,7 +2674,13 @@ for (const viewport of [
             check,
             scenario.failed?.includes(check) ?? false,
           );
-          expect(await connectorAnchors(panel)).toEqual(loading);
+          const settled = await connectorAnchors(panel);
+          // The optional setup below the card can move with the number of
+          // installed integrations. Checking the connection never moves it.
+          expect(settled[0]).toEqual(anchors[0]);
+          if (check === "connection") expect(settled[1]).toEqual(anchors[1]);
+          else expect(settled[1].y).toBeLessThanOrEqual(anchors[1].y);
+          anchors = settled;
         }
 
         for (const check of scenario.failed ?? []) {
@@ -2315,12 +2697,19 @@ for (const viewport of [
             .click();
           if (check === "plugins")
             await expect(
-              panel.getByRole("button", { name: /^Install Orka plugin for/ }),
+              panel.getByRole("button", {
+                name: /^Install Thencee plugin for/,
+              }),
             ).toHaveCount(0);
-          expect(await connectorAnchors(panel)).toEqual(loading);
+          const retrying = await connectorAnchors(panel);
+          expect(retrying[0]).toEqual(anchors[0]);
+          if (check === "connection") expect(retrying[1]).toEqual(anchors[1]);
           await finishConnectorCheck(page, check);
           await expectCheckResult(check, false, true);
-          expect(await connectorAnchors(panel)).toEqual(loading);
+          const settled = await connectorAnchors(panel);
+          expect(settled[0]).toEqual(anchors[0]);
+          if (check === "connection") expect(settled[1]).toEqual(anchors[1]);
+          anchors = settled;
         }
       });
     }
@@ -2340,9 +2729,10 @@ for (const viewport of [
     const panel = page.locator('.settings-panel[data-section="connections"]');
     await finishConnectorCheck(page, "plugins");
     const install = panel.getByRole("button", {
-      name: "Install Orka plugin for Codex",
+      name: "Install Thencee plugin for Codex",
       exact: true,
     });
+    await showAvailableIntegrations(panel);
     await expect(install).toBeEnabled();
     for (let tabs = 0; tabs < 20; tabs++) {
       await page.keyboard.press("Tab");
@@ -2363,7 +2753,7 @@ for (const viewport of [
     ).toBe(true);
     await install.press("Enter");
     const installing = panel.getByRole("button", {
-      name: "Installing Orka plugin for Codex",
+      name: "Installing Thencee plugin for Codex",
       exact: true,
     });
     await expect(installing).toBeDisabled();
@@ -2377,7 +2767,12 @@ for (const viewport of [
       (await settingsCalls(page)).filter(
         ({ command }) => command === "install_orka_plugin",
       ),
-    ).toEqual([{ command: "install_orka_plugin", args: { host: "codex" } }]);
+    ).toEqual([
+      {
+        command: "install_orka_plugin",
+        args: { host: "codex" },
+      },
+    ]);
     await page.evaluate(() =>
       (window as any).settingsControls.finishPluginInstall(),
     );
@@ -2386,9 +2781,426 @@ for (const viewport of [
     ).toBeVisible();
     await expect(
       panel.getByRole("button", {
-        name: "Install Orka plugin for Claude Code",
+        name: "Install Thencee plugin for Claude Code",
         exact: true,
       }),
     ).toBeEnabled();
+  });
+}
+
+const hostedConnections = [
+  {
+    id: "connection-1",
+    clientName: "Claude Code",
+    expiresAt: "2026-12-02T12:00:00Z",
+    lastUsedAt: "2026-11-19T12:00:00Z",
+    expired: false,
+  },
+  {
+    id: "connection-2",
+    clientName: "Codex",
+    expiresAt: "2026-10-01T12:00:00Z",
+    lastUsedAt: null,
+    expired: true,
+  },
+];
+const hostedPlugins = pluginReport(
+  {
+    host: "codex",
+    status: "up_to_date",
+    installedVersion: "0.3.3",
+    transport: "hosted",
+  },
+  {
+    host: "claude",
+    status: "up_to_date",
+    installedVersion: "0.3.3",
+    transport: "hosted",
+  },
+  {
+    host: "opencode",
+    status: "up_to_date",
+    installedVersion: "0.3.3",
+    transport: "local",
+  },
+);
+const hostedCard = (page: Page) =>
+  page.getByRole("region", {
+    name: "Hosted connections for morgan@example.com",
+    exact: true,
+  });
+const openConnections = async (
+  page: Page,
+  options: Parameters<typeof settingsFixture>[1],
+) => {
+  const settings = await settingsFixture(page, {
+    noProjects: true,
+    ...options,
+  });
+  await settings
+    .getByRole("button", { name: "Connections", exact: true })
+    .click();
+  return page.locator('.settings-panel[data-section="connections"]');
+};
+
+test.describe("Hosted MCP", () => {
+  test.use({ locale: "en-US", timezoneId: "UTC" });
+
+  test("Connections shows how each assistant connects and the account's hosted connections", async ({
+    page,
+  }) => {
+    const panel = await openConnections(page, {
+      pluginUpdates: { status: hostedPlugins },
+      hostedConnections: {
+        connections: hostedConnections,
+        projectsWithHostedMcpOff: ["Research"],
+      },
+    });
+    const plugins = panel.getByRole("region", {
+      name: "Thencee plugin",
+      exact: true,
+    });
+    for (const mode of [
+      "Hosted MCP · Sign in with codex mcp login orka",
+      "Hosted MCP · Sign in with /mcp",
+      "Local connector · Approve its request here",
+    ])
+      await expect(
+        plugins.locator(".connector-plugin-mode", { hasText: mode }),
+      ).toHaveText(mode);
+    await expect(
+      plugins.locator("code", { hasText: "codex mcp login orka" }),
+    ).toHaveCSS("font-family", /Geist Mono/);
+    const hosted = hostedCard(page);
+    await expect(hosted.getByRole("listitem")).toHaveText([
+      "Claude CodeLast used Nov 19, 2026 · Expires Dec 2, 2026",
+      "CodexNever used · Expired Oct 1, 2026",
+    ]);
+    await expect(hosted).toContainText(
+      "Hosted MCP is off for a project you own: Research. Assistants can’t use it until you turn it on from Manage.",
+    );
+    await capture(page, "hosted-connections");
+    expect(
+      (
+        await new AxeBuilder({ page })
+          .include('.settings-panel[data-section="connections"]')
+          .analyze()
+      ).violations,
+    ).toEqual([]);
+
+    await hosted.getByRole("button", { name: "Manage" }).click();
+    expect(
+      (await settingsCalls(page)).filter(
+        ({ command, args }) =>
+          command === "open_web_link" ||
+          (command === "settings_command" &&
+            args.action === "hosted-connections"),
+      ),
+    ).toEqual([
+      {
+        command: "settings_command",
+        args: {
+          action: "hosted-connections",
+          context: { user: "owner", service: "https://test.orka" },
+        },
+      },
+      {
+        command: "open_web_link",
+        args: { url: "https://dashboard.test.orka/connections" },
+      },
+    ]);
+    await page.evaluate(() => {
+      const internals = (window as any).__TAURI_INTERNALS__;
+      const invoke = internals.invoke;
+      internals.invoke = async (command: string, args: unknown) => {
+        if (command === "open_web_link")
+          throw new Error("Cannot open your browser");
+        return invoke(command, args);
+      };
+    });
+    await hosted.getByRole("button", { name: "Manage" }).click();
+    await expect(hosted.getByRole("alert")).toHaveText(
+      "Couldn’t open your browser. Open https://dashboard.test.orka/connections to manage hosted connections.",
+    );
+  });
+
+  test("a service without Hosted MCP shows the local connector and no hosted connections", async ({
+    page,
+  }) => {
+    const panel = await openConnections(page, {
+      pluginUpdates: {
+        status: pluginReport(
+          {
+            host: "codex",
+            status: "up_to_date",
+            installedVersion: "0.3.3",
+            transport: "local",
+          },
+          {
+            host: "claude",
+            status: "up_to_date",
+            installedVersion: "0.3.3",
+            transport: "local",
+          },
+        ),
+      },
+    });
+    await expect(
+      panel.locator(".connector-plugin-mode", {
+        hasText: "Local connector · Approve its request here",
+      }),
+    ).toHaveCount(2);
+    await expect(
+      panel.getByRole("heading", { name: "Connect or reconnect" }),
+    ).toBeVisible();
+    await expect(panel.getByText(/^Hosted connections/)).toHaveCount(0);
+    expect(
+      (await settingsCalls(page)).filter(
+        ({ command, args }) =>
+          command === "settings_command" &&
+          args.action === "hosted-connections",
+      ),
+    ).toEqual([]);
+    await capture(page, "local-connector");
+  });
+
+  test("an account without hosted connections says so", async ({ page }) => {
+    await openConnections(page, {
+      pluginUpdates: { status: hostedPlugins },
+      hostedConnections: {},
+    });
+    const hosted = hostedCard(page);
+    await expect(hosted).toContainText("No assistants have signed in yet.");
+    await expect(hosted.getByRole("listitem")).toHaveCount(0);
+    await expect(hosted.getByRole("button", { name: "Manage" })).toBeVisible();
+    await capture(page, "hosted-connections-empty");
+  });
+
+  test("hosted connections load in place and a failed check can be retried", async ({
+    page,
+  }) => {
+    await openConnections(page, {
+      pluginUpdates: { status: hostedPlugins },
+      hostedConnections: {
+        connections: hostedConnections,
+        error: "503: Hosted MCP is temporarily unavailable",
+        defer: true,
+      },
+    });
+    const hosted = hostedCard(page);
+    await expect(hosted.locator(".loading-region")).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
+    await expect(
+      page
+        .getByRole("status")
+        .filter({ hasText: "Checking hosted connections…" }),
+    ).toHaveCount(1);
+    await expect(hosted.getByRole("button", { name: "Manage" })).toHaveCount(0);
+    await capture(page, "hosted-connections-loading");
+    await page.evaluate(() =>
+      (window as any).settingsControls.finishHostedConnections(),
+    );
+    await expect(hosted.getByRole("alert")).toHaveText(
+      "Couldn’t check hosted connections: Hosted MCP is temporarily unavailable. Retry",
+    );
+    await capture(page, "hosted-connections-error");
+    await hosted.getByRole("button", { name: "Retry", exact: true }).click();
+    await expect(hosted.getByRole("listitem")).toHaveCount(2);
+    await expect(hosted.getByRole("alert")).toHaveCount(0);
+  });
+
+  test("an update that moves assistants to Hosted MCP tells people to sign in once", async ({
+    page,
+  }) => {
+    const panel = await openConnections(page, {
+      pluginUpdates: {
+        status: pluginReport(
+          {
+            host: "codex",
+            status: "update_available",
+            installedVersion: "0.3.2",
+            transport: "hosted",
+          },
+          {
+            host: "claude",
+            status: "update_available",
+            installedVersion: "0.3.2",
+            transport: "hosted",
+          },
+        ),
+        results: [
+          pluginReport(
+            {
+              host: "codex",
+              status: "updated",
+              installedVersion: "0.3.3",
+              transport: "hosted",
+              transportChanged: true,
+            },
+            {
+              host: "claude",
+              status: "updated",
+              installedVersion: "0.3.3",
+              transport: "hosted",
+              transportChanged: true,
+            },
+          ),
+        ],
+      },
+    });
+    const plugins = panel.getByRole("region", {
+      name: "Thencee plugin",
+      exact: true,
+    });
+    await expect(plugins.locator(".connector-plugin-mode")).toHaveCount(0);
+    await plugins.getByRole("button", { name: "Update plugin" }).click();
+    await expect(plugins).toContainText(
+      "Codex and Claude Code now connect to Thencee directly. Sign in once from each. Choose the projects they can use. Actions that only work on this Mac stay in the Thencee app.",
+    );
+    await expect(plugins.locator(".connector-plugin-mode")).toHaveText([
+      "Hosted MCP · Sign in with codex mcp login orka",
+      "Hosted MCP · Sign in with /mcp",
+    ]);
+    await capture(page, "transport-switched");
+  });
+});
+
+for (const viewport of [
+  { width: 1160, height: 800 },
+  { width: 900, height: 640 },
+]) {
+  test(`asks the person to sign out each assistant Orka couldn’t, until they’re done, at ${viewport.width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    const panel = await openConnections(page, {
+      pluginUpdates: {
+        status: {
+          ...pluginReport(
+            {
+              host: "codex",
+              status: "up_to_date",
+              installedVersion: "0.3.3",
+              transport: "hosted",
+            },
+            {
+              host: "claude",
+              status: "up_to_date",
+              installedVersion: "0.3.3",
+              transport: "hosted",
+            },
+            {
+              host: "antigravity",
+              status: "up_to_date",
+              installedVersion: "0.3.3",
+              transport: "hosted",
+            },
+          ),
+          signOuts: ["claude", "antigravity"],
+        },
+      },
+    });
+    const plugins = panel.getByRole("region", {
+      name: "Thencee plugin",
+      exact: true,
+    });
+    const claude = plugins.locator(".connector-plugin-sign-out", {
+      hasText: "Claude Code",
+    });
+    const antigravity = plugins.locator(".connector-plugin-sign-out", {
+      hasText: "Antigravity",
+    });
+    await expect(claude.getByRole("status")).toHaveText(
+      "Couldn’t sign Claude Code out of Thencee. Sign out with claude mcp logout plugin:orka:orka.",
+    );
+    await expect(
+      claude.locator("code", { hasText: "claude mcp logout plugin:orka:orka" }),
+    ).toHaveCSS("font-family", /Geist Mono/);
+    await expect(antigravity).toHaveText(
+      "Sign out of Thencee in Antigravity from MCP Servers → Sign Out.Done",
+    );
+    await expect(antigravity.getByRole("status")).toHaveText(
+      "Sign out of Thencee in Antigravity from MCP Servers → Sign Out.",
+    );
+    // The notices stay until the person is done, so they don't interrupt.
+    await expect(plugins.getByRole("alert")).toHaveCount(0);
+    // Each notice keeps its text and its Done button on one row, inside the card.
+    for (const notice of [claude, antigravity]) {
+      const text = await notice.locator("p").boundingBox();
+      const done = await notice.getByRole("button").boundingBox();
+      const card = await plugins.boundingBox();
+      expect(done!.x).toBeGreaterThan(text!.x + text!.width);
+      expect(done!.x + done!.width).toBeLessThanOrEqual(card!.x + card!.width);
+    }
+    await capture(page, `assistant-sign-outs-${viewport.width}`);
+    expect(
+      (
+        await new AxeBuilder({ page })
+          .include('.settings-panel[data-section="connections"]')
+          .analyze()
+      ).violations,
+    ).toEqual([]);
+
+    await antigravity
+      .getByRole("button", { name: "Done signing Antigravity out of Thencee" })
+      .focus();
+    await page.keyboard.press("Enter");
+    await expect(antigravity).toHaveCount(0);
+    await expect(claude).toBeVisible();
+    expect(
+      (await settingsCalls(page)).filter(
+        ({ command }) => command === "dismiss_assistant_sign_out",
+      ),
+    ).toEqual([
+      {
+        command: "dismiss_assistant_sign_out",
+        args: { host: "antigravity" },
+      },
+    ]);
+
+    // A Done that can't be saved keeps the notice, and says so.
+    await page.evaluate(() => {
+      (window as any).settingsControls.pluginDismissError = true;
+    });
+    await claude
+      .getByRole("button", { name: "Done signing Claude Code out of Thencee" })
+      .click();
+    // Under the notice it is about.
+    const unsaved = plugins.locator(
+      ".connector-plugin-sign-out + .connector-card-section",
+      { has: page.getByRole("alert") },
+    );
+    await expect(unsaved).toHaveText(
+      "Couldn’t save that Claude Code is signed out. Try again.",
+    );
+    await expect(claude).toBeVisible();
+    const notice = await claude.boundingBox();
+    expect((await unsaved.boundingBox())!.y).toBeGreaterThanOrEqual(
+      notice!.y + notice!.height,
+    );
+    await capture(page, `assistant-sign-out-unsaved-${viewport.width}`);
+    expect(
+      (
+        await new AxeBuilder({ page })
+          .include('.settings-panel[data-section="connections"]')
+          .analyze()
+      ).violations,
+    ).toEqual([]);
+
+    // Done stays done when Connections opens again.
+    await page.getByRole("button", { name: "Profile", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Connections", exact: true })
+      .click();
+    await expect(
+      panel.getByRole("region", { name: "Thencee plugin", exact: true }),
+    ).toContainText("Couldn’t sign Claude Code out of Thencee.");
+    await expect(panel.locator(".connector-plugin-sign-out")).toHaveCount(1);
+    await expect(
+      panel.getByText("Couldn’t save that Claude Code is signed out."),
+    ).toHaveCount(0);
   });
 }

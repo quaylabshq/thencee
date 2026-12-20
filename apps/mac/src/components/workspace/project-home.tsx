@@ -8,6 +8,7 @@ import {
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Project, ProjectResource as Resource } from "../../types.js";
 import { ResourceItemMenu } from "../library/resource-menu.js";
+import { groupSkillCopies } from "../library/resource-catalog.js";
 import {
   resourceDisplayTitle,
   sessionFallbackTitle,
@@ -24,6 +25,7 @@ import { useMemberLabel } from "../access/member-names.js";
 import { Button } from "../ui/button.js";
 import { EmptyState } from "../ui/empty-state.js";
 import type { LocalKind } from "../library/use-local-resources.js";
+import { useClockValue } from "../../hooks/use-clock-value.js";
 import "./project-home.css";
 
 const collections = [
@@ -62,6 +64,18 @@ function updatedTime(value: string, now: number) {
   });
 }
 
+function HomeUpdatedTime({ value }: { value: string }) {
+  const time = useClockValue(() => updatedTime(value, Date.now()));
+  return time ? (
+    <>
+      <span aria-hidden="true"> · </span>
+      <time dateTime={value} title={new Date(value).toLocaleString()}>
+        {time}
+      </time>
+    </>
+  ) : null;
+}
+
 export function ProjectHome({
   scope,
   titleCache,
@@ -88,21 +102,17 @@ export function ProjectHome({
   const memberName = useMemberLabel(user ?? null);
   const items = useMemo(
     () =>
-      resources.filter(
-        (item) => item.projectId === project.id && !item.deleted,
+      groupSkillCopies(
+        resources
+          .filter((item) => item.projectId === project.id && !item.deleted)
+          .sort(
+            (a, b) =>
+              (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0),
+          ),
       ),
     [resources, project.id],
   );
-  const recent = useMemo(
-    () =>
-      [...items]
-        .sort(
-          (a, b) =>
-            (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0),
-        )
-        .slice(0, 6),
-    [items],
-  );
+  const recent = useMemo(() => items.slice(0, 6), [items]);
   const sessionTitles = useSessionTitles(recent, true, titleCache);
   const [titleRetry, setTitleRetry] = useState<TitleRetry>();
   const updatesHeading = useRef<HTMLHeadingElement>(null);
@@ -147,7 +157,6 @@ export function ProjectHome({
       : pendingTitles.size > 0
         ? "Loading recent updates…"
         : "");
-  const now = Date.now();
 
   return (
     <div className="project-home">
@@ -234,7 +243,6 @@ export function ProjectHome({
                           skillSummaries[skillSummaryKey(item)]?.name) ||
                         resourceDisplayTitle(item.title, project.path);
                   const actor = memberName(item.updatedBy);
-                  const time = updatedTime(item.updatedAt, now);
                   return (
                     <li key={item.resourceId}>
                       <ResourceItemMenu resource={item}>
@@ -243,6 +251,9 @@ export function ProjectHome({
                             type="button"
                             className="home-update"
                             data-resource-id={item.resourceId}
+                            data-skill-copies={item.skillCopies
+                              ?.map((copy) => copy.resourceId)
+                              .join(" ")}
                             onClick={() => onOpen(item)}
                           >
                             <span
@@ -277,20 +288,10 @@ export function ProjectHome({
                                 </span>
                               </span>
                               <span className="home-update-metadata">
+                                {item.skillCopies &&
+                                  `${item.skillCopies.map((copy) => copy.repositoryName).join(", ")} · `}
                                 Updated by {actor === "You" ? "you" : actor}
-                                {time && (
-                                  <>
-                                    <span aria-hidden="true"> · </span>
-                                    <time
-                                      dateTime={item.updatedAt}
-                                      title={new Date(
-                                        item.updatedAt,
-                                      ).toLocaleString()}
-                                    >
-                                      {time}
-                                    </time>
-                                  </>
-                                )}
+                                <HomeUpdatedTime value={item.updatedAt} />
                               </span>
                             </span>
                             <span

@@ -140,8 +140,11 @@ discovery excludes generated, runtime, backup and vendor folders and honors Git
 ignore rules. Local instruction candidates from excluded sources are dismissed
 with their contents retained; submitted requests are not changed.
 
-- Skills include `SKILL.md`, scripts, references, binary assets, and executable flags. Orka materializes both `.agents/skills/<name>` and `.claude/skills/<name>`, tracks both copies, and merges changes from either. Package limits are 200 files, 1 MB per file, and 4 MB total. Symlinks and unsafe paths are rejected. Operating-system metadata is no part of a skill: Finder's `.DS_Store` and `Icon\r`, macOS's `._` files, anything in `__MACOSX/`, `.Spotlight-V100/`, `.Trashes/` or `.fseventsd/`, and Windows's and Linux's `Thumbs.db`, `ehthumbs.db`, `desktop.ini` and `.directory`. Orka never shares or installs it, also from a version that an older app shared with it, and a change to it is no change to the skill.
-- In Skills, **Add skills** in the toolbar opens a popover under the button. It scans each assistant's own global skill folders, including nested skill folders: Codex's configured home (`CODEX_HOME`, otherwise `~/.codex`) under `skills`; Claude's configured home (`CLAUDE_CONFIG_DIR`, otherwise `~/.claude`) under `skills`; OpenCode's configuration folder (`opencode` inside an absolute `XDG_CONFIG_HOME`, otherwise inside `~/.config`) under `skills` and `skill`; Pi's agent folder (an absolute `PI_CODING_AGENT_DIR`, otherwise `~/.pi/agent`) under `skills`; and Antigravity's `~/.gemini/config/skills`, its IDE's legacy `~/.gemini/antigravity/skills`, and `~/.gemini/antigravity-cli/skills`, plus `~/.gemini/skills` when Antigravity's `agy` CLI is installed, because Gemini CLI uses that folder too. It also scans `~/.agents/skills`, which Codex, OpenCode, Pi, and Antigravity (app 2.36.0 and CLI 1.5.16 or later) all load. A skill there is shown for whichever of those four Orka finds installed on this Mac, and for Codex when it finds none. Antigravity counts when its `agy` CLI is found, and is assumed to be a current version. Its app and CLI load a skill in `~/.gemini/config/skills` over one with the same name in `~/.agents/skills`, so that shared copy is not shown for Antigravity. A skill's name is the `name` in its `SKILL.md`, or its folder name when that is missing. Folders that do not exist, or whose parent is a file, are skipped. Each row shows the assistants the skill belongs to. OpenCode, Pi, and Antigravity share a terminal icon. Search by name, tick one or more skills, and choose **Add N skills**. **Select all** applies to the current search; selections survive filtering. Pointing at or focusing a skill shows its description, file count, and path beside the popover, and names its assistants when any of them uses the terminal icon. The number of chats that used a skill is counted from Codex and Claude history. It is shown for skills that Codex or Claude loads, and for any other skill those chats used. Skills already in the project, or that cannot be read safely, are hidden until a search matches them; they then appear dimmed with the reason and cannot be selected. Every open reads the folders again. A batch scans once, waits for one workspace lock, and reports each result independently. Successful skills are installed and leave the list. A skill whose folder changed since the list was read stays selected with **Try again**; a failure that a retry cannot fix, such as a name already in the project, clears that selection and is explained in a toast. The popover cannot be closed while skills are being added. With more than one connected repository, **Add to repository** chooses the destination; changing it clears the selection and reads the folders again. Complete packages are copied into both project skill folders; global originals and existing project skills are preserved. If sync or another project operation is active, adding requests priority and waits up to five minutes instead of immediately failing. Sync yields between completed project scans, uploads, and resource updates, so the import can proceed without interrupting a write. A yielded sync resumes later and keeps its previous completed-sync status. Account, folder, and sharing settings are rechecked before copying; a wait timeout leaves files unchanged and can be retried. A connected project folder is required. With automatic Skills sharing enabled, imports queue automatically for publication, including projects with resource permissions. The server publishes directly when the user has permission; otherwise it creates an approval request only when suggestion permission allows it. The current server permissions are checked on upload, so cached publishing rights cannot bypass a later permission change. Offline work retries with the same saved request after restart. Choosing **Only when asked** pauses automatic uploads of queued imports. A confirmed upload marks the exact unchanged package as installed on its author’s Mac in the selected repository, including projects containing multiple repositories. After imports and incoming skill changes, Orka refreshes Codex’s skill catalogue using its app-server with `forceReload`. Refresh requests persist across restarts and failures appear in the project’s sync issues until a later retry succeeds; a refresh failure does not undo installation or repeat the cloud upload. Older Codex versions without this method retain filesystem discovery. Existing installed skills receive a one-time catalogue refresh after upgrading Orka. On teammates’ Macs, sync installs authorized shared skills and clean updates into both skill folders in the connected repository under either sharing choice. Existing local edits, conflicting copies, unsafe paths, and incomplete installations remain protected and appear as sync issues for resolution. Queued sharing does not appear as a manual candidate review. Permission and conflict failures stay visible in sync issues. Legacy projects continue to queue normal sync. Under **Only when asked**, additions stay on this Mac until explicitly shared. Local additions appear immediately in the main Skills tab, marked with a laptop icon for **On this Mac**, with readable package files. For imported global skills, the row description says **From your global skills** when pointed at or focused. The reader shows a **Global** badge. This local origin marker remains after sharing; earlier imports are recognized once by matching their package contents against a global skill, then cached without reading chat history. A fresh import of a previously deleted shared skill appears locally while the old shared deletion stays unchanged. They contribute to the sidebar count and are replaced by one shared row after publication. Rows and reader details distinguish **Sharing queued**, **Awaiting approval**, **Sharing paused**, and **Sharing blocked** from **On this Mac**. Sharing review remains separate from browsing.
+- Skills include `SKILL.md`, scripts, references, binary assets, and executable flags. After publication, a shared skill is available from any folder on this machine. Sync keeps one global installation, normally in `~/.agents/skills/<name>`. Other supported skill folders can link to the same files. A skill you add from a global folder stays at its original path. On upgrade, sync retires unchanged project copies it managed. It preserves personal originals and conflicting edits. If different skills use the same global name, resolve the conflict before updating. Global availability does not share your other skills or grant another project permission to receive your edits. Package limits are 200 files, 1 MB per file, and 4 MB total. Symlinks and unsafe paths are rejected. Operating-system metadata is no part of a skill: Finder's `.DS_Store` and `Icon\r`, macOS's `._` files, anything in `__MACOSX/`, `.Spotlight-V100/`, `.Trashes/` or `.fseventsd/`, and Windows's and Linux's `Thumbs.db`, `ehthumbs.db`, `desktop.ini` and `.directory`. Orka never shares or installs it, also from a version that an older app shared with it, and a change to it is no change to the skill.
+- Edit shared skills in the global folder. While the desktop sync worker is running, it watches connected repositories for branch switches and pulls. If Git restores a tracked copy, the worker checks that skill without waiting for the next sync. Git can briefly put files back on disk while the worker checks publishing access. Each successful sync also checks for restored copies, including when you use the command line alone.
+- For owners and publishers, Orka removes clean copies that exactly match both the published and global skill. It preserves different versions, local edits, staged changes and extra files. Private and unshared skills stay local.
+- Automatic removals appear as unstaged deletions. Review and commit them to remove the tracked copies for everyone on that branch. To review the paths and stage the removals yourself before sync, open the skill’s menu in **Skills** and choose **Move to global**.
+- In Skills, **Add skills** in the toolbar opens a popover under the button. It scans each assistant's own global skill folders, including nested skill folders: Codex's configured home (`CODEX_HOME`, otherwise `~/.codex`) under `skills`; Claude's configured home (`CLAUDE_CONFIG_DIR`, otherwise `~/.claude`) under `skills`; OpenCode's configuration folder (`opencode` inside an absolute `XDG_CONFIG_HOME`, otherwise inside `~/.config`) under `skills` and `skill`; Pi's agent folder (an absolute `PI_CODING_AGENT_DIR`, otherwise `~/.pi/agent`) under `skills`; and Antigravity's `~/.gemini/config/skills`, its IDE's legacy `~/.gemini/antigravity/skills`, and `~/.gemini/antigravity-cli/skills`, plus `~/.gemini/skills` when Antigravity's `agy` CLI is installed, because Gemini CLI uses that folder too. It also scans `~/.agents/skills`, which Codex, OpenCode, Pi, and Antigravity (app 2.36.0 and CLI 1.5.16 or later) all load. A skill there is shown for whichever of those four Orka finds installed on this Mac, and for Codex when it finds none. Antigravity counts when its `agy` CLI is found, and is assumed to be a current version. Its app and CLI load a skill in `~/.gemini/config/skills` over one with the same name in `~/.agents/skills`, so that shared copy is not shown for Antigravity. A skill's name is the `name` in its `SKILL.md`, or its folder name when that is missing. Folders that do not exist, or whose parent is a file, are skipped. Each row shows the assistants the skill belongs to. OpenCode, Pi, and Antigravity share a terminal icon. Search by name, tick one or more skills, and choose **Add N skills**. **Select all** applies to the current search; selections survive filtering. Pointing at or focusing a skill shows its description, file count, and path beside the popover, and names its assistants when any of them uses the terminal icon. The number of chats that used a skill is counted from Codex and Claude history. It is shown for skills that Codex or Claude loads, and for any other skill those chats used. Skills already in the project, or that cannot be read safely, are hidden until a search matches them; they then appear dimmed with the reason and cannot be selected. Every open reads the folders again. A batch scans once, waits for one workspace lock, and reports each result independently. Successful skills are installed and leave the list. A skill whose folder changed since the list was read stays selected with **Try again**; a failure that a retry cannot fix, such as a name already in the project, clears that selection and is explained in a toast. The popover cannot be closed while skills are being added. With more than one connected repository, **Add to repository** chooses the destination; changing it clears the selection and reads the folders again. The selected repository now refers to the original global folder. Existing project files are preserved. If sync or another project operation is active, adding requests priority and waits up to five minutes instead of immediately failing. Sync yields between completed project scans, uploads, and resource updates, so the import can proceed without interrupting a write. A yielded sync resumes later and keeps its previous completed-sync status. Account, folder, and sharing settings are rechecked before adding; a wait timeout leaves files unchanged and can be retried. A connected project folder is required. With automatic Skills sharing enabled, imports queue automatically for publication, including projects with resource permissions. The server publishes directly when the user has permission; otherwise it creates an approval request only when suggestion permission allows it. The current server permissions are checked on upload, so cached publishing rights cannot bypass a later permission change. Offline work retries with the same saved request after restart. Choosing **Only when asked** pauses automatic uploads of queued imports. A confirmed upload marks the exact unchanged package as installed on its author’s Mac in the selected repository, including projects containing multiple repositories. After imports and incoming skill changes, Orka refreshes Codex’s skill catalogue using its app-server with `forceReload`. Refresh requests persist across restarts and failures appear in the project’s sync issues until a later retry succeeds; a refresh failure does not undo installation or repeat the cloud upload. Older Codex versions without this method retain filesystem discovery. Existing installed skills receive a one-time catalogue refresh after upgrading Orka. On teammates’ Macs, sync installs authorized shared skills and clean updates globally under either sharing choice. Script approvals still apply. Existing local edits, conflicting copies, unsafe paths, and incomplete installations remain protected and appear as sync issues for resolution. Queued sharing does not appear as a manual candidate review. Permission and conflict failures stay visible in sync issues. Legacy projects continue to queue normal sync. Under **Only when asked**, additions stay on this Mac until explicitly shared. Local additions appear immediately in the main Skills tab, marked with a laptop icon for **On this Mac**, with readable package files. For imported global skills, the row description says **From your global skills** when pointed at or focused. The reader shows a **Global** badge. This local origin marker remains after sharing; earlier imports are recognized once by matching their package contents against a global skill, then cached without reading chat history. A fresh import of a previously deleted shared skill appears locally while the old shared deletion stays unchanged. They contribute to the sidebar count and are replaced by one shared row after publication. Rows and reader details distinguish **Sharing queued**, **Awaiting approval**, **Sharing paused**, and **Sharing blocked** from **On this Mac**. Sharing review remains separate from browsing.
 - The main Skills tab lists skills in a table: name, repository, who shared it, and one status. A people icon marks a skill **Shared with team** and a laptop icon one **On this Mac**. When a skill is in several states the most urgent status shows. **Search** matches skill names. **Filter** narrows by status, the person who shared a skill, repository, and location; several options can be ticked in one category, each active category shows as a chip, and **Clear all** removes them. **Sort** orders by name (the default), status, repository, shared by, or last updated, in either direction. Search, filters, and sort last while the app is open. Every row has a more button with the same actions as a right-click.
 - Plans include project Markdown files under `.codex/plans/` and `.claude/plans/`, plus Claude's project-relative `plansDirectory` from user, project, and local settings. Global native plan files are included only when a project session references them through provider metadata or tool inputs. Unreferenced global plans remain private. Codex proposals (`<proposed_plan>` and completed `Plan` events) and `update_plan` progress lists are extracted from complete session history, including paginated history. Claude `ExitPlanMode` inline plans are used when no referenced plan file is available. Each session keeps its latest proposal and progress list; prior revisions remain in shared snapshots.
 - The Plans tab supports search, filters, formatted Markdown, revision diffs, editor access, links, and ZIP import/export. Plans are bounded to one non-executable UTF-8 Markdown file of at most 1 MB. Project plan files sync into the receiving Mac's project plan directory. Referenced global plans and session-derived plans sync into `.orka/plans/`, without changing native session history. Existing native plan files remain bound to their original paths on the source Mac. Edits to cached plans sync as ordinary text changes; unchanged session history does not revert those edits. A new native proposal or progress update produces a new revision. Rebuild the native app and deploy the updated API before using plans across Macs; older API versions reject the new resource kind visibly.
@@ -150,7 +153,7 @@ with their contents retained; submitted requests are not changed.
 
 In a session, select **Transcript** to scroll through messages and tool records. More text loads as you scroll. If a read takes time, placeholder lines appear where the text will arrive. If a page fails to load, **Retry** keeps your place and reads that page again. If the session has changed, the reader opens the new version from the beginning. Use **Start** or **End** in the transcript header, or press Home or End while the transcript has focus. If the transcript exceeds the preview limit, use its download button to save the full ZIP. When previewing a conflict, **Download incoming version** saves the version on screen.
 
-Native sessions above the 128 MB upload limit appear in **Sessions**. For plain Codex, Claude Code, and Pi transcripts with self-contained history, Orka opens **Transcript** directly and reads the original file on this Mac as you scroll. Open compressed Codex transcripts and those with inherited history in Codex. Uploads, updates to the shared snapshot, and new browser handoffs are unavailable for the oversized version. If you shared an earlier snapshot, teammates can still open it.
+Native sessions above 128 MB appear in **Sessions** with the **Local transcript** status. For plain Codex, Claude Code, and Pi transcripts with self-contained history, Orka opens **Transcript** directly and reads the original file on this Mac as you scroll. Use **Share handoff link…** to share the reviewed conversation text within the browser handoff limits. Open compressed Codex transcripts and those with inherited history in Codex. The original stays on this Mac, and teammates can still open any earlier shared snapshot.
 
 Synced Codex and Claude Code sessions stay in Orka's library. Explicitly opening a cached session in its original provider adds a local native copy. Incoming revisions remain available in Orka and preserve existing native conversations. Copies imported by earlier Orka versions remain in place.
 
@@ -169,11 +172,41 @@ Choose `codex` or `claude` and optionally `desktop`, `terminal`, `warp`, or `ite
 
 Same-tool resume uses native history. A cross-tool handoff exports a Markdown transcript and opens the target app's new-session composer with the prompt and project folder: `codex://threads/new` for Codex and the documented `claude://code/new` link for Claude. Confirm the folder and send the prefilled prompt to start the new conversation. Orka does not create or name an empty Codex rollout before the first message, or convert internal conversation state. A teammate's continuation is promoted durably to a new Orka identity with an owner activity notice. On latest-only services, promotion uses the exact cached source snapshot even if the teammate has since published an update. Hooks detect continuation immediately; scans also catch modified teammate snapshots.
 
-Use **Share handoff link** from a session’s menu to give someone a browser link. It works for Claude Code, Codex, Pi, OpenCode and Antigravity sessions; OpenCode and Antigravity links need an updated service and don’t include tool calls. Anyone with an unlisted link can view the handoff and download its contents until it expires or you revoke it. On eligible Orka Cloud projects, turn on **Restrict to project members** to require recipients to sign in with a current membership. On services that support attachments, Orka selects up to 50 eligible project skills by default. Use **Select all** or **Clear** in **Project skills**, or change individual selections before creating the link. The handoff prompt lists the selected skills, and **Download ZIP** includes their redacted `SKILL.md` and supporting text files under `skills/`. The archive is reference material.
+Use **Share handoff link** from a session’s menu to give someone a browser link. It works for Claude Code, Codex, Pi, OpenCode and Antigravity sessions; OpenCode and Antigravity links need an updated service and don’t include tool calls.
+
+Review the included message count at the top. Only the conversation is selected initially. You can add a note, include supported tool calls, or attach up to 50 memories and 50 skills. The summary updates as you choose. The handoff prompt lists the selected skills, and **Download ZIP** includes their redacted `SKILL.md` and supporting text files under `skills/`.
+
+A session can keep running while you create a handoff, fork it, or share it with the team. The action captures complete records at one point in time. Handoff links and Team shares include the reviewed snapshot. Later turns stay outside that copy.
+
+Choose who can view and download the copy before selecting **Create handoff link**.
+
+- On eligible projects, choose **Project members** to require sign-in and current membership in the named project. If your access changes, the dialog blocks creation until you review the audience.
+- Choose **Anyone with the link** to create an unlisted link that anyone can open without signing in. Copy it before closing the dialog.
+
+Links expire in seven days. You can revoke them sooner in **Settings → Handoff links**.
 
 Project/resource links require project membership after sign-in. Invites are owner-issued, single-use, and expire after 24 hours. ZIP bundles contain a manifest, hashed file blobs, and an exported transcript for sessions. Import verifies paths, hashes, sizes, and modes before queuing changes.
 
 On an upgraded server with a public service URL, **Invite member** copies a browser link. Open it and click **Open Orka**, or paste it into **Join project** in the app. The app keeps the invite through sign-in and asks you to review sharing before joining. If it belongs to another service, explicitly switch and sign in there first. Previewing the link does not consume it. Older servers retain desktop links and raw tokens. See [browser project join](browser-project-join.md) for implementation and release checks.
+
+## Continue a running session in Live
+
+Open the running session on its Mac and choose **Continue here**. When Live
+can control the original thread, it stops the reply you were watching and
+keeps the same thread. A newer reply that starts during the move is left alone.
+
+If the original app holds exclusive control, Live immediately opens a **Fork**
+with the saved messages. **Original left running** means the original app can
+keep working in the same folder. Both sessions can edit the same files. Later
+replies stay in their own sessions.
+
+You can change settings, review requests and send messages in Live. After
+**Stop** in Live, send the next message here.
+
+For agents with a text inbox, choose **Move session** to send messages to
+the original window. Review requests and change settings there. To start a
+separate conversation explicitly, choose **Fork session** from the session
+menu before moving.
 
 ## Sync
 
@@ -244,8 +277,7 @@ memory and skill sharing publishes discovered changes for owners and publishers,
 or submits them for approval for suggesters. Read-only content remains local.
 **Only when asked** pauses automatic uploads for the category. Local items stay
 readable, and authorized incoming content continues to sync. Shared skills and
-clean updates install automatically into both skill folders in the connected
-repository. Conflicting edits stay available for resolution, and shared
+clean updates install globally once for all folders. Conflicting edits stay available for resolution, and shared
 instructions still require local installation review.
 
 Plans can be shared without full sessions. The scanner reads relevant history
@@ -362,6 +394,78 @@ projects files each item under the project you saved it from. You keep the item
 if you leave that project. In the signed-in Dashboard, your Only me items
 appear in the Library, where you can open and remove them.
 
+On such a service, your Only me memories and skills follow you to every Mac
+signed in to your account, for the projects that Mac has. Orka checks for them
+when it syncs, at most once every 15 minutes, and at the next sync after you
+connect or disconnect a folder. A memory joins the context that
+hooks add to your prompts in its project, marked **Only me**. Only those
+prompts get it: when an assistant asks Orka for context itself, its session
+keeps the answer, so the answer holds your team's knowledge alone. A session
+you share or save leaves out what hooks added. A reply in which the assistant
+quotes an Only me memory stays, though, and reading a session before you share
+it doesn't cover a session shared automatically or the turns it gets later. In
+a project where you use Only me memories, keep Sessions on **Only when asked**
+under **Settings → General → Sharing**: Orka then shares a session, and its
+later turns, only when you ask. To keep Only me memories out of your prompts
+altogether, turn off **Allow read-only access via MCP** under **Settings →
+Connections**. Orka doesn't write the memory into your repository or your
+assistants' memory files. A skill
+installs into the repository you saved it from, if that Mac has it connected, in
+`.agents/skills` and `.claude/skills`, and Git ignores the copy so it isn't
+committed by accident. A folder that becomes a repository later, or whose
+repository is made again, gets that rule at Orka's next full sync, within one
+sync interval while you're signed in, even if Orka can't reach the service.
+Where Orka can't add that rule, such as a folder inside
+a home folder kept in Git, the skill arrives only if Git already ignores it. It
+stays in that checkout: Orka doesn't copy it into the repository's linked
+worktrees. Orka can't approve scripts in Only me skills yet, so a version with
+scripts that Mac hasn't run before isn't installed there, and the version
+installed before stays. The Sync panel notes such a skill under **Up next**; it
+isn't a sync issue. A skill that didn't arrive is listed under **Needs you**,
+with the reason.
+
+The team wins. Orka delivers no item the team holds, no skill to a folder a
+Team skill uses, and nothing to a folder Orka didn't install, such as the
+original skill on the Mac you saved it from. A Team skill replaces a delivered
+copy you haven't changed. Delivered items leave when you remove them, while
+**Allow read-only access via MCP** is off, and when you sign out or another
+account signs in on that Mac. Orka removes only skill copies you haven't
+changed; a changed copy stays. So does a copy Git tracks, as when a pull brings
+the same skill into the repository: Orka leaves it to the repository. If Git
+tracks only some of its files, Orka first removes the others, which it
+delivered, or keeps the whole copy held back if it no longer matches what Orka
+delivered, as when you added a file to it. Another account never receives your
+items.
+
+Orka records the skill copies it delivers to a folder where Git never carries
+the record: in the checkout's Git folder, or in `.orka/only-me` in a folder
+outside Git. When such a folder becomes a repository, the record moves into its
+Git folder at Orka's next full sync, and Orka reads both until then. A
+repository made inside another, or made again, has no record until then, so
+another profile on that Mac could share a copy there in the meantime. Every
+account and Orka profile on that Mac, including thencee's engine, reads that
+record, so
+none of them shares a delivered copy with its team automatically or saves it as
+its own Only me item, changed or not. Someone who can open that folder can still
+share a copy on purpose. If Orka can't read that record, it holds back every
+skill in the folder, lists them under **Needs you** with where the record is,
+and leaves the record as it is. A checkout whose Git folder is gone, such as a
+linked worktree whose repository was deleted or moved, keeps its record out of
+reach. Orka then holds back its skills only where something shows copies went
+there: a record still on disk, from before the folder was a repository or in a
+Git folder Git can't use, or, for the profile that delivered them, its list of
+what it delivered, below. Until you repair or remove the checkout, for example
+with `git worktree repair`, other profiles on that Mac could share a copy whose
+record went with the Git folder. Orka removes or
+updates a copy only when its own list of what it delivered, kept with its other
+data on that Mac, names it. That list names each copy by its folder's full
+path, so the copies in a folder you move or rename stay, still held back from
+your team, and Orka no longer updates or removes them; delete them, and the
+skill arrives there again with its next change. If that list is damaged or
+lost, the copies stay, held back from your team while their record can be read,
+and Orka stops updating them. Delete such a skill's folders to have it delivered
+again.
+
 Saving as Only me does not publish to any team project. Choose
 **Share with team…** to publish an item under the project's sharing policy. A
 shared item stays with the team. When the team then holds the same content as
@@ -389,8 +493,9 @@ Owner turned Only me saving off and keeps manually saved copies.
 
 In **Settings → Connections**, open **Save all as Only me** to make a one-time
 copy of your items the team doesn't have, from connected projects. The bulk
-save keeps existing Only me copies and skips items waiting to be shared and
-projects where the Owner turned Only me saves off. **Allow read-only access via MCP** applies to all your Only
+save keeps existing Only me copies and skips items waiting to be shared, skills
+Orka installed from Only me items, and projects where the Owner turned Only me
+saves off. **Allow read-only access via MCP** applies to all your Only
 me items. Each agent still needs your approval before it can read them.
 
 A new Only me session copy stores the readable conversation in a compressed

@@ -13,6 +13,7 @@ export type SkillsScene = {
     boolean | "duplicate" | "many" | "partial" | "none" | "removed";
   accessRequest?: "pending" | "roleBased";
   locals?: boolean;
+  skillCopies?: boolean;
   conflict?: boolean;
   review?: boolean;
   usage?: "ok" | "hold" | "error" | "partial";
@@ -23,6 +24,7 @@ export type SkillsScene = {
   scan?: "ok" | "hold" | "error" | "partial" | "empty";
   globalUsage?: "ok" | "hold" | "error";
   add?: "ok" | "hold" | "error" | "partial";
+  moveToGlobal?: "ok" | "error" | "hold" | "changed";
   plans?: boolean;
 };
 
@@ -315,6 +317,8 @@ export async function skillsIndexFixture(page: Page, scene: SkillsScene = {}) {
           .trim();
     }
     if (scene.skillReadFailure) shared[0].logicalPath = "code-review";
+    if (scene.moveToGlobal)
+      shared[0] = { ...shared[0], canMoveToGlobal: true, global: true };
     const plans = scene.plans
       ? repos.slice(0, 2).map((sourceId) => ({
           ...make(0),
@@ -352,6 +356,40 @@ export async function skillsIndexFixture(page: Page, scene: SkillsScene = {}) {
           updatedBy: user,
         }))
       : [];
+    if (scene.skillCopies) {
+      const skill = shared[0];
+      const script = {
+        path: "scripts/check.sh",
+        hash: "script-1",
+        size: 80,
+        executable: true,
+      };
+      skill.files.push(script);
+      shared.push(
+        {
+          ...skill,
+          resourceId: "backend-copy",
+          sourceId: "backend",
+          revision: 9,
+          hash: "backend-9",
+          files: skill.files.toReversed(),
+        },
+        {
+          ...skill,
+          resourceId: "website-version",
+          sourceId: "website",
+          files: [skill.files[0], { ...script, hash: "script-2" }],
+        },
+      );
+      locals.push({
+        ...skill,
+        resourceId: "docs-copy",
+        sourceId: "docs",
+        revision: 0,
+        local: true,
+        sharing: "paused",
+      });
+    }
     const bindings = scene.review
       ? [
           {
@@ -406,14 +444,7 @@ export async function skillsIndexFixture(page: Page, scene: SkillsScene = {}) {
       governed: true,
       policyRevision: 1,
     };
-    const classes = [
-      "instructions",
-      "memory",
-      "plan",
-      "session",
-      "skill",
-      "env",
-    ];
+    const classes = ["instructions", "memory", "plan", "session", "skill"];
     const governanceCatalog = {
       owner: scene.role !== "member",
       governed: true,
@@ -487,6 +518,7 @@ export async function skillsIndexFixture(page: Page, scene: SkillsScene = {}) {
       path: `/Users/test/.${skill.sources[0]}/skills/${skill.name}`,
       ...skill,
     }));
+    let moveReviews = 0;
     let added = false;
     const hold = (key: string) =>
       new Promise<void>((resolve) => {
@@ -634,6 +666,65 @@ export async function skillsIndexFixture(page: Page, scene: SkillsScene = {}) {
               previous: null,
               paths: [],
             };
+          }
+          if (name === "resource_command" && args.action === "preview-delete")
+            return {
+              previewToken: "delete-skill",
+              title: shared[0].title,
+              kind: "skill",
+              paths: [
+                scene.skillCopies
+                  ? `/test/${shared.find((item) => item.resourceId === args.input.resourceId)?.sourceId}/.agents/skills/${shared[0].title}`
+                  : "/Users/test/.agents/skills/" + shared[0].title,
+              ],
+              note: "Removes this skill from the project. The global skill stays if you added it yourself or another project uses it. Otherwise, sync uninstalls it after any local edits are reviewed.",
+            };
+          if (
+            scene.moveToGlobal &&
+            name === "resource_command" &&
+            ["preview-move-to-global", "move-to-global"].includes(args.action)
+          ) {
+            const {
+              accountId,
+              serviceOrigin,
+              projectId,
+              resourceId,
+              previewToken,
+            } = args.input;
+            if (
+              accountId !== user ||
+              serviceOrigin !== "https://test.local" ||
+              projectId !== "one" ||
+              resourceId !== shared[0].resourceId
+            )
+              throw "Unexpected skill or account";
+            if (args.action === "preview-move-to-global") {
+              moveReviews++;
+              if (scene.moveToGlobal === "hold")
+                await hold("finishMovePreview");
+              if (scene.moveToGlobal === "error" && moveReviews === 1)
+                throw "Review the skill’s staged, uncommitted or untracked files before moving it.";
+              const folder = ".agents/skills/" + shared[0].title;
+              return {
+                previewToken: "move-" + moveReviews,
+                title: shared[0].title,
+                kind: "skill",
+                paths: [
+                  "/test/orka/" +
+                    (scene.extremes ? "workspaces/".repeat(20) : "") +
+                    folder,
+                ],
+                globalPath: "/Users/test/" + folder,
+                note: "The shared skill is already installed globally. This stages the project files for removal in Git. Review and commit the change to finish the move for your team.",
+              };
+            }
+            if (!moveReviews || previewToken !== "move-" + moveReviews)
+              throw "Review the current files first";
+            if (scene.moveToGlobal === "changed" && moveReviews === 1)
+              throw "The skill or its repository changed. Review the move again.";
+            if (scene.moveToGlobal === "hold") await hold("finishMove");
+            shared[0] = { ...shared[0], canMoveToGlobal: false };
+            return { status: "moved" };
           }
           if (name === "project_skill_usage") {
             if (scene.usage === "hold") await hold("finishUsage");

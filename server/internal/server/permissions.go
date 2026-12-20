@@ -197,6 +197,9 @@ func (s *Store) access(q *Queries, user, project string, r Object) Object {
 // memberAccess is the account's own access. The pull cache holds these
 // decisions, and a CLI grant narrows them as they are returned.
 func (s *Store) memberAccess(q *Queries, user, project string, r Object) Object {
+	if flag(r["liveSession"]) && !s.liveMember(q, user) {
+		return Object{"mode": "hidden", "canShare": false, "create": "hidden"}
+	}
 	p := s.projectAccess(q, project, user)
 	if q.err != nil {
 		return Object{}
@@ -302,7 +305,7 @@ func (s *Store) canReadContext(q *Queries, user, project string, current, policy
 			return false
 		}
 		source := s.resource(q, project, id)
-		if source == nil {
+		if source == nil || flag(source["liveSession"]) && !s.liveMember(q, user) {
 			return false
 		}
 		input := resourceAccessInput(source, user)
@@ -404,8 +407,22 @@ func (s *Store) writeRefusal(q *Queries, user, project string) (code, message st
 	return knowledgeRoleConsumer, knowledgeRoleConsumerWrite
 }
 func (s *Store) canRead(q *Queries, user, project, id string) bool {
-	r := s.resource(q, project, id)
-	return r != nil && !flag(r["deleted"]) && accessRanks[text(s.access(q, user, project, r)["mode"])] >= 1
+	return s.canUseSource(q, user, project, nil, id)
+}
+
+// A session can already contain context from a retired skill. Keep its ID
+// and enforce the marker's current permissions and dependencies, just as
+// canReadContext does for saved sessions. Direct reads still require a live item.
+func (s *Store) canUseSource(q *Queries, user, project string, target Object, id string) bool {
+	source := s.resource(q, project, id)
+	if source == nil {
+		return false
+	}
+	historicalSkill := target["kind"] == "session" && source["kind"] == "skill"
+	if flag(source["deleted"]) && !historicalSkill {
+		return false
+	}
+	return accessRanks[text(s.access(q, user, project, source)["mode"])] >= 1
 }
 
 // Tombstones are a sync instruction for clients with access. Historical live
@@ -449,16 +466,13 @@ func (s *Store) canReview(q *Queries, user, project string, r Object) bool {
 	}
 	a := s.access(q, user, project, target)
 	for _, id := range stringsOf(r["contextSources"]) {
-		if !s.canRead(q, user, project, id) {
+		if !s.canUseSource(q, user, project, r, id) {
 			return false
 		}
 	}
 	return text(a["mode"]) == "publish" && (current != nil || text(a["create"]) == "publish") && (text(r["kind"]) != "session" || current == nil || text(current["owner"]) == user)
 }
 func (s *Store) requestReadable(q *Queries, user, project string, request, content Object) bool {
-	if retiredRequest(q, project, request, content) {
-		return false
-	}
 	if cli := q.cliCaller(user); cli != nil && !cli.reads(s.requestClass(q, project, request, content)) {
 		return false
 	}
@@ -481,7 +495,7 @@ func (s *Store) requestReadable(q *Queries, user, project string, request, conte
 		links = unique(append(links, stringsOf(field(field(content["change"], "resource"), "contextSources"))...))
 	}
 	for _, id := range links {
-		if !s.canRead(q, user, project, id) {
+		if !s.canUseSource(q, user, project, resource, id) {
 			return false
 		}
 	}
@@ -499,7 +513,8 @@ func (s *Store) blobReadable(q *Queries, user, project, hash string) bool {
 	// private variants still belong to the uploader and the authorized owner.
 	// A CLI reads only the kinds its grant allows, so it checks each resource.
 	heldFiles := "(content->'resource'->'files' @> $2::jsonb or content->'keepResource'->'files' @> $2::jsonb or content->'change'->'resource'->'files' @> $2::jsonb)"
-	retained := q.One("select 1 from orka.deleted_resources where project_id=$1 and hashes @> array[$2::text] limit 1", project, hash) != nil
+	retained := q.One(`select 1 from orka.deleted_resources where project_id=$1 and hashes @> array[$2::text]
+        union all select 1 from orka.session_blob_candidates where project_id=$1 and hash=$2 and live_session limit 1`, project, hash) != nil
 	if !retained && !governed && q.cliCaller(user) == nil && q.One("select 1 from orka.review_requests where project_id=$1 and payload->>'decisionKind'='memory_conflict' and "+heldFiles+" limit 1", project, pattern) == nil {
 		return q.err == nil
 	}
@@ -603,7 +618,7 @@ func (s *Store) sourcePermissions(q *Queries, user, project string, r, current O
 	}
 	r["contextSources"] = refs
 	for _, id := range refs {
-		if !q.Require(s.canRead(q, user, project, id), 403, "Source context is unavailable") {
+		if !q.Require(s.canUseSource(q, user, project, r, id), 403, "Source context is unavailable") {
 			return
 		}
 	}
@@ -612,7 +627,7 @@ func (s *Store) sourcePermissions(q *Queries, user, project string, r, current O
 		withUserCache(reader)
 		allowed := true
 		for _, id := range refs {
-			if !s.canRead(q, reader, project, id) {
+			if !s.canUseSource(q, reader, project, r, id) {
 				allowed = false
 				break
 			}

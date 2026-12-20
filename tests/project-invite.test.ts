@@ -28,6 +28,13 @@ await test("project invites accept browser, desktop and legacy token formats", (
     );
   }
   assert.deepEqual(
+    parseProjectInvite(`https://app.thencee.com/join/${token}`),
+    {
+      token,
+      serviceUrl: "https://api.thencee.com",
+    },
+  );
+  assert.deepEqual(
     parseProjectInvite(`https://TEAM.example:443/join/${token}`),
     { token, serviceUrl: "https://team.example" },
   );
@@ -52,13 +59,21 @@ await test("invite parsing rejects ambiguous links, unsafe services and malforme
     `orka://join/${token}?server=${encodeURIComponent("javascript:alert(1)")}`,
     `orka://join/${token}?server=${encodeURIComponent("https://user:secret@team.example")}`,
   ])
-    assert.throws(() => parseProjectInvite(input), /valid Orka invite/);
+    assert.throws(() => parseProjectInvite(input), /valid Thencee invite/);
 });
 
 await test("service comparisons normalize origins while retaining service boundaries", () => {
   assert.equal(
     sameServiceUrl("https://TEAM.example:443/", "https://team.example"),
     true,
+  );
+  assert.equal(
+    sameServiceUrl("https://api.tryorka.ai", "https://api.thencee.com"),
+    true,
+  );
+  assert.equal(
+    sameServiceUrl("https://api.tryorka.ai/other", "https://api.thencee.com"),
+    false,
   );
   for (const service of [
     "https://other.example",

@@ -7,7 +7,13 @@ import {
   RefreshCwIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ProjectResource as Resource } from "../../types.js";
 import { IconButton } from "../ui/icon-button.js";
 import { Button } from "../ui/button.js";
@@ -27,6 +33,8 @@ import {
   indexPages,
   isFork,
   sortDirection,
+  searchPageResources,
+  pageSearchText,
   type IndexFilterKey,
   type IndexFilters,
   type IndexRepository,
@@ -41,19 +49,20 @@ import {
   type SkillSummaries,
 } from "../skills/use-skill-summaries.js";
 import { SkillPeek, IndexTable } from "./index-table.js";
+import { groupSkillCopies, type ResourceRow } from "./resource-catalog.js";
 import { ListPeek } from "./list-peek.js";
 import { sessionTree } from "../sessions/session-tree.js";
 import { IndexToolbar, useFilterCategories } from "./index-toolbar.js";
 import type { IndexStatus } from "../skills/skill-status.js";
 import { useMemberLabel } from "../access/member-names.js";
 import { useRowIntent } from "./resource-menu.js";
+import type { IndexFilterCache } from "./use-index-filters.js";
 
 export interface ResourceIndexProps {
   skillSummaries: SkillSummaries;
   kind: Resource["kind"];
   resources: Resource[];
-  filters: IndexFilters;
-  onFilters: (filters: IndexFilters) => void;
+  indexFilters: IndexFilterCache;
   user: string | null;
   displayTitle: (resource: Resource) => string;
   statusOf?: (resource: Resource) => IndexStatus | null;
@@ -75,13 +84,20 @@ export interface ResourceIndexProps {
 }
 
 const noStatus = () => null;
+const forkDecoration = (
+  <GitForkIcon
+    size={12}
+    className="index-table-fork"
+    role="img"
+    aria-label="Forked session"
+  />
+);
 
 export function ResourceIndex({
   skillSummaries,
   kind,
   resources,
-  filters,
-  onFilters: updateFilters,
+  indexFilters,
   user,
   displayTitle,
   statusOf = noStatus,
@@ -101,6 +117,14 @@ export function ResourceIndex({
   onFocusHandled,
   onOpen: openResource,
 }: ResourceIndexProps) {
+  const [filters, setFilters] = useState(() => indexFilters.get(kind));
+  const updateFilters = useCallback(
+    (next: IndexFilters) => {
+      setFilters(next);
+      indexFilters.set(kind, next);
+    },
+    [indexFilters, kind],
+  );
   const memberName = useMemberLabel(user);
   const rowIntent = useRowIntent();
   const { notify } = useToasts();
@@ -154,14 +178,23 @@ export function ResourceIndex({
   const categories = useFilterCategories(
     page,
     resources,
-    filters,
+    filters.picks,
     user,
     memberName,
     repositories,
   );
   const applied = useMemo(
-    () => effectiveFilters(filters, categories),
-    [filters, categories],
+    () =>
+      effectiveFilters(
+        {
+          query: "",
+          sort: filters.sort,
+          direction: filters.direction,
+          picks: filters.picks,
+        },
+        categories,
+      ),
+    [filters.sort, filters.direction, filters.picks, categories],
   );
   const stalePicks = Object.entries(filters.picks ?? {}).some(
     ([id, picks]) =>
@@ -169,9 +202,9 @@ export function ResourceIndex({
       (applied.picks?.[id as IndexFilterKey]?.length ?? 0),
   );
   useEffect(() => {
-    if (stalePicks) updateFilters(applied);
-  }, [stalePicks, applied, updateFilters]);
-  const visible = useMemo(
+    if (stalePicks) updateFilters({ ...applied, query: filters.query });
+  }, [stalePicks, applied, filters.query, updateFilters]);
+  const sorted = useMemo(
     () =>
       applyPageFilters(page, resources, applied, {
         displayTitle,
@@ -181,6 +214,24 @@ export function ResourceIndex({
       }),
     [page, resources, applied, displayTitle, user, memberName, statusOf],
   );
+  const searchText = useMemo(
+    () =>
+      new Map(
+        sorted.map((resource) => [
+          resource,
+          pageSearchText(page, resource, displayTitle),
+        ]),
+      ),
+    [page, sorted, displayTitle],
+  );
+  const visible = useMemo<ResourceRow[]>(() => {
+    const matches = searchPageResources(
+      sorted,
+      filters.query,
+      (resource) => searchText.get(resource) ?? [],
+    );
+    return page.kind === "skill" ? groupSkillCopies(matches) : matches;
+  }, [page, sorted, filters.query, searchText]);
   useEffect(() => {
     const query = filters.query.trim();
     if (!query) {
@@ -238,10 +289,16 @@ export function ResourceIndex({
   const filtered = Boolean(searched) || picked;
   const noun = collectionNoun(kind);
   const list = kind !== "skill";
-  const showPerson =
-    (list && multiMember) ||
-    resources.some((resource) => creditedMember(page, resource, user) !== user);
-  const toolbarShown = resources.length > 0 || filtered || discovering;
+  const showPerson = useMemo(
+    () =>
+      (list && multiMember) ||
+      resources.some(
+        (resource) => creditedMember(page, resource, user) !== user,
+      ),
+    [list, multiMember, resources, page, user],
+  );
+  const toolbarShown =
+    resources.length > 0 || filtered || Boolean(filters.query) || discovering;
   const restrictedEmpty = Boolean(noAccess) && !resources.length;
   const emptyRefresh =
     list &&
@@ -381,15 +438,36 @@ export function ResourceIndex({
       root.current
     )?.focus();
   };
+  const focusRow =
+    focusResource &&
+    (visible.find((row) =>
+      row.skillCopies?.some((copy) => copy.resourceId === focusResource),
+    )?.resourceId ??
+      focusResource);
   useEffect(() => {
-    if (!focusResource) return;
+    if (!focusRow) return;
     const target =
       root.current?.querySelector<HTMLElement>(
-        `[data-resource-id="${CSS.escape(focusResource)}"]`,
+        `[data-resource-id="${CSS.escape(focusRow)}"]`,
       ) ?? root.current?.querySelector<HTMLElement>('input[type="search"]');
     target?.focus();
     onFocusHandled?.();
-  }, [focusResource, onFocusHandled]);
+  }, [focusRow, onFocusHandled]);
+  const discoveryDetails = (
+    <details className="resource-load-details">
+      <summary>
+        <ChevronRightIcon
+          className="resource-load-details-chevron"
+          size={14}
+          aria-hidden="true"
+        />
+        Details
+      </summary>
+      {discoveryErrors.map((error) => (
+        <p key={error}>{error}</p>
+      ))}
+    </details>
+  );
   return (
     <section
       className={`resource-index${floatingAction && !toolbarAction ? (inlineAction ? " resource-index--inline-action" : " resource-index--floating-action") : ""}`}
@@ -422,33 +500,25 @@ export function ResourceIndex({
                   ? `Checking local ${noun}…`
                   : refreshFailed
                     ? `Couldn’t refresh local ${noun}`
-                    : `Some local ${noun} couldn’t be checked`}
+                    : `Some local ${noun} couldn’t be read`}
               </p>
-              <p className="resource-discovery-message">
-                Previously discovered items are still available.
-              </p>
-              {!refreshing &&
-                discoveryErrors.map((error, index) => (
-                  <p className="resource-discovery-message" key={index}>
+              {refreshFailed &&
+                !refreshing &&
+                discoveryErrors.map((error) => (
+                  <p className="resource-discovery-message" key={error}>
                     {error}
                   </p>
                 ))}
             </div>
-            {onRefreshLocal && (
+            {!refreshFailed && discoveryDetails}
+            {refreshFailed && onRefreshLocal && (
               <Button
                 size="sm"
                 variant="tertiary"
                 onClick={refreshLocal}
                 disabled={refreshing}
               >
-                <span className={refreshing ? "sync-activity-icon" : ""}>
-                  <Icon icon={RefreshCwIcon} size="sm" />
-                </span>
-                {refreshing
-                  ? "Checking…"
-                  : refreshFailed
-                    ? "Try again"
-                    : "Check again"}
+                {refreshing ? "Checking…" : "Try again"}
               </Button>
             )}
           </div>
@@ -479,23 +549,9 @@ export function ResourceIndex({
           <EmptyState
             illustration={kind}
             title={`Couldn’t load ${noun}`}
-            description={`Orka couldn’t check this Mac for ${noun}.`}
+            description={`Thencee couldn’t check this Mac for ${noun}.`}
             announce
-            details={
-              <details className="resource-load-details">
-                <summary>
-                  <ChevronRightIcon
-                    className="resource-load-details-chevron"
-                    size={14}
-                    aria-hidden="true"
-                  />
-                  Details
-                </summary>
-                {discoveryErrors.map((error, index) => (
-                  <p key={index}>{error}</p>
-                ))}
-              </details>
-            }
+            details={discoveryDetails}
             actions={
               onRefreshLocal && (
                 <Button
@@ -579,19 +635,11 @@ export function ResourceIndex({
             sort={filters.sort}
             direction={sortDirection(filters)}
             busy={kind === "skill" ? undefined : loading}
-            focusResource={focusResource}
+            focusResource={focusRow}
             onOpen={onOpen}
             onRowIntent={rowIntent}
             titleTrailing={(resource) =>
-              kind === "session" &&
-              isFork(resource) && (
-                <GitForkIcon
-                  size={12}
-                  className="index-table-fork"
-                  role="img"
-                  aria-label="Forked session"
-                />
-              )
+              kind === "session" && isFork(resource) && forkDecoration
             }
             titleDetail={(resource) =>
               duplicatePlan(resource)
@@ -622,7 +670,7 @@ export function ResourceIndex({
 
 const emptyDescriptions: Record<Resource["kind"], string> = {
   session: "Start a chat in your coding tool from a connected folder.",
-  memory: "Project instructions and memories found by Orka appear here.",
+  memory: "Project instructions and memories found by Thencee appear here.",
   plan: "Plans saved by your coding tools for this project appear here.",
   skill: "Add a skill from your coding tools.",
 };

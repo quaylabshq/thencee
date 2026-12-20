@@ -833,6 +833,30 @@ enum ScannedSession<'a> {
     },
 }
 
+pub(crate) fn import_skill(
+    db: &rusqlite::Connection,
+    project: &Value,
+    name: &str,
+    path: &Path,
+    files: Vec<Value>,
+) -> Result<()> {
+    collect(
+        db,
+        project,
+        Scanned {
+            kind: "skill",
+            source: "shared",
+            logical: name,
+            title: name,
+            files,
+            paths: vec![path.to_owned()],
+            native_id: None,
+            native_parent: None,
+        },
+        &mut BTreeSet::new(),
+    )
+}
+
 fn collect(
     db: &rusqlite::Connection,
     project: &Value,
@@ -1001,11 +1025,13 @@ fn collect_with_session(
     }
     // An item its author keeps as Only me reaches the team only when they share
     // it. A teammate's item at its path gives the file that item's ID, so the
-    // ID the file's own path gives counts too.
+    // ID the file's own path gives counts too. A skill delivered here stays
+    // Only me under either ID.
     if b["base"]["revision"].as_u64().unwrap_or(0) == 0 {
+        let folders: &[PathBuf] = if kind == "skill" { &paths } else { &[] };
         let own = crate::sources::resource_id(project, kind, logical)?;
         for item in std::iter::once(id.as_str()).chain((own != id).then_some(own.as_str())) {
-            if crate::private_cloud::kept_only_me(db, item)?
+            if crate::private_cloud::kept_only_me(db, item, folders)?
                 && !crate::private_cloud::team_has(
                     db,
                     project,
@@ -1179,6 +1205,13 @@ fn collect_with_session(
         crate::sources::scope(project, &mut input);
         if project["governed"] == true && (kind == "session" || kind == "plan") {
             input["contextSources"] = scanned_sources(db, project, logical, native_id)?;
+            if kind == "session" {
+                if let Some(refs) = input["contextSources"].as_array_mut() {
+                    crate::session_forks::resolve_publication_sources(
+                        db, project, source, &id, refs,
+                    )?;
+                }
+            }
             if input["contextSources"].is_null() {
                 input
                     .as_object_mut()
@@ -1262,7 +1295,7 @@ pub(crate) fn may_share_automatically(
         .into_iter()
         .next()
         .unwrap_or(Value::Null);
-    if crate::private_cloud::kept_only_me(db, id)?
+    if crate::private_cloud::kept_only_me(db, id, &[])?
         && !crate::private_cloud::team_has(
             db,
             project,
@@ -1409,10 +1442,14 @@ fn collect_agent_session(
         base_revision == 0,
     )?;
     let mut sources = lineage.sources;
-    for known in shared["contextSources"].as_array().into_iter().flatten() {
-        if !sources.contains(known) {
-            sources.push(known.clone());
-        }
+    // An unsent snapshot can still name a local parent. Preserve every
+    // dependency on a revision already accepted by the service.
+    if base_revision == 0 {
+        crate::session_forks::extend_sources(&mut sources, &shared["contextSources"]);
+    }
+    crate::session_forks::resolve_publication_sources(db, project, source, id, &mut sources)?;
+    if base_revision > 0 {
+        crate::session_forks::extend_sources(&mut sources, &shared["contextSources"]);
     }
     if (!lineage.known && base_revision == 0)
         || sources.len() > crate::agent_sessions::MAX_CONTEXT_SOURCES
@@ -1514,20 +1551,17 @@ fn scanned_sources(
     logical: &str,
     native_id: Option<&str>,
 ) -> Result<Value> {
-    let embedded_session = logical.split('/').collect::<Vec<_>>();
-    let session = native_id.or_else(|| {
-        if embedded_session.get(1) == Some(&"sessions") {
-            embedded_session.get(2).copied()
-        } else {
-            None
-        }
-    });
-    if let Some(session) = session {
+    if let Some(session) = native_id {
         return native::session_sources(
             db,
             project["id"].as_str().ok_or("Missing project")?,
             session,
         );
+    }
+    let mut parts = logical.split('/');
+    let tool = parts.next().unwrap_or_default();
+    if let (Some("sessions"), Some(session)) = (parts.next(), parts.next()) {
+        return crate::session_forks::derived_sources(db, project, tool, session);
     }
     let mut sources = db::get(
         db,
@@ -1548,6 +1582,7 @@ fn scanned_sources(
             sources.push(id);
         }
     }
+    crate::session_forks::resolve_local_parents(db, project, tool, &mut sources)?;
     Ok(json!(sources))
 }
 fn collect_plan_file(
@@ -2648,6 +2683,43 @@ fn scan_source(
                 skills.entry(name).or_default().push(e.path());
             }
         }
+        // A global directory belongs to a scan only after this source explicitly
+        // selected it or installed its shared revision. Never enumerate the home.
+        for entry in db::rows(db,
+            "SELECT json_object('id',id,'name',json_extract(value,'$.globalSkillName'),'readOnly',json_extract(value,'$.globalSkillReadOnly'),'path',json_extract(value,'$.globalSkillPath')) FROM bindings WHERE project=? AND json_type(value,'$.globalSkillPath')='text' AND coalesce(json_extract(value,'$.globalSkillSourceId'),'')=?",
+            &[&project_id, &project["sourceId"].as_str().unwrap_or("")])? {
+            let Some((name, path)) = entry["name"].as_str().zip(entry["path"].as_str()) else {continue;};
+            let path = PathBuf::from(path);
+            let id = scoped_resource_id(db, project, "skill", name)?;
+            if entry["id"] != id { continue; }
+            if let Some(locals) = skills.remove(name) {
+                let base = binding(db, &id)?;
+                let expected = local_manifest_hash("skill", &base["base"]["files"]);
+                let changed = locals.iter().any(|local| {
+                    scan_cache::skill_directory(db, &blobs, local)
+                        .map_or(true, |files| manifest_hash(&json!(files)) != expected)
+                });
+                if changed {
+                    seen.insert(id);
+                    crate::sync::record_result(db, &format!("{scan_id}:scan:skills/{name}"),
+                        Err("A project skill differs from the global installation. Review both folders before sharing changes.".into()))?;
+                    continue;
+                }
+            }
+            if entry["readOnly"] == 1 || crate::shared_skills::used_elsewhere(db, &id, &path)? {
+                seen.insert(id);
+                continue;
+            }
+            if path.try_exists().is_ok_and(|present| !present) {
+                continue;
+            }
+            if let Err(error) = crate::shared_skills::validate_path(&path) {
+                seen.insert(id);
+                crate::sync::record_result(db, &format!("{scan_id}:scan:skills/{name}"), Err(error))?;
+                continue;
+            }
+            skills.insert(name.to_owned(), vec![path]);
+        }
         for (name, paths) in skills {
             report_file(&paths[0].join("SKILL.md"))?;
             let id = scoped_resource_id(db, project, "skill", &name)?;
@@ -2817,14 +2889,18 @@ fn scan_source(
                         logical: &name,
                         title: &name,
                         files: selected_files,
-                        paths: vec![
-                            selected.clone(),
-                            if selected == root.join(".agents/skills").join(&name) {
-                                root.join(".claude/skills").join(&name)
-                            } else {
-                                root.join(".agents/skills").join(&name)
-                            },
-                        ],
+                        paths: if b["globalSkillPath"].is_string() {
+                            vec![selected.clone()]
+                        } else {
+                            vec![
+                                selected.clone(),
+                                if selected == root.join(".agents/skills").join(&name) {
+                                    root.join(".claude/skills").join(&name)
+                                } else {
+                                    root.join(".agents/skills").join(&name)
+                                },
+                            ]
+                        },
                         native_id: None,
                         native_parent: None,
                     },

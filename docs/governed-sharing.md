@@ -7,27 +7,23 @@ same policy evaluation, migrations and request implementation.
 ## Enable and configure
 
 New projects on a supported service use resource permissions. Existing projects
-retain their previous behavior until an owner opens **Members** in the sidebar, reviews published resources and queued changes, and enables the model.
+retain their previous behavior until an owner opens **Reviews** in the sidebar, reviews published resources and queued changes, and enables the model.
 Activation preserves previously published memory as shared knowledge. Unsupported
 clients must upgrade before accessing a governed project.
 
-Owners retain membership administration. **Members and permissions** has Members
-and Requests views. Select a member or **Default member permissions** to configure
-Memories, Skills, Plans, and Sessions. Memories groups the existing
-instruction and learned-memory policy classes; changing one field preserves the
-other fields in each class, including older differences. View only, Suggest
-changes, and Can edit explain consumption, reviewed proposals, and publication.
-New-item permissions and sharing delegation remain separate.
+Access follows project roles. In Settings, **Members** lists each person and
+their role. The Owner makes a person an Admin or a Member, transfers ownership,
+or removes them, and Admins can remove Members. **Permissions** sets what Admins
+and Members can do with Memories, Skills, Plans, and Sessions. The Owner always
+has full access and is the only one who edits these permissions.
 
-Changes are staged locally, reviewed, then saved with revision checks. The existing
-backend accepts one category per transaction. A multi-category save uses each
-returned revision, stops on failure, refreshes accepted settings, and retains any
-unsaved changes for another review. A policy change after review requires reviewing
-again. This interface does not claim an atomic multi-category save.
+Role permissions save together with a revision check. If someone saved first,
+the page shows the latest values beside your draft, and you choose which to keep
+before saving again.
 
-Individual file exceptions appear below a selected member. Open a file's More
-menu and choose **Permissions and updates** to review its exception. Each explicit member/resource rule replaces its default.
-**Use project defaults** and **Use member default** remove overrides.
+A member who needs more for a category requests View only, Suggest changes, or
+Can edit. The request appears in **Reviews**, and approving it replaces that
+member's role permission for the category.
 
 - Hidden excludes a resource from Orka access, sync and generated context.
 - Read permits consuming accepted content and authorized history.
@@ -36,8 +32,8 @@ menu and choose **Permissions and updates** to review its exception. Each explic
 - Manage sharing is independent. Delegates can grant existing members access up
   to their own current level; only owners delegate sharing management.
 
-For selected audiences, configure the relevant defaults as Hidden and grant the
-selected members resource access. Owners administer ordinary shared resources.
+For selected audiences, set the relevant role permissions to No access and
+approve requests from the selected members. Owners administer ordinary shared resources.
 Session originals retain their author's protection; teammates continue through copies.
 Known Orka source context constrains copies and derived plans.
 Governed ZIP imports remain private until submitted. A governed bundle retains
@@ -94,22 +90,52 @@ proposer or policy changes can make requests stale.
 
 ## Local installation and revocation
 
-Authorized shared skills install automatically into both project skill folders
-in a connected repository under either sharing choice. Clean updates and
-shared removals apply during sync. Local edits, conflicting copies, unsafe
+Authorized shared skills install globally under either sharing choice. A single
+package is available from every folder. The connected repository still determines
+who can publish edits. Adding a global skill selects its original directory.
+Other installations normally use `~/.agents/skills/<name>`, with links for
+readers that need a separate path. Sync migrates clean managed project copies
+and keeps script approvals in force. Removing a share preserves personal
+originals and installations another project uses.
+
+For owners and publishers, each sync checks for tracked copies that Git
+restored during a branch switch, pull or restore. Sync removes a clean
+project copy only after verifying current publishing access and an exact
+match with both the global installation and the published revision.
+Edit the global folder to update the shared skill. A different branch
+version, pending edits, extra files, conflicting skills or a nested
+repository prevent cleanup. Resolve any differences before syncing again.
+
+Automatic cleanup leaves the removals unstaged and preserves your staged
+changes. Review and commit the removals to stop Git restoring those copies
+on branches that include the commit. To review and stage the matching
+removals yourself before sync, choose **Move to global**.
+
+Clean updates and shared removals apply during sync. Local edits, conflicting copies, unsafe
 destinations, and interrupted installations stay protected and appear as sync
 issues for resolution.
 Shared instructions still need explicit local installation review.
 **Requests → Updates on this Mac** and file-specific reviews show Current,
 Update available, Locally modified or Review pending. Conflict and instruction
-reviews bind the live diff to the exact shared version and local hashes. Both
-skill mirrors, assets and executable flags are covered by a durable installation
-journal. Changed local hashes invalidate the preview. Edits are preserved as
-private drafts; deleting a mirror never deletes the shared skill.
+reviews bind the live diff to the exact shared version and local hashes. Skill comparisons
+cover package files, assets and executable flags. Changed local hashes
+invalidate the preview. Edits are preserved as private drafts. Removing a
+local installation does not delete the shared skill.
 
 Revocation removes Orka-managed context after reconnect and retains dirty work
 privately. It cannot erase previously downloaded files or existing conversations.
 A revoked resource is not represented as a project-wide deletion.
+
+You can share a fork while its original session is still on your Mac or waiting
+for its first upload. The fork keeps the access requirements of the shared
+items it inherited. If the original was already shared, those who open the fork
+also need access to the original.
+
+A session can still be shared after a skill it used is deleted. The service
+keeps the reference and checks the skill’s permissions and its sources for
+each participant, including during Live updates. This does not restore the skill
+or its files. If the reference is missing or your access was revoked, check
+project permissions before sharing again.
 
 ## Native agent bridge
 

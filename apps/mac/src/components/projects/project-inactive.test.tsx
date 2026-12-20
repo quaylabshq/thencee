@@ -13,6 +13,7 @@ import {
   inactiveReason,
   inactiveMessage,
   removalWarning,
+  restoreProblem,
 } from "./project-inactive.js";
 import { ToastProvider, ToastViewport } from "../ui/toasts.js";
 
@@ -46,7 +47,7 @@ function renderBanner(value: Project) {
   });
   render(
     <ToastProvider scope="test">
-      <InactiveProject project={value} busy={false} run={run} />
+      <InactiveProject project={value} busy={false} offline={false} run={run} />
       <ToastViewport modal />
     </ToastProvider>,
   );
@@ -97,6 +98,35 @@ test("each inactive state uses its current lifecycle status", () => {
   );
 });
 
+test("a failed restore explains the problem without a status code", () => {
+  const cases: [unknown, string][] = [
+    [
+      "Cloud unavailable; local work stays queued",
+      "Thencee couldn’t reach the service. Check your connection and try again.",
+    ],
+    [
+      new Error("409: The project restore window has expired"),
+      "This project can no longer be restored. Its restore window has ended.",
+    ],
+    [
+      "409: Project changed; refresh and review it again",
+      "This project changed. Try again.",
+    ],
+    [
+      "403: Only project owners can change the project lifecycle",
+      "Only the project owner can restore it.",
+    ],
+    [
+      new Error("Another operation is in progress. Try again shortly."),
+      "Another operation is in progress. Try again shortly.",
+    ],
+    ["503: Service unavailable", "Couldn’t restore this project. Try again."],
+    [undefined, "Couldn’t restore this project. Try again."],
+  ];
+  for (const [error, message] of cases)
+    expect(restoreProblem(error)).toBe(message);
+});
+
 test("export writes the project to the path the user picks", async () => {
   mocks.save.mockResolvedValue("/tmp/orka.zip");
   mocks.invoke.mockResolvedValue(null);
@@ -133,16 +163,12 @@ test("the removal warning counts all pending changes, not just restorable upload
     ...deleted,
     heldChanges: 1,
     pendingChanges: 2,
-    pendingEnvPublications: 1,
   });
   fireEvent.click(screen.getByRole("button", { name: "Remove from this Mac" }));
   expect(
     screen.getByRole("dialog", { name: "Remove from this Mac?" }),
   ).toBeTruthy();
   expect(screen.getByText(/2 pending changes on this Mac/)).toBeTruthy();
-  expect(
-    screen.getByText(/The export excludes 1 encrypted ENV publication/),
-  ).toBeTruthy();
 });
 
 test("removing from this Mac explains export and retained local drafts", async () => {
@@ -163,8 +189,6 @@ test("removing from this Mac explains export and retained local drafts", async (
   expect(removalWarning({ ...deleted, pendingChanges: 1 })).toContain(
     "1 pending change on this Mac.",
   );
-  expect(removalWarning(deleted)).not.toContain("encrypted ENV");
-  expect(removalWarning(archived)).not.toContain("encrypted ENV");
   fireEvent.click(screen.getByRole("button", { name: "Remove" }));
   await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
   expect(mocks.invoke).toHaveBeenCalledWith("project_command", {

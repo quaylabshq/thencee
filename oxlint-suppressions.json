@@ -9,11 +9,6 @@
       "count": 1
     }
   },
-  "apps/mac/src/components/access/member-names.tsx": {
-    "react/jsx-no-constructed-context-values": {
-      "count": 1
-    }
-  },
   "apps/mac/src/components/access/request-access.tsx": {
     "jsx-a11y/label-has-associated-control": {
       "count": 1
@@ -24,29 +19,13 @@
       "count": 2
     }
   },
-  "apps/mac/src/components/dev/design-system.tsx": {
-    "jsx-a11y/label-has-associated-control": {
-      "count": 4
-    }
-  },
-  "apps/mac/src/components/inbox/inbox-icons.tsx": {
-    "react/no-children-prop": {
-      "count": 1
-    }
-  },
   "apps/mac/src/components/inbox/inbox-thread.tsx": {
-    "react/purity": {
-      "count": 1
-    },
     "unicorn/no-array-reverse": {
       "count": 1
     }
   },
   "apps/mac/src/components/inbox/inbox.tsx": {
     "jsx-a11y/no-noninteractive-tabindex": {
-      "count": 1
-    },
-    "react/purity": {
       "count": 1
     }
   },
@@ -61,22 +40,11 @@
   "apps/mac/src/components/library/index-table.tsx": {
     "jsx-a11y/control-has-associated-label": {
       "count": 1
-    },
-    "react/purity": {
-      "count": 1
-    }
-  },
-  "apps/mac/src/components/library/list-peek.tsx": {
-    "react/purity": {
-      "count": 2
     }
   },
   "apps/mac/src/components/library/resource-index.tsx": {
-    "react/no-array-index-key": {
-      "count": 2
-    },
     "react/no-unstable-nested-components": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/mac/src/components/library/resource-menu.tsx": {
@@ -140,11 +108,6 @@
     },
     "jsx-a11y/no-noninteractive-tabindex": {
       "count": 2
-    }
-  },
-  "apps/mac/src/components/projects/source-folders.tsx": {
-    "unicorn/prefer-array-find": {
-      "count": 1
     }
   },
   "apps/mac/src/components/reader/file-diff.tsx": {
@@ -322,9 +285,6 @@
     },
     "react/no-array-index-key": {
       "count": 1
-    },
-    "react/no-object-type-as-default-prop": {
-      "count": 1
     }
   },
   "apps/mac/src/components/ui/item-menu.test.tsx": {
@@ -359,11 +319,6 @@
       "count": 1
     }
   },
-  "apps/mac/src/components/workspace/project-home.tsx": {
-    "react/purity": {
-      "count": 1
-    }
-  },
   "apps/mac/src/components/workspace/project-navigation.tsx": {
     "jsx-a11y/interactive-supports-focus": {
       "count": 1
@@ -372,11 +327,6 @@
   "apps/mac/src/onboarding-preview.ts": {
     "unicorn/require-module-specifiers": {
       "count": 1
-    }
-  },
-  "scripts/design-system-preview.ts": {
-    "import/no-named-as-default-member": {
-      "count": 2
     }
   },
   "scripts/desktop-update-policy.mjs": {
@@ -394,11 +344,6 @@
       "count": 1
     }
   },
-  "tests/design-literals.test.ts": {
-    "import/no-named-as-default-member": {
-      "count": 1
-    }
-  },
   "tests/pierre-diffs-compat.test.ts": {
     "typescript/no-extraneous-class": {
       "count": 5
@@ -411,11 +356,6 @@
   },
   "tests/ui/devices.spec.ts": {
     "import/no-named-as-default": {
-      "count": 1
-    }
-  },
-  "tests/ui/fixtures/design-measure.ts": {
-    "import/no-named-as-default-member": {
       "count": 1
     }
   },
@@ -438,9 +378,6 @@
     }
   },
   "tests/ui/governance.spec.ts": {
-    "typescript/no-base-to-string": {
-      "count": 1
-    },
     "unicorn/no-array-fill-with-reference-type": {
       "count": 1
     }

@@ -18,6 +18,11 @@ by their repository.
 Use **Settings → General → Source Folder** to attach more repositories, locate a shared
 source on this Mac, or disconnect one source. In the source’s options menu,
 **Disconnect folder on this Mac** preserves the checkout and shared source.
+When no connected source still uses the folder, Orka can remove verified entries
+from its Claude Code and Codex hook files. The files stay on disk, along with
+entries whose ownership is uncertain. Hooks also stay if another account or
+service in the same profile still has local connections. Orka leaves invalid
+JSON, symlinks and files tracked by Git untouched.
 It waits only for that folder's own unsent changes; changes queued for other
 folders do not block it.
 Owners can choose **Remove source folder** on updated services to stop syncing
@@ -27,7 +32,7 @@ the repository again creates a new source identity. If another Mac still has
 queued changes for a source when it is removed, Orka keeps those snapshots in
 **Changes on this Mac** instead of leaving a permanently blocked upload queue.
 Queued changes for other sources continue normally. Owners register shared sources;
-members connect their checkout using Locate folder. Paths can differ between Macs.
+members choose **Connect folder** for their checkout. Paths can differ between Macs.
 Two source folders cannot cover the same or overlapping local directories.
 A folder newly connected on this Mac waits three minutes before its first sync,
 including after cloning from GitHub. A folder chosen by mistake can be
@@ -47,8 +52,10 @@ that were already connected. A connected checkout with a conflicting pin stays
 attached. Orka pauses local writes and keeps that folder's queued changes until
 the conflict is resolved. A previously verified checkout can temporarily lose
 its remote settings, but an unverified checkout must match the pin before it
-can sync. Owners can reset a pin after a repository moves. Older services keep
-the previous behaviour, and older desktops ignore saved pins.
+can sync. With GitHub connected, services supporting `sourceRepositoryIdentity`
+can also verify moved and transferred repositories by their stable ID. The
+project can keep repository names private. Older services use the checks
+they support.
 
 Services with GitHub enabled can also [link and clone repositories](github-repositories.md)
 without an existing local checkout. GitHub repository access and app installation
@@ -56,8 +63,11 @@ remain separate from Orka project membership and context permissions.
 
 Use **Reconnect folder** beside a connected source to confirm its existing folder
 after a replacement or a stale connection warning. This preserves queued changes;
-changing the path still requires disconnecting first. On macOS, new connections
-use the volume's persistent UUID and directory ID, so disk device renumbering does
+changing the path to a folder whose remote Orka can't match to the source still
+requires disconnecting first. Moving a source also removes Orka's hook entries
+from the old folder, under the same rules as disconnecting. On macOS, new
+connections use the volume's persistent UUID and directory ID, so disk device
+renumbering does
 not invalidate them. Older connections upgrade during catalog refresh only while
 their original device and directory IDs still match. If those IDs already differ,
 select the existing folder once to reconnect; Orka does not silently trust it.

@@ -1,0 +1,16 @@
+/* Text and surface defaults for the page. */
+
+:root {
+  background: var(--bg-app);
+  color: var(--fg-default);
+  font: var(--text-body);
+  letter-spacing: var(--text-body-tracking);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Inline code takes the size of the text around it, scaled so mono and Inter look the same size. */
+code {
+  font-family: var(--font-mono);
+  font-size: calc(1em * var(--font-mono-scale));
+}

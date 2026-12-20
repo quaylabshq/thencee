@@ -91,10 +91,7 @@ test("an inactive project explains the pause and offers export and removal", asy
     "Remove from this Mac?",
   );
   await expect(confirm).toContainText("local drafts");
-  await expect(confirm).toContainText("4 pending changes on this Mac.");
-  await expect(confirm).toContainText(
-    "The export excludes 1 encrypted ENV publication.",
-  );
+  await expect(confirm).toContainText("3 pending changes on this Mac.");
 
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await expect
@@ -294,7 +291,7 @@ test("an archived project keeps its own banner and warning", async ({
   await expect(banner).toContainText(
     "This project is archived by its owner. Sync will resume when it’s restored.",
   );
-  await expect(banner).not.toContainText("Orka keeps capturing");
+  await expect(banner).not.toContainText("Thencee keeps capturing");
   await banner
     .getByRole("button", { name: "Remove from this Mac", exact: true })
     .click();

@@ -14,13 +14,14 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
+mod reviews;
 mod skills;
 
 pub(crate) const TOOL_INPUT_LIMIT: usize = 4 * 1024;
 pub(crate) const TOOL_OUTPUT_LIMIT: usize = 8 * 1024;
 pub(crate) const TOOL_OUTPUT_REDUCED: usize = 2 * 1024;
 pub(crate) const MEMORY_LIMIT: usize = 512 * 1024;
-pub(crate) const PAYLOAD_LIMIT: usize = 3_500_000;
+pub(crate) use orka_sync::session_dialogue::HANDOFF_PAYLOAD_LIMIT as PAYLOAD_LIMIT;
 pub(crate) const TITLE_LIMIT: usize = 240;
 pub(crate) const NOTE_LIMIT: usize = 500;
 pub(crate) const OUTPUT_OMITTED: &str = "[Output omitted to fit the handoff size limit]";
@@ -34,20 +35,20 @@ const ROOT_INSTRUCTIONS: [&str; 4] = [
 ];
 pub(crate) const SCOPE_CHANGED: &str = "Account or service changed. Open the handoff again.";
 pub(crate) const UNSUPPORTED: &str =
-    "This Orka service doesn’t support browser handoffs yet. Update the service and try again.";
-const UNREACHABLE: &str = "Couldn’t reach your Orka service. Reconnect and try again.";
+    "This Thencee service doesn’t support browser handoffs yet. Update the service and try again.";
+const UNREACHABLE: &str = "Couldn’t reach your Thencee service. Reconnect and try again.";
 /// Only for failures before the handoff itself was sent.
 pub(crate) const NOT_SENT: &str =
-    "Couldn’t reach your Orka service. Nothing was shared. Reconnect and try again.";
+    "Couldn’t reach your Thencee service. Nothing was shared. Reconnect and try again.";
 /// The handoff may have reached the service; retrying the same request ID
 /// recovers its link without creating another.
 pub(crate) const UNCONFIRMED: &str =
-    "Your Orka service didn’t confirm this handoff. Try again to get its link.";
+    "Your Thencee service didn’t confirm this handoff. Try again to get its link.";
 pub(crate) const TOO_LARGE: &str =
-    "This handoff is too large for your Orka service. Turn off tool calls or attach fewer memories or skills. Nothing was shared.";
+    "This handoff is too large for your Thencee service. Turn off tool calls or attach fewer memories or skills. Nothing was shared.";
 /// The same, for a session whose tool calls Orka doesn't read.
 pub(crate) const TOO_LARGE_WITHOUT_TOOLS: &str =
-    "This handoff is too large for your Orka service. Attach fewer memories or skills. Nothing was shared.";
+    "This handoff is too large for your Thencee service. Attach fewer memories or skills. Nothing was shared.";
 /// A consumer in a project with knowledge roles can't add a handoff to it.
 /// The handoff dialog gives the same reason.
 pub(crate) const CONSUMER_PROJECT_HANDOFF: &str =
@@ -181,7 +182,7 @@ impl Scope {
 }
 
 pub(crate) fn browser_origin(instance: &Value) -> Result<reqwest::Url> {
-    let invalid = "The Orka service returned an invalid browser address for handoffs.";
+    let invalid = "The Thencee service returned an invalid browser address for handoffs.";
     let raw = instance["auth"]["browserOrigin"].as_str().ok_or(invalid)?;
     let url = db::validate_url(raw).map_err(|_| invalid)?;
     if url.path() != "/" || url.host_str().is_none() {
@@ -197,7 +198,7 @@ pub(crate) fn checked_link(
     browser: &reqwest::Url,
     authenticated_handoff_id: Option<&str>,
 ) -> Result<String> {
-    let invalid = "The Orka service returned an unexpected handoff link. Nothing was opened.";
+    let invalid = "The Thencee service returned an unexpected handoff link. Nothing was opened.";
     let url = reqwest::Url::parse(raw).map_err(|_| invalid)?;
     let token = url.path().strip_prefix("/handoff/").unwrap_or("");
     let valid_key = match authenticated_handoff_id {
@@ -323,7 +324,7 @@ fn create_error(status: u16, body: &Value, source: &str) -> String {
         400 if message == Some("Invalid handoff skill file") =>
             "A selected skill has a file that can’t go in the ZIP. Uncheck the skill or clear the selected skills and try again.".to_owned(),
         400..=499 => message
-            .unwrap_or("The Orka service rejected this handoff.")
+            .unwrap_or("The Thencee service rejected this handoff.")
             .to_owned(),
         _ => UNCONFIRMED.to_owned(),
     }
@@ -454,6 +455,17 @@ fn id(value: &Value) -> Option<String> {
         .as_str()
         .filter(|id| !id.is_empty())
         .map(str::to_owned)
+}
+
+/// Codex rollout-only shell results include an exit code in the envelope
+/// before stdout. Inspect that envelope without treating stdout as status.
+fn codex_rollout_failed(output: &str) -> bool {
+    output
+        .lines()
+        .find(|line| !line.starts_with("Chunk ID: ") && !line.starts_with("Wall time: "))
+        .and_then(|line| line.strip_prefix("Process exited with code "))
+        .and_then(|code| code.trim().parse::<i32>().ok())
+        .is_some_and(|code| code != 0)
 }
 
 fn tool_events(record: &Value) -> Vec<ToolEvent> {
@@ -657,10 +669,16 @@ pub(crate) fn transcript(records: &[Value], include_tools: bool) -> Result<Vec<T
                     if let Some(&(turn, tool)) = id.as_ref().and_then(|id| calls.get(id)) {
                         // Keep the fuller output; any failed mirror marks the call failed.
                         let tool = &mut turns[turn].tools[tool];
+                        tool.is_error |= is_error
+                            || (record["type"] == "response_item"
+                                && matches!(
+                                    tool.name.as_str(),
+                                    "exec_command" | "shell" | "run_command"
+                                )
+                                && codex_rollout_failed(&output));
                         if output.len() > tool.output.len() {
                             tool.output = output;
                         }
-                        tool.is_error |= is_error;
                         continue;
                     }
                     let turn = assistant_turn(&mut turns);
@@ -740,42 +758,119 @@ struct Session {
     source: &'static str,
     native_id: Option<String>,
     records: Vec<Value>,
+    original_turns: Option<Vec<Turn>>,
+    live: bool,
+}
+
+impl Session {
+    fn turns(&self, include_tools: bool) -> Result<Vec<Turn>> {
+        match &self.original_turns {
+            Some(turns) => Ok(turns.clone()),
+            None => transcript(&self.records, include_tools),
+        }
+    }
+
+    fn original_conversation_hash(&self) -> Result<Option<String>> {
+        self.original_turns
+            .as_ref()
+            .map(|turns| {
+                serde_json::to_vec(turns)
+                    .map(|bytes| db::digest(&bytes))
+                    .map_err(|error| error.to_string())
+            })
+            .transpose()
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(untagged, rename_all_fields = "camelCase")]
+pub enum HandoffSessionSelection {
+    Original {
+        local_content_revision: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        conversation_hash: Option<String>,
+    },
+    Snapshot(SessionSnapshotSelection),
 }
 
 fn session(
     db: &Connection,
     id: &str,
-    snapshot: Option<&SessionSnapshotSelection>,
+    selection: Option<&HandoffSessionSelection>,
+    review_current_live: bool,
 ) -> Result<Session> {
-    Uuid::parse_str(id).map_err(|_| "Invalid session")?;
-    let resource = local_resources::resource(db, id)?;
-    if resource["kind"] != "session"
-        || resource["deleted"] == true
-        || resource["access"]["mode"] == "hidden"
-    {
-        return Err(SESSION_UNAVAILABLE.into());
-    }
-    if local_resources::has_oversized_native_session(db, &resource)? {
-        return Err(crate::history::SESSION_SIZE_ERROR.into());
-    }
-    let read = match snapshot {
-        Some(snapshot) => {
-            transcript::validated_session_snapshot(db, id, snapshot).map_err(|e| {
-                if e == transcript::SESSION_SNAPSHOT_CHANGED {
-                    REVIEW_CHANGED.to_owned()
-                } else {
-                    e
-                }
-            })?
+    let resource = available_session(db, id)?;
+    let (resource, records, original_turns, live) = match selection {
+        Some(HandoffSessionSelection::Original {
+            local_content_revision,
+            ..
+        }) => {
+            if !resource["oversizedLocalSession"].is_object() {
+                return Err(REVIEW_CHANGED.into());
+            }
+            let revision = Some(local_content_revision.as_str());
+            let turns =
+                transcript::original_handoff_turns(db, &resource, revision).map_err(|error| {
+                    match error.as_str() {
+                        transcript::SNAPSHOT_INVALIDATED => REVIEW_CHANGED.into(),
+                        _ => error,
+                    }
+                })?;
+            (resource, Vec::new(), Some(turns), true)
         }
-        None => transcript::inspection_source(db, id, None)?.read(db)?,
+        _ => {
+            if local_resources::has_oversized_native_session(db, &resource)? {
+                return Err(crate::history::SESSION_SIZE_ERROR.into());
+            }
+            let read = match selection {
+                Some(HandoffSessionSelection::Snapshot(snapshot)) => {
+                    transcript::read_session_snapshot(db, id, snapshot, review_current_live)
+                        .map_err(|error| {
+                            if error == transcript::SESSION_SNAPSHOT_CHANGED {
+                                REVIEW_CHANGED.to_owned()
+                            } else {
+                                error
+                            }
+                        })?
+                }
+                _ => {
+                    let source = transcript::inspection_source(db, id, None)?;
+                    if review_current_live {
+                        source.read_for_handoff_review(db)?
+                    } else {
+                        source.read(db)?
+                    }
+                }
+            };
+            if read.resource["deleted"] == true || read.resource["access"]["mode"] == "hidden" {
+                return Err(SESSION_UNAVAILABLE.into());
+            }
+            let live = read.is_live();
+            (
+                read.resource.clone(),
+                read.records()?.into_owned(),
+                None,
+                live,
+            )
+        }
     };
-    if read.resource["deleted"] == true || read.resource["access"]["mode"] == "hidden" {
-        return Err(SESSION_UNAVAILABLE.into());
-    }
-    let records = read.records()?.into_owned();
-    let resource = read.resource;
-    let source = match resource["source"].as_str() {
+    let source = session_source(&resource)?;
+    let project =
+        governance::project(db, resource["projectId"].as_str().ok_or("Missing project")?)?;
+    let native_id = native_session_id(db, id, &resource)?;
+    Ok(Session {
+        resource,
+        project,
+        source,
+        native_id,
+        records,
+        original_turns,
+        live,
+    })
+}
+
+fn session_source(resource: &Value) -> Result<&'static str> {
+    Ok(match resource["source"].as_str() {
         Some("claude") => "claude",
         Some("codex") => "codex",
         Some("pi") => "pi",
@@ -785,22 +880,28 @@ fn session(
             "Browser handoffs support Claude Code, Codex, Pi, OpenCode and Antigravity sessions."
                 .into(),
         ),
-    };
-    let project =
-        governance::project(db, resource["projectId"].as_str().ok_or("Missing project")?)?;
-    let native_id = match resource["nativeId"].as_str() {
-        Some(native) => Some(native.to_owned()),
-        None => indexer::binding(db, id)?["nativeId"]
-            .as_str()
-            .map(str::to_owned),
-    };
-    Ok(Session {
-        resource,
-        project,
-        source,
-        native_id,
-        records,
     })
+}
+
+fn available_session(db: &Connection, id: &str) -> Result<Value> {
+    Uuid::parse_str(id).map_err(|_| "Invalid session")?;
+    let resource = local_resources::resource(db, id)?;
+    if resource["kind"] != "session"
+        || resource["deleted"] == true
+        || resource["access"]["mode"] == "hidden"
+    {
+        return Err(SESSION_UNAVAILABLE.into());
+    }
+    Ok(resource)
+}
+
+fn native_session_id(db: &Connection, id: &str, resource: &Value) -> Result<Option<String>> {
+    match resource["nativeId"].as_str() {
+        Some(native) => Ok(Some(native.to_owned())),
+        None => Ok(indexer::binding(db, id)?["nativeId"]
+            .as_str()
+            .map(str::to_owned)),
+    }
 }
 
 fn session_title(session: &Session) -> String {
@@ -1016,31 +1117,53 @@ fn message_count(turns: &[Turn]) -> usize {
 #[derive(Serialize, Deserialize)]
 struct HandoffSnapshot {
     #[serde(flatten)]
-    selection: SessionSnapshotSelection,
+    selection: HandoffSessionSelection,
     title: String,
+    #[serde(
+        default,
+        rename = "reviewToken",
+        skip_serializing_if = "Option::is_none"
+    )]
+    review_token: Option<Uuid>,
 }
 
 pub(crate) fn candidates_with(
     db: &Connection,
     session_id: &str,
-    selection: Option<&SessionSnapshotSelection>,
+    selection: Option<&HandoffSessionSelection>,
     include_skills: bool,
 ) -> Result<Value> {
-    let session = session(db, session_id, selection)?;
-    let title = clamp_title(&SessionRedactor::text(&session_title(&session)));
-    let snapshot = HandoffSnapshot {
-        selection: SessionSnapshotSelection::hashed(
-            selection.and_then(|s| s.conflict_id.clone()),
-            transcript::session_snapshot_hash(&session.resource),
-        ),
+    let session = session(db, session_id, selection, true)?;
+    let mut redactor = Redactor::default();
+    let title = clamp_title(&redactor.text(&session_title(&session)));
+    let selection = match selection {
+        Some(HandoffSessionSelection::Original {
+            local_content_revision,
+            ..
+        }) => HandoffSessionSelection::Original {
+            local_content_revision: local_content_revision.clone(),
+            conversation_hash: session.original_conversation_hash()?,
+        },
+        _ => HandoffSessionSelection::Snapshot(SessionSnapshotSelection::from_resource(
+            selection.and_then(|selection| match selection {
+                HandoffSessionSelection::Snapshot(snapshot) => snapshot.conflict_id.clone(),
+                _ => None,
+            }),
+            &session.resource,
+            session.live,
+        )),
+    };
+    let mut snapshot = HandoffSnapshot {
+        selection,
         title: title.clone(),
+        review_token: None,
     };
     let project_id = session.project["id"].as_str().ok_or("Missing project")?;
     let delivered = match &session.native_id {
         Some(native) => native::handoff_session_memories(db, project_id, native)?,
         None => Vec::new(),
     };
-    let turns = transcript(&session.records, true)?;
+    let turns = session.turns(true)?;
     // Preselect what the session demonstrably relies on: root instructions and
     // the memories its answers cite. Memories delivered by Orka's prompt hook
     // were matched against each whole prompt, so they follow unselected.
@@ -1075,14 +1198,24 @@ pub(crate) fn candidates_with(
             json!({"id":memory.id(),"version":memory.version(),"slug":memory.slug(),"title":title,"scope":memory.scope,"preselected":rank == 0,"byteSize":memory.size,"redactionCount":redactor.count})
         })
         .collect::<Vec<_>>();
+    let counts = (message_count(&turns), tool_count(&turns));
+    if session.live && session.resource["owner"] == db::get(db, "user")? {
+        snapshot.review_token = Some(reviews::remember(
+            db,
+            &session,
+            &snapshot,
+            turns,
+            redactor.count,
+        )?);
+    }
     let mut result = json!({
         "sessionSnapshot":snapshot,
         "session":{
             "id":session.resource["resourceId"],
             "title":title,
             "source":session.source,
-            "messageCount":message_count(&turns),
-            "toolCallCount":tool_count(&turns),
+            "messageCount":counts.0,
+            "toolCallCount":counts.1,
         },
         "memories":memories,
     });
@@ -1196,36 +1329,8 @@ fn request(input: &Value) -> Result<Request> {
     })
 }
 
-fn prepare(db: &Connection, request: &Request) -> Result<Prepared> {
-    let session =
-        session(db, &request.session, Some(&request.snapshot.selection)).map_err(|error| {
-            match error.as_str() {
-                SESSION_UNAVAILABLE | "Resource unavailable" | "Project unavailable" => {
-                    REVIEW_CHANGED.to_owned()
-                }
-                _ => error,
-            }
-        })?;
-    if request.project_id.is_some_and(|id| {
-        session.resource["projectId"]
-            .as_str()
-            .and_then(|value| Uuid::parse_str(value).ok())
-            != Some(id)
-    }) {
-        return Err(REVIEW_CHANGED.into());
-    }
-    let mut redactor = Redactor::default();
-    let title = clamp_title(&redactor.text(&session_title(&session)));
-    if title != request.snapshot.title {
-        return Err(REVIEW_CHANGED.into());
-    }
-    let include_tools =
-        request.include_tools && crate::agent_sessions::reads_tool_calls(session.source);
-    let mut turns = transcript(&session.records, include_tools)?;
-    if message_count(&turns) == 0 {
-        return Err("This session has no readable conversation to hand off.".into());
-    }
-    for turn in &mut turns {
+fn redact_turns(turns: &mut [Turn], redactor: &mut Redactor) {
+    for turn in turns {
         turn.text = redactor.text(&turn.text);
         for tool in &mut turn.tools {
             let input = redactor.text(&tool.input);
@@ -1240,10 +1345,78 @@ fn prepare(db: &Connection, request: &Request) -> Result<Prepared> {
             tool.truncated = input_truncated || output_truncated;
         }
     }
+}
+
+fn prepare_current_session(
+    db: &Connection,
+    request: &Request,
+    redactor: &mut Redactor,
+) -> Result<reviews::PreparedDialogue> {
+    let session = session(
+        db,
+        &request.session,
+        Some(&request.snapshot.selection),
+        false,
+    )
+    .map_err(review_error)?;
+    if clamp_title(&redactor.text(&session_title(&session))) != request.snapshot.title {
+        return Err(REVIEW_CHANGED.into());
+    }
+    if let HandoffSessionSelection::Original {
+        conversation_hash, ..
+    } = &request.snapshot.selection
+    {
+        if conversation_hash.is_none()
+            || *conversation_hash != session.original_conversation_hash()?
+        {
+            return Err(REVIEW_CHANGED.into());
+        }
+    }
+    let include_tools = session.original_turns.is_none()
+        && request.include_tools
+        && crate::agent_sessions::reads_tool_calls(session.source);
+    let mut turns = session.turns(include_tools)?;
+    redact_turns(&mut turns, redactor);
+    Ok((
+        session.resource,
+        session.project,
+        session.source,
+        include_tools,
+        turns,
+    ))
+}
+
+fn review_error(error: String) -> String {
+    match error.as_str() {
+        SESSION_UNAVAILABLE | "Resource unavailable" | "Project unavailable" => {
+            REVIEW_CHANGED.into()
+        }
+        _ => error,
+    }
+}
+
+fn prepare(db: &Connection, request: &Request) -> Result<Prepared> {
+    let mut redactor = Redactor::default();
+    let (resource, project, source, include_tools, mut turns) = match request.snapshot.review_token
+    {
+        Some(token) => reviews::resolve(db, request, token, &mut redactor)?,
+        None => prepare_current_session(db, request, &mut redactor)?,
+    };
+    if request.project_id.is_some_and(|id| {
+        resource["projectId"]
+            .as_str()
+            .and_then(|value| Uuid::parse_str(value).ok())
+            != Some(id)
+    }) {
+        return Err(REVIEW_CHANGED.into());
+    }
+    if message_count(&turns) == 0 {
+        return Err("This session has no readable conversation to hand off.".into());
+    }
     let available = if request.memories.is_empty() {
         Vec::new()
     } else {
-        project_memories(db, &session.project)?
+        project_memories(db, &project)?
     };
     let mut memories = Vec::new();
     for id in &request.memories {
@@ -1263,15 +1436,15 @@ fn prepare(db: &Connection, request: &Request) -> Result<Prepared> {
     }
     let mut body = json!({
         "requestId":request.id,
-        "title":title,
-        "source":session.source,
+        "title":request.snapshot.title,
+        "source":source,
         "includeToolCalls":include_tools,
         "memories":memories,
     });
     if let Some(project_id) = request.project_id {
         body["projectId"] = json!(project_id.to_string());
     }
-    let skills = skills::prepare(db, &session.project, &request.skills, &mut redactor)?;
+    let skills = skills::prepare(db, &project, &request.skills, &mut redactor)?;
     if !skills.is_empty() {
         body["skills"] = json!(skills);
     }
@@ -1286,14 +1459,14 @@ fn prepare(db: &Connection, request: &Request) -> Result<Prepared> {
     // Check the whole body and, like the service, every field on its own.
     if SessionRedactor::check_upload(&bytes).is_err() || !clean_strings(&body) {
         return Err(format!(
-            "{SECRET_CODE}: Orka found a secret it couldn’t remove from this handoff, so nothing was sent."
+            "{SECRET_CODE}: Thencee found a secret it couldn’t remove from this handoff, so nothing was sent."
         ));
     }
     Ok(Prepared {
         #[cfg(test)]
         body,
         bytes,
-        source: session.source,
+        source,
         redactions: redactor.count,
         messages: message_count(&turns),
         tools: tool_count(&turns),
@@ -1323,7 +1496,7 @@ impl CreateHandoffError {
             let message = detail.trim();
             return Self {
                 message: if message.is_empty() {
-                    "Orka found a secret it couldn’t remove from this handoff, so nothing was sent."
+                    "Thencee found a secret it couldn’t remove from this handoff, so nothing was sent."
                         .to_owned()
                 } else {
                     message.to_owned()
@@ -1441,7 +1614,7 @@ async fn create_in(
         Ok(true) => {}
         Ok(false) => {
             let message = format!(
-                "This Orka service doesn’t support browser handoffs from {} sessions yet. Update the service and try again.",
+                "This Thencee service doesn’t support browser handoffs from {} sessions yet. Update the service and try again.",
                 crate::agent_sessions::name(source)
             );
             return Err((message, earlier));
@@ -1525,13 +1698,15 @@ async fn create_in(
         .and_then(|id| Uuid::parse_str(id).ok())
         .ok_or_else(|| {
             (
-                "The Orka service returned an unexpected handoff. Nothing was opened.".to_owned(),
+                "The Thencee service returned an unexpected handoff. Nothing was opened."
+                    .to_owned(),
                 true,
             )
         })?;
     let raw_url = receipt["url"].as_str().ok_or_else(|| {
         (
-            "The Orka service returned an unexpected handoff link. Nothing was opened.".to_owned(),
+            "The Thencee service returned an unexpected handoff link. Nothing was opened."
+                .to_owned(),
             true,
         )
     })?;
@@ -1568,7 +1743,7 @@ async fn list(scope: Scope) -> Result<Value> {
         .await
         .map_err(service_error)?;
     let invalid =
-        "The Orka service returned an invalid list of active handoffs. Refresh to try again.";
+        "The Thencee service returned an invalid list of active handoffs. Refresh to try again.";
     let items = value["items"].as_array().ok_or(invalid)?;
     let mut handoffs = Vec::with_capacity(items.len());
     for handoff in items {
@@ -1641,7 +1816,7 @@ pub(crate) async fn revoke_with(
 
 pub(crate) fn candidates_command(
     session_id: &str,
-    snapshot: Option<&SessionSnapshotSelection>,
+    snapshot: Option<&HandoffSessionSelection>,
     account: Option<String>,
     origin: Option<String>,
     include_skills: bool,
@@ -1665,7 +1840,7 @@ where
 
 pub async fn handoff_candidates(
     session_id: String,
-    session_snapshot: Option<SessionSnapshotSelection>,
+    session_snapshot: Option<HandoffSessionSelection>,
     account_id: Option<String>,
     service_origin: Option<String>,
     include_skills: Option<bool>,

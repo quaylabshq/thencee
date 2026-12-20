@@ -75,7 +75,11 @@ const sharing: Screen = {
   name: "Select what to share",
   options: {
     step: "sharing",
-    draft: { setup: "team", projects: history, selected: [web.path] },
+    draft: {
+      setup: "team",
+      projects: history,
+      selected: [web.path, history[2].path],
+    },
   },
   title: "What should your team see?",
   back: true,
@@ -252,6 +256,18 @@ test("the window opens at 1160×800, split 660 for onboarding and 500 for the vi
   }
 });
 
+test("the wordmark starts 20px to the right of the macOS window buttons, which end 77px across in the 0.3.39 window", async ({
+  page,
+}) => {
+  await open(page, screens[0]);
+  expect(await box(page.locator(".ob-shell__wordmark"))).toEqual({
+    x: 97,
+    y: 32,
+    width: 87,
+    height: 20,
+  });
+});
+
 for (const screen of screens)
   test(`${screen.name}: content starts 44px below the header, follows the heading at 16px, and its blocks keep their gaps`, async ({
     page,
@@ -359,22 +375,27 @@ test("Select what to share: switches and places move nothing, and the warning fo
   );
 });
 
-test("Setup choice: a chosen card grows by the recorded 2px and only the card below moves", async ({
+test("Setup choice: choosing a card moves nothing and resizes nothing", async ({
   page,
 }) => {
   await open(page, setup);
   const footer = await rects(page, ".ob-shell__footer > button");
   const before = await rects(page, ".ob-setup > *");
-  await page.getByRole("radio", { name: /With my team/ }).click();
-  const team = await rects(page, ".ob-setup > *");
-  expect(team[0][1]).toBe(before[0][1]);
-  expect(team[0][3] - before[0][3]).toBe(2);
-  expect(team[1][1] - before[1][1]).toBe(2);
-  await page.getByRole("radio", { name: /Just for me/ }).click();
-  const solo = await rects(page, ".ob-setup > *");
-  expect(solo[0]).toEqual(before[0]);
-  expect(solo[1][1] - before[1][1]).toBe(0);
-  expect(solo[1][3] - before[1][3]).toBe(2);
+  const inside = await rects(
+    page,
+    ".ob-setup .ob-choice, .ob-setup .ob-choice__text *",
+  );
+  for (const name of [/With my team/, /Just for me/]) {
+    await page.getByRole("radio", { name }).click();
+    expect(await rects(page, ".ob-setup > *")).toEqual(before);
+    expect(
+      await rects(page, ".ob-setup .ob-choice, .ob-setup .ob-choice__text *"),
+    ).toEqual(inside);
+  }
+  await expect(page.getByRole("radio", { name: /Just for me/ })).toHaveCSS(
+    "box-shadow",
+    /inset/,
+  );
   expect(await rects(page, ".ob-shell__footer > button")).toEqual(footer);
 });
 
@@ -487,6 +508,18 @@ for (const size of [
         }),
         control,
       ).toBe(true);
+    // A cut card is faded while more invites are below, and clear at the end.
+    const list = page.locator(".ob-setup__section--invites > .ob-setup__cards");
+    const hidden = await list.evaluate(
+      (node) => node.scrollHeight - node.clientHeight > 1,
+    );
+    if (size.width === 1160) expect(hidden).toBe(true);
+    await expect(list).toHaveCSS(
+      "mask-image",
+      hidden ? /linear-gradient/ : "none",
+    );
+    await list.evaluate((node) => node.scrollTo(0, node.scrollHeight));
+    await expect(list).toHaveCSS("mask-image", "none");
   });
 
 const scrolled = [

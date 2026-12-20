@@ -3,11 +3,15 @@
 mod approve;
 mod daemon;
 mod engine;
+mod handoff;
 mod hook;
+mod install;
 mod join;
 mod link;
+mod local_sessions;
 mod login;
 mod logout;
+mod move_to_global;
 mod native_destination;
 mod native_open;
 mod only_me;
@@ -19,11 +23,14 @@ mod sync;
 
 pub use approve::approve;
 pub use daemon::daemon;
+pub use handoff::{handoff, sessions, HandoffAction};
 pub use hook::hook;
+pub use install::{install, uninstall};
 pub use join::{is_invite, join};
 pub use link::link;
 pub use login::login;
 pub use logout::logout;
+pub use move_to_global::move_to_global;
 pub use only_me::{only_me, OnlyMeAction};
 pub use open::open;
 pub use pull::pull;
@@ -135,7 +142,7 @@ pub fn days_left(expires_at: &str) -> Option<i64> {
 /// Where you sign out a thencee sign-in yourself: the Dashboard for Orka
 /// Cloud, or the server's own page.
 pub fn connections_page(server: &str) -> &'static str {
-    if server == config::DEFAULT_SERVER {
+    if config::is_cloud(server) {
         "Orka Dashboard under Account → Cloud connections"
     } else {
         "your server's connections page"
@@ -164,7 +171,7 @@ pub fn describe_grant(grant: &Value) -> String {
         ));
     }
     if let Some(kinds) = grant["kinds"].as_array() {
-        let names: Vec<&str> = kinds
+        let mut names: Vec<&str> = kinds
             .iter()
             .filter_map(Value::as_str)
             .map(|kind| match kind {
@@ -174,6 +181,15 @@ pub fn describe_grant(grant: &Value) -> String {
                 other => other,
             })
             .collect();
+        if grant["handoffs"] == true {
+            names.push(
+                if grant["createHandoffs"] == true && grant["write"] == true {
+                    "browser handoffs (list, create and revoke)"
+                } else {
+                    "browser handoffs (list)"
+                },
+            );
+        }
         parts.push(match names.as_slice() {
             [] => "no items".to_owned(),
             [one] => (*one).to_owned(),
@@ -239,6 +255,17 @@ impl Signed {
     /// Asks the server for the live grant; fills in the account and grant for
     /// `THENCEE_TOKEN`.
     pub fn refresh(&mut self) -> Result<Value> {
+        let live = self.live_credential()?;
+        if let Some(account) = live["accountId"].as_str() {
+            self.account = Some(account.to_owned());
+        }
+        if !live["grant"].is_null() {
+            self.grant = live["grant"].clone();
+        }
+        Ok(live)
+    }
+
+    fn live_credential(&self) -> Result<Value> {
         let reply = self
             .api
             .send(reqwest::Method::GET, "/v2/cli/credential", None)
@@ -249,14 +276,7 @@ impl Signed {
         if !(200..300).contains(&reply.status) {
             return Err(crate::api::failure(reply.status, &reply.body));
         }
-        let live = reply.body;
-        if let Some(account) = live["accountId"].as_str() {
-            self.account = Some(account.to_owned());
-        }
-        if !live["grant"].is_null() {
-            self.grant = live["grant"].clone();
-        }
-        Ok(live)
+        Ok(reply.body)
     }
 
     pub(super) fn saved_session(&self) -> Option<&config::Session> {
@@ -349,6 +369,20 @@ pub fn project_summary(project: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn orka_cloud_sign_ins_are_signed_out_in_the_dashboard() {
+        for server in [config::DEFAULT_SERVER, "https://api.tryorka.ai"] {
+            assert_eq!(
+                connections_page(server),
+                "Orka Dashboard under Account → Cloud connections"
+            );
+        }
+        assert_eq!(
+            connections_page("https://self-hosted.example"),
+            "your server's connections page"
+        );
+    }
 
     #[test]
     fn grants_are_described() {

@@ -130,6 +130,7 @@ const resource = {
   projectId: "project",
   sourceId: "source",
   kind: "skill",
+  canMoveToGlobal: true,
   revision: 3,
 } as unknown as ProjectResource;
 
@@ -289,6 +290,7 @@ test("a shared skill keeps everyday actions and deletion at the top level", asyn
       .map((item) => item.textContent),
   ).toEqual([
     "Export ZIP…",
+    "Move to global…",
     "Show in Finder",
     "Copy local path",
     "Review local update…",

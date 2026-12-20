@@ -34,6 +34,8 @@ The [product event catalogue](../apps/mac/src-tauri/src/product-events.txt) list
 
 Signed-in events share a stable HMAC of the account ID across desktop, dashboard and API. The managed API may update the PostHog person profile with the account's GoTrue-confirmed email. Anonymous authentication lifecycle events use independent random IDs, disable person profiles and omit email. Update or recovery outcomes require a matching local account scope and a compatible app to reopen within one day. Managed capture is best effort and bounded by account and service budgets. Self-hosted servers keep capture disabled.
 
+**Cloud setup with analytics enabled.** On a new Mac setup, the desktop can send an anonymous Cloud setup event after someone explicitly turns on **Share usage analytics** in Settings. It uses the existing `hosting_selected:cloud` lifecycle event on Cloud event set 6 or later. The desktop sends it without an account ID or authorization header. First launch and sign-in do not send this event. A successful API response records completion in the local default profile. This is a best-effort count of explicit analytics enables after Cloud setup.
+
 ## Trust boundaries
 
 - Desktop session credentials live in macOS Keychain. Account caches and native project content remain sensitive local data.

@@ -1,7 +1,6 @@
 name: Checks
 on:
   pull_request:
-    types: [opened, reopened, synchronize, edited]
   merge_group:
   push:
     branches: [main]
@@ -51,60 +50,6 @@ jobs:
       - uses: ./.github/actions/budget
         with:
           seconds: 720
-  pull-request-description:
-    name: Pull request description
-    if: ${{ github.event_name == 'pull_request' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          filter: blob:none
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Require a design tier when the renderer changes
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          # The pull request's own head, not the merge commit checked out: the
-          # event's base can lag behind the base branch, and the merge commit
-          # then brings in renderer changes the base branch gained since.
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          BODY: ${{ github.event.pull_request.body }}
-        run: |
-          # Rename detection would fetch file contents the partial clone left out.
-          changed=$(git diff --no-renames --name-only "$BASE"..."$HEAD_SHA" -- apps/mac/src)
-          if [[ -z "$changed" ]]; then
-            exit 0
-          fi
-          if ! awk '
-            { sub(/\r$/, "") }
-            match($0, /^ *(~~~+|```+)/) && substr($0, 1, 4) != "    " {
-              marker = substr($0, 1, RLENGTH)
-              sub(/^ +/, "", marker)
-              if (fence == "") {
-                fence = substr(marker, 1, 1)
-                width = length(marker)
-                next
-              }
-              if (substr(marker, 1, 1) == fence && length(marker) >= width &&
-                  substr($0, RLENGTH + 1) ~ /^[[:space:]]*$/) {
-                fence = ""
-                next
-              }
-            }
-            fence == "" && /^Design tier:/ {
-              fields++
-              if (/^Design tier: [ABC]([[:space:]]+<!--.*-->)?[[:space:]]*$/)
-                valid++
-            }
-            END { exit !(fields == 1 && valid == 1) }
-          ' <<< "$BODY"; then
-            echo "::error::Renderer files changed. Set exactly one Design tier field to A, B, or C in the pull request description."
-            exit 1
-          fi
-      - uses: ./.github/actions/budget
-        with:
-          seconds: 60
   frontend-quality:
     name: Frontend validation
     runs-on: ubuntu-24.04
@@ -164,7 +109,7 @@ jobs:
           key: ui-map-${{ github.sha }}
           restore-keys: ui-map-
           path: artifacts/ui-map.json
-      - name: Stage one map for all six shards
+      - name: Stage one map for every shard
         run: |
           input="$RUNNER_TEMP/ui-shard-input"
           map=artifacts/ui-map.json
@@ -188,7 +133,7 @@ jobs:
           retention-days: 3
           if-no-files-found: error
   frontend-ui-1:
-    name: Frontend Chromium (1/6)
+    name: Frontend Chromium (1/8)
     needs: frontend-ui-input
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -223,7 +168,7 @@ jobs:
             git fetch --no-tags --filter=blob:none --depth=1 origin "$(jq -r .commit "$map")"
           fi
           mkdir -p artifacts/ui-plan
-          bun scripts/ui-plan.ts --shards 6 --shard "$SHARD" --map "$map" $changed --out "$RUNNER_TEMP/tests.txt" --summary artifacts/ui-plan/plan.json
+          bun scripts/ui-plan.ts --shards 8 --shard "$SHARD" --map "$map" $changed --out "$RUNNER_TEMP/tests.txt" --summary artifacts/ui-plan/plan.json
           echo "tests=$(grep -c . "$RUNNER_TEMP/tests.txt")" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/playwright
         if: steps.plan.outputs.tests != '0'
@@ -268,7 +213,7 @@ jobs:
         with:
           seconds: ${{ github.ref == 'refs/heads/main' && 1080 || 720 }}
   frontend-ui-2:
-    name: Frontend Chromium (2/6)
+    name: Frontend Chromium (2/8)
     needs: frontend-ui-input
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -276,7 +221,7 @@ jobs:
       SHARD: 2
     steps: *chromium-steps
   frontend-ui-3:
-    name: Frontend Chromium (3/6)
+    name: Frontend Chromium (3/8)
     needs: frontend-ui-input
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -284,7 +229,7 @@ jobs:
       SHARD: 3
     steps: *chromium-steps
   frontend-ui-4:
-    name: Frontend Chromium (4/6)
+    name: Frontend Chromium (4/8)
     needs: frontend-ui-input
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -292,7 +237,7 @@ jobs:
       SHARD: 4
     steps: *chromium-steps
   frontend-ui-5:
-    name: Frontend Chromium (5/6)
+    name: Frontend Chromium (5/8)
     needs: frontend-ui-input
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -300,17 +245,32 @@ jobs:
       SHARD: 5
     steps: *chromium-steps
   frontend-ui-6:
-    name: Frontend Chromium (6/6)
+    name: Frontend Chromium (6/8)
     needs: frontend-ui-input
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
       SHARD: 6
     steps: *chromium-steps
+  frontend-ui-7:
+    name: Frontend Chromium (7/8)
+    needs: frontend-ui-input
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      SHARD: 7
+    steps: *chromium-steps
+  frontend-ui-8:
+    name: Frontend Chromium (8/8)
+    needs: frontend-ui-input
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      SHARD: 8
+    steps: *chromium-steps
   frontend:
     # Require each shard directly because a matrix result can hide a runner cancellation.
     needs:
-      - pull-request-description
       - frontend-quality
       - frontend-webkit
       - frontend-ui-1
@@ -319,21 +279,16 @@ jobs:
       - frontend-ui-4
       - frontend-ui-5
       - frontend-ui-6
+      - frontend-ui-7
+      - frontend-ui-8
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
-      - name: Require the design tier check, frontend validation, WebKit, and every Chromium shard
+      - name: Require frontend validation, WebKit, and every Chromium shard
         env:
-          EVENT: ${{ github.event_name }}
           NEEDS: ${{ toJSON(needs) }}
-        run: |
-          jq -e --arg event "$EVENT" '
-            ."pull-request-description".result ==
-              (if $event == "pull_request" then "success" else "skipped" end)
-            and
-              (del(."pull-request-description") | length == 8 and all(.[]; .result == "success"))
-          ' <<< "$NEEDS"
+        run: jq -e 'length == 10 and all(.[]; .result == "success")' <<< "$NEEDS"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: blob:none
@@ -345,7 +300,7 @@ jobs:
           pattern: ui-plan-*
           path: ${{ runner.temp }}/ui-plan
       - name: Prove the shards together ran every planned test
-        run: bun scripts/ui-plan.ts --shards 6 --verify "$RUNNER_TEMP/ui-plan"
+        run: bun scripts/ui-plan.ts --shards 8 --verify "$RUNNER_TEMP/ui-plan"
   ui-map:
     name: Record which tests run which code
     # A manual run on main exercises the same coverage checks as a push.
@@ -358,6 +313,8 @@ jobs:
         frontend-ui-4,
         frontend-ui-5,
         frontend-ui-6,
+        frontend-ui-7,
+        frontend-ui-8,
       ]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -437,23 +394,48 @@ jobs:
             ~/.cargo/git/db/
             apps/mac/src-tauri/target/
       # Recovery builds in a temporary directory and the license check reads
-      # dependency metadata. Native Rust fixtures still run serially, on one
-      # core. Beside them, on one more core at a lower priority, Clippy checks
-      # thencee's engine companion, which the CLI release builds without the
-      # desktop feature, in its own target directory.
+      # dependency metadata. Native Rust fixtures share process-wide
+      # environment variables, so each test process runs them one at a time.
+      # Many of the slowest wait out timeouts, so two processes split the
+      # tests, each on one core: one runs the modules in `slow`, about half
+      # the time, and the other skips them. A Cargo runner splits the desktop
+      # test binary after one build. The CLI engine check uses its own target
+      # directory and runs at a lower priority.
       - name: Run macOS Rust, recovery, and license checks
         id: native-checks
         shell: bash
         run: |
+          native_runner="$RUNNER_TEMP/run-desktop-tests"
+          cat > "$native_runner" <<'SH'
+          #!/bin/bash
+          set -eu
+          case "$1" in
+            */portable_workspace_mac-*) ;;
+            *) exec "$@" ;;
+          esac
+          slow=(tests::agent_session_sharing_tests:: tests::selective_sharing_tests:: headless_sync:: tests::handoff_tests:: sync_heartbeat::)
+          skip=()
+          for module in "${slow[@]}"; do skip+=(--skip "$module"); done
+          "$@" "${slow[@]}" > "$RUNNER_TEMP/slow-tests.log" 2>&1 &
+          slow_pid=$!
+          status=0
+          "$@" "${skip[@]}" || status=1
+          wait "$slow_pid" || status=1
+          cat "$RUNNER_TEMP/slow-tests.log"
+          exit "$status"
+          SH
+          chmod +x "$native_runner"
           (
             cd apps/mac/src-tauri
             cargo fmt --all --check || exit 1
             CARGO_TARGET_DIR=target/engine nice cargo clippy --locked --no-default-features -j 1 -- -D warnings \
               > "$RUNNER_TEMP/engine-clippy.log" 2>&1 &
             engine_pid=$!
+            target=$(rustc -vV | sed -n 's/^host: //p')
             status=0
-            cargo test --workspace --locked -- --test-threads=1 &&
-              cargo clippy --workspace --locked --all-targets -- -D warnings || status=1
+            cargo --config "target.$target.runner = '$native_runner'" \
+              test --workspace --locked -- --test-threads=1 || status=1
+            [ "$status" = 0 ] && cargo clippy --workspace --locked --all-targets -- -D warnings || status=1
             wait "$engine_pid" || status=1
             cat "$RUNNER_TEMP/engine-clippy.log"
             exit "$status"
@@ -478,10 +460,20 @@ jobs:
       - name: Test the plugin package and macOS resolver
         run: bun test --isolate=modules ./tests/plugin-package.test.ts ./tests/plugin-resolver.test.ts
       - run: bun run package:local
-      - run: scripts/test-installer.sh artifacts/Portable-Workspace-local.dmg
-      - run: bun run test:plugin-native
-      - name: Test profiles with the packaged debug binary
-        run: bun scripts/profile-e2e.ts
+      - run: scripts/test-installer.sh artifacts/Thencee-local.dmg
+      - name: Verify branding at both the new bundle path and the legacy update path
+        run: |
+          app=apps/mac/src-tauri/target/debug/bundle/macos/Thencee.app
+          fixture=$(mktemp -d)
+          scripts/archive-desktop-update.sh "$app" "$fixture/Orka-update.zip"
+          ditto -x -k "$fixture/Orka-update.zip" "$fixture/upgrade"
+          codesign --verify --deep --strict "$fixture/upgrade/Orka.app"
+          xcrun swift tests/macos/branding.swift "$app" "$fixture/upgrade/Orka.app"
+      - name: Test local MCP and existing callback scheme from the packaged app
+        run: |
+          binary=apps/mac/src-tauri/target/debug/bundle/macos/Thencee.app/Contents/MacOS/portable-workspace-mac
+          bun run test:plugin-native --binary "$binary"
+          bun scripts/profile-e2e.ts "$binary"
       - run: bun run test:repository-access
       - run: bun run test:source-pin
       # Seed even when a budget or packaging step failed, so that one slow
