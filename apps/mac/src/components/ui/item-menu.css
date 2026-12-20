@@ -168,6 +168,7 @@
 
 .artifact-link-address button {
   flex-shrink: 0;
+  margin-bottom: calc((var(--field-md-height) - var(--button-md-height)) / 2);
 }
 
 .artifact-link-dialog p[role="alert"] {
