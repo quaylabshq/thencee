@@ -115,6 +115,14 @@ const samples: {
     allowed: 'export const shared = <Button variant="primary" />;\n',
   },
   {
+    check: "ghost-icon",
+    file: "apps/mac/src/components/sample/sample.tsx",
+    violation:
+      'export const back = <Button variant="tertiary"><Icon icon={ArrowLeftIcon} /> Back</Button>;\n',
+    allowed:
+      'export const plain = <Button variant="tertiary">Back</Button>;\nexport const close = <Button variant="tertiary" aria-label="Close"><Icon icon={XIcon} /></Button>;\nexport const filled = <Button variant="secondary"><Icon icon={PlusIcon} /> Add</Button>;\n',
+  },
+  {
     check: "inline-style",
     file: "apps/mac/src/components/sample/sample.tsx",
     violation: "export const inline = <div style={{ width: 1 }} />;\n",

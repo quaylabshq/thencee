@@ -142,6 +142,79 @@ function iconImports(text: string) {
   }).length;
 }
 
+const openingTag = /<([A-Za-z][\w.]*)/g;
+const ghostVariant = /\bvariant="(?:ghost|tertiary)"/;
+const ghostClass = /\bth-button--ghost\b/;
+const iconOnlyClass = /\bth-button--icon\b/;
+const lucideImport = /import\s*\{([^}]*)\}\s*from\s*["']lucide-react["']/g;
+const iconMark = "\0";
+
+/** The index after the `>` that closes the tag opening at `start`, past any braces and strings in its attributes. */
+function tagEnd(text: string, start: number) {
+  let depth = 0;
+  for (let at = start; at < text.length; at++) {
+    const char = text[at];
+    if (char === '"' || char === "'" || char === "`") {
+      at = text.indexOf(char, at + 1);
+      if (at < 0) break;
+    } else if (char === "{") depth++;
+    else if (char === "}") depth--;
+    else if (char === ">" && depth === 0) return at + 1;
+  }
+  return text.length;
+}
+
+/** Ghost buttons, called tertiary in the app's Button, that hold both a label and an icon. */
+function labeledGhostIcons(text: string) {
+  const lucide = new Set(
+    [...text.matchAll(lucideImport)].flatMap(([, names]) =>
+      names.split(",").map((name) =>
+        name
+          .trim()
+          .split(/\s+as\s+/)
+          .pop(),
+      ),
+    ),
+  );
+  const isIcon = (name: string) =>
+    name === "svg" || /Icon$/.test(name) || lucide.has(name);
+  let found = 0;
+  for (const { 1: name, index } of text.matchAll(openingTag)) {
+    const end = tagEnd(text, index);
+    const tag = text.slice(index, end);
+    const ghost =
+      name === "Button"
+        ? ghostVariant.test(tag)
+        : ghostClass.test(tag) && !iconOnlyClass.test(tag);
+    const close = text.indexOf(`</${name}>`, end);
+    if (!ghost || tag.endsWith("/>") || close < 0) continue;
+
+    let children = "";
+    let from = end;
+    const inner = new RegExp(`</?(${openingTag.source.slice(2)}`, "g");
+    inner.lastIndex = end;
+    for (let match; (match = inner.exec(text)) && match.index < close;) {
+      children += text.slice(from, match.index);
+      if (isIcon(match[1])) children += iconMark;
+      from = inner.lastIndex = tagEnd(text, match.index);
+    }
+    children += text.slice(from, close);
+
+    let depth = 0;
+    let label = false;
+    let expression = "";
+    for (const char of children) {
+      if (char === "{" && depth++ === 0) expression = "";
+      else if (char === "}" && --depth === 0)
+        label ||= expression.trim() !== "" && !expression.includes(iconMark);
+      else if (depth) expression += char;
+      else label ||= char !== iconMark && char.trim() !== "";
+    }
+    if (label && children.includes(iconMark)) found++;
+  }
+  return found;
+}
+
 const css = (file: string) => file.endsWith(".css");
 const tsx = (file: string) => file.endsWith(".tsx");
 const occurrences = (pattern: RegExp) => (text: string) =>
@@ -188,6 +261,12 @@ const checks: Check[] = [
       (file) => tsx(file) && !file.startsWith(`${source}/components/ui/`),
       occurrences(/<button\b/g),
     ),
+  },
+  {
+    id: "ghost-icon",
+    description:
+      "A ghost or tertiary button with a label takes no icon. Drop the icon, or make it secondary. Icon-only ghost buttons are fine.",
+    count: perFile(tsx, labeledGhostIcons),
   },
   {
     id: "inline-style",
