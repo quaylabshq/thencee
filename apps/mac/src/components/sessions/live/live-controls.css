@@ -19,7 +19,9 @@
   flex-shrink: 0;
   container-type: inline-size;
 }
-.session-dock :is(.session-line, .session-editor) button {
+.session-dock
+  :is(.session-line, .session-editor)
+  button:where(:not(.ui-button)) {
   font: inherit;
   letter-spacing: inherit;
   background: none;
@@ -35,11 +37,13 @@
   padding: 0 6px;
   text-align: left;
 }
-.session-dock :is(.session-line, .session-editor) button:hover:enabled {
+.session-dock
+  :is(.session-line, .session-editor)
+  button:where(:not(.ui-button)):hover:enabled {
   background: var(--state-hover);
   color: var(--text-primary);
 }
-.session-dock button:disabled {
+.session-dock button:where(:not(.ui-button)):disabled {
   cursor: default;
   opacity: var(--opacity-disabled);
 }
@@ -240,18 +244,9 @@
   color: var(--text-primary);
   font-weight: 460;
 }
-.session-dock .session-buttons .session-send {
-  flex: none;
-  width: 31px;
-  height: 31px;
+.session-buttons .session-send {
+  margin-left: 5px;
   border-radius: var(--radius-full);
-  color: var(--text-on-solid);
-  background: var(--action-solid);
-  margin: 0 0 0 5px;
-  padding: 0;
-}
-.session-dock .session-buttons .session-send:hover:enabled {
-  opacity: var(--opacity-hover);
 }
 .session-chips,
 .session-edit {
@@ -380,7 +375,7 @@
   border: none;
   border-radius: var(--radius-md);
 }
-.session-dock .session-editor .session-pop button {
+.session-dock .session-editor .session-pop button:where(:not(.ui-button)) {
   min-height: 33px;
   justify-content: flex-start;
   gap: 9px;
