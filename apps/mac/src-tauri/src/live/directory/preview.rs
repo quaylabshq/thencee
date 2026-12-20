@@ -77,31 +77,36 @@ pub(super) fn find(
     if !deferred.is_empty() {
         let scope = scope.clone();
         tauri::async_runtime::spawn_blocking(move || {
-            let Ok((db, _)) = scope.open() else { return };
-            for ((tool, id), checkout) in deferred {
-                if let Err(error) = checkout.pin(&db, &tool, &id) {
-                    eprintln!("Cannot save Live worktree assignment: {error}");
-                }
+            if let Err(error) = save_assignments(&scope, &deferred) {
+                eprintln!("Cannot save Live worktree assignments: {error}");
             }
         });
     }
     entries
 }
 
-fn preview(
-    db: &Connection,
-    project: &Value,
-    tool: &str,
-    id: &str,
-    home: &Path,
-    path: &Path,
-) -> Result<(Value, worktrees::SessionCheckout)> {
-    if tool == "codex" {
-        let (root, file) = local_resources::codex_home_location(home, path)?;
-        crate::resource_commands::canonical_path(&root, &file)?;
-    } else {
-        crate::resource_commands::canonical_path(home, path)?;
+fn save_assignments(
+    scope: &Scope,
+    pending: &[(SessionKey, worktrees::SessionCheckout)],
+) -> Result<()> {
+    loop {
+        // Recheck the account and project after each busy timeout.
+        let (mut db, _) = scope.open()?;
+        let writer = match db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate) {
+            Ok(writer) => writer,
+            Err(e) if e.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy) => continue,
+            Err(e) => return Err(e.to_string()),
+        };
+        for ((tool, id), checkout) in pending {
+            checkout.pin(&writer, tool, id)?;
+        }
+        return writer.commit().map_err(|e| e.to_string());
     }
+}
+
+// Newly discovered files and appends to a partial first record must have
+// the same attribution limits, including the fallback for large headers.
+pub(super) fn records(tool: &str, path: &Path) -> Result<Vec<Value>> {
     let stamp = FileStamp::of(path).ok_or("Session unavailable.")?;
     let records = if path.extension().is_some_and(|s| s == "zst") {
         native::complete_records(&history::read_session(path)?)?
@@ -120,6 +125,24 @@ fn preview(
     if FileStamp::of(path).as_ref() != Some(&stamp) {
         return Err("Session changed during discovery.".into());
     }
+    Ok(records)
+}
+
+fn preview(
+    db: &Connection,
+    project: &Value,
+    tool: &str,
+    id: &str,
+    home: &Path,
+    path: &Path,
+) -> Result<(Value, worktrees::SessionCheckout)> {
+    if tool == "codex" {
+        let (root, file) = local_resources::codex_home_location(home, path)?;
+        crate::resource_commands::canonical_path(&root, &file)?;
+    } else {
+        crate::resource_commands::canonical_path(home, path)?;
+    }
+    let records = records(tool, path)?;
     let (actual, cwd, title) = native::session_info(tool, &records)?;
     if actual != id || tool == "codex" && !history::eligible_codex_session(db, id, &records)? {
         return Err("Session identity changed.".into());

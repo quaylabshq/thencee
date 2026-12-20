@@ -374,10 +374,12 @@ fn relevant_append(db: &Connection, project: &Value, job: &Job) -> Result<bool> 
         if !state(job).missing.contains(&key) {
             continue;
         }
-        let Some((id, cwd)) = crate::history::session_route_prefix(&path, &key.0) else {
+        let Ok((id, cwd, _)) = preview::records(&key.0, &path)
+            .and_then(|records| native::session_info(&key.0, &records))
+        else {
             continue;
         };
-        if id.as_deref() != Some(key.1.as_str()) {
+        if id != key.1 {
             continue;
         }
         if preview::source(db, project, &key.0, &key.1, &cwd)?.is_some() {
@@ -830,21 +832,30 @@ mod tests {
         let home = native::codex_home()?.join("sessions");
         std::fs::create_dir_all(&home).unwrap();
         let path = home.join(format!("rollout-{id}.jsonl"));
-        std::fs::write(
-            &path,
-            native::encode(&[
-                json!({"type":"session_meta","payload":{"id":id,"cwd":tree,"source":"cli",
+        let bytes = native::encode(&[
+            json!({"type":"session_meta","payload":{"id":id,"cwd":tree,"source":"cli",
                 "instructions":"x".repeat(crate::history::MAX_ATTRIBUTION_PREFIX as usize)}}),
-            ]),
-        )
-        .unwrap();
-
+        ]);
+        let (partial, rest) = bytes.split_at(bytes.len() - 10);
+        std::fs::write(&path, partial).unwrap();
         let job = directory(&scope);
         let _guard = projects::lock()?;
         let writer =
             rusqlite::Transaction::new_unchecked(&db, rusqlite::TransactionBehavior::Immediate)
                 .unwrap();
         refresh(&scope, &job, Change::default())?;
+        assert!(state(&job).previews.is_empty());
+        use std::io::Write;
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap()
+            .write_all(rest)
+            .unwrap();
+        state(&job).busy = true;
+        appended(&scope, &[path]);
+        let change = state(&job).pending.take().unwrap();
+        refresh(&scope, &job, change)?;
         assert_eq!(state(&job).previews.len(), 1);
         drop(writer);
         let start = std::time::Instant::now();
