@@ -1,5 +1,14 @@
 # Release notes
 
+## 0.3.61
+
+- A fresher look across the app. Sidebar items, buttons, switches and dialogs
+  follow the new design. Buttons are slightly smaller.
+- Dialogs share one frame and say less. Each keeps only what you need to
+  decide, such as what is lost or who can see it.
+- The Invite dialog is narrower. Errors and “Invite sent” appear beside the
+  action instead of pushing the form around.
+
 ## 0.3.60
 
 - Sync automatically retries skills and memories blocked by a removed skill
