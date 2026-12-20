@@ -178,7 +178,7 @@ function labeledGhostIcons(text: string) {
     ),
   );
   const isIcon = (name: string) =>
-    name === "svg" || /Icon$/.test(name) || lucide.has(name);
+    name === "svg" || name.endsWith("Icon") || lucide.has(name);
   let found = 0;
   for (const { 1: name, index } of text.matchAll(openingTag)) {
     const end = tagEnd(text, index);
