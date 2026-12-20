@@ -513,7 +513,6 @@ export function SettingsMembers({
         <ProjectInviteDialog
           title="Invite teammate"
           projectId={projectId}
-          projectName={project.name}
           knowledgeRoles={Boolean(
             query.data?.knowledgeRoles ?? project.knowledgeRoles,
           )}

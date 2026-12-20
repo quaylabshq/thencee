@@ -154,3 +154,7 @@
   overflow: auto;
   overflow-wrap: anywhere;
 }
+
+.ui-modal .ui-field[data-readonly] .ui-field__control {
+  background: var(--surface-tertiary);
+}

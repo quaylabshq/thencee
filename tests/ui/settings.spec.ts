@@ -2409,7 +2409,9 @@ test("failed email invite preserves the address and offers an invite link", asyn
   });
   await dialog.getByLabel("Email address").fill("teammate@example.com");
   await button(dialog, "Send invite").click();
-  await expect(dialog.getByRole("alert")).toContainText("could not be sent");
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "Couldn’t send. Try again.",
+  );
   await expect(dialog.getByLabel("Email address")).toHaveValue(
     "teammate@example.com",
   );

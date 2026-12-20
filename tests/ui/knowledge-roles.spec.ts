@@ -1086,7 +1086,7 @@ test("a converted project still asks for a role when invite options can’t load
   await button(settings, "Invite teammate").click();
   const dialog = page.getByRole("dialog", { name: "Invite teammate" });
   await expect(dialog.getByRole("alert")).toHaveText(
-    "Couldn’t check email delivery. You can still create an invite link.",
+    "Couldn’t check email. Use a link.",
   );
   await expect(button(dialog, "Copy invite link")).toBeDisabled();
   await choose(dialog, "Role", "Contributor: can publish to the team");
@@ -1112,7 +1112,7 @@ test("an open invite asks for a role once the project converts", async ({
   await button(settings, "Invite teammate").click();
   const dialog = page.getByRole("dialog", { name: "Invite teammate" });
   await expect(dialog.getByRole("alert")).toHaveText(
-    "Couldn’t check email delivery. You can still create an invite link.",
+    "Couldn’t check email. Use a link.",
   );
   const role = dialog.getByRole("combobox", { name: "Role", exact: true });
   await expect(role).toHaveCount(0);
