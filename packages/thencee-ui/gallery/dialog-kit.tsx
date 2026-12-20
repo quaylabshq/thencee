@@ -1,18 +1,23 @@
 // Markup helpers for the Dialogs section. Each renders package classes only, so a frame proves the package
 // alone can build the dialog.
 import { Check, ChevronDown, CircleAlert, LoaderCircle, X } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type ComponentType,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 
 export type Mode =
   "default" | "error" | "loading" | "long" | "done" | "options";
-export type Size = "sm" | "md" | "lg";
-export type Status = { kind: "error" | "busy"; text: string } | null;
+type Icon = ComponentType<{ "aria-hidden": "true" }>;
 
 /** A path or URL split so its last segment, with the slash before it, stays visible. */
 export function Path({ value, invalid }: { value: string; invalid?: boolean }) {
   const cut = value.replace(/\/+$/, "").lastIndexOf("/");
-  const head = cut > 0 ? value.slice(0, cut) : "";
-  const tail = cut > 0 ? value.slice(cut) : value;
   return (
     <span
       className="th-path"
@@ -20,9 +25,9 @@ export function Path({ value, invalid }: { value: string; invalid?: boolean }) {
       aria-invalid={invalid || undefined}
       data-one-line
     >
-      {head && <span className="th-path__head">{head}</span>}
+      {cut > 0 && <span className="th-path__head">{value.slice(0, cut)}</span>}
       <span className="th-path__tail">
-        <bdi>{tail}</bdi>
+        <bdi>{cut > 0 ? value.slice(cut) : value}</bdi>
       </span>
     </span>
   );
@@ -43,24 +48,18 @@ export function Button({
   size,
   busy,
   disabled,
-  label,
 }: {
   children: ReactNode;
-  variant?: "primary" | "danger" | "ghost";
+  variant?: "primary";
   size?: "sm";
   busy?: boolean;
   disabled?: boolean;
-  label?: string;
 }) {
-  const classes = ["th-button"];
-  if (variant) classes.push(`th-button--${variant}`);
-  if (size) classes.push(`th-button--${size}`);
   return (
     <button
       type="button"
-      className={classes.join(" ")}
+      className={`th-button${variant ? ` th-button--${variant}` : ""}${size ? ` th-button--${size}` : ""}`}
       aria-busy={busy || undefined}
-      aria-label={label}
       disabled={disabled}
     >
       <span className="th-button__content">{children}</span>
@@ -71,75 +70,89 @@ export function Button({
   );
 }
 
-/** The reserved line: empty, an error, or what is in progress. */
-export function StatusLine({ status }: { status: Status }) {
-  if (!status) return <p className="th-dialog__status" role="status" />;
-  if (status.kind === "error")
-    return (
-      <p key="error" className="th-dialog__status" role="alert">
-        <CircleAlert aria-hidden="true" />
-        <span className="th-dialog__status-text" title={status.text}>
-          {status.text}
-        </span>
-      </p>
-    );
+/** One fact in a th-dl: a muted term and its value. */
+export function Fact({
+  term,
+  children,
+}: {
+  term: string;
+  children: ReactNode;
+}) {
   return (
-    <p className="th-dialog__status" role="status">
-      <span className="th-dialog__status-text">{status.text}</span>
-    </p>
+    <div>
+      <dt className="th-dl__term">{term}</dt>
+      <dd className="th-dl__value">{children}</dd>
+    </div>
   );
 }
 
-export function Subject({
-  icon,
-  name,
-  meta,
-}: {
-  icon: ReactNode;
-  name: string;
-  meta?: string;
-}) {
+/** A labeled text input, with an icon slot and a message when it needs them. */
+export function Field({
+  label,
+  icon: Glyph,
+  message,
+  ...input
+}: { label: string; icon?: Icon; message?: string } & ComponentProps<"input">) {
+  const id = useId();
   return (
-    <div className="th-dialog__subject" data-one-line>
-      {icon}
-      <span className="th-dialog__subject-name" title={name}>
-        {name}
-      </span>
-      {meta && (
-        <span className="th-dialog__subject-meta" title={meta}>
-          {meta}
+    <div className="th-field">
+      <label className="th-field__label" htmlFor={id}>
+        {label}
+      </label>
+      {Glyph ? (
+        <span className="th-input">
+          <Glyph aria-hidden="true" />
+          <input id={id} className="th-input__control" {...input} />
+        </span>
+      ) : (
+        <input id={id} className="th-input" {...input} />
+      )}
+      {message && (
+        <span className="th-field__message" data-one-line>
+          {message}
         </span>
       )}
     </div>
   );
 }
 
+/** The whole dialog. The mode picks the status: nothing, the error, or what is in progress. */
 export function Dialog({
-  id,
-  size = "md",
+  mode,
+  small,
   title,
+  icon: Glyph,
   subject,
+  meta,
   description,
   children,
-  status,
-  actions,
+  error,
+  progress,
+  secondary,
+  primary,
 }: {
-  id: string;
-  size?: Size;
+  mode: Mode;
+  small?: boolean;
   title: string;
-  subject?: ReactNode;
+  icon?: Icon;
+  subject?: string;
+  meta?: string;
   description?: string;
   children?: ReactNode;
-  status: Status;
-  actions: ReactNode;
+  error: string;
+  progress: string;
+  secondary?: string;
+  primary: ReactNode;
 }) {
+  const id = useId();
+  const busy = mode === "loading";
   return (
     <div
-      className={`th-dialog${size === "md" ? "" : ` th-dialog--${size}`}`}
+      className={small ? "th-dialog th-dialog--sm" : "th-dialog"}
       role="dialog"
       aria-modal="true"
       aria-labelledby={id}
-      aria-busy={status?.kind === "busy" || undefined}
+      aria-busy={busy || undefined}
     >
       <div className="th-dialog__header">
         <div className="th-dialog__titlebar">
@@ -150,7 +163,7 @@ export function Dialog({
             type="button"
             className="th-button th-button--ghost th-button--sm th-button--icon th-dialog__close"
             aria-label="Cancel"
-            disabled={status?.kind === "busy"}
+            disabled={busy}
           >
             <X aria-hidden="true" />
           </button>
@@ -160,7 +173,19 @@ export function Dialog({
         <div className="th-dialog__body">
           {(subject || description) && (
             <div className="th-dialog__intro">
-              {subject}
+              {subject && (
+                <div className="th-dialog__subject" data-one-line>
+                  {Glyph && <Glyph aria-hidden="true" />}
+                  <span className="th-dialog__subject-name" title={subject}>
+                    {subject}
+                  </span>
+                  {meta && (
+                    <span className="th-dialog__subject-meta" title={meta}>
+                      {meta}
+                    </span>
+                  )}
+                </div>
+              )}
               {description && (
                 <p className="th-dialog__description">{description}</p>
               )}
@@ -170,12 +195,30 @@ export function Dialog({
         </div>
       )}
       <div className="th-dialog__footer">
-        <StatusLine status={status} />
-        <div className="th-dialog__actions">{actions}</div>
+        {mode === "error" ? (
+          <p key="error" className="th-dialog__status" role="alert">
+            <CircleAlert aria-hidden="true" />
+            <span className="th-dialog__status-text" title={error}>
+              {error}
+            </span>
+          </p>
+        ) : (
+          <p className="th-dialog__status" role="status">
+            {busy && <span className="th-dialog__status-text">{progress}</span>}
+          </p>
+        )}
+        <div className="th-dialog__actions">
+          {secondary && <Button disabled={busy}>{secondary}</Button>}
+          <Button variant="primary" busy={busy}>
+            {primary}
+          </Button>
+        </div>
       </div>
     </div>
   );
 }
+
+type Option = { title: string; hint?: ReactNode; checked?: boolean };
 
 /** A labeled radio or checkbox option with a one-line hint. */
 export function Choice({
@@ -184,44 +227,26 @@ export function Choice({
   hint,
   checked,
   type = "radio",
-  disabled,
-  wrap,
-  end,
   force,
-}: {
-  name: string;
-  title: string;
-  hint?: ReactNode;
-  checked?: boolean;
-  type?: "radio" | "checkbox";
-  disabled?: boolean;
-  wrap?: boolean;
-  end?: ReactNode;
-  force?: string;
-}) {
+}: Option & { name: string; type?: "radio" | "checkbox"; force?: string }) {
   return (
-    <label
-      className={`th-choice__item${wrap ? " th-choice__item--wrap" : ""}`}
-      data-force={force}
-    >
+    <label className="th-choice__item" data-force={force}>
       <input
         className="th-choice__input"
         type={type}
         name={name}
         defaultChecked={checked}
-        disabled={disabled}
       />
       <span className="th-choice__text">
         <span className="th-choice__title" title={title} data-one-line>
           {title}
         </span>
         {hint && (
-          <span className="th-choice__hint" data-one-line={!wrap || undefined}>
+          <span className="th-choice__hint" data-one-line>
             {hint}
           </span>
         )}
       </span>
-      {end && <span className="th-choice__end">{end}</span>}
     </label>
   );
 }
@@ -234,7 +259,7 @@ export function Setting({
   disabled,
 }: {
   title: string;
-  hint?: string;
+  hint: string;
   on?: boolean;
   disabled?: boolean;
 }) {
@@ -260,26 +285,23 @@ export function Setting({
   );
 }
 
-/** A labeled group of choices. Every frame gets its own radio name, so frames never share a selection. */
-export function ChoiceGroup({
+/** A labeled group: its legend, then a list of choices, or whatever else the group holds. */
+export function Group({
   legend,
   meta,
-  type = "radio",
+  type,
   disabled,
   scroll,
   options,
+  children,
 }: {
   legend: ReactNode;
-  meta?: ReactNode;
+  meta?: string;
   type?: "radio" | "checkbox";
   disabled?: boolean;
   scroll?: boolean;
-  options: readonly {
-    title: string;
-    hint?: ReactNode;
-    checked?: boolean;
-    end?: ReactNode;
-  }[];
+  options?: readonly Option[];
+  children?: ReactNode;
 }) {
   const name = useId();
   return (
@@ -288,17 +310,16 @@ export function ChoiceGroup({
         {legend}
         {meta && <span className="th-choice__legend-meta">{meta}</span>}
       </legend>
-      <div
-        className={
-          scroll
-            ? "th-choice__options th-choice__options--scroll"
-            : "th-choice__options"
-        }
-      >
-        {options.map((option) => (
-          <Choice key={option.title} name={name} type={type} {...option} />
-        ))}
-      </div>
+      {options && (
+        <div
+          className={`th-choice__options${scroll ? " th-choice__options--scroll" : ""}`}
+        >
+          {options.map((option) => (
+            <Choice key={option.title} name={name} type={type} {...option} />
+          ))}
+        </div>
+      )}
+      {children}
     </fieldset>
   );
 }
@@ -309,58 +330,48 @@ export function Select({
   options,
   initial,
   disabled,
-  fit,
 }: {
   label: string;
   options: readonly string[];
   initial: string;
   disabled?: boolean;
-  fit?: boolean;
 }) {
   const [value, setValue] = useState(initial);
   const [open, setOpen] = useState(false);
-  const [box, setBox] = useState({ top: 0, left: 0, right: 0, width: 0 });
+  const [box, setBox] = useState({ top: 0, right: 0, minWidth: 0 });
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!open) return;
-    const rect = trigger.current?.getBoundingClientRect();
-    if (rect)
-      setBox({
-        top: rect.bottom + 4,
-        left: rect.left,
-        right:
-          (trigger.current?.ownerDocument.documentElement.clientWidth ?? 0) -
-          rect.right,
-        width: rect.width,
-      });
-    const selected = menu.current?.querySelector<HTMLElement>(
-      '[aria-selected="true"]',
-    );
-    selected?.focus();
+    const button = trigger.current;
+    if (!open || !button) return;
+    const page = button.ownerDocument;
+    const rect = button.getBoundingClientRect();
+    setBox({
+      top: rect.bottom + 4,
+      right: page.documentElement.clientWidth - rect.right,
+      minWidth: rect.width,
+    });
+    menu.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
     const close = (event: PointerEvent) => {
       const target = event.target as Node;
-      if (menu.current?.contains(target) || trigger.current?.contains(target))
-        return;
-      setOpen(false);
+      if (!menu.current?.contains(target) && !button.contains(target))
+        setOpen(false);
     };
-    const page = trigger.current?.ownerDocument;
-    page?.addEventListener("pointerdown", close);
-    return () => page?.removeEventListener("pointerdown", close);
+    page.addEventListener("pointerdown", close);
+    return () => page.removeEventListener("pointerdown", close);
   }, [open]);
 
-  const pick = (option: string) => {
-    setValue(option);
+  const close = (picked = value) => {
+    setValue(picked);
     setOpen(false);
     trigger.current?.focus();
   };
-
-  const step = (from: HTMLElement, by: number) => {
-    const items = [
-      ...(menu.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? []),
-    ];
-    items[(items.indexOf(from) + by + items.length) % items.length]?.focus();
+  const step = (from: Element, by: number) => {
+    const items = [...(from.parentElement?.children ?? [])] as HTMLElement[];
+    items[
+      (items.indexOf(from as HTMLElement) + by + items.length) % items.length
+    ]?.focus();
   };
 
   return (
@@ -368,7 +379,7 @@ export function Select({
       <button
         ref={trigger}
         type="button"
-        className={fit ? "th-select th-select--fit" : "th-select"}
+        className="th-select th-select--fit"
         aria-label={label}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -396,13 +407,7 @@ export function Select({
           className="th-menu"
           role="listbox"
           aria-label={label}
-          style={{
-            position: "fixed",
-            zIndex: 20,
-            top: box.top,
-            ...(fit ? { right: box.right } : { left: box.left }),
-            minWidth: box.width,
-          }}
+          style={{ position: "fixed", zIndex: 20, ...box }}
         >
           {options.map((option) => (
             <div
@@ -411,17 +416,15 @@ export function Select({
               role="option"
               aria-selected={option === value}
               tabIndex={-1}
-              onClick={() => pick(option)}
+              onClick={() => close(option)}
               onKeyDown={(event) => {
                 event.stopPropagation();
                 if (event.key === "ArrowDown") step(event.currentTarget, 1);
                 else if (event.key === "ArrowUp") step(event.currentTarget, -1);
                 else if (event.key === "Enter" || event.key === " ")
-                  pick(option);
-                else if (event.key === "Escape") {
-                  setOpen(false);
-                  trigger.current?.focus();
-                } else return;
+                  close(option);
+                else if (event.key === "Escape") close();
+                else return;
                 event.preventDefault();
               }}
             >

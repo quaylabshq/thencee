@@ -23,8 +23,7 @@
   margin-inline-start: auto;
 }
 
-.g-dialog__compare,
-.g-dialog__states {
+.g-dialog__frames {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -59,13 +58,4 @@
 .g-measure-sm {
   width: calc(var(--layout-dialog-width-sm) - var(--space-10));
   max-width: 100%;
-}
-
-.g-footer-specimen {
-  width: var(--layout-dialog-width-sm);
-  box-sizing: border-box;
-  padding-top: var(--space-4);
-  border: 1px solid var(--border-overlay);
-  border-radius: var(--radius-lg);
-  background: var(--bg-content);
 }

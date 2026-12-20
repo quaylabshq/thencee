@@ -85,7 +85,7 @@ Content rules, in dialogs and everywhere else:
 - **Length.** A confirm or notice says at most two sentences, a form holds five controls at most, and neither a form nor a share body scrolls. When one would, the content belongs on a page or in a review.
 - **Long lists** sit in one open block, `th-choice__options`, outlined like a card; the chosen option takes the one tint. Past five options add `th-choice__options--scroll`, which shows four and a half rows and scrolls inside, so the dialog never grows past the window.
 - **Titles** are one line and never hold a name the person typed; the subject does, and truncates.
-- **Copy** follows the twelve rules in the copy draft. `bun packages/thencee-ui/scripts/check-dialogs.ts <gallery url>` checks the gallery’s dialogs against these rules, and that an error or a busy state never changes a dialog’s size or moves its buttons.
+- **Layout is checked.** `bun packages/thencee-ui/scripts/check-dialogs.ts <gallery url>` checks that an error or a busy state never changes a dialog’s size or moves its buttons, and that nothing wraps, spills or is cut.
 
 ## Fonts
 

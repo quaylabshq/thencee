@@ -209,17 +209,3 @@
   content: "";
   transform: translateY(calc(var(--space-half) * -0.5)) rotate(45deg);
 }
-
-/* Something about one option that is not a choice, such as a badge, sits at its end. */
-.th-choice__end {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  color: var(--fg-muted);
-  font: var(--text-small);
-}
-
-.th-choice__item > .th-skeleton {
-  grid-column: 2;
-  width: calc(var(--space-16) * 2);
-}

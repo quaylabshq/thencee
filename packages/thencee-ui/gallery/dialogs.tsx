@@ -1,75 +1,29 @@
 // Dialogs: the pieces they need in every state, and the app's real dialogs rebuilt from package classes.
 import "./dialogs.css";
-import { ChevronRight, Copy, SlidersHorizontal } from "lucide-react";
+import { ChevronRight, SlidersHorizontal } from "lucide-react";
 import { useState } from "react";
-import {
-  Button,
-  Choice,
-  type Mode,
-  Path,
-  Setting,
-  StatusLine,
-} from "./dialog-kit.js";
+import { Choice, type Mode, Path, Setting } from "./dialog-kit.js";
 import { specs, type Spec } from "./dialog-specs.js";
 import { addSection } from "./sections.js";
-import { type Row, state, States } from "./patterns.js";
-
-const longUrl =
-  "https://share.thencee.app/projects/thencee-desktop-and-service-release-coordination/sessions/7Qm2vX9kLp4RtN8sWc3yZ";
-
-function CopyPath({ value, force }: { value: string; force?: string }) {
-  return (
-    <span className="th-row g-measure-sm">
-      <span className="th-row__fill">
-        <Path value={value} />
-      </span>
-      <button
-        type="button"
-        className="th-button th-button--ghost th-button--icon th-button--sm"
-        aria-label={`Copy ${value}`}
-        title={`Copy ${value}`}
-        data-force={force}
-      >
-        <Copy />
-      </button>
-    </span>
-  );
-}
+import { type Row, States } from "./patterns.js";
 
 const pathRows: readonly Row[] = [
-  state("Default", <CopyPath value="/Projects/thencee/private-repo" />),
-  state(
-    "Hover",
-    "The text never changes on hover; the title tooltip shows the full value.",
-  ),
-  state(
-    "Focus",
-    <CopyPath value="/Projects/thencee/private-repo" force="focus" />,
-  ),
-  state(
+  ["Default", <Path key="path" value="/Projects/thencee/private-repo" />],
+  ["Hover", "The text never changes; the title tooltip shows the full value."],
+  [
     "Disabled",
-    <span className="g-measure-sm">
-      <span className="th-path" aria-disabled="true">
-        <span className="th-path__head">/Projects/thencee</span>
-        <span className="th-path__tail">
-          <bdi>/private-repo</bdi>
-        </span>
-      </span>
+    <span key="path" className="th-path" aria-disabled="true">
+      <span className="th-path__tail">/Projects/thencee/private-repo</span>
     </span>,
-  ),
-  state(
-    "Loading",
-    <span className="th-path" aria-busy="true">
-      <span className="th-skeleton" />
-    </span>,
-  ),
-  state(
-    "Error",
-    <span className="g-measure-sm">
-      <Path value="/Projects/thencee/missing-folder" invalid />
-    </span>,
-  ),
-  state("Long content", <CopyPath value={longUrl} />),
+  ],
+  ["Error", <Path key="path" value="/Projects/thencee/missing" invalid />],
+  [
+    "Long content",
+    <Path
+      key="path"
+      value="https://share.thencee.app/projects/thencee-desktop-and-service-release-coordination/sessions/7Qm2vX9kLp4RtN8sWc3yZ"
+    />,
+  ],
 ];
 
 function ChoiceSpecimen({
@@ -83,9 +37,10 @@ function ChoiceSpecimen({
   invalid?: boolean;
   long?: boolean;
 }) {
+  const name = `choice-${force}${disabled}${invalid}${long}`;
   return (
     <fieldset
-      className="th-choice g-measure-sm"
+      className="th-choice"
       aria-invalid={invalid || undefined}
       disabled={disabled}
     >
@@ -95,50 +50,28 @@ function ChoiceSpecimen({
       </legend>
       <div className="th-choice__options">
         <Choice
-          name={`choice-${force ?? ""}${disabled ? "d" : ""}${invalid ? "i" : ""}${long ? "l" : ""}`}
+          name={name}
           title={
             long ? "Teammates in Thencee desktop and service release" : "Team"
           }
-          hint={
-            long
-              ? "Sign-in required, with an account in this project on this service"
-              : "Sign-in required"
-          }
+          hint={`Sign-in required${long ? ", with an account in this project on this service" : ""}`}
           checked={!invalid}
           force={force}
         />
-        <Choice
-          name={`choice-${force ?? ""}${disabled ? "d" : ""}${invalid ? "i" : ""}${long ? "l" : ""}`}
-          title="Anyone with the link"
-          hint="No sign-in required"
-        />
+        <Choice name={name} title="Anyone with the link" hint="No sign-in" />
       </div>
     </fieldset>
   );
 }
 
 const choiceRows: readonly Row[] = [
-  state("Default", <ChoiceSpecimen />),
-  state("Hover", <ChoiceSpecimen force="hover" />),
-  state("Focus", <ChoiceSpecimen force="focus" />),
-  state(
-    "Selected",
-    "The first option in every specimen: a current fill and a filled dot.",
-  ),
-  state("Disabled", <ChoiceSpecimen disabled />),
-  state(
-    "Loading",
-    <div className="th-choice g-measure-sm" aria-busy="true">
-      <div className="th-choice__options">
-        <div className="th-choice__item">
-          <span className="th-choice__input" />
-          <span className="th-skeleton" />
-        </div>
-      </div>
-    </div>,
-  ),
-  state("Error", <ChoiceSpecimen invalid />),
-  state("Long content", <ChoiceSpecimen long />),
+  ["Default", <ChoiceSpecimen key="choice" />],
+  ["Hover", <ChoiceSpecimen key="choice" force="hover" />],
+  ["Focus", <ChoiceSpecimen key="choice" force="focus" />],
+  ["Selected", "The first option in every specimen: a fill and a filled dot."],
+  ["Disabled", <ChoiceSpecimen key="choice" disabled />],
+  ["Error", <ChoiceSpecimen key="choice" invalid />],
+  ["Long content", <ChoiceSpecimen key="choice" long />],
 ];
 
 function DisclosureSpecimen({
@@ -154,21 +87,17 @@ function DisclosureSpecimen({
 }) {
   return (
     <details
-      className="th-disclosure g-measure-sm"
+      className="th-disclosure"
       open={open}
       aria-disabled={disabled || undefined}
     >
       <summary className="th-disclosure__summary" data-force={force}>
         <SlidersHorizontal aria-hidden="true" />
         <span className="th-disclosure__label">
-          {long
-            ? "Options for previews, skills and watch-only teammates"
-            : "Options"}
+          {long ? "Options for previews and watch-only teammates" : "Options"}
         </span>
         <span className="th-disclosure__value">
-          {long
-            ? "Previews off · Skills and file paths on · 3 teammates watch only"
-            : "Previews off"}
+          Previews off{long && " · Skills and file paths on · 3 watch only"}
         </span>
         <ChevronRight aria-hidden="true" />
       </summary>
@@ -176,7 +105,7 @@ function DisclosureSpecimen({
         <div className="th-choice__options">
           <Setting
             title="Include tool previews"
-            hint="Tool names always show. Previews are redacted but may include private code."
+            hint="May show private code."
           />
         </div>
       </div>
@@ -185,66 +114,24 @@ function DisclosureSpecimen({
 }
 
 const disclosureRows: readonly Row[] = [
-  state("Default", <DisclosureSpecimen />),
-  state("Hover", <DisclosureSpecimen force="hover" />),
-  state("Focus", <DisclosureSpecimen force="focus" />),
-  state("Pressed", <DisclosureSpecimen force="active" />),
-  state("Open", <DisclosureSpecimen open />),
-  state("Disabled", <DisclosureSpecimen disabled />),
-  state(
-    "Loading",
-    "Doesn’t apply: the dialog shows the disclosure once its values are known.",
-  ),
-  state(
-    "Error",
-    "A control inside shows its own error; the summary keeps its values.",
-  ),
-  state("Long content", <DisclosureSpecimen long />),
+  ["Default", <DisclosureSpecimen key="disclosure" />],
+  ["Hover", <DisclosureSpecimen key="disclosure" force="hover" />],
+  ["Focus", <DisclosureSpecimen key="disclosure" force="focus" />],
+  ["Pressed", <DisclosureSpecimen key="disclosure" force="active" />],
+  ["Open", <DisclosureSpecimen key="disclosure" open />],
+  ["Disabled", <DisclosureSpecimen key="disclosure" disabled />],
+  ["Long content", <DisclosureSpecimen key="disclosure" long />],
 ];
 
-function Footer({ mode }: { mode: "empty" | "error" | "busy" | "long" }) {
-  const status =
-    mode === "error"
-      ? { kind: "error" as const, text: "Couldn’t create the link. Try again." }
-      : mode === "long"
-        ? {
-            kind: "error" as const,
-            text: "Couldn’t connect this repository because GitHub stopped answering while the clone was starting. Try again.",
-          }
-        : mode === "busy"
-          ? { kind: "busy" as const, text: "Creating link…" }
-          : null;
-  return (
-    <div className="th-dialog__footer g-footer-specimen">
-      <StatusLine status={status} />
-      <div className="th-dialog__actions">
-        <Button disabled={mode === "busy"}>Cancel</Button>
-        <Button variant="primary" busy={mode === "busy"}>
-          Create link
-        </Button>
-      </div>
-    </div>
-  );
-}
+const titles = { error: "Error", loading: "Loading", long: "Long content" };
 
-const footerRows: readonly Row[] = [
-  state("Default", <Footer mode="empty" />),
-  state("Error", <Footer mode="error" />),
-  state("Loading", <Footer mode="busy" />),
-  state("Long content", <Footer mode="long" />),
-  state(
-    "Hover, focus, pressed, disabled",
-    "The buttons carry these; see Specimens. The status line is never interactive.",
-  ),
-];
-
-function Compare({ spec }: { spec: Spec }) {
+function Proof({ spec }: { spec: Spec }) {
   const [mode, setMode] = useState<Mode>("default");
-  const modes: readonly { mode: Mode; label: string }[] = [
-    { mode: "default", label: "Default" },
-    { mode: "error", label: "Error" },
-    { mode: "loading", label: "Loading" },
-    ...(spec.extra ?? []),
+  const modes: readonly (readonly [Mode, string])[] = [
+    ["default", "Default"],
+    ["error", "Error"],
+    ["loading", "Loading"],
+    ...(spec.extra ? [[spec.extra.mode, spec.extra.label] as const] : []),
   ];
   return (
     <div className="g-dialog" data-proof-dialog={spec.id}>
@@ -256,22 +143,22 @@ function Compare({ spec }: { spec: Spec }) {
           role="radiogroup"
           aria-label={`${spec.name} state`}
         >
-          {modes.map((item) => (
+          {modes.map(([item, label]) => (
             <button
-              key={item.mode}
+              key={item}
               type="button"
               role="radio"
               className="th-segmented__item"
-              aria-checked={item.mode === mode}
-              data-proof-mode={item.mode}
-              onClick={() => setMode(item.mode)}
+              aria-checked={item === mode}
+              data-proof-mode={item}
+              onClick={() => setMode(item)}
             >
-              {item.label}
+              {label}
             </button>
           ))}
         </div>
       </div>
-      <div className="g-dialog__compare">
+      <div className="g-dialog__frames">
         {(["light", "dark"] as const).map((theme) => (
           <figure key={theme} className="g-dialog__figure">
             <figcaption className="g-specimen__title">
@@ -286,14 +173,10 @@ function Compare({ spec }: { spec: Spec }) {
             </div>
           </figure>
         ))}
-      </div>
-      <div className="g-dialog__states">
         {(["error", "loading", "long"] as const).map((item) => (
           <figure key={item} className="g-dialog__figure">
             <figcaption className="g-specimen__title">
-              {item === "long"
-                ? "Long content"
-                : item[0].toUpperCase() + item.slice(1)}
+              {titles[item]}
             </figcaption>
             {item === "long" && spec.longNote ? (
               <p className="g-states__note">{spec.longNote}</p>
@@ -320,20 +203,18 @@ function Dialogs() {
         The rules are in the package README. Below are the pieces in every
         state, then the app’s dialogs built from package classes only.
       </p>
-
-      <h3 className="g-subtitle">Path</h3>
-      <States rows={pathRows} />
-      <h3 className="g-subtitle">Choice list</h3>
-      <States rows={choiceRows} />
-      <h3 className="g-subtitle">Disclosure</h3>
-      <States rows={disclosureRows} />
-      <h3 className="g-subtitle">Dialog footer</h3>
-      <States rows={footerRows} />
-
+      <div className="g-measure-sm">
+        <h3 className="g-subtitle">Path</h3>
+        <States rows={pathRows} />
+        <h3 className="g-subtitle">Choice list</h3>
+        <States rows={choiceRows} />
+        <h3 className="g-subtitle">Disclosure</h3>
+        <States rows={disclosureRows} />
+      </div>
       <h3 className="g-subtitle">The app’s dialogs</h3>
       <div className="th-stack th-stack--gap-8">
         {specs.map((spec) => (
-          <Compare key={spec.id} spec={spec} />
+          <Proof key={spec.id} spec={spec} />
         ))}
       </div>
     </section>

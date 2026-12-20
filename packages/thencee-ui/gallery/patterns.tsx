@@ -16,10 +16,7 @@ import { addSection } from "./sections.js";
 export type Row = readonly [string, ReactNode];
 
 /** One state: its specimen, or a string saying why the state doesn’t apply. */
-export const state = (name: string, specimen: ReactNode): Row => [
-  name,
-  specimen,
-];
+const state = (name: string, specimen: ReactNode): Row => [name, specimen];
 
 export function States({ rows }: { rows: readonly Row[] }) {
   return (
