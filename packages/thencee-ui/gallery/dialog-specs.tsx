@@ -1,7 +1,6 @@
 // The app's real dialogs rebuilt from package classes, with real copy. Each spec renders one dialog in any
 // mode, records the words its "before" screenshot shows, and lists what was removed and what still says it.
 import {
-  ChevronDown,
   ChevronRight,
   Copy,
   Folder,
@@ -16,7 +15,9 @@ import {
   ChoiceGroup,
   Dialog,
   type Mode,
+  Mono,
   Path,
+  Select,
   Setting,
   type Status,
   Subject,
@@ -65,25 +66,18 @@ function connectRepository(mode: Mode) {
     <Dialog
       id={`connect-${mode}`}
       title="Connect repository"
-      status={statusFor(
-        mode,
-        "Couldn’t connect this repository. Try again.",
-        "Connecting…",
-      )}
+      status={statusFor(mode, "Couldn’t connect. Try again.", "Connecting…")}
       actions={
-        <>
-          <Button disabled={busy}>Cancel</Button>
-          <Button variant="primary" busy={busy}>
-            Connect repository
-          </Button>
-        </>
+        <Button variant="primary" busy={busy}>
+          {mode === "error" ? "Try again" : "Connect repository"}
+        </Button>
       }
     >
       <dl className="th-dl th-dl--plain">
         <div>
           <dt className="th-dl__term">Repository</dt>
           <dd className="th-dl__value">
-            <Path value={long ? longRepo : "fixtures/private-repo"} />
+            <Mono value={long ? longRepo : "fixtures/private-repo"} />
           </dd>
         </div>
         <div>
@@ -99,8 +93,8 @@ function connectRepository(mode: Mode) {
                   }
                 />
               </span>
-              <Button variant="ghost" size="sm" disabled={busy}>
-                Change…
+              <Button size="sm" disabled={busy}>
+                Change
               </Button>
             </span>
           </dd>
@@ -127,14 +121,9 @@ function shareLink(mode: Mode) {
         title="Link ready"
         subject={subject}
         status={null}
-        aside={
-          <Button variant="ghost" size="sm">
-            Preview in browser
-          </Button>
-        }
         actions={
           <>
-            <Button>Close</Button>
+            <Button>Preview in browser</Button>
             <Button variant="primary">
               <Copy aria-hidden="true" />
               Copy link
@@ -173,14 +162,9 @@ function shareLink(mode: Mode) {
       id={`share-link-${mode}`}
       title="Share link"
       subject={subject}
-      status={statusFor(
-        mode,
-        "Couldn’t create the link. Try again.",
-        "Creating link…",
-      )}
+      status={statusFor(mode, "Couldn’t create. Try again.", "Creating link…")}
       actions={
         <>
-          <Button disabled={busy}>Cancel</Button>
           <Button variant="primary" busy={busy}>
             Create link
           </Button>
@@ -190,12 +174,12 @@ function shareLink(mode: Mode) {
       <div className="th-stack">
         <div className="th-field">
           <label className="th-field__label" htmlFor={`note-${mode}`}>
-            Note (optional)
+            Note
           </label>
           <input
             id={`note-${mode}`}
             className="th-input"
-            placeholder="What should the next person focus on?"
+            placeholder="Optional"
             disabled={busy}
             defaultValue={
               long
@@ -210,13 +194,13 @@ function shareLink(mode: Mode) {
           disabled={busy}
           options={[
             { title: "Team", hint: "Sign-in required", checked: true },
-            { title: "Anyone with the link", hint: "No sign-in required" },
+            { title: "Anyone with the link", hint: "No sign-in" },
           ]}
         />
         <div className="th-choice__options">
           <Setting
             title="Include tool calls"
-            hint={`${long ? "214" : "1"} available. Inputs and outputs are redacted and trimmed.`}
+            hint={`${long ? "214" : "1"} available, redacted and trimmed.`}
             disabled={busy}
           />
         </div>
@@ -233,14 +217,9 @@ function fileNotice(mode: Mode) {
       size="sm"
       title="File paths in automatic sharing"
       description="Automatically shared sessions include project file paths, which teammates can see. Sharing continues either way."
-      status={statusFor(
-        mode,
-        "Couldn’t save your choice. Try again.",
-        "Saving…",
-      )}
+      status={statusFor(mode, "Couldn’t save. Try again.", "Saving…")}
       actions={
         <>
-          <Button disabled={busy}>Close</Button>
           <Button variant="primary" busy={busy}>
             Don’t show again
           </Button>
@@ -264,14 +243,9 @@ function archiveProject(mode: Mode) {
         />
       }
       description="Sync pauses until you restore it in Settings."
-      status={statusFor(
-        mode,
-        "Couldn’t archive the project. Try again.",
-        "Archiving…",
-      )}
+      status={statusFor(mode, "Couldn’t archive. Try again.", "Archiving…")}
       actions={
         <>
-          <Button disabled={busy}>Cancel</Button>
           <Button variant="primary" busy={busy}>
             Archive project
           </Button>
@@ -301,6 +275,8 @@ const recentFolders = [
   checked: index === 0,
 }));
 
+const sharingOptions = ["Share automatically", "Only when asked"] as const;
+
 const sharingDefaults = [
   ["Memories", "Share automatically"],
   ["Sessions", "Only when asked"],
@@ -317,12 +293,11 @@ function createProject(mode: Mode) {
       title="Create project"
       status={statusFor(
         mode,
-        "Couldn’t create the project. Try again.",
+        "Couldn’t create. Try again.",
         "Creating project…",
       )}
       actions={
         <>
-          <Button disabled={busy}>Cancel</Button>
           <Button variant="primary" busy={busy}>
             Create project
           </Button>
@@ -359,30 +334,25 @@ function createProject(mode: Mode) {
             </div>
           </fieldset>
         )}
-        <details className="th-disclosure">
-          <summary className="th-disclosure__summary">
-            <span className="th-disclosure__label">Sharing</span>
-            <span className="th-disclosure__value">
-              Memories and skills share automatically
-            </span>
-            <ChevronRight aria-hidden="true" />
-          </summary>
-          <div className="th-disclosure__body">
-            <dl className="th-dl th-dl--plain">
-              {sharingDefaults.map(([kind, value]) => (
-                <div key={kind}>
-                  <dt className="th-dl__term">{kind}</dt>
-                  <dd className="th-dl__value">
-                    <button type="button" className="th-select" disabled={busy}>
-                      <span className="th-select__value">{value}</span>
-                      <ChevronDown aria-hidden="true" />
-                    </button>
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        </details>
+        <fieldset className="th-choice">
+          <legend className="th-choice__legend">Sharing</legend>
+          <dl className="th-dl th-dl--plain">
+            {sharingDefaults.map(([kind, value]) => (
+              <div key={kind}>
+                <dt className="th-dl__term">{kind}</dt>
+                <dd className="th-dl__value">
+                  <Select
+                    label={kind}
+                    options={sharingOptions}
+                    initial={value}
+                    disabled={busy}
+                    fit
+                  />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </fieldset>
       </div>
     </Dialog>
   );
@@ -392,13 +362,9 @@ function FolderLegend() {
   return (
     <legend className="th-choice__legend">
       Folders
-      <span className="th-row th-row--gap-1">
-        <Button variant="ghost" size="sm">
-          Browse…
-        </Button>
-        <Button variant="ghost" size="sm">
-          Scan parent folder
-        </Button>
+      <span className="th-row">
+        <Button size="sm">Add folder</Button>
+        <Button size="sm">Scan for projects</Button>
       </span>
     </legend>
   );
@@ -447,14 +413,9 @@ function invite(mode: Mode) {
           name={long ? longProject : "Product"}
         />
       }
-      status={statusFor(
-        mode,
-        "Couldn’t send the invite. Try again.",
-        "Sending invite…",
-      )}
+      status={statusFor(mode, "Couldn’t send. Try again.", "Sending invite…")}
       actions={
         <>
-          <Button disabled={busy}>Cancel</Button>
           <Button variant="primary" busy={busy}>
             Send invite
           </Button>
@@ -554,20 +515,10 @@ function canvasShare(mode: Mode) {
           meta="Claude"
         />
       }
-      description="Your team can follow the redacted conversation. A copy stays in Sessions until removed."
-      status={statusFor(
-        mode,
-        "Couldn’t share the session. Try again.",
-        "Sharing session…",
-      )}
-      aside={
-        <Button variant="ghost" size="sm" disabled={busy}>
-          Preview conversation
-        </Button>
-      }
+      status={statusFor(mode, "Couldn’t share. Try again.", "Sharing…")}
       actions={
         <>
-          <Button disabled={busy}>Cancel</Button>
+          <Button disabled={busy}>Preview</Button>
           <Button variant="primary" busy={busy}>
             Share session
           </Button>
@@ -577,8 +528,8 @@ function canvasShare(mode: Mode) {
       <div className="th-stack th-stack--gap-2">
         <div className="th-choice__options">
           <Setting
-            title="Let teammates with Edit access prompt"
-            hint="They use your account and local tools, even when you’re away. Commands and file edits can run without approval. You have 8 seconds to cancel each steer."
+            title="Let editors prompt"
+            hint="Runs as you, no approval. 8 seconds to cancel."
             on
             disabled={busy}
           />
@@ -592,8 +543,8 @@ function canvasShare(mode: Mode) {
             <span className="th-disclosure__label">Options</span>
             <span className="th-disclosure__value">
               {long || mode === "options"
-                ? "Previews off · Skills and file paths on · 3 watch only"
-                : "Previews off · Skills and file paths on"}
+                ? "Previews off · 3 watch only"
+                : "Previews off"}
             </span>
             <ChevronRight aria-hidden="true" />
           </summary>
@@ -601,11 +552,11 @@ function canvasShare(mode: Mode) {
             <div className="th-choice__options">
               <Setting
                 title="Include tool previews"
-                hint="Tool names always show. Previews are redacted but may include private code."
+                hint="May show private code."
               />
               <Setting
                 title="Share skills and file paths"
-                hint="Includes tool descriptions. File contents stay on this Mac."
+                hint="File contents stay on this Mac."
                 on
               />
             </div>
@@ -654,16 +605,15 @@ export const specs: readonly Spec[] = [
       ],
       [
         "The “Change location” disclosure and “Choose folder”",
-        "Change… beside the path opens one macOS save panel that picks the folder and names it.",
+        "Change beside the path opens one macOS save panel that picks the folder and names it.",
       ],
       [
         "The “Checkout folder name” field",
         "The last segment of the Clone to path is the folder name; the save panel renames it.",
       ],
-      ["The close button", "Cancel and Escape close the dialog."],
     ],
     behavior:
-      "Change… calls the Tauri save dialog with the current path as its default, then splits the result into the folder and the name. Today it calls open() for the folder and a text field for the name.",
+      "Change calls the Tauri save dialog with the current path as its default, then splits the result into the folder and the name. Today it calls open() for the folder and a text field for the name.",
   },
   {
     id: "share-link",
@@ -743,7 +693,7 @@ export const specs: readonly Spec[] = [
       ],
       [
         "“Later” and “Got it”",
-        "“Close” hides it for this launch; “Don’t show again” saves the choice. The labels say what each does.",
+        "The close button hides it for this launch; “Don’t show again” saves the choice.",
       ],
     ],
   },
@@ -803,11 +753,11 @@ export const specs: readonly Spec[] = [
       ],
       [
         "“No recent projects found. Browse folders to choose any folder on this Mac.”",
-        "“No recent projects”, with Browse… beside the Folders label (empty-state rule).",
+        "“No recent projects”, with Add folder and Scan for projects beside the Folders label (empty-state rule).",
       ],
       [
-        "“Share from this Mac”, its sentence and four selects always open",
-        "The Sharing disclosure states the defaults in one line and holds the four selects.",
+        "“Share from this Mac” and its sentence",
+        "A Sharing label over the four selects, each as wide as its longest option at the end of its row.",
       ],
       [
         "The folder icon inside the name field, and “Project name”",
@@ -815,7 +765,7 @@ export const specs: readonly Spec[] = [
       ],
     ],
     behavior:
-      "The search field shows only above ten folders. The sharing selects move into a disclosure; their values and what they save don’t change.",
+      "The search field shows only above ten folders. The sharing selects keep their values and what they save.",
   },
   {
     id: "invite",
@@ -847,7 +797,7 @@ export const specs: readonly Spec[] = [
         "The Role select with “Contributor: can publish to the team” and “Consumer: reads, and posts in the Inbox”",
         "Access: View or Edit, each with a one-line hint. Contributor and Consumer are retired.",
       ],
-      ["“Done” and the close button", "Cancel and Escape."],
+      ["“Done”", "The close button and Escape."],
     ],
   },
   {
@@ -881,7 +831,7 @@ export const specs: readonly Spec[] = [
       ],
       [
         "Three disclosures: Watch-only exceptions, Sharing options, Preview conversation",
-        "One Options disclosure whose summary states the current values. Preview conversation is a button in the footer.",
+        "One Options disclosure whose summary states what differs from the default. Preview is a button in the footer.",
       ],
       [
         "“Live” in the title and the button",

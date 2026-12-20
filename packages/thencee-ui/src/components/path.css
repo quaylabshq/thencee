@@ -34,6 +34,11 @@
   text-overflow: ellipsis;
 }
 
+/* A name the person can check elsewhere, such as owner/repository: one line, cut at its end. */
+.th-path--end > .th-path__head {
+  flex: 1 1 auto;
+}
+
 /* A path that no longer resolves, such as a folder missing from this Mac. */
 .th-path[aria-invalid="true"] {
   color: var(--fg-danger);

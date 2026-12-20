@@ -37,6 +37,13 @@
     (var(--row-height) + var(--space-5) + var(--space-half)) * 4.5
   );
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+/* The thumb shows while the list is in use and takes the hover tint, with no track behind it. */
+.th-choice__options--scroll:is(:hover, :focus-within, [data-force~="hover"]) {
+  scrollbar-color: var(--bg-tint-strong) transparent;
 }
 
 .th-choice[aria-invalid="true"] > .th-choice__options {
@@ -55,6 +62,11 @@
   color: var(--fg-default);
   font: var(--text-label);
   letter-spacing: var(--text-label-tracking);
+}
+
+/* Buttons fill the legend's height, so a legend that holds them keeps a gap above the options. */
+.th-choice__legend:has(.th-button) {
+  margin-bottom: var(--space-2);
 }
 
 /* A fact about every option, such as when a link expires, sits at the end of the legend. */

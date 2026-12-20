@@ -1,7 +1,7 @@
 // Markup helpers for the Dialogs section. Each renders package classes only, so a frame proves the package
 // alone can build the dialog.
-import { CircleAlert, LoaderCircle } from "lucide-react";
-import { type ReactNode, useId } from "react";
+import { Check, ChevronDown, CircleAlert, LoaderCircle, X } from "lucide-react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 export type Mode =
   "default" | "error" | "loading" | "long" | "done" | "options";
@@ -24,6 +24,15 @@ export function Path({ value, invalid }: { value: string; invalid?: boolean }) {
       <span className="th-path__tail">
         <bdi>{tail}</bdi>
       </span>
+    </span>
+  );
+}
+
+/** A name or id that is easy to check elsewhere: one line, cut at its end. */
+export function Mono({ value }: { value: string }) {
+  return (
+    <span className="th-path th-path--end" title={value} data-one-line>
+      <span className="th-path__head">{value}</span>
     </span>
   );
 }
@@ -132,15 +141,36 @@ export function Dialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby={id}
+      aria-busy={status?.kind === "busy" || undefined}
     >
       <div className="th-dialog__header">
-        <h4 id={id} className="th-dialog__title" title={title} data-one-line>
-          {title}
-        </h4>
-        {subject}
-        {description && <p className="th-dialog__description">{description}</p>}
+        <div className="th-dialog__titlebar">
+          <h4 id={id} className="th-dialog__title" title={title} data-one-line>
+            {title}
+          </h4>
+          <button
+            type="button"
+            className="th-button th-button--ghost th-button--sm th-button--icon th-dialog__close"
+            aria-label="Cancel"
+            disabled={status?.kind === "busy"}
+          >
+            <X aria-hidden="true" />
+          </button>
+        </div>
       </div>
-      {children && <div className="th-dialog__body">{children}</div>}
+      {(subject || description || children) && (
+        <div className="th-dialog__body">
+          {(subject || description) && (
+            <div className="th-dialog__intro">
+              {subject}
+              {description && (
+                <p className="th-dialog__description">{description}</p>
+              )}
+            </div>
+          )}
+          {children}
+        </div>
+      )}
       <div className="th-dialog__footer">
         <StatusLine status={status} />
         <div className="th-dialog__actions">
@@ -275,5 +305,137 @@ export function ChoiceGroup({
         ))}
       </div>
     </fieldset>
+  );
+}
+
+/** A dropdown: the select trigger opens a menu of options, one of them checked. */
+export function Select({
+  label,
+  options,
+  initial,
+  disabled,
+  fit,
+}: {
+  label: string;
+  options: readonly string[];
+  initial: string;
+  disabled?: boolean;
+  fit?: boolean;
+}) {
+  const [value, setValue] = useState(initial);
+  const [open, setOpen] = useState(false);
+  const [box, setBox] = useState({ top: 0, left: 0, right: 0, width: 0 });
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const rect = trigger.current?.getBoundingClientRect();
+    if (rect)
+      setBox({
+        top: rect.bottom + 4,
+        left: rect.left,
+        right:
+          (trigger.current?.ownerDocument.documentElement.clientWidth ?? 0) -
+          rect.right,
+        width: rect.width,
+      });
+    const selected = menu.current?.querySelector<HTMLElement>(
+      '[aria-selected="true"]',
+    );
+    selected?.focus();
+    const close = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (menu.current?.contains(target) || trigger.current?.contains(target))
+        return;
+      setOpen(false);
+    };
+    const page = trigger.current?.ownerDocument;
+    page?.addEventListener("pointerdown", close);
+    return () => page?.removeEventListener("pointerdown", close);
+  }, [open]);
+
+  const pick = (option: string) => {
+    setValue(option);
+    setOpen(false);
+    trigger.current?.focus();
+  };
+
+  const step = (from: HTMLElement, by: number) => {
+    const items = [
+      ...(menu.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? []),
+    ];
+    items[(items.indexOf(from) + by + items.length) % items.length]?.focus();
+  };
+
+  return (
+    <>
+      <button
+        ref={trigger}
+        type="button"
+        className={fit ? "th-select th-select--fit" : "th-select"}
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        data-state={open ? "open" : "closed"}
+        disabled={disabled}
+        onClick={() => setOpen(!open)}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowDown") return;
+          event.preventDefault();
+          setOpen(true);
+        }}
+      >
+        <span className="th-select__value">
+          {options.map((option) => (
+            <span key={option} aria-hidden={option !== value || undefined}>
+              {option}
+            </span>
+          ))}
+        </span>
+        <ChevronDown aria-hidden="true" />
+      </button>
+      {open && (
+        <div
+          ref={menu}
+          className="th-menu"
+          role="listbox"
+          aria-label={label}
+          style={{
+            position: "fixed",
+            zIndex: 20,
+            top: box.top,
+            ...(fit ? { right: box.right } : { left: box.left }),
+            minWidth: box.width,
+          }}
+        >
+          {options.map((option) => (
+            <div
+              key={option}
+              className="th-menu__item"
+              role="option"
+              aria-selected={option === value}
+              tabIndex={-1}
+              onClick={() => pick(option)}
+              onKeyDown={(event) => {
+                event.stopPropagation();
+                if (event.key === "ArrowDown") step(event.currentTarget, 1);
+                else if (event.key === "ArrowUp") step(event.currentTarget, -1);
+                else if (event.key === "Enter" || event.key === " ")
+                  pick(option);
+                else if (event.key === "Escape") {
+                  setOpen(false);
+                  trigger.current?.focus();
+                } else return;
+                event.preventDefault();
+              }}
+            >
+              <span className="th-menu__label">{option}</span>
+              {option === value && <Check aria-hidden="true" />}
+            </div>
+          ))}
+        </div>
+      )}
+    </>
   );
 }

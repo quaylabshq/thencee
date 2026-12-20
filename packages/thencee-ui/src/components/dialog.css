@@ -1,5 +1,5 @@
-/* Dialog. Three fixed regions: the header names the task and its subject, the body holds the decision,
-   and the footer holds a reserved status line above the actions. Errors and progress take the status
+/* Dialog. Three fixed regions: the header names the task, the body names its subject and holds the decision,
+   and the footer holds the status line and the actions on one row. Errors and progress take the status
    line, so the dialog never changes size. Only the body scrolls. The README's Dialogs section says
    which type goes at which width and what each region may hold. */
 
@@ -56,16 +56,32 @@
   display: grid;
   gap: var(--space-2);
   min-width: 0;
-  padding: var(--space-5) var(--space-5) 0;
+  padding: calc(var(--space-2) + var(--space-half)) var(--space-4)
+    calc(var(--space-2) + var(--space-half) - 1px);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
-/* A dialog with no body still keeps the status line clear of the header. */
-.th-dialog__header:has(+ .th-dialog__footer) {
-  padding-bottom: var(--space-3);
+/* The title and the close button share one row. The button is the dialog's cancel, so the footer holds only the action. */
+.th-dialog__titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+  height: var(--control-sm);
+}
+
+/* The button's box sits past the padding so its glyph lines up with the dialog's right edge of content. */
+.th-dialog__close {
+  flex: none;
+  margin-inline-end: calc(var(--space-2) * -1);
+  color: var(--fg-muted);
 }
 
 /* The title is one line. A name the person typed goes in the subject, never in the title. */
 .th-dialog__title {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   margin: 0;
   font: var(--text-title);
@@ -117,6 +133,17 @@
   width: calc(var(--space-16) * 2);
 }
 
+/* What the dialog is about opens the body: the subject, then one sentence. The header holds the title alone. */
+.th-dialog__intro {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.th-dialog__intro:not(:last-child) {
+  margin-bottom: var(--space-4);
+}
+
 /* One sentence: the consequence in a confirm, the fact in a notice. Other types leave it out. */
 .th-dialog__description {
   margin: 0;
@@ -125,12 +152,16 @@
   letter-spacing: var(--text-body-tracking);
 }
 
-/* The bottom inset leaves room for a focus ring on the last control before the body clips it; the empty
-   status line below it makes up the rest of the space above the actions. */
 .th-dialog__body {
   min-width: 0;
   overflow: auto;
-  padding: var(--space-4) var(--space-5) var(--space-1);
+  padding: var(--space-4);
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+/* While the dialog works, what it shows steps back and the busy button carries the progress. */
+.th-dialog[aria-busy="true"] > .th-dialog__body {
+  opacity: var(--opacity-disabled);
 }
 
 .th-dialog__body:is(:focus-visible, [data-force~="focus"]) {
@@ -138,15 +169,27 @@
   outline-offset: calc(var(--focus-offset) * -1 - var(--focus-width));
 }
 
+/* The status line shares the row with the actions: an error appears beside the button, so nothing moves. */
 .th-dialog__footer {
-  display: grid;
+  display: flex;
+  align-items: center;
   gap: var(--space-2);
   min-width: 0;
-  padding: 0 var(--space-5) var(--space-5);
+  padding: var(--space-4);
 }
 
-/* Reserved one line for an error or progress. Empty, it keeps its height. */
+/* A footer with a secondary path at its start needs the whole row, so its status line goes above. */
+.th-dialog__footer:has(.th-dialog__aside) {
+  display: grid;
+}
+
+.th-dialog__footer:has(.th-dialog__aside) > .th-dialog__actions {
+  flex: initial;
+}
+
+/* The line always holds its place. Empty, it keeps its height. */
 .th-dialog__status {
+  flex: 1 1 0;
   display: flex;
   align-items: center;
   gap: var(--space-1);
@@ -157,6 +200,15 @@
   font: var(--text-small);
   letter-spacing: var(--text-small-tracking);
   white-space: nowrap;
+}
+
+/* Progress is on the busy button; its words stay for assistive technology. */
+.th-dialog__status[role="status"] > .th-dialog__status-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .th-dialog__status[role="alert"] {
@@ -183,6 +235,7 @@
 
 /* The way out, then the one primary action, at the end. A secondary path sits in the aside at the start. */
 .th-dialog__actions {
+  flex: none;
   display: flex;
   justify-content: flex-end;
   align-items: center;

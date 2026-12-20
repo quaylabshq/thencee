@@ -50,11 +50,19 @@ function moved(before: Box[], after: Box[]) {
   return before.flatMap((box, index) => {
     const other = after[index];
     if (!other) return [`${box.key} disappeared`];
-    const delta = Math.max(
-      ...(["x", "y", "width", "height"] as const).map((side) =>
-        Math.abs(box[side] - other[side]),
-      ),
-    );
+    // A button whose label changes with the state keeps its far edge, so only that edge is held.
+    const renamed = box.key !== other.key;
+    const delta = renamed
+      ? Math.max(
+          Math.abs(box.x + box.width - other.x - other.width),
+          Math.abs(box.y - other.y),
+          Math.abs(box.height - other.height),
+        )
+      : Math.max(
+          ...(["x", "y", "width", "height"] as const).map((side) =>
+            Math.abs(box[side] - other[side]),
+          ),
+        );
     return delta > 0.01 ? [`${box.key} moved ${delta.toFixed(2)}px`] : [];
   });
 }
@@ -129,7 +137,9 @@ function audit(page: Page) {
       )
         problems.push(`${name}: a ${kind.toLowerCase()} body scrolls`);
       // The last character of every path is on screen: its text ends inside the tail's box.
-      for (const path of dialog.querySelectorAll(".th-path")) {
+      for (const path of dialog.querySelectorAll(
+        ".th-path:not(.th-path--end)",
+      )) {
         const tail = path
           .querySelector(".th-path__tail")!
           .getBoundingClientRect();
@@ -219,9 +229,11 @@ function collectCopy(page: Page) {
 }
 
 const verbs = new Set([
+  "Add",
   "Archive",
   "Browse…",
   "Cancel",
+  "Change",
   "Change…",
   "Close",
   "Connect",
@@ -232,6 +244,7 @@ const verbs = new Set([
   "Scan",
   "Send",
   "Share",
+  "Try",
 ]);
 const banned: readonly [RegExp, string][] = [
   [/\b(please|successfully|simply|we|us)\b/i, "R12 banned word"],
@@ -266,7 +279,7 @@ function checkCopy(copy: Record<string, Copy>) {
     }
     for (const error of item.errors)
       if (
-        !/^Couldn’t \S+ .+\. \S.*\.$/.test(error) ||
+        !/^Couldn’t \S+( .+)?\. \S.*\.$/.test(error) ||
         /\b\d{3}\b|Error:/.test(error)
       )
         fail("R7 error shape", error);
