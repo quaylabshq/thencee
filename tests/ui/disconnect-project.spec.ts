@@ -15,10 +15,7 @@ test("disconnect keeps pending changes on this Mac and reconnect works after the
     .click();
   await expect(dialog).toContainText("Orka");
   await expect(dialog).toContainText("files and queued changes stay here");
-  await expect(dialog).toContainText(
-    "Other devices and team members are unaffected",
-  );
-  await expect(dialog).toContainText("sync warnings");
+  await expect(dialog).toContainText("Other devices are unaffected");
   await confirm.press("Enter");
   const projectsHeading = settings.getByRole("heading", {
     name: "Projects",

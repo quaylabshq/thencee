@@ -37,10 +37,7 @@ export function ArchiveProjectDialog({
         </>
       }
     >
-      <p>
-        Pending invites and public links will be removed and won’t come back if
-        you restore.
-      </p>
+      <p>Pending invites and public links are removed for good.</p>
     </Modal>
   );
 }

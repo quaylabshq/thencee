@@ -59,9 +59,8 @@ export function PrivateCaptureNotice({
       }
     >
       <p>
-        Thencee can save your unshared sessions, skills, and memories as Only me
-        in connected projects. It saves sessions as readable conversations and
-        leaves out tool details. Change this anytime in Settings.
+        Saves your unshared sessions, skills and memories as Only me. Sessions
+        leave out tool details. Change this in Settings.
       </p>
     </Modal>
   );

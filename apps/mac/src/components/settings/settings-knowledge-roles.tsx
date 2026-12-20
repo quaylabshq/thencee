@@ -243,14 +243,8 @@ export function ReviewRoles({
         </>
       }
     >
-      <p>
-        Contributors publish to the team. Consumers read, and post and reply in
-        the Inbox. Everyone keeps the sharing choices on their Mac.
-      </p>
-      <p>
-        Both roles read every category, so read restrictions on categories end.
-        Rules on single items still apply.
-      </p>
+      <p>Contributors publish. Consumers read and use the Inbox.</p>
+      <p>Category read restrictions end. Rules on single items still apply.</p>
       {preview.seats.length ? (
         <table>
           <thead>
@@ -345,7 +339,7 @@ export function ReviewRoles({
               </li>
             ))}
           </ul>
-          <p>These requests close. Roles decide who can publish.</p>
+          <p>These requests close.</p>
         </section>
       )}
       {resourceRules.length > 0 && (
@@ -359,7 +353,7 @@ export function ReviewRoles({
               </li>
             ))}
           </ul>
-          <p>These rules stay, and can still lower access to each item.</p>
+          <p>These rules stay.</p>
         </section>
       )}
       <label className="settings-check settings-migration-ack">

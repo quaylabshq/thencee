@@ -837,8 +837,8 @@ export function RepositoryRequests({
     >
       <h3>Repository access requests</h3>
       <p>
-        Project owners coordinate grants in GitHub. Access becomes verified only
-        after the requester checks GitHub access.
+        Project owners grant access in GitHub. It’s verified once the requester
+        checks access.
       </p>
       <Button
         size="sm"

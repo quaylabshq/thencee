@@ -437,10 +437,7 @@ export function RepositoryPicker({
         </>
       ) : needsAuth ? (
         <>
-          <p>
-            Authorize your GitHub account, then choose which repositories
-            Thencee can access.
-          </p>
+          <p>Authorize GitHub, then choose repositories.</p>
           {authorization ? (
             <RepositoryAuthorization controller={controller} />
           ) : (
@@ -493,7 +490,7 @@ export function RepositoryPicker({
           </div>
           {awaitingGitHubAccess && (
             <div className="repository-access-setup" role="status">
-              <p>Choose repository access on GitHub, then return to Thencee.</p>
+              <p>Choose repository access on GitHub, then come back.</p>
               <Button
                 size="sm"
                 disabled={busy || loading}
@@ -614,8 +611,8 @@ export function RepositoryPicker({
                 >
                   <summary>Can’t find a repository?</summary>
                   <p>
-                    Give Thencee access to the repository on GitHub.
-                    Organization owners may need to approve it.
+                    Give Thencee access on GitHub. An organization owner may
+                    need to approve.
                   </p>
                   <div className="actions">
                     <Button
@@ -649,7 +646,7 @@ export function RepositoryPicker({
                     </span>
                   </>
                 ) : (
-                  "Choose a workspace location to clone this repository."
+                  "Choose where to clone this repository."
                 )}
               </p>
               <details>
@@ -699,7 +696,7 @@ export function RepositoryPicker({
                 ? "Already connected on this Mac."
                 : existing?.folderState === "reconnect"
                   ? "Confirm the existing folder to reconnect it on this Mac."
-                  : "Your existing folder will be linked to GitHub. No clone is needed."}
+                  : "Your folder is linked to GitHub. No clone needed."}
             </p>
           )}
         </>
