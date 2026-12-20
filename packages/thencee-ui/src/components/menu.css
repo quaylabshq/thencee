@@ -5,10 +5,10 @@
   box-sizing: border-box;
   min-width: calc(var(--space-16) * 3);
   padding: var(--space-1);
-  border: 1px solid var(--border-edge);
+  border: 1px solid var(--border-overlay);
   border-radius: var(--radius-lg);
-  background: var(--bg-panel);
-  box-shadow: var(--shadow-md);
+  background: var(--bg-content);
+  box-shadow: var(--shadow-lg);
   color: var(--fg-default);
   font: var(--text-body);
   letter-spacing: var(--text-body-tracking);
@@ -79,4 +79,34 @@
   color: var(--fg-muted);
   font: var(--text-caption);
   letter-spacing: var(--text-caption-tracking);
+}
+
+/* The list a select opens. It takes the select's own fill over the sheet, and its rows take field corners,
+   so with the menu padding the two curves run parallel. The chosen row shows only its check. */
+.th-menu[role="listbox"] {
+  border-color: var(--border-subtle);
+  border-radius: var(--radius-md);
+  background:
+    linear-gradient(var(--bg-tint), var(--bg-tint)), var(--bg-content);
+}
+
+.th-dialog .th-menu[role="listbox"] {
+  border-radius: var(--radius-field);
+}
+
+.th-menu[role="listbox"] > .th-menu__item {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-field);
+}
+
+.th-menu[role="listbox"]
+  > .th-menu__item:is(:hover, :focus-visible, [data-highlighted]) {
+  background: var(--bg-tint);
+  box-shadow: none;
+}
+
+.th-menu[role="listbox"] > .th-menu__item > svg:last-child {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--fg-default);
 }

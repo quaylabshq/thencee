@@ -9,7 +9,7 @@
   width: 100%;
   min-width: 0;
   height: var(--control-md);
-  padding: 0 calc(var(--space-2) + var(--curve-inset));
+  padding: 0 var(--space-3);
   border: 1px solid var(--border-edge);
   border-radius: var(--radius-field);
   outline: none;
@@ -22,6 +22,30 @@
   transition-property: background-color, opacity;
   transition-duration: var(--duration-fast);
   transition-timing-function: var(--ease-out);
+}
+
+/* Beside its label in a settings row, the select is as wide as its value and sits at the row's end. */
+.th-select--fit {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+/* Every option sits in the value's one cell, so the select is as wide as its longest option and keeps
+   that width when the value changes. */
+.th-select__value:has(> span) {
+  display: grid;
+}
+
+.th-select__value > span {
+  grid-area: 1 / 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.th-select__value > span[aria-hidden="true"] {
+  visibility: hidden;
 }
 
 .th-select__value {

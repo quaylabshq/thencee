@@ -111,7 +111,10 @@ export const foundations = {
     "reading-width": 520,
     "banner-slot": 40,
     "field-message": 16,
+    /** Dialog widths by type: sm for confirm and notice, the default for form and share, lg for review. */
+    "dialog-width-sm": 380,
     "dialog-width": 440,
+    "dialog-width-lg": 640,
     "toast-width": 360,
   },
   z: {
@@ -283,6 +286,11 @@ export const semanticTokens = {
     use: "The edge of a control, banner, overlay or panel. None by default, since tone separates them; drawn when the person asks for more contrast, at 3:1 or more on the frame and the sheet",
     more: ["gray", 10],
   },
+  "border-overlay": {
+    ref: { tint: { light: 0.08, dark: 0.08 } },
+    use: "The edge of a dialog. A dialog takes the content sheet's tone, --bg-content, so this line and --shadow-lg, not a lighter fill, separate it from the dimmed page. Stronger under more contrast",
+    more: ["gray", 10],
+  },
   "border-card": {
     ref: { tint: { light: 0.06, dark: 0.08 } },
     use: "The edge of a card, table or grouped block: the 6% line in both themes, since the card is open on the sheet. Stronger under more contrast",
@@ -392,6 +400,7 @@ export const contrastPairs: readonly {
   { fg: "fg-default", bg: "bg-tint", on: "bg-subtle", min: 4.5 },
   { fg: "fg-default", bg: "bg-tint-strong", min: 4.5 },
   { fg: "fg-default", bg: "bg-tint-strong", on: "bg-card", min: 4.5 },
+  { fg: "fg-default", bg: "bg-tint-strong", on: "bg-content", min: 4.5 },
   { fg: "fg-default", bg: "bg-tint-strong", on: "bg-panel", min: 4.5 },
   { fg: "fg-default", bg: "bg-selected", min: 4.5 },
   { fg: "fg-muted", bg: "bg-app", min: 4.5 },
@@ -406,6 +415,7 @@ export const contrastPairs: readonly {
   { fg: "fg-muted", bg: "bg-tint", on: "bg-panel", min: 4.5 },
   { fg: "fg-muted", bg: "bg-tint-strong", min: 4.5 },
   { fg: "fg-muted", bg: "bg-tint-strong", on: "bg-card", min: 4.5 },
+  { fg: "fg-muted", bg: "bg-tint-strong", on: "bg-content", min: 4.5 },
   { fg: "fg-muted", bg: "bg-tint-strong", on: "bg-panel", min: 4.5 },
   { fg: "fg-muted", bg: "bg-selected", min: 4.5 },
   { fg: "fg-accent", bg: "bg-app", min: 4.5 },
@@ -419,6 +429,7 @@ export const contrastPairs: readonly {
   { fg: "fg-danger", bg: "bg-danger-subtle", min: 4.5 },
   { fg: "fg-info", bg: "bg-info-subtle", min: 4.5 },
   { fg: "fg-danger", bg: "bg-app", min: 4.5 },
+  { fg: "fg-danger", bg: "bg-content", min: 4.5 },
   { fg: "fg-danger", bg: "bg-tint", min: 4.5 },
   { fg: "fg-inverse", bg: "bg-inverse", min: 4.5 },
   { fg: "fg-on-accent", bg: "bg-accent", min: 4.5 },
@@ -521,7 +532,7 @@ export const surfaceLadder: readonly {
   { rung: "Content sheet", token: "bg-content" },
   { rung: "Card: open, outlined in both themes", token: "bg-card" },
   { rung: "Raised: selected rows", token: "bg-selected" },
-  { rung: "Overlay: menus, dialogs, toasts", token: "bg-panel" },
+  { rung: "Overlay: menus, popovers, toasts", token: "bg-panel" },
   {
     rung: "Tint: fields, controls at rest, hover",
     token: "bg-tint",
@@ -558,7 +569,7 @@ export const surfaceSteps: readonly {
   a: Paint;
   b: Paint;
   kind: StepKind;
-  exempt?: { theme: Theme; why: string };
+  exempt?: { theme: Theme | "both"; why: string };
 }[] = [
   {
     label: "Sidebar, content sheet",
@@ -586,6 +597,22 @@ export const surfaceSteps: readonly {
     b: "bg-content",
     kind: "region",
     exempt: { theme: "light", why: "shadow is the edge" },
+  },
+  {
+    label: "Dialog, content sheet",
+    a: "bg-content",
+    b: "bg-content",
+    kind: "region",
+    exempt: {
+      theme: "both",
+      why: "a dialog takes the sheet's tone; --border-overlay and the shadow are its edge over the dimmed page",
+    },
+  },
+  {
+    label: "Dialog edge, dialog",
+    a: ["border-overlay", "bg-content"],
+    b: "bg-content",
+    kind: "region",
   },
   {
     label: "Overlay, frame and sidebar",
