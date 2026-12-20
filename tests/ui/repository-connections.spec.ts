@@ -387,7 +387,7 @@ test("a chosen workspace works when the default location is unavailable", async 
   });
   await expect(connect).toBeDisabled();
   await expect(
-    dialog.getByText("Choose a workspace location to clone this repository."),
+    dialog.getByText("Choose where to clone this repository."),
   ).toBeVisible();
   await dialog.getByText("Change location", { exact: true }).click();
   await dialog.getByRole("button", { name: "Choose folder" }).click();
@@ -1172,7 +1172,7 @@ test("first authorization opens repository access and refreshes on return", asyn
     .toBe(1);
   await expect(
     picker(page).getByText(
-      "Choose repository access on GitHub, then return to Thencee.",
+      "Choose repository access on GitHub, then come back.",
     ),
   ).toBeVisible();
   await page.evaluate(() => {
@@ -1181,7 +1181,7 @@ test("first authorization opens repository access and refreshes on return", asyn
   });
   await expect(
     picker(page).getByText(
-      "Choose repository access on GitHub, then return to Thencee.",
+      "Choose repository access on GitHub, then come back.",
     ),
   ).toHaveCount(0);
   expect(
@@ -1202,9 +1202,7 @@ test("discovery reuses an existing matching local checkout", async ({
     "8484",
   );
   await expect(
-    picker(page).getByText(
-      "Your existing folder will be linked to GitHub. No clone is needed.",
-    ),
+    picker(page).getByText("Your folder is linked to GitHub. No clone needed."),
   ).toBeVisible();
   await picker(page)
     .getByRole("button", { name: "Connect repository", exact: true })

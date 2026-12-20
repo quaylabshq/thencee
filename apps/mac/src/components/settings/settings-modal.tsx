@@ -1450,12 +1450,8 @@ export const SettingsModal = forwardRef<
                 <p role="alert">This project is no longer available.</p>
               )}
               <p>
-                This Mac will stop syncing the project and showing its sync
-                warnings. Other devices and team members are unaffected.
-              </p>
-              <p>
-                Your files and queued changes stay here. Reconnect in Settings →
-                Projects to resume sync.
+                This Mac stops syncing the project. Your files and queued
+                changes stay here. Other devices are unaffected.
               </p>
             </>
           ) : (

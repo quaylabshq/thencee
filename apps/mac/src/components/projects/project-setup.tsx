@@ -294,8 +294,8 @@ export function ProjectSetupDialog({
               {serviceMismatch && (
                 <>
                   <p>
-                    Switch to this service and sign in to join. Your current
-                    service’s projects stay saved.
+                    Sign in to this service to join. Your current projects stay
+                    saved.
                   </p>
                   <Button
                     variant="secondary"

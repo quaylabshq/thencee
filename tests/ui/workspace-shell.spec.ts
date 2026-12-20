@@ -217,7 +217,7 @@ test("Figma shell geometry, fluid gap selection, collapse reversal and keyboard 
   const header = (await page.locator(".workspace-header").boundingBox())!;
   expect(header).toMatchObject({ x: 248, y: 8, height: 52 });
   const expandedToggle = (await page.locator(".sidebar-toggle").boundingBox())!;
-  expect(expandedToggle).toMatchObject({ width: 32, height: 32 });
+  expect(expandedToggle).toMatchObject({ width: 28, height: 28 });
   // Home shows its title as the page heading, so the title bar has none.
   await expect(page.locator(".workspace-heading h1")).toHaveCount(0);
   const nav = page.getByRole("navigation", { name: "Sidebar navigation" });

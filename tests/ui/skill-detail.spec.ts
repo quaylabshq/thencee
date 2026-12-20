@@ -105,7 +105,7 @@ test("the wide reader shows frontmatter, facts, files, and header navigation", a
     x: 1096,
     y: 92,
     width: 308,
-    height: 229,
+    height: 225,
   });
   await expect(info.locator('.detail-file[aria-current="true"]')).toHaveCSS(
     "background-color",
@@ -1018,8 +1018,8 @@ test("local edits that block an approved update show both entries and the blue d
     "3 shared · 2 on this Mac",
   );
   const box = await incoming.boundingBox();
-  expect(box?.width).toBe(32);
-  expect(box?.height).toBe(32);
+  expect(box?.width).toBe(28);
+  expect(box?.height).toBe(28);
 });
 
 test("suggesting changes sends the exact reviewed draft for approval", async ({

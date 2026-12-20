@@ -116,7 +116,7 @@ for (const [size, viewport] of [
     await expect(dialog).toBeVisible();
     await expect(
       dialog.getByText(
-        "Both roles read every category, so read restrictions on categories end. Rules on single items still apply.",
+        "Category read restrictions end. Rules on single items still apply.",
       ),
     ).toBeVisible();
 

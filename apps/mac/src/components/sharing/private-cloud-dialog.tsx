@@ -192,7 +192,7 @@ export function PrivateCloudDialog({
       }
     >
       <p>
-        Only you and cloud connections you authorize can read this copy.{" "}
+        Only you and connections you authorize can read it.{" "}
         {teamItem
           ? "The team’s item stays as it is."
           : "Your team can’t see it unless you share it."}

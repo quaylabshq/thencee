@@ -733,9 +733,7 @@ export function BrowserHandoffDialog({
       setReceiptError("");
     } catch {
       setCopyStatus("");
-      setReceiptError(
-        "Couldn’t copy the link. Select it and copy it manually.",
-      );
+      setReceiptError("Couldn’t copy the link. Select it and copy it.");
     }
   };
 

@@ -1511,7 +1511,7 @@
 .permission-select-trigger {
   display: flex;
   width: 100%;
-  min-height: var(--button-md-height);
+  min-height: var(--field-md-height);
   align-items: center;
   justify-content: space-between;
   gap: 12px;

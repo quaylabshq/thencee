@@ -300,7 +300,7 @@ export function InboxComposer({
                 ref={metadataInput}
                 className="inbox-metadata-input"
                 label="Metadata (optional)"
-                hint="Enter a JSON object. Thencee adds the project ID and name for team messages."
+                hint="A JSON object. Team messages get the project ID and name."
                 placeholder={'{"repositoryName":"docs"}'}
                 error={
                   validation?.field === "metadata"
