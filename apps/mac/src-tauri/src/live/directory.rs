@@ -432,7 +432,7 @@ fn reconcile_entries(
             .then(|| state.missing.clone())
     };
     if let Some(scan) = scan {
-        let entries = preview::find(db, project, &scan);
+        let entries = preview::find(scope, db, project, &scan);
         if !current(scope, job) {
             return Ok(());
         }
@@ -753,16 +753,21 @@ mod tests {
         assert!(!current(&scope, &job));
     }
 
+    fn lock_writer(id: &str) -> std::fs::File {
+        let path = writer_path(id).unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let writer = std::fs::File::create(path).unwrap();
+        fs2::FileExt::lock_exclusive(&writer).unwrap();
+        writer
+    }
+
     #[test]
     fn live_lists_and_opens_new_sessions_while_sync_holds_the_workspace() -> Result<()> {
         let f = Fixture::new();
         let scope = crate::live::tests::signed_in_project(&f.root);
         let (db, _) = scope.open()?;
         let id = Uuid::new_v4().to_string();
-        let path = writer_path(&id).unwrap();
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let writer = std::fs::File::create(path).unwrap();
-        fs2::FileExt::lock_exclusive(&writer).unwrap();
+        let _lock = lock_writer(&id);
         let home = native::codex_home()?.join("sessions");
         std::fs::create_dir_all(&home).unwrap();
         let path = home.join(format!("rollout-2026-12-19T07-34-20-{id}.jsonl"));
@@ -774,6 +779,12 @@ mod tests {
         std::fs::write(&inactive, b"unrelated\n").unwrap();
         let rt = tokio::runtime::Runtime::new().unwrap();
         for project in [None, Some(scope.project.as_str())] {
+            if project.is_some() {
+                let home = native::codex_home()?;
+                let relocated = db::home()?.join("relocated");
+                std::fs::rename(&home, &relocated).unwrap();
+                std::os::unix::fs::symlink(&relocated, &home).unwrap();
+            }
             let _guard = projects::try_lock_scope(project)?.unwrap();
             let _writer =
                 rusqlite::Transaction::new_unchecked(&db, rusqlite::TransactionBehavior::Immediate)
@@ -805,6 +816,50 @@ mod tests {
             assert_eq!(crate::history::read_counts(&inactive), (0, 0));
             directories().remove(&scope);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn new_worktree_session_keeps_its_project_even_with_large_metadata() -> Result<()> {
+        let f = Fixture::new();
+        let tree = f.linked_worktree();
+        let scope = crate::live::tests::signed_in_project(&f.root);
+        let (db, project) = scope.open()?;
+        let id = Uuid::new_v4().to_string();
+        let _lock = lock_writer(&id);
+        let home = native::codex_home()?.join("sessions");
+        std::fs::create_dir_all(&home).unwrap();
+        let path = home.join(format!("rollout-{id}.jsonl"));
+        std::fs::write(
+            &path,
+            native::encode(&[
+                json!({"type":"session_meta","payload":{"id":id,"cwd":tree,"source":"cli",
+                "instructions":"x".repeat(crate::history::MAX_ATTRIBUTION_PREFIX as usize)}}),
+            ]),
+        )
+        .unwrap();
+
+        let job = directory(&scope);
+        let _guard = projects::lock()?;
+        let writer =
+            rusqlite::Transaction::new_unchecked(&db, rusqlite::TransactionBehavior::Immediate)
+                .unwrap();
+        refresh(&scope, &job, Change::default())?;
+        assert_eq!(state(&job).previews.len(), 1);
+        drop(writer);
+        let start = std::time::Instant::now();
+        loop {
+            if let Some(route) = crate::worktrees::pinned_session(&db, "codex", &id)? {
+                assert!(route.matches(&project));
+                break;
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(3),
+                "Lost the original worktree"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        directories().remove(&scope);
         Ok(())
     }
 

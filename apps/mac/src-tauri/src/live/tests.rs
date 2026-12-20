@@ -661,6 +661,9 @@ pub(crate) fn reopen(
     };
     let controlled = host.lock().unwrap().runtime.clone().unwrap();
     assert_eq!(host.summary().unwrap()["continued"], false);
+    // The old writer may disappear from discovery before its replacement
+    // takes the lock. Reopening must survive the loss of the preview.
+    directory::reset();
     let watch = transcript::external(host.scope.clone(), &host.resource).unwrap();
     let before = watch.view().unwrap();
     let continue_running = move || {

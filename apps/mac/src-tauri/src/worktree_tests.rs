@@ -37,6 +37,16 @@ pub(super) fn worktree(root: &Path, path: &Path) {
     git(root, &["worktree", "add", "-qd", path.to_str().unwrap()]);
 }
 
+#[cfg(feature = "desktop")]
+impl Fixture {
+    pub(crate) fn linked_worktree(&self) -> PathBuf {
+        init(&self.root);
+        let tree = crate::worktrees::home().unwrap().join("linked");
+        worktree(&self.root, &tree);
+        tree
+    }
+}
+
 fn write(path: &Path, bytes: impl AsRef<[u8]>) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, bytes).unwrap();

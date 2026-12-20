@@ -458,7 +458,7 @@ fn session_home(tool: &str) -> Result<PathBuf> {
     }
 }
 
-fn codex_home_location(home: &Path, path: &Path) -> Result<(PathBuf, PathBuf)> {
+pub(crate) fn codex_home_location(home: &Path, path: &Path) -> Result<(PathBuf, PathBuf)> {
     let relative = path
         .strip_prefix(home)
         .map_err(|_| "Item path is outside its source")?;

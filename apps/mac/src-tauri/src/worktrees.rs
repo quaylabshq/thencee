@@ -286,6 +286,13 @@ pub(crate) struct SessionCheckout {
 }
 
 impl SessionCheckout {
+    pub(crate) fn pin(&self, db: &rusqlite::Connection, tool: &str, id: &str) -> Result<()> {
+        if let Some(observed) = &self.observed {
+            observed.pin(db, tool, id)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn plan_key(&self, tool: &str, relative: &Path) -> Result<String> {
         let relative = crate::packages::portable_relative(relative)?;
         Ok(match &self.observed {
@@ -451,10 +458,7 @@ impl<'a> SessionScope<'a> {
     }
 
     pub(crate) fn pin(&self, checkout: &SessionCheckout, tool: &str, id: &str) -> Result<()> {
-        if let Some(observed) = &checkout.observed {
-            observed.pin(self.db, tool, id)?;
-        }
-        Ok(())
+        checkout.pin(self.db, tool, id)
     }
 }
 

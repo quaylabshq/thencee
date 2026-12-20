@@ -237,20 +237,20 @@ impl Host {
         if advanced(&state.history.messages, &actual)? && mailbox.is_none() {
             return Ok(Outcome::Advanced);
         }
+        // A writer can briefly disappear during transfer. Keep its validated
+        // snapshot for reopening and for checking the parent of a private fork.
+        if runtime.is_some() && source["livePreview"] == true {
+            let mut snapshot = source;
+            snapshot.as_object_mut().unwrap().remove("livePreview");
+            snapshot["resource"]["files"] = json!(restored.content.manifest());
+            snapshot["discoveredAt"] = json!(db::now());
+            db.execute(
+                "INSERT INTO local_resources(id,project,value) VALUES(?,?,?) ON CONFLICT(id) DO NOTHING",
+                [&self.resource, &self.scope.project, &snapshot.to_string()],
+            ).map_err(|e| e.to_string())?;
+        }
         if fork {
             let runtime = runtime.as_ref().ok_or("Missing fork.")?;
-            // A private fork needs a durable parent for subsequent source
-            // checks. Only store a complete, validated snapshot, never a preview.
-            if source["livePreview"] == true {
-                let mut parent = source.clone();
-                parent.as_object_mut().unwrap().remove("livePreview");
-                parent["resource"]["files"] = json!(restored.content.manifest());
-                parent["discoveredAt"] = json!(db::now());
-                db.execute(
-                    "INSERT INTO local_resources(id,project,value) VALUES(?,?,?) ON CONFLICT(id) DO NOTHING",
-                    [&self.resource, &self.scope.project, &parent.to_string()],
-                ).map_err(|e| e.to_string())?;
-            }
             let mut refs = state.history.context.clone();
             let parent = json!(self.resource);
             if !refs.contains(&parent) {
