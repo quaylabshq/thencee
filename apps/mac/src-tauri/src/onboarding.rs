@@ -956,21 +956,38 @@ pub fn sync_running() -> Result<bool> {
         Err(error) => Err(error.to_string()),
     }
 }
-fn folder_bound(db: &rusqlite::Connection, id: &str, path: &Value) -> Result<bool> {
+#[derive(PartialEq)]
+enum SetupFolder {
+    Connected,
+    Disconnected,
+    Changed,
+}
+
+fn setup_folder(db: &rusqlite::Connection, id: &str, path: &Value) -> Result<SetupFolder> {
     let projects = db::rows(
         db,
         &format!(
-            "SELECT value FROM projects WHERE id=? AND ({})",
+            "SELECT value FROM projects WHERE id=? AND (({}) OR json_extract(value,'$.hidden')=1)",
             crate::projects::ACTIVE
         ),
         &[&id],
     )?;
-    Ok(projects.first().is_some_and(|project| {
-        crate::sources::views(project)
-            .iter()
-            .any(|view| &view["path"] == path)
-    }))
+    let Some(project) = projects.first() else {
+        return Ok(SetupFolder::Changed);
+    };
+    if project["hidden"] == true {
+        return Ok(SetupFolder::Disconnected);
+    }
+    if crate::sources::views(project)
+        .iter()
+        .any(|view| &view["path"] == path)
+    {
+        Ok(SetupFolder::Connected)
+    } else {
+        Ok(SetupFolder::Changed)
+    }
 }
+
 async fn batch_sync(
     retry: bool,
     connections_only: bool,
@@ -1036,18 +1053,23 @@ async fn batch_sync(
             }),
         )?;
     }
-    let hidden = disconnected(&db::open()?)?;
     for project in projects.iter().filter(|p| {
         selected.contains(&p["path"])
-            && !hidden.contains(&p["projectId"])
             && (!connections_only
                 || (!p["projectId"].is_string() && p["error"] != DESTINATION_CHANGED))
             && !["synced", "skipped"].contains(&p["status"].as_str().unwrap_or(""))
     }) {
         ensure_scope(&db::open()?, scope)?;
         let path = project["path"].as_str().ok_or("Missing project folder")?;
+        let folder = project["projectId"]
+            .as_str()
+            .map(|id| setup_folder(&db::open()?, id, &project["path"]))
+            .transpose()?;
+        if folder == Some(SetupFolder::Disconnected) {
+            continue;
+        }
         if let Some(id) = project["projectId"].as_str().filter(|_| retry) {
-            let change = if folder_bound(&db::open()?, id, &project["path"])? {
+            let change = if folder == Some(SetupFolder::Connected) {
                 match apply_share(&scoped_draft(scope)?["draft"], path, id) {
                     Ok(()) => {
                         json!({"status":"scanning","error":null,"issues":[],"syncStartedAt":chrono::Utc::now().timestamp_millis()})
@@ -1313,7 +1335,11 @@ pub(crate) fn reconcile_workspace_sync(
     }) {
         unfinished = true;
         if let Some(id) = project["projectId"].as_str() {
-            if !folder_bound(db, id, &project["path"])? {
+            let folder = setup_folder(db, id, &project["path"])?;
+            if folder == SetupFolder::Disconnected {
+                continue;
+            }
+            if folder == SetupFolder::Changed {
                 project["projectId"] = Value::Null;
                 project["status"] = json!("error");
                 project["error"] = json!(DESTINATION_CHANGED);

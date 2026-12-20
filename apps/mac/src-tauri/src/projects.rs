@@ -444,15 +444,23 @@ fn lifecycle_paused(project: &Value) -> bool {
 }
 
 fn wake_restored_project(db: &Connection, id: &str, priority: Priority) -> Result<()> {
-    if !is_active(db, id)? {
-        return Ok(());
-    }
+    let active = is_active(db, id)?;
+    // A cloud restore can release a lifecycle refusal without reconnecting
+    // the project on this Mac. Leave other disconnected requests untouched.
     db.execute(
-        "UPDATE outbox SET error=NULL WHERE project=? AND error LIKE '403:%' AND (path!=? OR error GLOB '403: project_archived:*' OR error GLOB '403: project_deleted:*')",
-        [id, crate::selective_sharing::QUEUE_PATH],
+        "UPDATE outbox SET error=NULL WHERE project=?1 AND error LIKE '403:%'
+         AND (error GLOB '403: project_archived:*' OR error GLOB '403: project_deleted:*'
+              OR (path!=?2 AND (?3 OR error=?4)))
+         AND (?3 OR EXISTS (SELECT 1 FROM projects WHERE id=?1 AND json_extract(value,'$.hidden')=1
+              AND coalesce(json_extract(value,'$.revoked'),0)=0
+              AND json_extract(value,'$.archivedAt') IS NULL AND json_extract(value,'$.deletedAt') IS NULL))",
+        rusqlite::params![id, crate::selective_sharing::QUEUE_PATH, active, LEGACY_DENIED],
     )
     .map_err(|e| e.to_string())?;
-    SyncQueue::request(db, id, priority, "restore")
+    if active {
+        SyncQueue::request(db, id, priority, "restore")?;
+    }
+    Ok(())
 }
 
 pub(crate) fn apply_restore_receipt(db: &Connection, id: &str, receipt: &Value) -> Result<()> {
@@ -472,13 +480,14 @@ pub(crate) fn apply_restore_receipt(db: &Connection, id: &str, receipt: &Value) 
         project["archivedAt"] = receipt["archivedAt"].clone();
         project["deletedAt"] = Value::Null;
         project["purgeAfter"] = Value::Null;
-        project["hidden"] = json!(false);
         project["revoked"] = json!(false);
         project["detachedAt"] = Value::Null;
         project["lifecycleRevision"] = receipt["lifecycleRevision"].clone();
         db::upsert(&tx, "projects", id, id, &project)?;
         if resumed {
             wake_restored_project(&tx, id, Priority::User)?;
+        }
+        if resumed || project["hidden"] == true {
             return tx.commit().map_err(|e| e.to_string());
         }
     }

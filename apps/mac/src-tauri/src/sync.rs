@@ -5136,9 +5136,17 @@ impl Presence {
         Ok(bodies)
     }
 
-    async fn send(bodies: Vec<Value>, post: impl AsyncFn(Value) -> Result<()>) -> Result<()> {
+    async fn send(
+        db: rusqlite::Connection,
+        bodies: Vec<Value>,
+        post: impl AsyncFn(Value) -> Result<()>,
+    ) -> Result<()> {
         for body in bodies {
-            let _ = post(body).await;
+            // A preceding request can finish after a local disconnect.
+            let id = body["projectId"].as_str().ok_or("Missing project")?;
+            if crate::projects::is_active(&db, id)? {
+                let _ = post(body).await;
+            }
         }
         Ok(())
     }
@@ -5152,7 +5160,7 @@ async fn heartbeat() -> Result<()> {
     if crate::projects::foreground_waiting()? {
         return Ok(());
     }
-    let (owner, origin, bodies) = {
+    let (owner, origin, bodies, db) = {
         let _lock = crate::projects::wait_for_shared_lock(Duration::ZERO)?
             .ok_or("A sync or account change is in progress")?;
         let db = db::open()?;
@@ -5162,9 +5170,9 @@ async fn heartbeat() -> Result<()> {
             .as_str()
             .ok_or("Configure the service")?
             .to_owned();
-        (owner, origin, Presence::bodies(&db)?)
+        (owner, origin, Presence::bodies(&db)?, db)
     };
-    Presence::send(bodies, async |body| {
+    Presence::send(db, bodies, async |body| {
         api_at(&owner, &origin, "POST", "/v2/presence", Some(&body))
             .await
             .map(|_| ())
@@ -5821,23 +5829,34 @@ mod queue_tests {
     async fn the_presence_heartbeat_continues_past_a_project_error() {
         let home = tempfile::tempdir().unwrap();
         std::env::set_var("ORKA_TEST_HOME", home.path());
-        db::open().unwrap();
-        let bodies = ["a", "b", "c"]
+        let db = db::open().unwrap();
+        for id in ["a", "b", "c", "d"] {
+            db::upsert(&db, "projects", id, id, &json!({"id":id})).unwrap();
+        }
+        let bodies = ["a", "b", "c", "d"]
             .into_iter()
             .map(|id| json!({"projectId":id}))
             .collect();
         let seen = std::sync::Mutex::new(Vec::new());
-        Presence::send(bodies, async |body| {
+        Presence::send(db, bodies, async |body| {
             let id = body["projectId"].as_str().unwrap().to_string();
             seen.lock().unwrap().push(id.clone());
             if id == "a" {
+                db::upsert(
+                    &db::open().unwrap(),
+                    "projects",
+                    "b",
+                    "b",
+                    &json!({"id":"b", "hidden":true}),
+                )
+                .unwrap();
                 return Err("403: project_deleted: Project is deleted".into());
             }
             Ok(())
         })
         .await
         .unwrap();
-        assert_eq!(*seen.lock().unwrap(), ["a", "b", "c"]);
+        assert_eq!(*seen.lock().unwrap(), ["a", "c", "d"]);
     }
 
     #[test]

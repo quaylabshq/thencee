@@ -136,6 +136,35 @@ async fn disconnect_project_preserves_local_work_across_catalog_refresh_and_reco
 }
 
 #[tokio::test]
+async fn disconnect_project_survives_an_owner_restore_and_receipt_replay() {
+    let (f, scope) = local_project();
+    let id = scope["projectId"].as_str().unwrap();
+    set_error(&f, "pending", id, "403: Project access denied");
+    set_error(&f, "denied", id, "403: Source context is unavailable");
+    crate::projects::project_command("disconnect".into(), scope.clone())
+        .await
+        .unwrap();
+    let archived = json!([{"id":id,"name":"One","role":"owner","lifecycleRevision":1,"archivedAt":"2026-01-01T00:00:00Z"}]);
+    crate::projects::merge_catalog(&f.db, &archived).unwrap();
+    let receipt = json!({"lifecycleRevision":2,"archivedAt":null,"deletedAt":null});
+    for _ in 0..2 {
+        crate::projects::apply_restore_receipt(&f.db, id, &receipt).unwrap();
+        assert!(!crate::projects::is_active(&f.db, id).unwrap());
+        assert_eq!(queue(&f, id), None);
+        assert_eq!(error(&f, "pending"), None);
+        assert_eq!(
+            error(&f, "denied").as_deref(),
+            Some("403: Source context is unavailable")
+        );
+    }
+    crate::projects::project_command("show".into(), scope.clone())
+        .await
+        .unwrap();
+    crate::projects::active(&f.db, id).unwrap();
+    assert!(queue(&f, id).is_some());
+}
+
+#[tokio::test]
 async fn disconnect_project_rejects_stale_scope_and_rechecks_access_on_reconnect() {
     use crate::projects::project_command;
     let (f, scope) = local_project();
