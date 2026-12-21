@@ -239,6 +239,7 @@ export function Conversation({
     readPositions.set(seenKey, cursor);
   }, [cursor, roomId, seenKey, behind]);
   const target = useRef<number | undefined>(undefined);
+  const gear = useRef<HTMLButtonElement>(null);
   function showSource(position: number) {
     target.current = position;
     page((n) => Math.max(n, messages.length - position));
@@ -685,7 +686,10 @@ export function Conversation({
         }));
   function openSetting(action: "end" | "close") {
     showSettings(false);
-    inspect(action);
+    requestAnimationFrame(() => {
+      gear.current?.focus();
+      inspect(action);
+    });
   }
   const headerActions = (
     <div className="canvas-header-actions">
@@ -703,6 +707,7 @@ export function Conversation({
       {(host || room) && !archived && (
         <Button
           size="sm"
+          ref={gear}
           className="canvas-header-button canvas-gear"
           aria-label="Canvas settings"
           title="Canvas settings"
