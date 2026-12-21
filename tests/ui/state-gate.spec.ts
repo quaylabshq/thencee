@@ -211,13 +211,9 @@ const revertCursor = (page: Page) =>
     .getByRole("button", { name: "Revert changes…" });
 const connectionReview = (page: Page) =>
   page.getByRole("dialog", { name: "Revert connection changes" });
-async function openConnectionChanges(
-  page: Page,
-  service: RevertService,
-  section: "Connections" | "Team" = "Connections",
-) {
+async function openConnectionChanges(page: Page, service: RevertService) {
   await connectionRevertFixture(page, service);
-  await settingsFixture(page, { section });
+  await settingsFixture(page, { section: "Connections" });
   return connectionChanges(page);
 }
 async function reviewConnectionChanges(page: Page, service = revertScene()) {
@@ -228,15 +224,10 @@ async function reviewConnectionChanges(page: Page, service = revertScene()) {
   return dialog;
 }
 /** The same Settings page on a service without connection reverts. */
-async function settingsWithoutReverts(
-  page: Page,
-  section: "Connections" | "Team" = "Connections",
-) {
-  const settings = await settingsFixture(page, { section });
+async function settingsWithoutReverts(page: Page) {
+  const settings = await settingsFixture(page, { section: "Connections" });
   await expect(
-    section === "Connections"
-      ? settings.getByRole("heading", { name: "Connect or reconnect" })
-      : settings.getByText("Jamie Rivera").first(),
+    settings.getByRole("heading", { name: "Connect or reconnect" }),
   ).toBeVisible();
   return settings;
 }
@@ -2149,24 +2140,6 @@ const referencedStates: [string, (page: Page) => Promise<Locator>, State][] = [
         );
         await expect(section.getByRole("alert")).toContainText(
           "Couldn’t check cloud connections",
-        );
-        return section;
-      },
-    },
-  ],
-  [
-    "settings: no member connection changes",
-    (page) => settingsWithoutReverts(page, "Team"),
-    {
-      kind: "empty",
-      open: async (page) => {
-        const section = await openConnectionChanges(
-          page,
-          revertScene({ connections: {} }),
-          "Team",
-        );
-        await expect(section).toContainText(
-          "No cloud connections changed Team items in this project.",
         );
         return section;
       },

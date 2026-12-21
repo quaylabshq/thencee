@@ -178,12 +178,12 @@ background extraction service or encryption format.
 
 Manage keeps Members and Requests, with four compact access cards. Can suggest
 new items requires approval; Can add new items publishes directly. Choose one
-or neither independently of editing access. View logs floats at the bottom right while page content scrolls, without a footer bar. Only owners change permissions or remove members; the
+or neither independently of editing access. Only owners change permissions or remove members; the
 creator cannot be removed. Sharing delegation and individual file ACL editors are
 removed from the product UI. Migration 005 clears historical sharing delegation
 without changing file access modes, and advances affected policy revisions.
 
-View logs opens a separate, paginated cloud activity page. Backend records include
+The service keeps a cloud activity log; the desktop app no longer shows it. Records include
 requests, decisions, membership and permission changes, with actor names captured
 at the time. Owners see the project history; other members see project-wide events
 and events involving themselves. Logs contain no file content or invite tokens. Database triggers reject row edits and deletion; deleting the whole

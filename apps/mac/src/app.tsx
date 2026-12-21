@@ -53,10 +53,6 @@ import {
 } from "./components/settings/settings-plugin-updates.js";
 import type { WorkspaceResource as Resource } from "./types.js";
 import type { ProjectPage, ProjectResource, Snapshot } from "./types.js";
-import {
-  MembersPage,
-  type ManagementSection,
-} from "./components/access/members-page.js";
 import { RequestAccess } from "./components/access/request-access.js";
 import { GovernanceDialog } from "./components/access/governance-dialog.js";
 import { SkillReviewOverlay } from "./components/skills/skill-review-overlay.js";
@@ -209,7 +205,6 @@ const ResourceDetail = lazy(() =>
 const pageLabels: Record<ProjectPage, string> = {
   home: "home",
   live: "live",
-  members: "Manage",
   reviews: "reviews",
   memory: "memories",
   skill: "skills",
@@ -224,7 +219,6 @@ const projectUsageScreens: Partial<Record<ProjectPage, ProductScreen>> = {
   skill: "resource_list_viewed:skill",
   plan: "resource_list_viewed:plan",
   reviews: "review_list_viewed",
-  members: "project_logs_viewed",
 };
 
 export function App() {
@@ -640,32 +634,16 @@ function WorkspaceApp({
     resource: string;
     mode?: "incoming" | "outgoing";
   } | null>(null);
-  const [managementVisit, setManagementVisit] = useState(0);
-  const openManagement = useCallback(
-    (
-      section: ManagementSection = "members",
-      view: ReviewsView = "open",
-      targetProject = project,
-    ) => {
-      if (section === "members") {
-        if (settingsNavigation.current)
-          settingsNavigation.current.requestSection("members");
-        else setSettings("members");
-        return;
-      }
-      setReviewsDestination(
-        section === "requests"
-          ? {
-              scope: JSON.stringify([workspaceScope, targetProject]),
-              view,
-              request: Symbol(),
-            }
-          : null,
-      );
+  const openReviews = useCallback(
+    (view: ReviewsView = "open", targetProject = project) => {
+      setReviewsDestination({
+        scope: JSON.stringify([workspaceScope, targetProject]),
+        view,
+        request: Symbol(),
+      });
       setSettings(null);
-      setManagementVisit((visit) => visit + 1);
       setInboxScope(null);
-      setTab(section === "requests" ? "reviews" : "members");
+      setTab("reviews");
       setReview(null);
       setResource("");
     },
@@ -677,14 +655,14 @@ function WorkspaceApp({
         const navigate = () => {
           setSettings(null);
           setGovernance(null);
-          if (destination === "requests") openManagement("requests");
+          if (destination === "requests") openReviews();
           else showSyncDetails();
         };
         if (settingsNavigation.current)
           settingsNavigation.current.requestExit(navigate);
         else navigate();
       },
-      [openManagement, showSyncDetails],
+      [openReviews, showSyncDetails],
     ),
   );
   const setNotice = useToastNotice();
@@ -1125,7 +1103,7 @@ function WorkspaceApp({
       setTab(target.kind);
       openResource(target.resourceId);
     } else {
-      openManagement("requests", "open", projectId);
+      openReviews("open", projectId);
     }
   };
   const runSyncAction = (action: SyncPanelAction) => {
@@ -1200,7 +1178,7 @@ function WorkspaceApp({
       case "requests":
         return leaveSettings(() => {
           setProject(action.projectId);
-          openManagement("requests", "open", action.projectId);
+          openReviews("open", action.projectId);
         });
       case "dismissError":
         return setError("");
@@ -1239,9 +1217,7 @@ function WorkspaceApp({
           ? undefined
           : "project_list_viewed";
   const projectUsagePage =
-    tab === "home" || tab === "reviews" || tab === "members"
-      ? tab
-      : (selected?.kind ?? tab);
+    tab === "home" || tab === "reviews" ? tab : (selected?.kind ?? tab);
   const resourceLabel = pageLabels[tab];
   const collectionLabel =
     resourceLabel.charAt(0).toUpperCase() + resourceLabel.slice(1);
@@ -1315,7 +1291,7 @@ function WorkspaceApp({
       }
       onOpenRequests={(projectId, view) => {
         setProject(projectId);
-        openManagement("requests", view, projectId);
+        openReviews(view, projectId);
       }}
       onOpenHandoffs={() => openSettings("handoffs")}
       onRefresh={async () => {
@@ -1397,7 +1373,6 @@ function WorkspaceApp({
                 setTab(kind === "library" ? libraryTabs[0].kind : kind);
                 setReview(null);
                 setResource("");
-                if (kind === "members") openManagement();
               })
             }
           />
@@ -1676,10 +1651,6 @@ function WorkspaceApp({
                 setTab("home");
                 setSettings(null);
               }}
-              onManage={(id, section) => {
-                setProject(id);
-                openManagement(section, "open", id);
-              }}
               busy={busy}
               run={run}
               onSharingSaved={workspace.acknowledgeProjectSharing}
@@ -1787,14 +1758,6 @@ function WorkspaceApp({
                     onRefresh={refresh}
                     onReviewFile={(resource) => setGovernance({ resource })}
                   />
-                ) : tab === "members" ? (
-                  <MembersPage
-                    key={`${project}:${managementVisit}`}
-                    project={selectedProject}
-                    state={state}
-                    onBack={() => openManagement()}
-                    onRefresh={refresh}
-                  />
                 ) : tab === "home" ? (
                   <HomeSetup
                     key={projectScope}
@@ -1880,7 +1843,7 @@ function WorkspaceApp({
                     onRefresh={refresh}
                     onGovernance={() =>
                       selected.local
-                        ? openManagement("requests")
+                        ? openReviews()
                         : setGovernance({ resource: selected.resourceId })
                     }
                     onNotice={setNotice}
@@ -1903,7 +1866,7 @@ function WorkspaceApp({
                             project={selectedProject}
                             busy={busy}
                             run={run}
-                            onReview={() => openManagement("requests")}
+                            onReview={() => openReviews()}
                           />
                         ) : undefined
                       }

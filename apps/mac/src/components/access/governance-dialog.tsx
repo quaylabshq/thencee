@@ -242,7 +242,9 @@ export function GovernanceDialog({
             </div>
           </LoadingRegion>
         ) : !catalog ? null : !catalog.governed ? (
-          <p>Enable project permissions in Manage first.</p>
+          <p>
+            Enable project permissions in Manage project › Permissions first.
+          </p>
         ) : (
           <>
             {instructions && (
