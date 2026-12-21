@@ -12,13 +12,13 @@ import { IconButton } from "../../ui/icon-button.js";
 import { ItemMenuButton } from "../../ui/item-menu.js";
 import { memberInitials } from "./sender.js";
 
-/** One canvas-wide note between teammates. Saved on this Mac until the server stores notes. */
+/** One canvas-wide note between teammates, stored with the shared canvas. */
 export type CanvasNote = {
   id: string;
   authorId: string;
   authorName: string;
   text: string;
-  at: number;
+  at?: number;
   sentBy?: string;
 };
 
@@ -122,7 +122,7 @@ export function NotesTab({
   busy: boolean;
   write: (text: string) => void;
   send: (note: CanvasNote) => void;
-  remove: (note: CanvasNote) => void;
+  remove?: (note: CanvasNote) => void;
 }) {
   const [draft, setDraft] = useState("");
   const [mention, setMention] = useState<{ start: number; query: string }>();
@@ -191,14 +191,14 @@ export function NotesTab({
         {notes.map((note) => {
           const mine = note.authorId === me.userId;
           const actions =
-            mine || owner
+            remove && (mine || owner)
               ? [
                   {
                     id: "delete",
                     label: "Delete note",
                     icon: Trash2Icon,
                     danger: true,
-                    onSelect: () => remove(note),
+                    onSelect: () => remove?.(note),
                   },
                 ]
               : [];
@@ -210,9 +210,11 @@ export function NotesTab({
               <div className="canvas-note-body">
                 <div className="canvas-note-author">
                   <strong>{note.authorName}</strong>
-                  <time dateTime={new Date(note.at).toISOString()}>
-                    {time(note.at)}
-                  </time>
+                  {note.at !== undefined && (
+                    <time dateTime={new Date(note.at).toISOString()}>
+                      {time(note.at)}
+                    </time>
+                  )}
                 </div>
                 <p>
                   <NoteText text={note.text} people={people} />

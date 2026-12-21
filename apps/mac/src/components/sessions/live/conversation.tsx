@@ -169,7 +169,8 @@ export function Conversation({
   const notesKey = roomId
     ? `canvas-notes:${scope.serviceOrigin}:${scope.accountId}:${scope.projectId}:${roomId}`
     : undefined;
-  const { notes, save: saveNotes } = useCanvasNotes(notesKey);
+  // Notes live with the shared canvas; this Mac only remembers which were sent.
+  const { notes: sent, save: markSent } = useCanvasNotes(notesKey);
   const people = useMemo(() => {
     const all = new Map<string, { userId: string; name: string }>();
     for (const p of team.value?.participants ?? []) all.set(p.userId, p);
@@ -187,6 +188,17 @@ export function Conversation({
     }),
     [team.value?.participants, scope.accountId, room?.ownerId, room?.ownerName],
   );
+  const notes = useMemo<CanvasNote[]>(
+    () =>
+      (team.value?.notes ?? []).map((n) => ({
+        id: n.id,
+        authorId: n.authorName === me.name ? me.userId : "",
+        authorName: n.authorName,
+        text: n.text,
+        sentBy: sent.find((m) => m.id === n.id)?.sentBy,
+      })),
+    [team.value?.notes, sent, me],
+  );
   const [seen, setSeen] = useState(() =>
     notesKey ? Number(localStorage.getItem(notesKey + ":seen") ?? 0) : 0,
   );
@@ -197,7 +209,7 @@ export function Conversation({
   }, [side, notesKey, notes.length]);
   const unseenMention = notes
     .slice(seen)
-    .some((n) => n.authorId !== me.userId && mentions(n, me.name));
+    .some((n) => n.authorName !== me.name && mentions(n, me.name));
   const [images, setImages] = useState<string[]>([]);
   const savedImages = useRef<string[]>([]);
   const saved = useRef("");
@@ -546,9 +558,10 @@ export function Conversation({
             turnId: external ? undefined : host?.turnId,
           });
     if (ok)
-      saveNotes((all) =>
-        all.map((n) => (n.id === note.id ? { ...n, sentBy: me.name } : n)),
-      );
+      markSent((all) => [
+        ...all.filter((n) => n.id !== note.id),
+        { ...note, sentBy: me.name },
+      ]);
   }
   const failure = local.error ?? team.error;
   const warning = host?.warning || host?.error;
@@ -1223,7 +1236,7 @@ export function Conversation({
         }}
         notes={
           <NotesTab
-            shared={Boolean(roomId) && !archived}
+            shared={Boolean(roomId) && !archived && !!team.value?.canNote}
             notes={notes}
             people={people}
             me={me}
@@ -1231,21 +1244,13 @@ export function Conversation({
             canPrompt={Boolean(canSend) && !deliveryBlocked}
             busy={busy}
             write={(text) =>
-              saveNotes((all) => [
-                ...all,
-                {
-                  id: createRequestId(),
-                  authorId: me.userId,
-                  authorName: me.name,
-                  text,
-                  at: Date.now(),
-                },
-              ])
+              void run("note", {
+                id: createRequestId(),
+                position: messages.length,
+                text,
+              })
             }
             send={(note) => void sendNote(note)}
-            remove={(note) =>
-              saveNotes((all) => all.filter((n) => n.id !== note.id))
-            }
           />
         }
         sources={
