@@ -29,7 +29,6 @@ export function RepositoryPicker({
   onConnected,
   onLocalFolder,
   onUseExistingFolder,
-  onRequestAccess,
 }: {
   project: Project;
   source?: RepositorySource;
@@ -38,7 +37,6 @@ export function RepositoryPicker({
   onConnected: () => void;
   onLocalFolder?: () => Promise<unknown>;
   onUseExistingFolder?: (source: RepositorySource) => void;
-  onRequestAccess: (source: RepositorySource) => void;
 }) {
   const connectProject = useConnectProject();
   const {
@@ -378,9 +376,9 @@ export function RepositoryPicker({
                   size="sm"
                   variant="primary"
                   disabled={busy}
-                  onClick={() => source && onRequestAccess(source)}
+                  onClick={() => void run(manageAccess)}
                 >
-                  Request access
+                  Manage GitHub access
                 </Button>
               ) : sourceAccess?.state === "unavailable" ? (
                 <Button
@@ -496,7 +494,9 @@ export function RepositoryPicker({
                 disabled={busy || loading}
                 onClick={() => {
                   setAwaitingGitHubAccess(false);
-                  setRefreshVersion((value) => value + 1);
+                  if (source?.repository)
+                    void run(() => controller.recheck(source.id));
+                  else setRefreshVersion((value) => value + 1);
                 }}
               >
                 I’ve configured access

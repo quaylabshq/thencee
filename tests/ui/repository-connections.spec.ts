@@ -469,7 +469,7 @@ test("disconnecting a linked checkout ignores another source's queued changes", 
   ).toHaveCount(1);
 });
 
-test("missing access has one request action and contextual app help", async ({
+test("missing access can be managed in GitHub and is rechecked on return", async ({
   page,
 }, info) => {
   await fixture(page, { access: "access_unavailable" });
@@ -479,28 +479,24 @@ test("missing access has one request action and contextual app help", async ({
   await expect(
     panel(page).getByRole("button", { name: "Connect", exact: true }),
   ).toHaveCount(0);
+  await expect(
+    panel(page).getByRole("button", { name: "Request access", exact: true }),
+  ).toHaveCount(0);
+  await capture(page, info, "denied-repository");
   await panel(page)
-    .getByRole("button", { name: "Request access", exact: true })
+    .getByRole("button", { name: "Manage GitHub access", exact: true })
     .click();
-  const dialog = page.getByRole("dialog", {
-    name: "Request repository access",
-  });
-  await dialog
-    .getByRole("textbox", { name: "Reason for repository access" })
-    .fill("Implement the assigned change");
-  await expect(
-    dialog.getByRole("button", { name: "Manage GitHub access" }),
-  ).not.toBeVisible();
-  await capture(page, info, "access-after");
-  await dialog
-    .getByRole("button", { name: "Send request", exact: true })
-    .click();
-  await expect(
-    panel(page).getByRole("button", { name: "Request sent" }),
-  ).toBeDisabled();
-  expect((await calls(page)).some((call) => call.action === "clone")).toBe(
-    false,
+  expect(await calls(page)).toContainEqual(
+    expect.objectContaining({
+      action: "open-github",
+      input: { url: "https://github.com/apps/orka/installations/new" },
+    }),
   );
+  expect(
+    (await calls(page)).filter(({ action }) =>
+      ["clone", "request-access", "requests"].includes(action),
+    ),
+  ).toHaveLength(0);
   await page.evaluate(() => {
     window.repositoryControl.access("ready");
     window.dispatchEvent(new Event("focus"));
@@ -513,7 +509,7 @@ test("missing access has one request action and contextual app help", async ({
   ).toBeEnabled();
 });
 
-test("a clone authorization failure replaces a cached green tick with request access", async ({
+test("a clone authorization failure replaces a cached green tick with the access warning", async ({
   page,
 }) => {
   await fixture(page);
@@ -526,7 +522,7 @@ test("a clone authorization failure replaces a cached green tick with request ac
   await expect(panel(page).getByText("Git transfer: 45%")).toBeVisible();
   await page.evaluate(() => window.repositoryControl.revokeClone());
   await expect(
-    panel(page).getByRole("button", { name: "Request access", exact: true }),
+    panel(page).getByRole("img", { name: "GitHub access required" }),
   ).toBeVisible();
   await expect(
     panel(page).getByRole("img", { name: "GitHub access verified" }),
@@ -536,13 +532,6 @@ test("a clone authorization failure replaces a cached green tick with request ac
       (call) => call.action === "access-status" && call.input.force === true,
     ),
   ).toBe(true);
-});
-
-test("an existing pending request is restored", async ({ page }) => {
-  await fixture(page, { access: "access_unavailable", pending: true });
-  await expect(
-    panel(page).getByRole("button", { name: "Request sent" }),
-  ).toBeDisabled();
 });
 
 test("an unavailable check never shows a green status and offers a compact retry", async ({
@@ -624,11 +613,28 @@ test("a long repository list stays on screen and scrolls to every repository", a
 test("existing local folders can be linked without cloning again", async ({
   page,
 }) => {
-  await fixture(page, { connected: true, unbound: true });
+  await fixture(page, {
+    connected: true,
+    unbound: true,
+    accounts: 0,
+  });
   await panel(page)
     .getByRole("button", { name: "Options for private-repo" })
     .click();
   await page.getByRole("menuitem", { name: "Link GitHub repository" }).click();
+  await picker(page)
+    .getByRole("button", { name: "Manage GitHub access", exact: true })
+    .click();
+  const configured = picker(page).getByRole("button", {
+    name: "I’ve configured access",
+    exact: true,
+  });
+  await expect(configured).toBeVisible({ timeout: 10000 });
+  await page.evaluate(() => window.repositoryControl.install());
+  await configured.click();
+  await expect(
+    picker(page).getByRole("combobox", { name: "GitHub account" }),
+  ).toHaveText("fixtures");
   await choose(
     page,
     picker(page).getByRole("combobox", { name: "Repository", exact: true }),
@@ -714,9 +720,9 @@ test("a saved checkout needing reconnection is reused without cloning", async ({
   );
 });
 
-test("authorization waits for access and offers a request when the repository is denied", async ({
+test("authorization keeps cloning unavailable when GitHub denies access", async ({
   page,
-}) => {
+}, info) => {
   await fixture(page, { github: false, access: "access_unavailable" });
   await panel(page)
     .getByRole("button", { name: "Connect GitHub", exact: true })
@@ -724,26 +730,42 @@ test("authorization waits for access and offers a request when the repository is
   await picker(page)
     .getByRole("button", { name: "Connect GitHub", exact: true })
     .click();
+  const manage = picker(page).getByRole("button", {
+    name: "Manage GitHub access",
+    exact: true,
+  });
+  await expect(manage).toBeVisible({ timeout: 10000 });
   await expect(
     picker(page).getByRole("button", { name: "Request access", exact: true }),
-  ).toBeVisible({ timeout: 10000 });
+  ).toHaveCount(0);
   await expect(
     picker(page).getByRole("button", {
       name: "Connect repository",
       exact: true,
     }),
   ).toHaveCount(0);
+  await capture(page, info, "denied-picker");
+  await manage.click();
+  await expect(
+    picker(page).getByText(
+      "Choose repository access on GitHub, then come back.",
+    ),
+  ).toBeVisible();
+  expect(
+    (await calls(page)).filter(({ action }) =>
+      ["clone", "request-access"].includes(action),
+    ),
+  ).toHaveLength(0);
+  await page.evaluate(() => window.repositoryControl.access("ready"));
   await picker(page)
-    .getByRole("button", { name: "Request access", exact: true })
+    .getByRole("button", { name: "I’ve configured access", exact: true })
     .click();
   await expect(
-    page
-      .getByRole("dialog", { name: "Request repository access" })
-      .getByRole("textbox", { name: "Reason for repository access" }),
-  ).toBeVisible();
-  expect((await calls(page)).some((call) => call.action === "clone")).toBe(
-    false,
-  );
+    picker(page).getByRole("button", {
+      name: "Connect repository",
+      exact: true,
+    }),
+  ).toBeEnabled();
 });
 
 test("GitHub authorization is shown only when needed and can be canceled", async ({
@@ -931,10 +953,10 @@ test("joining a project with private folder identities opens the local picker wi
   ).toHaveLength(0);
 });
 
-test("project creation moves directly into repository selection", async ({
+test("an owner can authorize GitHub and select a repository during project creation", async ({
   page,
 }, info) => {
-  await fixture(page);
+  await fixture(page, { github: false });
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Add project", exact: true }).click();
   const create = page.getByRole("dialog", {
@@ -952,14 +974,23 @@ test("project creation moves directly into repository selection", async ({
   await create
     .getByRole("button", { name: "Create project", exact: true })
     .click();
+  await picker(page)
+    .getByRole("button", { name: "Connect GitHub", exact: true })
+    .click();
   await expect(
     picker(page).getByRole("combobox", { name: "GitHub account" }),
-  ).toHaveText("fixtures");
+  ).toHaveText("fixtures", { timeout: 10000 });
   await choose(
     page,
     picker(page).getByRole("combobox", { name: "Repository", exact: true }),
     "8484",
   );
+  await expect(
+    picker(page).getByRole("button", {
+      name: "Connect repository",
+      exact: true,
+    }),
+  ).toBeEnabled();
   await capture(page, info, "project-setup-after");
 });
 
@@ -1052,60 +1083,23 @@ test("disabled integration keeps ordinary local folder setup", async ({
   ).toBeVisible();
 });
 
-test("request review still records coordination without granting GitHub access", async ({
+test("Members settings no longer offers repository access requests", async ({
   page,
-}) => {
+}, info) => {
   await fixture(page);
-  await page
-    .getByRole("dialog", { name: "Settings", exact: true })
-    .getByRole("button", { name: "Members", exact: true })
-    .click();
-  const requests = page.getByRole("region", {
-    name: "Repository access requests",
-  });
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  await settings.getByRole("button", { name: "Members", exact: true }).click();
+  await expect(settings.getByText("Fixture", { exact: true })).toBeVisible();
   await expect(
-    requests.getByRole("button", { name: "Update request", exact: true }),
-  ).toBeDisabled();
-  await expect(
-    requests.getByText("Required when updating the request.", { exact: true }),
-  ).toBeVisible();
-  await requests
-    .getByRole("textbox", { name: "Review note for fixture-member" })
-    .fill("Administrator will add you to the team");
-  const before = (await calls(page)).filter(
-    (call) => call.action === "open-github",
-  ).length;
-  await requests
-    .getByRole("button", { name: "Update request", exact: true })
-    .click();
-  await expect(
-    requests.getByText("Status: Waiting on GitHub", { exact: true }),
-  ).toBeVisible();
-  expect(
-    (await calls(page)).filter((call) => call.action === "open-github"),
-  ).toHaveLength(before);
-  await requests
-    .getByRole("combobox", {
-      name: "Request status for fixture-member",
-      exact: true,
-    })
-    .click();
-  await page
-    .getByRole("option", { name: "Invitation sent", exact: true })
-    .click();
-  await requests
-    .getByRole("button", { name: "Update request", exact: true })
-    .click();
-  expect(
-    (await calls(page)).filter((call) => call.action === "review").at(-1)
-      ?.input,
-  ).toMatchObject({
-    status: "invitation_pending",
-    note: "Administrator will add you to the team",
-  });
-  await expect(
-    requests.getByRole("button", { name: /Approve|Grant access/ }),
+    settings.getByRole("region", { name: "Repository access requests" }),
   ).toHaveCount(0);
+  await expect(
+    settings.getByRole("button", { name: "Refresh repository requests" }),
+  ).toHaveCount(0);
+  expect(
+    (await calls(page)).filter(({ action }) => action === "requests"),
+  ).toHaveLength(0);
+  await capture(page, info, "members-settings");
 });
 
 test("one authorization updates the account after a delayed status response", async ({

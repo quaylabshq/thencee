@@ -46,7 +46,7 @@ test("the analytics toggle saves the account choice and opting out sends no even
   const toggle = analyticsSwitch(page);
   await expect(toggle).toBeChecked();
   await expect(toggle).toHaveAccessibleDescription(
-    "Sends events about which Thencee features you use, linked to your account. On a new Mac, turning this on can also send an anonymous Cloud setup event. Operational counts stay in Thencee’s own database either way.",
+    "Account-linked feature usage.",
   );
   await expect
     .poll(() => usageSignals(page))

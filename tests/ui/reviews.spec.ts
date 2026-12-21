@@ -61,6 +61,9 @@ const twelve = [
 
 test("01 owner, four to decide", async ({ page }) => {
   await start(page, owner);
+  await expect(
+    page.getByRole("button", { name: "Reviews", exact: true }),
+  ).toHaveAccessibleDescription("6 pending reviews");
   await toReviews(page);
   await expect(reviews(page).getByRole("row")).toHaveCount(8);
   await shot(
@@ -69,11 +72,19 @@ test("01 owner, four to decide", async ({ page }) => {
     "Owner with four requests and two local changes.",
   );
 });
-test("02 nothing to decide", async ({ page }) => {
+test("02 local reviews count in the sidebar", async ({ page }) => {
   await start(page, {
     bindings: "update",
     drafts: [draft("d1", "Saved learning", "local")],
   });
+  const sidebarReviews = page.getByRole("button", {
+    name: "Reviews",
+    exact: true,
+  });
+  const badge = sidebarReviews.locator(".project-section-badge");
+  await expect(badge).toBeVisible();
+  await expect(badge).toHaveText("2 pending");
+  await expect(sidebarReviews).toHaveAccessibleDescription("2 pending reviews");
   await toReviews(page);
   await expect(
     reviews(page).getByRole("region", { name: /^To decide/ }),
@@ -81,14 +92,16 @@ test("02 nothing to decide", async ({ page }) => {
   await expect(
     reviews(page).getByRole("region", { name: "On this Mac 2" }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Reviews", exact: true }),
-  ).toBeVisible();
   await shot(
     page,
     "02-open-local-only",
-    "To decide is hidden. No count in the sidebar.",
+    "Two local reviews are also counted in the sidebar.",
   );
+
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(badge).toBeVisible();
+  await expect(badge).toHaveText("2");
+  await expect(sidebarReviews).toHaveAccessibleDescription("2 pending reviews");
 });
 test("03 all clear", async ({ page }) => {
   await start(page, {});

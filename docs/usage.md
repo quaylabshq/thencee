@@ -520,7 +520,7 @@ format. To include tool calls and results for a specific session, turn on the
 option in its preview. Copies of OpenCode and Antigravity sessions never include
 tool calls, so their preview doesn't offer the option. They need an updated
 service, and **Save all as Only me** skips them on an older one. Under
-**Settings → Profile**, change the default for future cloud copies on your
+**Settings → Sync & startup**, change the default for future cloud copies on your
 account. This preference also applies to team shares on services that offer
 compact team sessions. Manually saved copies keep their saved contents until you
 explicitly update or remove them.

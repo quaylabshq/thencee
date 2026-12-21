@@ -14,16 +14,13 @@ import {
   UnplugIcon,
   XIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { invoke } from "../platform/product-command.js";
 import { fileManagerAction } from "../platform/file-manager.js";
-import type { RepositoryAccessRequest } from "@portable/protocol";
 import type { Project, Snapshot } from "../../types.js";
 import { Button } from "../ui/button.js";
 import { SourceSyncButton } from "./source-sync-button.js";
-import { PermissionSelect } from "../access/permission-select.js";
 import { IconButton } from "../ui/icon-button.js";
-import { TextField } from "../ui/text-field.js";
 import { Modal } from "../ui/modal.js";
 import {
   ItemContextMenu,
@@ -38,11 +35,10 @@ import {
 import { RepositoryRecovery } from "./repository-recovery.js";
 import { FolderRequests } from "./folder-requests.js";
 import { RepositoryFolders } from "./repository-folders.js";
-import { useRepositories, useRepositoryCommand } from "./use-repositories.js";
+import { useRepositories } from "./use-repositories.js";
 import { LoadingRegion } from "../ui/loading-region.js";
 import { activeSources, sourceMergeTarget } from "./project-sources.js";
 import { useToastNotice } from "../ui/toasts.js";
-export { useRepositoryCommand } from "./use-repositories.js";
 
 type RecoveryDialog = {
   kind: "recover";
@@ -50,7 +46,6 @@ type RecoveryDialog = {
 };
 type ConnectionDialog =
   | { kind: "connect"; source?: RepositorySource }
-  | { kind: "request"; source: RepositorySource }
   | RecoveryDialog
   | { kind: "folders" }
   | null;
@@ -122,9 +117,6 @@ export function RepositoryConnections({
         ? { kind: "connect", source: initialSource }
         : null,
   );
-  const [reason, setReason] = useState("");
-  const [requested, setRequested] = useState<string[]>([]);
-  const [notice, setNotice] = useState("");
   const recoveryKey = (sourceId?: string) =>
     "pending-folders:" +
     JSON.stringify([
@@ -135,46 +127,14 @@ export function RepositoryConnections({
       sourceId,
     ]);
   const notify = useToastNotice();
-  const denied = Object.values(access).some(
-    (value) => value.state === "access_unavailable",
-  );
-  useEffect(() => {
-    if (!denied) return;
-    let canceled = false;
-    void call<{ items: RepositoryAccessRequest[] }>("requests", {
-      projectId: project.id,
-    })
-      .then((value) => {
-        if (!canceled)
-          setRequested(
-            value.items
-              .filter(
-                (request) =>
-                  request.requester === state.user &&
-                  [
-                    "requested",
-                    "waiting_on_github",
-                    "invitation_pending",
-                  ].includes(request.status),
-              )
-              .map((request) => request.sourceId),
-          );
-      })
-      .catch(() => {});
-    return () => {
-      canceled = true;
-    };
-  }, [call, denied, project.id, state.user]);
   const close = () => {
     setDialog(null);
     onClose?.();
   };
   const openPicker = (source?: RepositorySource) => {
-    setNotice("");
     setDialog({ kind: "connect", source });
   };
   const recover = (source: RepositorySource) => {
-    setNotice("");
     setDialog({
       kind: "recover",
       source,
@@ -209,15 +169,6 @@ export function RepositoryConnections({
         owner={project.role === "owner"}
         controller={controller}
         storageKey={recoveryKey(dialog.source.id)}
-        onRequestAccess={
-          access[dialog.source.id]?.state === "access_unavailable" &&
-          !requested.includes(dialog.source.id)
-            ? () => {
-                setReason("");
-                setDialog({ kind: "request", source: dialog.source });
-              }
-            : undefined
-        }
         onClose={close}
         onConnected={() => {
           close();
@@ -247,10 +198,6 @@ export function RepositoryConnections({
         controller={controller}
         onClose={close}
         onUseExistingFolder={recovery ? recover : undefined}
-        onRequestAccess={(source) => {
-          setReason("");
-          setDialog({ kind: "request", source });
-        }}
         onLocalFolder={
           recovery && (project.role === "owner" || controller.identity)
             ? async () => {
@@ -269,71 +216,7 @@ export function RepositoryConnections({
           onConnecting?.();
         }}
       />
-    ) : (
-      dialog?.source && (
-        <Modal
-          title="Request repository access"
-          heading="Request access"
-          className="repository-dialog"
-          closeLabel="Close access request"
-          closeDisabled={busy}
-          onClose={() => {
-            if (!busy) close();
-          }}
-          error={error}
-          fullWidthError
-          footer={
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={busy || !reason.trim()}
-              onClick={() =>
-                void run(async () => {
-                  const sourceId = dialog.source.id;
-                  await call("request-access", {
-                    projectId: project.id,
-                    sourceId,
-                    reason,
-                  });
-                  setRequested((values) => [...values, sourceId]);
-                  setNotice(
-                    "Access request sent. Follow it in Settings → Members.",
-                  );
-                  close();
-                })
-              }
-            >
-              {busy ? "Sending…" : "Send request"}
-            </Button>
-          }
-        >
-          <p>{dialog.source.repository?.fullName}</p>
-          <TextField
-            label="Reason for repository access"
-            maxLength={1000}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-          />
-          <p>A project owner will coordinate access on GitHub.</p>
-          <details className="repository-help">
-            <summary>Already have repository access?</summary>
-            <p>
-              Thencee may need permission to use this repository. Your
-              organization may require approval.
-            </p>
-            <Button
-              size="sm"
-              disabled={busy}
-              onClick={() =>
-                void run(() => controller.openGitHub(status!.installationUrl))
-              }
-            >
-              Manage GitHub access
-            </Button>
-          </details>
-        </Modal>
-      )
-    );
+    ) : null;
   const content = (
     <section
       aria-label="Project repositories"
@@ -624,18 +507,19 @@ export function RepositoryConnections({
                         Use existing folder
                       </Button>
                     ) : needsGithub ? null : denied ? (
-                      <Button
-                        size="sm"
-                        disabled={disabled || requested.includes(source.id)}
-                        onClick={() => {
-                          setReason("");
-                          setDialog({ kind: "request", source });
-                        }}
-                      >
-                        {requested.includes(source.id)
-                          ? "Request sent"
-                          : "Request access"}
-                      </Button>
+                      status && (
+                        <Button
+                          size="sm"
+                          disabled={disabled}
+                          onClick={() =>
+                            void run(() =>
+                              controller.openGitHub(status.installationUrl),
+                            )
+                          }
+                        >
+                          Manage GitHub access
+                        </Button>
+                      )
                     ) : failed ? (
                       <IconButton
                         icon={RefreshCwIcon}
@@ -738,7 +622,6 @@ export function RepositoryConnections({
           </div>
         )}
       </div>
-      {notice && <p role="status">{notice}</p>}
       {error && !dialog && <p role="alert">{error}</p>}
       {dialogUi}
     </section>
@@ -756,214 +639,4 @@ export function RepositoryConnections({
       </Modal>
     );
   return dialogOnly ? dialogUi : content;
-}
-
-export function RepositoryRequests({
-  project,
-  state,
-}: {
-  project: Project;
-  state: Snapshot;
-}) {
-  const call = useRepositoryCommand(state);
-  const [requests, setRequests] = useState<RepositoryAccessRequest[]>([]);
-  const [enabled, setEnabled] = useState(false),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
-  const [nextOffset, setNextOffset] = useState<number | null>(null);
-  const [notes, setNotes] = useState<Record<string, string>>({});
-  const [reviewStatuses, setReviewStatuses] = useState<Record<string, string>>(
-    {},
-  );
-  const load = useCallback(
-    async (offset = 0) => {
-      const value = await call<{
-        items: RepositoryAccessRequest[];
-        nextOffset: number | null;
-      }>("requests", { projectId: project.id, offset });
-      setRequests((previous) =>
-        offset ? [...previous, ...value.items] : value.items,
-      );
-      setNextOffset(value.nextOffset);
-    },
-    [call, project.id],
-  );
-  useEffect(() => {
-    let canceled = false;
-    void call<{ enabled: boolean }>("capabilities")
-      .then(async (value) => {
-        if (!canceled && value.enabled) {
-          setEnabled(true);
-          await load();
-        }
-      })
-      .catch((e) => {
-        if (!canceled) setError(String(e));
-      });
-    return () => {
-      canceled = true;
-    };
-  }, [call, load]);
-  if (!enabled) return null;
-  const review = async (request: RepositoryAccessRequest, status: string) => {
-    setBusy(true);
-    setError("");
-    try {
-      await call("review", {
-        projectId: project.id,
-        id: request.id,
-        expectedRevision: request.revision,
-        status,
-        note:
-          notes[request.id] ||
-          (status === "canceled" ? "Canceled by requester" : ""),
-      });
-      await load();
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const reviewStatus = (request: RepositoryAccessRequest) =>
-    reviewStatuses[request.id] ??
-    (request.status === "invitation_pending"
-      ? "invitation_pending"
-      : "waiting_on_github");
-  return (
-    <section
-      className="repository-panel repository-requests"
-      aria-label="Repository access requests"
-    >
-      <h3>Repository access requests</h3>
-      <p>
-        Project owners grant access in GitHub. It’s verified once the requester
-        checks access.
-      </p>
-      <Button
-        size="sm"
-        variant="tertiary"
-        disabled={busy}
-        onClick={() => void load().catch((e) => setError(String(e)))}
-      >
-        Refresh repository requests
-      </Button>
-      {requests.length === 0 && <p>No repository access requests.</p>}
-      {requests.map((request) => (
-        <div key={request.id} className="repository-source">
-          <h3>
-            {request.fullName} · @{request.githubLogin}
-          </h3>
-          <p>{request.reason}</p>
-          <p>
-            Status:{" "}
-            {request.status === "waiting_on_github"
-              ? "Waiting on GitHub"
-              : request.status.replaceAll("_", " ")}
-          </p>
-          {request.note && <p>{request.note}</p>}
-          {["requested", "waiting_on_github", "invitation_pending"].includes(
-            request.status,
-          ) && (
-            <>
-              <div className="actions">
-                <Button
-                  size="sm"
-                  onClick={() =>
-                    void call("open-github", {
-                      url: `https://github.com/${request.fullName}`,
-                    }).catch((e) => setError(String(e)))
-                  }
-                >
-                  Open repository on GitHub
-                </Button>
-              </div>
-              {request.canReview && (
-                <form
-                  className="repository-request-review"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    if (!busy && notes[request.id]?.trim())
-                      void review(request, reviewStatus(request));
-                  }}
-                >
-                  <div className="repository-request-status">
-                    <span className="ui-field__label">Request status</span>
-                    <PermissionSelect
-                      label={`Request status for ${request.githubLogin}`}
-                      value={reviewStatus(request)}
-                      disabled={busy}
-                      options={[
-                        {
-                          value: "waiting_on_github",
-                          label: "Waiting on GitHub",
-                        },
-                        {
-                          value: "invitation_pending",
-                          label: "Invitation sent",
-                        },
-                        { value: "rejected", label: "Rejected" },
-                      ]}
-                      onChange={(value) =>
-                        setReviewStatuses((previous) => ({
-                          ...previous,
-                          [request.id]: value,
-                        }))
-                      }
-                    />
-                  </div>
-                  <TextField
-                    label="Note"
-                    aria-label={`Review note for ${request.githubLogin}`}
-                    hint="Required when updating the request."
-                    required
-                    disabled={busy}
-                    value={notes[request.id] ?? ""}
-                    maxLength={1000}
-                    onChange={(event) =>
-                      setNotes((previous) => ({
-                        ...previous,
-                        [request.id]: event.target.value,
-                      }))
-                    }
-                  />
-                  <div className="actions">
-                    <Button
-                      type="submit"
-                      size="sm"
-                      variant="primary"
-                      disabled={busy || !notes[request.id]?.trim()}
-                    >
-                      {busy ? "Updating…" : "Update request"}
-                    </Button>
-                  </div>
-                </form>
-              )}
-              {request.requester === state.user && (
-                <Button
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => void review(request, "canceled")}
-                >
-                  Cancel repository request
-                </Button>
-              )}
-            </>
-          )}
-        </div>
-      ))}
-      {nextOffset !== null && (
-        <Button
-          size="sm"
-          disabled={busy}
-          onClick={() =>
-            void load(nextOffset).catch((e) => setError(String(e)))
-          }
-        >
-          Load more requests
-        </Button>
-      )}
-      {error && <p role="alert">{error}</p>}
-    </section>
-  );
 }
