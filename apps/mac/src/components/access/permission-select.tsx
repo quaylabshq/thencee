@@ -12,18 +12,30 @@ export function PermissionSelect<T extends string>({
   onChange,
   placeholder,
   icon,
+  align = "end",
 }: {
+  align?: "start" | "end";
   label: string;
   placeholder?: string;
   icon?: React.ReactNode;
   value: T;
   valueLabel?: string;
-  options: { value: T; label: string; disabled?: boolean }[];
+  options: {
+    value: T;
+    label: string;
+    disabled?: boolean;
+    mark?: React.ReactNode;
+    danger?: boolean;
+  }[];
   disabled?: boolean;
   required?: boolean;
   onChange: (value: T) => void;
 }) {
   const id = useId();
+  const mark = options.find((option) => option.value === value)?.mark;
+  const shown = (
+    <Select.Value placeholder={placeholder}>{valueLabel}</Select.Value>
+  );
   return (
     <Select.Root
       value={value}
@@ -38,7 +50,14 @@ export function PermissionSelect<T extends string>({
         aria-label={label}
         aria-required={required || undefined}
       >
-        <Select.Value placeholder={placeholder}>{valueLabel}</Select.Value>
+        {mark ? (
+          <span className="permission-select-value">
+            {mark}
+            {shown}
+          </span>
+        ) : (
+          shown
+        )}
         <Select.Icon asChild>
           {icon ?? <ChevronDownIcon size={14} />}
         </Select.Icon>
@@ -47,6 +66,7 @@ export function PermissionSelect<T extends string>({
         <Select.Content
           className="project-menu permission-select-menu"
           position="popper"
+          align={align}
           sideOffset={6}
           collisionPadding={12}
         >
@@ -56,10 +76,17 @@ export function PermissionSelect<T extends string>({
                 key={option.value}
                 value={option.value}
                 disabled={option.disabled}
-                className="project-menu-item"
+                className={`project-menu-item${option.danger ? " project-menu-danger" : ""}`}
                 textValue={option.label}
               >
-                <Select.ItemText>{option.label}</Select.ItemText>
+                {option.mark ? (
+                  <span className="permission-select-value">
+                    {option.mark}
+                    <Select.ItemText>{option.label}</Select.ItemText>
+                  </span>
+                ) : (
+                  <Select.ItemText>{option.label}</Select.ItemText>
+                )}
                 <Select.ItemIndicator>
                   <CheckIcon size={14} />
                 </Select.ItemIndicator>

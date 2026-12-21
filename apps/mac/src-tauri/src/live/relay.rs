@@ -18,7 +18,7 @@ async fn request(scope: &Scope, action: &str, mut body: Value) -> Result<Value> 
         ),
     )
     .await
-    .map_err(|_| "Live connection timed out. Check the latest state before retrying.")??;
+    .map_err(|_| "Canvas connection timed out. Check the latest state before retrying.")??;
     scope.open()?;
     if action == "read" {
         Images::check_snapshot(&response)?;
@@ -40,7 +40,7 @@ fn client_body(action: &str, input: &Value) -> Result<Value> {
         "cancel" => &["roomId", "id", "revision"],
         "reorder" => &["roomId", "id", "revision", "direction"],
         "steer" => &["roomId", "id", "revision", "turnId"],
-        _ => return Err("Unknown Live action.".into()),
+        _ => return Err("Unknown Canvas action.".into()),
     };
     let mut body = json!({});
     for key in keys {
@@ -182,7 +182,7 @@ impl Room {
     fn active(&self) -> Result<MutexGuard<'_, State>> {
         let state = self.host.lock()?;
         if state.room.as_ref() != Some(&self.id) {
-            return Err("Live session ended.".into());
+            return Err("Sharing ended.".into());
         }
         Ok(state)
     }
@@ -660,7 +660,8 @@ impl Room {
             }
             let expires = last_ack + Duration::from_secs(55);
             if Instant::now() >= expires {
-                self.finish(Some("Lost the Live connection.".into())).await;
+                self.finish(Some("Lost the Canvas connection.".into()))
+                    .await;
                 return;
             }
             if !connected || !dirty || retry.is_some() {
@@ -674,7 +675,7 @@ impl Room {
                 tokio::select! {
                     event=remote.changed()=>{
                         if event.is_err(){
-                            self.finish(Some("Live updates unavailable.".into())).await;
+                            self.finish(Some("Canvas updates unavailable.".into())).await;
                             return;
                         }
                         connected = *remote.borrow_and_update();
@@ -804,7 +805,8 @@ pub(super) async fn after_send(host: Arc<Host>) {
         if let Ok(mut state) = host.lock() {
             if state.room.is_none() && state.pending_share {
                 state.pending_share = false;
-                state.warning = Some(format!("Message sent. Live sharing didn’t start. {reason}"));
+                state.share_choice = None;
+                state.warning = Some(format!("Message sent. Sharing didn’t start. {reason}"));
             }
         }
         host.signal();
@@ -831,14 +833,13 @@ async fn begin(host: Arc<Host>, request: Option<Value>) -> Result<Value> {
         host,
         id: Uuid::new_v4().to_string(),
     };
-    let automatic = request.is_none();
     let input = {
         let mut state = room.host.lock()?;
         if state.transferring || state.waiting.is_some() {
             return Err("Wait for control to move before sharing.".into());
         }
         if state.room.is_some() {
-            return Err("This session is already live.".into());
+            return Err("This canvas is already shared.".into());
         }
         if state.outbox.pending()
             || state
@@ -859,7 +860,11 @@ async fn begin(host: Arc<Host>, request: Option<Value>) -> Result<Value> {
                     );
                 }
                 let review = Review::issue(&room.host.id, &state, &view)?;
-                json!({"review":review,"collaborate":true,"blocked":[],"shareCatalog":true})
+                let mut input = state.share_choice.take().unwrap_or_else(
+                    || json!({"collaborate":true,"blocked":[],"shareCatalog":true}),
+                );
+                input["review"] = json!(review);
+                input
             }
         };
         state.pending_share = false;
@@ -904,14 +909,6 @@ async fn begin(host: Arc<Host>, request: Option<Value>) -> Result<Value> {
         }
         Err(error) => {
             let _ = room.stop();
-            if automatic {
-                if let Ok(mut state) = room.host.lock() {
-                    if state.room.is_none() {
-                        state.warning =
-                            Some(format!("Message sent. Live sharing didn’t start. {error}"));
-                    }
-                }
-            }
             Err(error)
         }
     }
@@ -984,9 +981,10 @@ pub(super) async fn manage(host: Arc<Host>, action: &str, input: &Value) -> Resu
             .await;
             room.stop()?;
             let result=room.post("end",json!({})).await.map_err(|_|"Sharing stopped on this Mac. Final updates are unconfirmed. The service will mark it offline when the connection expires.")?;
-            recalled.map_err(|_| "Live ended. Check the original queue for a pending message.")?;
+            recalled
+                .map_err(|_| "Sharing ended. Check the original queue for a pending message.")?;
             flush.map_err(|_| {
-                "Live ended. The latest messages may be missing from the saved conversation."
+                "Sharing ended. The latest messages may be missing from the saved conversation."
             })?;
             Ok(result)
         }

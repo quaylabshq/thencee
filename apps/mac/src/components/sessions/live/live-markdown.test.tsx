@@ -28,7 +28,7 @@ test("partial and final replies keep formatted tables and copyable fences", () =
   const { rerender } = render(message(partial, true));
   const table = screen.getByRole("region", { name: "Markdown table" });
   expect(table.tabIndex).toBe(0);
-  expect(within(table).getByText("Build").tagName).toBe("STRONG");
+  expect(within(table).getByText("Build").closest("strong")).toBeTruthy();
   expect(within(table).getByText("42").tagName).toBe("CODE");
   const shell = screen.getByRole("group", { name: "Shell code" });
   expect(shell.textContent).toBe("echo ready\n");

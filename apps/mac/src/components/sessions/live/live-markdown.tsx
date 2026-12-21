@@ -1,4 +1,5 @@
-import { memo } from "react";
+import { memo, useEffect, useState } from "react";
+import type { ElementContent, Root } from "hast";
 import Markdown, { type Components } from "react-markdown";
 import {
   MarkdownPre,
@@ -19,13 +20,66 @@ const components: Components = {
 
 const formattedLimit = 100_000;
 
+function wordSpans() {
+  const split = (node: Root | Root["children"][number]) => {
+    if (!("children" in node)) return;
+    if (
+      node.type === "element" &&
+      (node.tagName === "code" || node.tagName === "pre")
+    )
+      return;
+    node.children = node.children.flatMap((child): ElementContent[] => {
+      if (child.type !== "text") {
+        split(child);
+        return [child as ElementContent];
+      }
+      return child.value.split(/(\s+)/).map((part) =>
+        /^\s*$/.test(part)
+          ? { type: "text", value: part }
+          : {
+              type: "element",
+              tagName: "span",
+              properties: { className: ["live-word"] },
+              children: [{ type: "text", value: part }],
+            },
+      );
+    });
+  };
+  return split;
+}
+const streamingPlugins = [wordSpans];
+
+function usePaced(text: string, streaming: boolean) {
+  const [shown, setShown] = useState(text.length);
+  const end = Math.min(shown, text.length);
+  useEffect(() => {
+    if (!streaming || end >= text.length) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setShown(text.length);
+      return;
+    }
+    const behind = text.length - end;
+    const words = behind > 400 ? 8 : behind > 120 ? 3 : 1;
+    const timer = setTimeout(() => {
+      let next = end;
+      for (let i = 0; i < words && next < text.length; i++)
+        next +=
+          /^\s*\S+/.exec(text.slice(next))?.[0].length ?? text.length - next;
+      setShown(next);
+    }, 40);
+    return () => clearTimeout(timer);
+  }, [text, streaming, end]);
+  return streaming ? text.slice(0, end) : text;
+}
+
 export const LiveMarkdown = memo(function LiveMarkdown({
-  text,
+  text: full,
   streaming = false,
 }: {
   text: string;
   streaming?: boolean;
 }) {
+  const text = usePaced(full, streaming);
   if (!text) return null;
   return (
     <div className="live-markdown markdown-content" aria-busy={streaming}>
@@ -35,6 +89,7 @@ export const LiveMarkdown = memo(function LiveMarkdown({
         <Markdown
           skipHtml
           remarkPlugins={markdownRemarkPlugins}
+          rehypePlugins={streaming ? streamingPlugins : undefined}
           components={components}
         >
           {text}

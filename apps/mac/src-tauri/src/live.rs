@@ -58,7 +58,7 @@ struct Scope {
 
 fn check_access(db: &Connection, user: &Value, origin: &Value) -> Result<()> {
     if !crate::agent_sessions::live_enabled(db, user, origin)? {
-        return Err("Live is unavailable for this account.".into());
+        return Err("Canvas is unavailable for this account.".into());
     }
     Ok(())
 }
@@ -76,7 +76,7 @@ impl Scope {
             device: db::device(&db)?,
             profile: cache
                 .account_scope_digest()
-                .ok_or("Sign in before going live.")?,
+                .ok_or("Sign in before sharing a canvas.")?,
         })
     }
 
@@ -120,6 +120,8 @@ struct State {
     outbox: local_queue::Queue,
     share_details: bool,
     pending_share: bool,
+    /// Roles and options picked for an empty canvas, used when it shares.
+    share_choice: Option<Value>,
     share_catalog: bool,
     inventory: Option<inventory::Snapshot>,
     history: transcript::Transcript,
@@ -282,6 +284,7 @@ impl Host {
                 outbox: Default::default(),
                 share_details: false,
                 pending_share: false,
+                share_choice: None,
                 share_catalog: false,
                 inventory: None,
                 history: transcript::Transcript {
@@ -377,6 +380,16 @@ impl Host {
                 json!(runtime.native_id() != self.native && state.history.active_turn.is_some());
             view["timeline"]["modelName"] = view["modelName"].take();
             view["pendingShare"] = json!(state.pending_share);
+            let choice = state.share_choice.as_ref().filter(|_| state.pending_share);
+            // What sharing uses: the picked options, the live room's, or the defaults.
+            let (details, catalog) = match (choice, &state.room) {
+                (Some(c), _) => (c["shareDetails"] == true, c["shareCatalog"] == true),
+                (None, Some(_)) => (state.share_details, state.share_catalog),
+                (None, None) => (false, true),
+            };
+            view["shareDetails"] = json!(details);
+            view["shareCatalog"] = json!(catalog);
+            view["pendingBlocked"] = choice.map_or(json!([]), |c| c["blocked"].clone());
             if let Some(index) = &state.inventory {
                 index.include(&mut view, known);
             }
@@ -432,7 +445,7 @@ impl Host {
         if action == "close" {
             let mut state = self.lock()?;
             if state.room.is_some() {
-                return Err("End Live before closing this session.".into());
+                return Err("End sharing before closing this canvas.".into());
             }
             if let Some(inbox) = state.mailbox.as_mut().filter(|m| m.pending_queue()) {
                 inbox.cancel_pending(None)?;
@@ -445,9 +458,23 @@ impl Host {
         if action == "cancel-share" {
             let mut state = self.lock()?;
             if !state.pending_share || state.room.is_some() {
-                return Err("Sharing has already changed. Check the Live session.".into());
+                return Err("Sharing has already changed. Check the canvas.".into());
             }
             state.pending_share = false;
+            state.share_choice = None;
+            return Ok(json!({"ok":true}));
+        }
+        // The service needs a first message, so an empty canvas shares with it.
+        if action == "share-later" {
+            let mut state = self.lock()?;
+            if state.room.is_some() {
+                return Err("This canvas is already shared.".into());
+            }
+            state.pending_share = true;
+            state.share_choice = input["blocked"].is_array().then(|| {
+                json!({"blocked":input["blocked"],"collaborate":input["collaborate"] == true,
+                    "shareDetails":input["shareDetails"] == true,"shareCatalog":input["shareCatalog"] == true})
+            });
             return Ok(json!({"ok":true}));
         }
         if action == "local" {
@@ -526,7 +553,7 @@ impl Host {
             }
             "setting" => {
                 if state.ending || state.moving.is_some() {
-                    return Err("The live session is changing. Try again.".into());
+                    return Err("The canvas is changing. Try again.".into());
                 }
                 runtime.configure(input)?;
             }
@@ -589,6 +616,12 @@ pub(crate) async fn live_command(action: String, input: Value) -> Result<Value> 
     match action.as_str() {
         "subscribe" => return events::listen(scope, &input),
         "discover" => return directory::discover(scope, input["refresh"] == true).await,
+        "agents" => {
+            return Ok(json!({
+                "codex": crate::native::binary("codex").is_ok(),
+                "claude": crate::native::binary("claude").is_ok(),
+            }))
+        }
         "start" | "open" => {
             return blocking(move || {
                 register(if action == "start" {

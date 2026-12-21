@@ -7,6 +7,8 @@ export interface WorkspaceHeaderProps {
   title: string;
   collapsed: boolean;
   onToggle: (instant: boolean) => void;
+  panel?: string;
+  divider?: boolean;
   status?: React.ReactNode;
   navigation?: React.ReactNode;
   leading?: React.ReactNode;
@@ -17,6 +19,8 @@ export function WorkspaceHeader({
   title,
   collapsed,
   onToggle,
+  panel = "sidebar",
+  divider,
   status,
   navigation,
   leading,
@@ -26,13 +30,14 @@ export function WorkspaceHeader({
     <header
       className={`workspace-header${leading ? " workspace-header--detail" : ""}`}
       data-collapsed={collapsed}
+      data-divider={divider || undefined}
       data-tauri-drag-region
     >
       <div className="workspace-heading" data-tauri-drag-region>
         <Button
           className="ui-icon-button sidebar-toggle"
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-label={`${collapsed ? "Expand" : "Collapse"} ${panel}`}
+          title={`${collapsed ? "Expand" : "Collapse"} ${panel}`}
           aria-expanded={!collapsed}
           onClick={(event) => onToggle(event.detail === 0)}
           variant="tertiary"
@@ -44,13 +49,19 @@ export function WorkspaceHeader({
         {!untitled && (
           <h1
             data-tauri-drag-region
-            className={leading ? "sr-only" : undefined}
+            className={leading || divider ? "sr-only" : undefined}
           >
             {title}
           </h1>
         )}
+        {divider && (
+          <div id="canvas-heading-slot" className="canvas-heading-slot" />
+        )}
       </div>
       <div className="workspace-header-actions" data-tauri-drag-region>
+        {divider && (
+          <div id="canvas-actions-slot" className="canvas-actions-slot" />
+        )}
         {navigation}
         {status}
         <WindowControlsAnchor />

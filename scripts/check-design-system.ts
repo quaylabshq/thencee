@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, sep } from "node:path";
-import { parse } from "postcss";
+import { parse, type Root } from "postcss";
 
 type Counts = Map<string, number>;
 type Check = {
@@ -15,19 +15,47 @@ const tokenFile = `${source}/design-system.css`;
 const baselineFile = "tests/design-system.baseline.json";
 const pruneCommand = "bun run check:design-system --prune";
 
+const files = new Map<string, string[]>();
+const texts = new Map<string, string>();
+const sheets = new Map<string, Root>();
+function sourceFiles(root: string) {
+  let found = files.get(root);
+  if (!found) {
+    found = readdirSync(join(root, source), {
+      recursive: true,
+      encoding: "utf8",
+    }).map((path) => `${source}/${path.split(sep).join("/")}`);
+    files.set(root, found);
+  }
+  return found;
+}
+function read(root: string, file: string) {
+  const path = join(root, file);
+  let text = texts.get(path);
+  if (text === undefined) {
+    text = readFileSync(path, "utf8");
+    texts.set(path, text);
+  }
+  return text;
+}
+function sheet(text: string, file: string) {
+  let root = sheets.get(file);
+  if (!root) {
+    root = parse(text, { from: file });
+    sheets.set(file, root);
+  }
+  return root;
+}
+
 function perFile(
   includes: (file: string) => boolean,
   violations: (text: string, file: string) => number,
 ) {
   return (root: string) => {
     const counts: Counts = new Map();
-    for (const path of readdirSync(join(root, source), {
-      recursive: true,
-      encoding: "utf8",
-    })) {
-      const file = `${source}/${path.split(sep).join("/")}`;
+    for (const file of sourceFiles(root)) {
       if (file.includes(".test.") || !includes(file)) continue;
-      const found = violations(readFileSync(join(root, file), "utf8"), file);
+      const found = violations(read(root, file), file);
       if (found) counts.set(file, found);
     }
     return counts;
@@ -82,7 +110,7 @@ function jsxUsesLiteral(value: string) {
 function designLiterals(text: string, file: string) {
   let found = 0;
   if (file.endsWith(".css")) {
-    parse(text, { from: file }).walkDecls(({ prop, value, important }) => {
+    sheet(text, file).walkDecls(({ prop, value, important }) => {
       if (
         important ||
         declarationUsesLiteral(prop, value) ||
@@ -112,7 +140,7 @@ const scaleFree = /^(?:0|auto|full|\d+\/\d+|\[(?:var\(.*\)|[\d.]+%)\])$/;
 
 function spacingLiterals(text: string, file: string) {
   let found = 0;
-  const root = parse(text, { from: file });
+  const root = sheet(text, file);
   root.walkDecls(({ prop, value }) => {
     const lengths = value.replace(tokenReference, "").match(rawLength) ?? [];
     if (
@@ -244,7 +272,7 @@ const checks: Check[] = [
       "Tailwind is being removed. Write the declarations with tokens instead of @apply.",
     count: perFile(css, (text, file) => {
       let found = 0;
-      parse(text, { from: file }).walkAtRules("apply", () => {
+      sheet(text, file).walkAtRules("apply", () => {
         found++;
       });
       return found;

@@ -1,25 +1,28 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import {
   UsersIcon,
-  UserIcon,
-  MonitorIcon,
-  GitBranchIcon,
-  SquarePenIcon,
-  SearchIcon,
-  RadioIcon,
-  RefreshCwIcon,
+  LaptopIcon,
   FolderIcon,
+  LockIcon,
+  CheckIcon,
 } from "lucide-react";
 import type { Project, ProjectMember } from "../../../types.js";
 import { Button } from "../../ui/button.js";
-import { Switch } from "../../ui/switch.js";
+import { SegmentedControl } from "../../ui/segmented-control.js";
+import { isConsumer } from "../../access/knowledge-roles.js";
 import { Modal } from "../../ui/modal.js";
-import { Icon } from "../../ui/icon.js";
 import { PermissionSelect } from "../../access/permission-select.js";
 import { TextField } from "../../ui/text-field.js";
-import { SourceLabel, sourceName } from "../../projects/source-label.js";
-import { ModePicker, modeDescription } from "./session-settings.js";
-import { memberInitials } from "./sender.js";
+import { sourceName } from "../../projects/source-label.js";
+import { CanvasList, type CanvasRow } from "./canvas-list.js";
+import {
+  agentName,
+  CanvasSetup,
+  firstAgent,
+  providers,
+  useAgents,
+  type Agents,
+} from "./canvas-setup.js";
 import { Conversation } from "./conversation.js";
 import {
   live,
@@ -142,17 +145,129 @@ export function LiveAlerts({ account }: { account: Account }) {
   );
 }
 
-function Start({
+type Audience = "team" | "private";
+const audiences = [
+  {
+    value: "private",
+    title: "Only me",
+    line: "Only you can see this canvas.",
+    Mark: LockIcon,
+  },
+  {
+    value: "team",
+    title: "Share with team",
+    line: "Your project team can follow it. Writers can prompt.",
+    Mark: UsersIcon,
+  },
+] as const;
+
+function Access({
+  value,
+  onChange,
+  locked,
+  disabled,
+}: {
+  value: Audience;
+  onChange: (value: Audience) => void;
+  locked?: string;
+  disabled: boolean;
+}) {
+  const id = useId();
+  const group = useRef<HTMLDivElement>(null);
+  const off = (option: Audience) =>
+    disabled || (Boolean(locked) && option === "team");
+  const open = audiences.map((a) => a.value).filter((a) => !off(a));
+  return (
+    <div className="canvas-new-field" data-field="access">
+      <span className="canvas-new-label">Access</span>
+      <div
+        ref={group}
+        className="canvas-new-access"
+        role="radiogroup"
+        tabIndex={-1}
+        aria-label="Who can see this canvas"
+        onKeyDown={(event) => {
+          const step =
+            event.key === "ArrowDown" || event.key === "ArrowRight"
+              ? 1
+              : event.key === "ArrowUp" || event.key === "ArrowLeft"
+                ? -1
+                : 0;
+          if (!step) return;
+          event.preventDefault();
+          const focused = (event.target as HTMLElement).closest<HTMLElement>(
+            "[data-audience]",
+          )?.dataset.audience as Audience | undefined;
+          const at = open.indexOf(focused ?? value);
+          const next = open[(at + step + open.length) % open.length];
+          if (!next) return;
+          if (next !== value) onChange(next);
+          group.current
+            ?.querySelector<HTMLElement>(`[data-audience="${next}"]`)
+            ?.focus();
+        }}
+      >
+        {audiences.map(({ value: option, title, line, Mark }) => (
+          <Button
+            key={option}
+            variant="secondary"
+            role="radio"
+            className="canvas-new-option"
+            data-audience={option}
+            aria-checked={value === option}
+            aria-labelledby={`${id}-${option}`}
+            aria-describedby={`${id}-${option}-line${
+              locked && option === "team" ? ` ${id}-locked` : ""
+            }`}
+            tabIndex={value === option ? 0 : -1}
+            disabled={off(option)}
+            onClick={() => onChange(option)}
+          >
+            <span className="canvas-new-option-mark" aria-hidden="true">
+              <Mark size={16} />
+            </span>
+            <span className="canvas-new-option-text">
+              <span id={`${id}-${option}`} className="canvas-new-option-title">
+                {title}
+              </span>
+              <span id={`${id}-${option}-line`}>{line}</span>
+            </span>
+            {value === option && (
+              <CheckIcon
+                className="canvas-new-option-check"
+                size={16}
+                aria-hidden
+              />
+            )}
+          </Button>
+        ))}
+      </div>
+      {locked && (
+        <p id={`${id}-locked`} className="canvas-new-note">
+          {locked}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const projectFolder = "project-folder";
+
+function NewCanvas({
   sharing,
+  sharingLocked,
   project,
+  agents,
   onClose,
   onStart,
   busy,
   error,
 }: {
   project: Project;
+  agents?: Agents;
   onClose: () => void;
   sharing: boolean;
+  sharingLocked?: string;
   onStart: (input: Record<string, string | boolean>) => void;
   busy: boolean;
   error: string;
@@ -161,40 +276,35 @@ function Start({
     project.sources?.filter(
       (s) => s.path && !s.removedAt && !s.mergedIntoSourceId,
     ) ?? [];
-  const [source, setSource] = useState<Provider>("codex");
-  const [shareLive, setShareLive] = useState(true);
-  const [folder, setFolder] = useState(folders[0]?.id);
+  const [source, setSource] = useState<Provider>(() => firstAgent(agents));
+  const [audience, setAudience] = useState<Audience>("team");
+  const [picked, pickFolder] = useState<string>();
+  const folder = picked ?? folders[0]?.id;
   const [mode, changeMode] = useState(fullAccess(source));
   const [title, setTitle] = useState("");
-  const folderName = folders.find((f) => f.id === folder)?.name ?? project.name;
+  const folderMark = <FolderIcon size={14} aria-hidden="true" />;
   return (
     <Modal
-      className="live-dialog live-cover"
-      title="New local session"
-      fullWidthError
+      className="live-dialog canvas-new"
+      title="New Canvas"
       onClose={() => {
         if (!busy) onClose();
       }}
       closeDisabled={busy}
       error={error}
       footer={
-        <>
-          <Button onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            form="live-start"
-            variant="primary"
-            disabled={busy || !title.trim()}
-          >
-            {busy ? "Starting…" : "Start session"}
-          </Button>
-        </>
+        <Button
+          type="submit"
+          form="live-start"
+          variant="primary"
+          disabled={busy || !title.trim()}
+        >
+          {busy ? "Creating…" : "Create Canvas"}
+        </Button>
       }
     >
       <form
-        className="live-form"
+        className="live-form canvas-new-form"
         id="live-start"
         onSubmit={(event) => {
           event.preventDefault();
@@ -203,101 +313,113 @@ function Start({
             title: title.trim(),
             source,
             integrations: true,
-            shareLive: sharing && shareLive,
+            shareLive: sharing && audience === "team",
             ...(mode ? { mode, confirmed: true } : {}),
             ...(folder ? { sourceId: folder } : {}),
           });
         }}
       >
+        <SegmentedControl
+          label="Local agent"
+          className="canvas-new-agents"
+          value={source}
+          disabled={busy}
+          onChange={(value) => {
+            setSource(value);
+            changeMode(fullAccess(value));
+          }}
+          options={providers.map((value) => ({
+            value,
+            disabled: Boolean(agents) && !agents?.failed && !agents?.[value],
+            label: (
+              <>
+                <img
+                  alt=""
+                  src={`${import.meta.env.BASE_URL}source-icons/${value}.svg`}
+                />
+                {agentName(value)}
+              </>
+            ),
+          }))}
+        />
         <TextField
-          label="Session name"
+          label="Canvas name"
           maxLength={120}
           value={title}
           disabled={busy}
           placeholder="What are you working on?"
           onChange={(e) => setTitle(e.target.value)}
         />
-        <div className="live-setting">
-          <span>Folder</span>
-          {folders.length > 1 && folder ? (
-            <PermissionSelect
-              label="Working folder"
-              value={folder}
-              onChange={setFolder}
-              disabled={busy}
-              options={folders.map((f) => ({ value: f.id, label: f.name }))}
-            />
-          ) : (
-            <span className="live-folder" title={folderName}>
-              <FolderIcon size={14} />
-              <span>{folderName}</span>
-            </span>
-          )}
-        </div>
-        <div className="live-setting">
-          <span>Agent</span>
-          <div className="live-provider">
-            <img
-              alt=""
-              src={import.meta.env.BASE_URL + "source-icons/" + source + ".svg"}
-            />
-            <PermissionSelect
-              label="Local agent"
-              value={source}
-              disabled={busy}
-              onChange={(value) => {
-                setSource(value);
-                changeMode(fullAccess(value));
-              }}
-              options={providers.map((value) => ({
-                value,
-                label: sourceName(value),
-              }))}
-            />
-          </div>
-        </div>
-        <div className="live-setting">
-          <span>Mode</span>
-          <ModePicker
-            source={source}
-            value={mode}
-            onChange={changeMode}
+        <div className="canvas-new-field" data-field="folder">
+          <span className="canvas-new-label">Folder</span>
+          <PermissionSelect
+            label="Working folder"
+            value={folder ?? projectFolder}
+            onChange={(value) => {
+              if (value !== projectFolder) pickFolder(value);
+            }}
             disabled={busy}
+            options={
+              folders.length
+                ? folders.map((f) => ({
+                    value: f.id,
+                    label: f.name,
+                    mark: folderMark,
+                  }))
+                : [
+                    {
+                      value: projectFolder,
+                      label: project.name,
+                      mark: folderMark,
+                    },
+                  ]
+            }
           />
         </div>
-        {mode && <p>{modeDescription(mode, source)}</p>}
-        {sharing && (
-          <>
-            <label htmlFor="live-start-share" className="live-setting">
-              <span>Share live</span>
-              <Switch
-                id="live-start-share"
-                disabled={busy}
-                checked={shareLive}
-                onChange={(event) => setShareLive(event.target.checked)}
-              />
-            </label>
-            {shareLive && (
-              <p>
-                Your first message starts sharing with {project.name}. Writers
-                can prompt with your local access and see skills, tools and file
-                paths.
-              </p>
-            )}
-          </>
-        )}
-        {project.sharing?.session && (
-          <p>Project settings also share sessions automatically.</p>
+        {(sharing || sharingLocked) && (
+          <Access
+            value={sharing ? audience : "private"}
+            onChange={setAudience}
+            locked={sharing ? undefined : sharingLocked}
+            disabled={busy}
+          />
         )}
       </form>
     </Modal>
   );
 }
 
+const startedKey = (projectId: string) => `canvas-started:${projectId}`;
+const compactWidth = 800;
+function remember(key: string) {
+  try {
+    localStorage.setItem(key, "1");
+    return true;
+  } catch {
+    return false;
+  }
+}
+function stored(key: string) {
+  try {
+    return Boolean(localStorage.getItem(key));
+  } catch {
+    return false;
+  }
+}
+
 function fullAccess(source: Provider): string {
   return source === "claude" ? "Bypass permissions" : "Full access";
 }
-const providers: Provider[] = ["codex", "claude"];
+
+function ListStatus({
+  lines,
+}: {
+  lines: (false | "" | undefined | { alert?: boolean; text: string })[];
+}) {
+  const line = lines.find(Boolean);
+  if (!line) return null;
+  return <p role={line.alert ? "alert" : "status"}>{line.text}</p>;
+}
 
 export function LivePage({
   startRequest,
@@ -305,7 +427,15 @@ export function LivePage({
   scope,
   project,
   members,
+  onConnectFolder,
+  listOpen,
+  onListShown,
+  onCompactOpen,
 }: {
+  onConnectFolder: () => void;
+  listOpen?: boolean;
+  onListShown?: (shown: boolean) => void;
+  onCompactOpen?: () => void;
   members: ProjectMember[];
   startRequest?: string;
   consumed: () => void;
@@ -317,37 +447,44 @@ export function LivePage({
     initial?: Local;
   }>();
   const selected = selection?.target;
+  const [, setStarted] = useState(0);
+  const started = stored(startedKey(scope.projectId));
+  const pageRef = useRef<HTMLElement>(null);
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const page = pageRef.current;
+    if (!page) return;
+    const resize = new ResizeObserver(() =>
+      setCompact(page.clientWidth <= compactWidth),
+    );
+    resize.observe(page);
+    return () => resize.disconnect();
+  }, []);
+  const hasSelection = Boolean(selected);
+  useEffect(() => {
+    if (compact && hasSelection) onCompactOpen?.();
+  }, [compact, hasSelection, onCompactOpen]);
   function select(target?: Selection, initial?: Local) {
     setSelection(target ? { target, initial } : undefined);
-  }
-  const [creating, create] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const find = React.useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    function shortcut(e: KeyboardEvent) {
-      if (
-        (e.metaKey || e.ctrlKey) &&
-        e.key.toLowerCase() === "k" &&
-        find.current?.offsetWidth
-      ) {
-        e.preventDefault();
-        e.stopPropagation();
-        find.current.focus();
-        find.current.select();
-      }
+    if (target && compact) onCompactOpen?.();
+    if (target && !started) {
+      setStarted((count) => count + 1);
+      remember(startedKey(scope.projectId));
     }
-    window.addEventListener("keydown", shortcut, true);
-    return () => window.removeEventListener("keydown", shortcut, true);
-  }, []);
-  const [query, setQuery] = useState("");
+  }
   const connected = Boolean(
     project.path || project.sources?.some((s) => s.path && !s.removedAt),
   );
+  const firstVisit = (!started || !connected) && !selected;
+  const [closed, setClosed] = useState<string[]>();
+  const agents = useAgents(scope);
+  const [creating, create] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   useEffect(() => {
     if (startRequest === scope.projectId) {
       if (connected) create(true);
-      else setError("Connect a project folder before starting a chat.");
+      else setError("Connect a project folder before creating a canvas.");
       consumed();
     }
   }, [scope.projectId, startRequest, consumed, connected]);
@@ -365,6 +502,7 @@ export function LivePage({
     scope.projectId,
     scope.projectId,
   );
+  const canShare = Boolean(shared.value) && !connection && !isConsumer(project);
   function refresh() {
     local.refresh();
     shared.refresh();
@@ -386,9 +524,9 @@ export function LivePage({
       setBusy(false);
     }
   }
-  const headings = { "Team live": UsersIcon, "On this Mac": MonitorIcon };
+  const headings = { Team: UsersIcon, "On this Mac": LaptopIcon };
   type Group = keyof typeof headings;
-  const groups = new Map<Group, React.ReactNode[]>();
+  const groups = new Map<Group, CanvasRow[]>();
   function item(
     group: Group,
     key: string,
@@ -399,51 +537,25 @@ export function LivePage({
     owner?: string,
     fork?: boolean,
   ) {
-    const sharedBy =
-      group === "Team live" ? "Shared by " + (owner || "you") : "";
+    const sharedBy = group === "Team" ? "Shared by " + (owner || "you") : "";
     const detail = [title, sourceName(source), sharedBy, fork && "Fork"]
       .filter(Boolean)
       .join(" · ");
-    if (
-      ![detail, group]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase())
-    )
-      return;
     const rows = groups.get(group) ?? [];
-    rows.push(
-      <button
-        type="button"
-        className="live-option"
-        title={detail}
-        aria-label={detail}
-        key={key}
-        aria-current={active ? "true" : undefined}
-        onClick={() => {
-          setError("");
-          onClick();
-        }}
-        disabled={busy}
-      >
-        <SourceLabel source={source} />
-        <strong>{title}</strong>
-        {fork && <Icon icon={GitBranchIcon} size="sm" variant="secondary" />}
-        {sharedBy && (
-          <span
-            className="live-option-owner"
-            title={sharedBy}
-            aria-hidden="true"
-          >
-            {owner ? (
-              <bdi>{memberInitials(owner)}</bdi>
-            ) : (
-              <Icon icon={UserIcon} size="sm" />
-            )}
-          </span>
-        )}
-      </button>,
-    );
+    rows.push({
+      key,
+      title,
+      source,
+      detail,
+      active,
+      sharedBy: sharedBy || undefined,
+      owner,
+      fork,
+      onOpen: () => {
+        setError("");
+        onClick();
+      },
+    });
     groups.set(group, rows);
   }
   const opened = local.value?.open.filter((e) => e.running !== false) ?? [];
@@ -456,7 +568,7 @@ export function LivePage({
       entry.roomId && room?.state !== "ended" && room?.state !== "offline";
     if (entry.roomId) rooms.delete(entry.roomId);
     item(
-      sharedHere ? "Team live" : "On this Mac",
+      sharedHere ? "Team" : "On this Mac",
       entry.localId,
       entry.title,
       entry.source,
@@ -470,7 +582,7 @@ export function LivePage({
   for (const room of rooms.values()) {
     if (["ended", "offline"].includes(room.state)) continue;
     item(
-      "Team live",
+      "Team",
       room.roomId,
       room.title,
       room.source,
@@ -501,80 +613,58 @@ export function LivePage({
     create(true);
     setError("");
   };
+  const folderName =
+    project.sources?.find(
+      (s) => s.path && !s.removedAt && !s.mergedIntoSourceId,
+    )?.name ?? (connected ? project.name : undefined);
+  const directory = listOpen ?? (!firstVisit || groups.size > 0);
+  useEffect(() => onListShown?.(directory), [directory, onListShown]);
+  const collapsed = closed ?? (firstVisit ? ["On this Mac"] : []);
   return (
     <section
+      ref={pageRef}
       className="live-page"
-      aria-label="Live sessions"
+      aria-label="Canvases"
       data-selected={Boolean(selected)}
+      data-directory={directory}
     >
-      <aside className="live-directory">
-        <div className="live-toolbar">
-          <strong>Sessions</strong>
-          <Button
-            size="sm"
-            variant="tertiary"
-            aria-label="Refresh live sessions"
-            title="Refresh"
-            onClick={refresh}
-          >
-            <Icon icon={RefreshCwIcon} size="sm" />
-          </Button>
-        </div>
-        <label className="live-find">
-          <SearchIcon size={15} />
-          <input
-            ref={find}
-            aria-label="Find a session"
-            type="search"
-            placeholder="Search sessions"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <kbd>⌘ K</kbd>
-        </label>
-        <button
-          className="live-create"
-          disabled={!connected || busy}
-          onClick={newSession}
-        >
-          <SquarePenIcon size={16} />
-          New chat
-        </button>
-        <div className="live-list">
-          {connection && !shared.error && <p role="status">{connection}</p>}
-          {local.error && <p role="alert">{local.error}</p>}
-          {shared.error && (
-            <p title={shared.error}>
-              Team Live is unavailable. You can still work locally.
-            </p>
-          )}
-          {error && !creating && <p role="alert">{error}</p>}
-          {connected &&
-            (!local.value || (!groups.size && local.value.refreshPending)) &&
-            !local.error && <p role="status">Checking this Mac…</p>}
-          {!shared.value && !shared.error && (
-            <p role="status">Checking team sessions…</p>
-          )}
-          {(Object.keys(headings) as Group[])
-            .filter((group) => groups.has(group))
-            .map((group) => (
-              <React.Fragment key={group}>
-                <h3>
-                  <Icon icon={headings[group]} size="sm" />
-                  {group}
-                </h3>
-                {groups.get(group)}
-              </React.Fragment>
-            ))}
-          {!groups.size &&
-            (!connected ||
-              local.error ||
-              (local.value && !local.value.refreshPending)) &&
-            (shared.value || shared.error) && (
-              <p>{query ? "No matching sessions." : "No running sessions."}</p>
-            )}
-        </div>
-      </aside>
+      <CanvasList
+        hidden={!directory}
+        groups={(Object.keys(headings) as Group[])
+          .filter((group) => groups.has(group))
+          .map((group) => ({
+            name: group,
+            icon: headings[group],
+            rows: groups.get(group) ?? [],
+          }))}
+        collapsed={collapsed}
+        onToggleGroup={(group) =>
+          setClosed(
+            collapsed.includes(group)
+              ? collapsed.filter((name) => name !== group)
+              : [...collapsed, group],
+          )
+        }
+        onCreate={newSession}
+        canCreate={connected}
+        busy={busy}
+      >
+        <ListStatus
+          lines={[
+            local.error && { alert: true, text: local.error },
+            error && !creating && { alert: true, text: error },
+            shared.error && {
+              text: "Team sharing is unavailable. You can still work locally.",
+            },
+            connection && { text: connection },
+            ((connected &&
+              (!local.value || (!groups.size && local.value.refreshPending)) &&
+              !local.error) ||
+              (!shared.value && !shared.error)) && { text: "Loading…" },
+            !groups.size && { text: "No canvases yet." },
+          ]}
+        />
+      </CanvasList>
       {selected ? (
         <Conversation
           key={selected.localId ?? selected.roomId}
@@ -591,34 +681,42 @@ export function LivePage({
               userId: m.id,
               name: m.displayName || m.name || "Team member",
             }))}
-          automatic={Boolean(project.sharing?.session)}
           sharing={Boolean(shared.value) && !connection}
+          canShare={canShare}
           refresh={refresh}
           back={() => {
             select(undefined);
             refresh();
           }}
         />
+      ) : firstVisit ? (
+        <CanvasSetup
+          folder={folderName}
+          agents={agents}
+          busy={busy}
+          onConnectFolder={onConnectFolder}
+          onCreate={newSession}
+        >
+          {!directory && local.error && <p role="alert">{local.error}</p>}
+          {!directory && error && !creating && <p role="alert">{error}</p>}
+        </CanvasSetup>
       ) : (
         <div className="live-empty">
-          <Icon icon={RadioIcon} size="lg" />
-          <h2>{groups.size ? "Choose a session" : "Start a live session"}</h2>
-          <p>
-            {connected
-              ? "Open a running session or start one on this Mac."
-              : "Join a team session or connect a project folder to run your own."}
-          </p>
-          {connected && (
-            <Button variant="primary" onClick={newSession}>
-              New local session
-            </Button>
-          )}
+          <Button variant="primary" onClick={newSession}>
+            New Canvas
+          </Button>
         </div>
       )}
       {creating && (
-        <Start
-          sharing={Boolean(shared.value) && !connection}
+        <NewCanvas
+          sharing={canShare}
+          sharingLocked={
+            Boolean(shared.value) && !connection && isConsumer(project)
+              ? "You can view team canvases but can’t share in this project."
+              : undefined
+          }
           project={project}
+          agents={agents}
           error={error}
           busy={busy}
           onStart={(input) => void open("start", input)}

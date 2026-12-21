@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React, { forwardRef, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronRight } from "lucide-react";
 import type { Options } from "./live-controls.js";
 
@@ -8,6 +8,7 @@ export const effortLabel = (value: string) =>
     : value.charAt(0).toUpperCase() + value.slice(1);
 
 type Model = Options["models"][number];
+
 type PickerProps = {
   models: Model[];
   current?: Model;
@@ -23,77 +24,111 @@ export function ModelPicker({
   disabled,
   choose,
 }: PickerProps) {
-  const [list, showList] = useState(false);
-  const [preview, setPreview] = useState<string>();
+  const [levels, showLevels] = useState(false);
   const efforts = current?.efforts ?? [];
-  const choices =
-    effort && efforts.includes(effort) ? efforts : ["", ...efforts];
-  const selected = Math.max(0, choices.indexOf(preview ?? effort ?? ""));
-  const label = effortLabel(choices[selected]) || "Default";
-  function commit(value: string) {
-    const choice = choices[Number(value)];
-    if (choice && choice !== effort) void choose("effort", choice);
-    setPreview(undefined);
-  }
-
-  if (list || !current || !efforts.length)
-    return (
-      <>
-        <strong>Select model</strong>
-        {models.map((model) => (
-          <button
-            type="button"
-            key={model.id}
-            title={model.id}
-            disabled={disabled && model !== current}
-            aria-pressed={model === current}
-            onClick={() =>
-              model === current
-                ? showList(false)
-                : void choose("model", model.id)
-            }
-          >
-            <span>{model.name}</span>
-            {model === current && <Check size={15} />}
-          </button>
-        ))}
-        {!models.length && <small>Provider default</small>}
-      </>
+  const list = useRef<HTMLDivElement>(null);
+  const effortButton = useRef<HTMLButtonElement>(null);
+  const effortMenu = useRef<HTMLDivElement>(null);
+  function edges() {
+    const el = list.current;
+    if (!el) return;
+    el.dataset.above = String(el.scrollTop > 1);
+    el.dataset.below = String(
+      el.scrollHeight - el.scrollTop - el.clientHeight > 1,
     );
-
+  }
+  useLayoutEffect(edges, [models]);
   return (
-    <div className="session-effort">
-      <strong>{label}</strong>
-      <button type="button" title="Select model" onClick={() => showList(true)}>
-        <span>{current.name}</span>
-        <ChevronRight size={14} />
-      </button>
-      {choices.length > 1 && (
-        <div className="session-slider">
-          {choices.map((level, i) => (
-            <span
-              key={level}
-              data-active={i <= selected}
-              data-current={i === selected}
-            />
+    <>
+      {models.length ? (
+        <div className="session-model-list" ref={list} onScroll={edges}>
+          {models.map((model) => (
+            <Row
+              key={model.id}
+              title={model.id}
+              disabled={disabled && model !== current}
+              aria-pressed={model === current}
+              onClick={() => {
+                if (model !== current) void choose("model", model.id);
+              }}
+            >
+              <span>{model.name}</span>
+              {model === current && <Check size={15} />}
+            </Row>
           ))}
-          <input
-            aria-label="Reasoning effort"
-            aria-valuetext={label}
-            type="range"
-            disabled={disabled}
-            min={0}
-            max={choices.length - 1}
-            value={selected}
-            onChange={({ currentTarget }) =>
-              setPreview(choices[Number(currentTarget.value)])
-            }
-            onPointerUp={({ currentTarget }) => commit(currentTarget.value)}
-            onPointerCancel={() => setPreview(undefined)}
-            onKeyUp={({ currentTarget }) => commit(currentTarget.value)}
-          />
+        </div>
+      ) : (
+        <small>Provider default</small>
+      )}
+      {efforts.length > 0 && (
+        <div
+          className="session-effort"
+          onMouseEnter={() => showLevels(true)}
+          onMouseLeave={() => showLevels(false)}
+        >
+          <hr />
+          <Row
+            aria-haspopup="true"
+            aria-expanded={levels}
+            ref={effortButton}
+            onClick={() => showLevels(true)}
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowRight") return;
+              event.preventDefault();
+              showLevels(true);
+              requestAnimationFrame(() =>
+                effortMenu.current?.querySelector("button")?.focus(),
+              );
+            }}
+          >
+            <span>Effort</span>
+            <span className="session-effort-value">
+              {effort && efforts.includes(effort)
+                ? effortLabel(effort)
+                : "Default"}
+            </span>
+            <ChevronRight size={14} />
+          </Row>
+          {levels && (
+            <div
+              ref={effortMenu}
+              className="session-effort-menu"
+              role="group"
+              aria-label="Effort"
+            >
+              {efforts.map((level) => (
+                <Row
+                  key={level}
+                  disabled={disabled}
+                  aria-pressed={level === effort}
+                  onKeyDown={(event) => {
+                    if (event.key !== "ArrowLeft" && event.key !== "Escape")
+                      return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    showLevels(false);
+                    effortButton.current?.focus();
+                  }}
+                  onClick={() => {
+                    if (level !== effort) void choose("effort", level);
+                    showLevels(false);
+                  }}
+                >
+                  <span>{effortLabel(level)}</span>
+                  {level === effort && <Check size={15} />}
+                </Row>
+              ))}
+            </div>
+          )}
         </div>
       )}
-    </div>
+    </>
   );
 }
+
+const Row = forwardRef<
+  HTMLButtonElement,
+  React.ButtonHTMLAttributes<HTMLButtonElement>
+>(function Row(props, ref) {
+  return <button type="button" {...props} ref={ref} />;
+});

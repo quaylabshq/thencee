@@ -40,7 +40,9 @@ export function SessionSources({
   refresh,
   jump,
   ask,
+  inline,
 }: {
+  inline?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus: (event: Event) => void;
@@ -54,10 +56,11 @@ export function SessionSources({
   jump: (position: number) => void;
   ask?: (text: string) => void;
 }) {
+  const shown = open || !!inline;
   const evidence = snapshot?.evidence;
   const rows = useMemo(
-    () => (open ? fileRows(messages, files, citation, evidence) : []),
-    [open, messages, files, citation, evidence],
+    () => (shown ? fileRows(messages, files, citation, evidence) : []),
+    [shown, messages, files, citation, evidence],
   );
   const changes = rows.filter((row) => row.changes?.length);
   const other = rows.filter((row) => !row.changes?.length);
@@ -81,11 +84,24 @@ export function SessionSources({
       </FileSource>
     );
   }
+  const list = (
+    <div className="live-inspector-list">
+      {!rows.length && <p>No files referenced yet.</p>}
+      {changes.map(renderFile)}
+      {!!changes.length && !!other.length && (
+        <div className="live-source-heading">
+          {citation === undefined ? "Sources" : "Message sources"}
+        </div>
+      )}
+      {other.map(renderFile)}
+    </div>
+  );
+  if (inline) return list;
   return (
     <ActionPopover
       label="Conversation sources"
       className="live-inspector"
-      open={open}
+      open={shown}
       onOpenChange={onOpenChange}
       onCloseAutoFocus={onCloseAutoFocus}
       trigger={
@@ -114,7 +130,7 @@ export function SessionSources({
           onClick={() => onOpenChange(false)}
         />
       </div>
-      {open && (
+      {shown && (
         <div className="live-inspector-list">
           {!rows.length && <p>No files referenced yet.</p>}
           {changes.map(renderFile)}

@@ -4,6 +4,7 @@ import { Button } from "./button.js";
 export interface SegmentedOption<T extends string> {
   value: T;
   label: React.ReactNode;
+  disabled?: boolean;
 }
 
 export function SegmentedControl<T extends string>({
@@ -34,7 +35,7 @@ export function SegmentedControl<T extends string>({
           variant="tertiary"
           className="segmented-control-option"
           aria-pressed={value === option.value}
-          disabled={disabled}
+          disabled={disabled || option.disabled}
           onClick={() => onChange(option.value)}
         >
           {option.label}

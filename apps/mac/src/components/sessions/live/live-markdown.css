@@ -88,3 +88,36 @@
   overflow-x: auto;
   overscroll-behavior-x: contain;
 }
+
+.live-word {
+  animation: live-word-in calc(var(--duration-fast) * 4 / 3) var(--ease-out)
+    both;
+}
+@keyframes live-word-in {
+  from {
+    opacity: 0;
+  }
+}
+.live-markdown[aria-busy="true"] > :last-child::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: var(--space-half);
+  vertical-align: -0.15em;
+  border-radius: var(--radius-full);
+  background: currentColor;
+  animation: live-caret calc(var(--duration-slow) * 4) var(--ease-in-out)
+    infinite;
+}
+@keyframes live-caret {
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-word,
+  .live-markdown[aria-busy="true"] > :last-child::after {
+    animation: none;
+  }
+}
