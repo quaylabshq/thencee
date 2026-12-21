@@ -55,12 +55,7 @@ export function SettingsAnalytics({
     <div className="settings-row">
       <div>
         <h3>Share usage analytics</h3>
-        <p id="usage-analytics-description">
-          Sends events about which Thencee features you use, linked to your
-          account. On a new Mac, turning this on can also send an anonymous
-          Cloud setup event. Operational counts stay in Thencee’s own database
-          either way.
-        </p>
+        <p id="usage-analytics-description">Account-linked feature usage.</p>
         {(saveError || preference.error) && (
           <p role="alert">
             {saveError || preference.error}{" "}

@@ -38,6 +38,7 @@ import { SettingsFrame } from "./settings-frame.js";
 import { SettingsDanger } from "./settings-danger.js";
 import { projectLabel } from "../workspace/project-navigation.js";
 import { SettingsDiagnostics } from "./settings-diagnostics.js";
+import { SettingsCloudSessions } from "./settings-cloud-sessions.js";
 import { SettingsDeviceScreen } from "./settings-devices.js";
 import { SettingsHandoffs } from "./settings-handoffs.js";
 import { SettingsProfile } from "./settings-profile.js";
@@ -1082,7 +1083,7 @@ export const SettingsModal = forwardRef<
                   <>
                     <SettingsHeading
                       title="Sync & startup"
-                      description="Applies to all projects on this Mac."
+                      description="Sync across projects on this Mac."
                       action={
                         <Button
                           variant="primary"
@@ -1194,6 +1195,11 @@ export const SettingsModal = forwardRef<
                           }}
                         />
                       </div>
+                      <SettingsCloudSessions
+                        key={JSON.stringify([state.user, state.config?.apiUrl])}
+                        state={state}
+                        busy={saving}
+                      />
                       <SettingsDiagnostics state={state} />
                     </div>
                     {syncExtended && (
