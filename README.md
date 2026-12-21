@@ -21,14 +21,14 @@
 
 Your AI doesn’t know what your teammate’s AI knows. You copy and paste to keep them on the same page.
 
-Thencee is an open-source macOS app for developers on fast-moving software teams. It shares a project’s memories, skills, and coding sessions with your teammates and the AI coding tools they use. Use Thencee Cloud or run the server yourself. Your code stays in Git.
+Thencee is an open-source macOS app for developers on fast-moving software teams. It lets you share project memories, skills, plans, and coding sessions with teammates and the AI coding tools they use. Use Thencee Cloud or run the server yourself.
 
 ## What you can do
 
-- **Stop explaining the same project.** Memories and instructions written in one tool are available to your teammates and their tools.
-- **Reuse what works.** Share a skill once, with its whole folder, and anyone on the project can run it.
-- **See why a decision was made.** Read a teammate’s session to see what was tried and what changed, or open it in the tool it came from.
-- **Choose what is shared.** Each kind of item stays on this Mac, goes to your private cloud, or is shared with the team. You can set this per project.
+- **Stop explaining the same project.** Teammates with access can use shared memories and instructions in their connected tools.
+- **Reuse what works.** Share a skill with its whole folder. Teammates with access can use it. Shared scripts can require approval before they run.
+- **See why a decision was made.** Read a shared session you have access to, or continue it in a compatible tool.
+- **Choose what is shared.** Set automatic team sharing by item type for each project and account on this Mac. **Only me** saving has separate account settings.
 - **Work in parallel.** A frontend developer and a backend developer can work on separate tasks in the same project and build on the same decisions.
 
 ## Get started
@@ -36,24 +36,24 @@ Thencee is an open-source macOS app for developers on fast-moving software teams
 1. [Download the universal DMG](https://www.thencee.com/download), open it, and drag Thencee into **Applications**. It runs on Apple Silicon and Intel Macs with macOS 12 or later.
 2. Open Thencee and sign in with GitHub or your email. To use your own server, choose **Connect to your server**.
 3. Choose the projects to add. Thencee looks for projects you’ve used with Claude Code and Codex.
-4. Choose what to share: memories, skills, and sessions.
+4. Review the sharing settings for each project. When you create or join a project, memories and skills default to **Share automatically**. Plans and sessions default to **Only when asked**. Thencee keeps your existing choices.
 5. Connect your AI coding tools, then invite your team.
 
 Claude Code and Codex connect from the app. For Cursor, GitHub Copilot, Gemini CLI, Windsurf, Cline, OpenCode, and Zed, Thencee gives you a setup prompt to paste into the tool.
 
-Nothing is shared until you choose it. See [sharing controls](docs/selective-sharing.md) and the [data and security model](docs/security-model.md).
+With **Only when asked**, you can still share eligible items one at a time. Team sharing and access follow the project’s permissions. See [sharing controls](docs/selective-sharing.md) and the [data and security model](docs/security-model.md).
 
 Thencee is **alpha software**. Syncing a session between tools has the limits described in [session compatibility](docs/session-compatibility.md).
 
 ## Use it from the command line
 
-The `thencee` CLI brings a project’s shared items into a Git checkout and shares one local item back. It works without the desktop app.
+The `thencee` CLI works without the desktop app. It can pull shared items into a linked Git checkout and share an eligible local item if your grant allows writes.
 
 ```sh
 npx thencee --help
 ```
 
-See the [CLI guide](cli/README.md).
+To sign in, use a service that offers CLI sign-in. On your Hosted MCP connection, approve **Sign in the thencee CLI** and access to at least one of memories, skills, or session conversations with their tool calls. Ask your connected assistant for a one-time sign-in command and run it in the terminal where you’ll use the CLI. To share from the CLI, the connection also needs **Save changes from the thencee CLI** and your project must allow the share. See the [CLI sign-in guide](cli/README.md#sign-in).
 
 ## Self-host
 
