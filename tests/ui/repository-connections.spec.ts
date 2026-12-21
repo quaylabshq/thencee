@@ -616,14 +616,15 @@ test("existing local folders can be linked without cloning again", async ({
   await fixture(page, {
     connected: true,
     unbound: true,
-    github: false,
     accounts: 0,
   });
   await panel(page)
     .getByRole("button", { name: "Options for private-repo" })
     .click();
   await page.getByRole("menuitem", { name: "Link GitHub repository" }).click();
-  await picker(page).getByRole("button", { name: "Connect GitHub" }).click();
+  await picker(page)
+    .getByRole("button", { name: "Manage GitHub access", exact: true })
+    .click();
   const configured = picker(page).getByRole("button", {
     name: "I’ve configured access",
     exact: true,
