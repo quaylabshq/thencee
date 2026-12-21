@@ -840,7 +840,7 @@
   margin: var(--space-8) 0 0;
   padding: 0;
   list-style: none;
-  border-radius: calc(var(--radius-md) + var(--space-1));
+  border-radius: var(--radius-lg);
   background: var(--bg-tint);
   font-size: var(--body-sm-font-size);
   line-height: 20px;
