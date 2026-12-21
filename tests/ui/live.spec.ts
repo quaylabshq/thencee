@@ -256,7 +256,7 @@ test("a project writer can inspect sources, edit, steer and withdraw a queued pr
 
 // App bug: the side panel's sources never call the conversation's
 // focusSource (it only runs from the old popover's onCloseAutoFocus).
-test.fixme("a source in the side panel jumps to the message that cited it", async ({
+test("a source in the side panel jumps to the message that cited it", async ({
   page,
 }) => {
   await openLive(page);

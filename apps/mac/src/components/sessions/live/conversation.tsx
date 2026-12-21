@@ -243,18 +243,21 @@ export function Conversation({
     target.current = position;
     page((n) => Math.max(n, messages.length - position));
     closePanel();
+    requestAnimationFrame(() => requestAnimationFrame(focusTarget));
   }
-  function focusSource(event: Event) {
-    if (target.current === undefined) return;
+  function focusTarget() {
+    if (target.current === undefined) return false;
     const turn = bottom.current?.querySelector<HTMLElement>(
       `[data-position="${target.current}"]`,
     );
     target.current = undefined;
-    if (turn) {
-      event.preventDefault();
-      turn.focus({ preventScroll: true });
-      turn.scrollIntoView({ block: "center" });
-    }
+    if (!turn) return false;
+    turn.focus({ preventScroll: true });
+    turn.scrollIntoView({ block: "center" });
+    return true;
+  }
+  function focusSource(event: Event) {
+    if (focusTarget()) event.preventDefault();
   }
   const messages = team.value?.messages ?? host?.messages ?? noMessages;
   const timeline = host?.timeline ?? team.value?.timeline;
