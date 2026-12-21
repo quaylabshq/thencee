@@ -994,10 +994,11 @@
   padding-left: var(--space-4);
 }
 @container (min-width:801px) {
-  .app > main[data-canvas="list"] > .workspace-header {
-    margin-left: 302px;
+  /* Follows the list's edge while it slides (set by CanvasList). */
+  .app > main[data-canvas] > .workspace-header {
+    margin-left: var(--canvas-list-width, 0px);
   }
-  .app > main[data-canvas="list"] .live-page .live-directory {
+  .app > main[data-canvas="list"] .live-page .live-directory-slot {
     margin-top: calc(-1 * var(--shell-header-height));
   }
 }
@@ -1359,4 +1360,23 @@
 .canvas-request-error {
   color: var(--fg-danger);
   font-size: var(--body-sm-font-size);
+}
+
+/* Slides like the app sidebar; the list keeps its width while it moves. */
+.live-directory-slot {
+  display: flex;
+  flex-shrink: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.live-directory-slot > .live-directory {
+  flex-shrink: 0;
+}
+@container (max-width:800px) {
+  .live-directory-slot:not([data-hidden="true"]) {
+    width: 100% !important;
+  }
+  .live-page[data-selected="true"] .live-directory-slot {
+    display: none;
+  }
 }

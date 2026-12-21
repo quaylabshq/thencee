@@ -1,4 +1,6 @@
-import React from "react";
+import React, { useLayoutEffect, useRef } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import { spring } from "../../../lib/springs.js";
 import {
   ChevronRightIcon,
   GitBranchIcon,
@@ -49,8 +51,49 @@ export function CanvasList({
   /** Status and error lines, shown above the groups. */
   children?: React.ReactNode;
 }) {
+  const reducedMotion = useReducedMotion();
+  // The first render places the list without sliding it in.
+  const shown = useRef(false);
+  const instant = reducedMotion || !shown.current;
+  shown.current = true;
+  const slot = useRef<HTMLDivElement>(null);
+  // The top bar starts where the list ends, so it slides along with it.
+  const edge = (width?: string) => {
+    const element = slot.current;
+    element
+      ?.closest("main")
+      ?.style.setProperty(
+        "--canvas-list-width",
+        width ??
+          `${element.firstElementChild?.getBoundingClientRect().width ?? 0}px`,
+      );
+  };
+  useLayoutEffect(() => {
+    const main = slot.current?.closest("main");
+    return () => {
+      main?.style.removeProperty("--canvas-list-width");
+    };
+  }, []);
+  // Without a slide (first render, Reduce motion) the edge moves at once.
+  useLayoutEffect(() => {
+    if (instant) edge(hidden ? "0px" : undefined);
+  });
   return (
-    <aside className="live-directory" hidden={hidden}>
+    <motion.div
+      ref={slot}
+      className="live-directory-slot"
+      data-hidden={hidden ? "true" : undefined}
+      initial={false}
+      animate={{ width: hidden ? 0 : "auto" }}
+      transition={instant ? { duration: 0 } : hidden ? spring.slow.exit : spring.slow}
+      onUpdate={(latest) => {
+        if (typeof latest.width === "number") edge(`${latest.width}px`);
+      }}
+      onAnimationComplete={() => edge(hidden ? "0px" : undefined)}
+      inert={hidden || undefined}
+      aria-hidden={hidden || undefined}
+    >
+    <aside className="live-directory">
       <div className="live-toolbar" data-tauri-drag-region>
         <strong>Canvas</strong>
         <IconButton
@@ -119,5 +162,6 @@ export function CanvasList({
         })}
       </div>
     </aside>
+    </motion.div>
   );
 }
