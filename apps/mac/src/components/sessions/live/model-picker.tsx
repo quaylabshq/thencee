@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronRight } from "lucide-react";
 import type { Options } from "./live-controls.js";
 
@@ -8,6 +8,7 @@ export const effortLabel = (value: string) =>
     : value.charAt(0).toUpperCase() + value.slice(1);
 
 type Model = Options["models"][number];
+
 type PickerProps = {
   models: Model[];
   current?: Model;
@@ -16,6 +17,7 @@ type PickerProps = {
   choose: (setting: "model" | "effort", value: string) => Promise<void>;
 };
 
+/** Models as a plain list; effort opens beside it from one row. */
 export function ModelPicker({
   models,
   current,
@@ -23,77 +25,98 @@ export function ModelPicker({
   disabled,
   choose,
 }: PickerProps) {
-  const [list, showList] = useState(false);
-  const [preview, setPreview] = useState<string>();
+  const [levels, showLevels] = useState(false);
   const efforts = current?.efforts ?? [];
-  const choices =
-    effort && efforts.includes(effort) ? efforts : ["", ...efforts];
-  const selected = Math.max(0, choices.indexOf(preview ?? effort ?? ""));
-  const label = effortLabel(choices[selected]) || "Default";
-  function commit(value: string) {
-    const choice = choices[Number(value)];
-    if (choice && choice !== effort) void choose("effort", choice);
-    setPreview(undefined);
+  const list = useRef<HTMLDivElement>(null);
+  // Fades the edge that has more models past it.
+  function edges() {
+    const el = list.current;
+    if (!el) return;
+    el.dataset.above = String(el.scrollTop > 1);
+    el.dataset.below = String(
+      el.scrollHeight - el.scrollTop - el.clientHeight > 1,
+    );
   }
-
-  if (list || !current || !efforts.length)
-    return (
-      <>
-        <strong>Select model</strong>
-        {models.map((model) => (
+  useLayoutEffect(edges, [models]);
+  return (
+    <>
+      {models.length ? (
+        <div className="session-model-list" ref={list} onScroll={edges}>
+          {models.map((model) => (
+            <button
+              type="button"
+              key={model.id}
+              title={model.id}
+              disabled={disabled && model !== current}
+              aria-pressed={model === current}
+              onClick={() => {
+                if (model !== current) void choose("model", model.id);
+              }}
+            >
+              <span>{model.name}</span>
+              {model === current && <Check size={15} />}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <small>Provider default</small>
+      )}
+      {efforts.length > 0 && (
+        <div
+          className="session-effort"
+          onMouseEnter={() => showLevels(true)}
+          onMouseLeave={() => showLevels(false)}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft" || event.key === "Escape") {
+              if (!levels) return;
+              event.stopPropagation();
+              showLevels(false);
+            }
+          }}
+        >
+          <hr />
           <button
             type="button"
-            key={model.id}
-            title={model.id}
-            disabled={disabled && model !== current}
-            aria-pressed={model === current}
-            onClick={() =>
-              model === current
-                ? showList(false)
-                : void choose("model", model.id)
-            }
+            aria-haspopup="true"
+            aria-expanded={levels}
+            onClick={() => showLevels(true)}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowRight") showLevels(true);
+            }}
           >
-            <span>{model.name}</span>
-            {model === current && <Check size={15} />}
+            <span>Effort</span>
+            <span className="session-effort-value">
+              {effort && efforts.includes(effort)
+                ? effortLabel(effort)
+                : "Default"}
+            </span>
+            <ChevronRight size={14} />
           </button>
-        ))}
-        {!models.length && <small>Provider default</small>}
-      </>
-    );
-
-  return (
-    <div className="session-effort">
-      <strong>{label}</strong>
-      <button type="button" title="Select model" onClick={() => showList(true)}>
-        <span>{current.name}</span>
-        <ChevronRight size={14} />
-      </button>
-      {choices.length > 1 && (
-        <div className="session-slider">
-          {choices.map((level, i) => (
-            <span
-              key={level}
-              data-active={i <= selected}
-              data-current={i === selected}
-            />
-          ))}
-          <input
-            aria-label="Reasoning effort"
-            aria-valuetext={label}
-            type="range"
-            disabled={disabled}
-            min={0}
-            max={choices.length - 1}
-            value={selected}
-            onChange={({ currentTarget }) =>
-              setPreview(choices[Number(currentTarget.value)])
-            }
-            onPointerUp={({ currentTarget }) => commit(currentTarget.value)}
-            onPointerCancel={() => setPreview(undefined)}
-            onKeyUp={({ currentTarget }) => commit(currentTarget.value)}
-          />
+          {levels && (
+            <div
+              className="session-effort-menu"
+              role="group"
+              aria-label="Effort"
+            >
+              {efforts.map((level) => (
+                <button
+                  type="button"
+                  key={level}
+                  disabled={disabled}
+                  aria-pressed={level === effort}
+                  onClick={() => {
+                    if (level !== effort) void choose("effort", level);
+                    showLevels(false);
+                  }}
+                >
+                  <span>{effortLabel(level)}</span>
+                  {level === effort && <Check size={15} />}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
-    </div>
+    </>
   );
 }

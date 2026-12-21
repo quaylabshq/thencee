@@ -613,92 +613,74 @@
   object-fit: contain;
 }
 
-.session-effort {
+/* Model menu: a plain model list, then one Effort row that opens its levels beside it. */
+.session-pop[data-menu="model"] {
+  overflow: visible;
+}
+.session-model-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  justify-items: center;
-  padding: 8px 8px 10px;
+  gap: inherit;
+  max-height: min(240px, 32vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
 }
-.session-effort strong {
-  color: var(--fg-info);
-  font-size: var(--body-md-font-size);
-  padding: 0;
-  font-weight: 500;
+.session-model-list[data-below="true"] {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
 }
-.session-dock .session-editor .session-effort button {
-  color: var(--session-quiet);
-  gap: 0;
-  padding: 0 5px;
-  max-width: 100%;
-  min-height: 24px;
+.session-model-list[data-above="true"] {
+  mask-image: linear-gradient(to top, #000 calc(100% - 40px), transparent);
 }
-.session-effort button span {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.session-model-list[data-above="true"][data-below="true"] {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 40px,
+    #000 calc(100% - 40px),
+    transparent
+  );
 }
-.session-slider {
-  justify-self: stretch;
-  margin-top: 10px;
-  display: flex;
-  align-items: center;
+.session-effort {
   position: relative;
-  padding: 0 13px;
-  height: 26px;
-  border-radius: var(--radius-full);
-  background: var(--border-subtle);
+  display: grid;
+  gap: inherit;
 }
-.session-slider:focus-within {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 2px;
+.session-effort hr {
+  margin: 2px 9px;
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
 }
-.session-slider input {
+.session-effort-value {
+  margin-left: auto;
+  color: var(--text-secondary);
+}
+.session-pop .session-effort > button > svg {
+  margin-left: 0;
+}
+.session-effort > button[aria-expanded="true"] {
+  background: var(--session-highlight);
+}
+/* Bottom-aligned with the Effort row, so it never runs below the menu. */
+.session-effort-menu {
   position: absolute;
-  inset: 0;
-  height: 100%;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  opacity: 0;
-  cursor: pointer;
+  right: calc(100% + 10px);
+  bottom: -6px;
+  display: grid;
+  gap: 2px;
+  min-width: 168px;
+  padding: 6px;
+  border: 1px solid var(--border-edge);
+  border-radius: var(--radius-list);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-workspace);
 }
-.session-slider input:disabled {
-  cursor: default;
-}
-.session-slider span {
-  position: relative;
-  flex: 1;
-  height: 100%;
-}
-.session-slider span:last-of-type {
-  flex: none;
-}
-.session-slider span[data-active="true"]::before {
+/* Bridges the gap so the pointer can cross into the levels. */
+.session-effort-menu::after {
   content: "";
   position: absolute;
-  inset: 0 0 0 -13px;
-  background: var(--fg-info);
-  border-radius: var(--radius-full) 0 0 var(--radius-full);
-}
-.session-slider span::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  background: var(--text-secondary);
-  border-radius: var(--radius-full);
-  width: 4px;
-  height: 4px;
-  z-index: 1;
-  pointer-events: none;
-}
-.session-slider span[data-active="true"]::after {
-  background: var(--action-solid);
-}
-.session-slider span[data-current="true"]::after {
-  width: 26px;
-  height: 26px;
-}
-.session-slider span[data-current="true"]::before {
-  right: 100%;
+  top: 0;
+  bottom: 0;
+  left: 100%;
+  width: 12px;
 }

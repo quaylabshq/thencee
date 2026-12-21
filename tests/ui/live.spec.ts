@@ -712,14 +712,17 @@ test("the owner can change mode and rename a running session when the model list
   await expect(page.getByText(/Couldn’t load models/)).toBeVisible();
   await page.getByRole("button", { name: "Try again" }).click();
   const card = page.locator(".session-pop");
-  await card.getByRole("button", { name: "Local model" }).click();
-  await expect(card.getByText("Select model")).toBeVisible();
-  await card
-    .getByRole("button", { name: "Local model", pressed: true })
-    .click();
-  const reasoning = page.getByRole("slider", { name: "Reasoning effort" });
-  await expect(reasoning).toHaveAttribute("aria-valuetext", "High");
-  await reasoning.press("ArrowLeft");
+  await expect(
+    card.getByRole("button", { name: "Local model", pressed: true }),
+  ).toBeVisible();
+  const effort = card.getByRole("button", { name: /^Effort/ });
+  await expect(effort).toContainText("High");
+  await effort.click();
+  const levels = card.getByRole("group", { name: "Effort" });
+  await expect(
+    levels.getByRole("button", { name: "High", pressed: true }),
+  ).toBeVisible();
+  await levels.getByRole("button", { name: "Low" }).click();
   await expect(page.locator(".session-model")).toContainText("Low");
   await mode.click();
   await page.getByRole("button", { name: "Auto mode" }).click();
