@@ -1,4 +1,9 @@
-import { CirclePlusIcon, SettingsIcon, UserPlusIcon } from "lucide-react";
+import {
+  CirclePlusIcon,
+  FolderCogIcon,
+  SettingsIcon,
+  UserPlusIcon,
+} from "lucide-react";
 import { type IconGlyph } from "../ui/icons.js";
 
 function QuickAction({
@@ -37,13 +42,17 @@ function QuickAction({
 export function SidebarQuickAccess({
   collapsed,
   settingsActive = false,
+  projectSettingsActive = false,
   onSettings,
+  onManageProject,
   onCreate,
   onJoin,
 }: {
   collapsed: boolean;
   settingsActive?: boolean;
+  projectSettingsActive?: boolean;
   onSettings: () => void;
+  onManageProject?: () => void;
   onCreate: () => void;
   onJoin: () => void;
 }) {
@@ -53,7 +62,19 @@ export function SidebarQuickAccess({
       text: "Settings",
       icon: SettingsIcon,
       run: onSettings,
+      selected: settingsActive,
     },
+    ...(onManageProject
+      ? [
+          {
+            label: "Manage project",
+            text: "Manage project",
+            icon: FolderCogIcon,
+            run: onManageProject,
+            selected: projectSettingsActive,
+          },
+        ]
+      : []),
     {
       label: "Join project",
       text: "Join project",
@@ -70,12 +91,7 @@ export function SidebarQuickAccess({
   return (
     <div className="sidebar-bottom">
       {entries.map((entry) => (
-        <QuickAction
-          key={entry.label}
-          {...entry}
-          collapsed={collapsed}
-          selected={entry.label === "Settings" && settingsActive}
-        />
+        <QuickAction key={entry.label} {...entry} collapsed={collapsed} />
       ))}
     </div>
   );

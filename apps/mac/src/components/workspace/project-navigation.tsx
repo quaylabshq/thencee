@@ -12,7 +12,6 @@ import {
   RadioIcon,
 } from "lucide-react";
 import React from "react";
-import { Button } from "../ui/button.js";
 import * as Popover from "@radix-ui/react-popover";
 import type { Project, ProjectPage } from "../../types.js";
 import { displayText } from "../library/resource-presentation.js";
@@ -116,7 +115,6 @@ export function ProjectPicker({
   onEmptyAutoFocus,
   triggerRef,
   projectActions,
-  onProjectSettings,
   recentProject,
 }: {
   projects: Project[];
@@ -126,7 +124,6 @@ export function ProjectPicker({
   onEmptyAutoFocus: () => void;
   triggerRef?: React.RefObject<HTMLButtonElement | null>;
   projectActions?: (project: Project) => ItemMenuAction[];
-  onProjectSettings?: () => void;
   recentProject?: { id: string; variant?: Variant; scope: FlagScope };
 }) {
   const selected = projects.find((p) => p.id === projectId);
@@ -340,20 +337,6 @@ export function ProjectPicker({
               />
             ))}
           </div>
-          {onProjectSettings && selected && (
-            <div className="project-menu-footer">
-              <Button
-                variant="tertiary"
-                className="project-menu-settings"
-                onClick={() => {
-                  actionAfterClose.current = onProjectSettings;
-                  setOpen(false);
-                }}
-              >
-                Project settings
-              </Button>
-            </div>
-          )}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

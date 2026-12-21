@@ -108,6 +108,7 @@ import {
   type SettingsNavigationHandle,
 } from "./components/settings/settings-modal.js";
 import {
+  isProjectSection,
   settingsSections,
   type SettingsSection,
 } from "./components/settings/settings-navigation.js";
@@ -1410,7 +1411,15 @@ function WorkspaceApp({
             )}
             <SidebarQuickAccess
               collapsed={sidebarCollapsed}
-              settingsActive={Boolean(settings)}
+              settingsActive={settings !== null && !isProjectSection(settings)}
+              projectSettingsActive={
+                settings !== null && isProjectSection(settings)
+              }
+              onManageProject={
+                project
+                  ? () => openProjectSettings(project, "general")
+                  : undefined
+              }
               onSettings={() => openSettings("account")}
               onCreate={() => leaveSettings(() => setup.show("create"))}
               onJoin={() => leaveSettings(() => setup.show("join"))}
@@ -1430,7 +1439,6 @@ function WorkspaceApp({
               collapsed={sidebarCollapsed}
               triggerRef={projectPickerTrigger}
               onEmptyAutoFocus={focusSettingsTrigger}
-              onProjectSettings={() => openProjectSettings(project, "general")}
               projectActions={(target) => {
                 const open: ItemMenuAction = {
                   id: "open",

@@ -1683,15 +1683,6 @@ body:has(.modal[data-state="open"]) .permission-select-menu {
   padding: 4px;
   isolation: isolate;
 }
-.project-menu-footer {
-  padding: var(--space-1);
-  border-top: 1px solid var(--border-subtle);
-}
-.project-menu-settings {
-  width: 100%;
-  justify-content: flex-start;
-  border-radius: var(--field-radius);
-}
 .project-menu-hover {
   border-radius: var(--field-radius);
 }
