@@ -136,21 +136,16 @@
     --heading-xs-font-weight: var(--font-weight-semibold);
     --heading-xs-letter-spacing: var(--body-xl-letter-spacing);
     --heading-settings-font-size: 20px;
-    --heading-settings-line-height: 30px;
     --heading-settings-font-weight: var(--font-weight-semibold);
-    --heading-settings-letter-spacing: -0.01em;
     --body-caption-font-size: 12px;
     --body-caption-line-height: 20px;
     --body-caption-font-weight: var(--font-weight-regular);
-    --body-caption-letter-spacing: 0em;
     --label-caption-font-size: 12px;
     --label-caption-line-height: 20px;
     --label-caption-font-weight: var(--font-weight-medium);
-    --label-caption-letter-spacing: 0em;
     --label-badge-font-size: 10px;
     --label-badge-line-height: 12px;
     --label-badge-font-weight: var(--font-weight-medium);
-    --label-badge-letter-spacing: 0em;
     --label-md-font-size: var(--body-md-font-size);
     --label-md-line-height: var(--body-md-line-height);
     --label-md-font-weight: var(--font-weight-medium);
@@ -167,10 +162,6 @@
     --label-xs-line-height: var(--body-xs-line-height);
     --label-xs-font-weight: var(--font-weight-medium);
     --label-xs-letter-spacing: var(--body-xs-letter-spacing);
-    --label-2xs-font-size: var(--body-2xs-font-size);
-    --label-2xs-line-height: var(--body-2xs-line-height);
-    --label-2xs-font-weight: var(--font-weight-medium);
-    --label-2xs-letter-spacing: var(--body-2xs-letter-spacing);
 
     --onboarding-font-family: var(--font-display);
     --onboarding-radius-pill: var(--radius-full);
@@ -220,7 +211,6 @@
     --onboarding-headline-font-size: 32px;
     --onboarding-headline-large-font-size: 40px;
     --onboarding-headline-letter-spacing: -0.16px;
-    --onboarding-radius-control: var(--radius-md);
     --onboarding-radius-digit: var(--radius-sm);
     --onboarding-radius-bubble: var(--radius-md);
     --onboarding-radius-chip: var(--radius-sm);
@@ -283,7 +273,6 @@
       rgb(26 54 50 / 24%) 100%
     );
     --onboarding-hover-overlay: inset 0 0 0 100vmax var(--bg-tint);
-    --onboarding-pressed-overlay: inset 0 0 0 100vmax var(--bg-tint-strong);
     --onboarding-background-visual: linear-gradient(
       180deg,
       rgb(26 54 50) 0%,

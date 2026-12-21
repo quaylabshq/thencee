@@ -1,7 +1,5 @@
-import { EllipsisIcon } from "lucide-react";
 import React, { useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
-import { IconButton } from "../ui/icon-button.js";
 
 export interface ActionPopoverProps {
   trigger: React.ReactElement;
@@ -59,23 +57,5 @@ export function ActionPopover({
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
-  );
-}
-
-export function ResourceActions({ children }: { children: React.ReactNode }) {
-  return (
-    <ActionPopover
-      label="Resource actions"
-      trigger={
-        <IconButton
-          icon={EllipsisIcon}
-          size="sm"
-          variant="tertiary"
-          aria-label="More resource actions"
-        />
-      }
-    >
-      {children}
-    </ActionPopover>
   );
 }

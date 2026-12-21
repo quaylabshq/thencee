@@ -34,7 +34,7 @@
     "apps/mac/src/components/sessions/live/live-controls.css": 49,
     "apps/mac/src/components/sessions/live/live-dialog.css": 24,
     "apps/mac/src/components/sessions/live/live-markdown.css": 3,
-    "apps/mac/src/components/sessions/live/live.css": 70,
+    "apps/mac/src/components/sessions/live/live.css": 69,
     "apps/mac/src/components/settings/settings.css": 154,
     "apps/mac/src/components/sharing/browser-handoff-dialog.css": 41,
     "apps/mac/src/components/sharing/reviews-page.css": 25,
@@ -46,7 +46,7 @@
     "apps/mac/src/components/ui/onboarding/shell.css": 38,
     "apps/mac/src/components/ui/toasts.css": 6,
     "apps/mac/src/components/workspace/project-home.css": 15,
-    "apps/mac/src/style.css": 229
+    "apps/mac/src/style.css": 228
   },
   "apply-usage": {
     "apps/mac/src/components/connectors/plugin-authorization.css": 29,
@@ -65,7 +65,7 @@
     "apps/mac/src/components/ui/modal.css": 1,
     "apps/mac/src/components/ui/toasts.css": 1,
     "apps/mac/src/components/workspace/project-home.css": 2,
-    "apps/mac/src/style.css": 222
+    "apps/mac/src/style.css": 221
   },
   "icon-set": {},
   "raw-button": {
