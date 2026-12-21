@@ -136,6 +136,19 @@
   margin-bottom: 8px;
   overflow-wrap: anywhere;
 }
+/* A new canvas: the mark and one quiet question. */
+.live-start {
+  gap: 20px;
+}
+.live-start-mark {
+  width: 40px;
+  height: 40px;
+  color: var(--text-primary);
+}
+.live-empty.live-start h2 {
+  font-size: var(--heading-sm-font-size);
+  font-weight: var(--font-weight-regular);
+}
 .live-chat {
   flex: 1;
 }

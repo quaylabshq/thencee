@@ -26,6 +26,7 @@ import React, {
   useMemo,
   useRef,
   useState,
+  useId,
 } from "react";
 import {
   ArrowLeftIcon,
@@ -79,7 +80,6 @@ const status = {
 type Member = { userId: string; name: string };
 export function Conversation({
   members,
-  automatic,
   scope,
   selected,
   initial,
@@ -89,7 +89,6 @@ export function Conversation({
   back,
 }: {
   members: Member[];
-  automatic: boolean;
   scope: Scope;
   selected: Selection;
   initial?: Local;
@@ -664,13 +663,9 @@ export function Conversation({
           </Button>
         )}
         {!messages.length && (
-          <div className="live-empty">
+          <div className="live-empty live-start">
+            <ThenceeMark />
             <h2>What should we work on?</h2>
-            <p>
-              {automatic
-                ? "Project settings also share sessions automatically."
-                : "Send a message to begin."}
-            </p>
           </div>
         )}
         <TranscriptHistory
@@ -1338,5 +1333,41 @@ function Recap({ snapshot, from }: { snapshot?: Snapshot; from: number }) {
         <p>The agent needs the owner’s input.</p>
       )}
     </div>
+  );
+}
+
+/**
+ * The Thencee mark, drawn in the current text color. Its outline is thicker
+ * than the 156px source so it reads like the 1.5px icons at 40px.
+ */
+function ThenceeMark() {
+  const mask = useId();
+  const path =
+    "M40.5 3H115.5C136.212 3 153 19.7879 153 40.5V115.5C153 136.212 136.212 153 115.5 153H40.5C19.7879 153 3 136.212 3 115.5V40.5C3 19.7879 19.7879 3 40.5 3ZM86.0357 78C81.596 78 78 81.596 78 86.0357V123.536C78 127.975 81.596 131.571 86.0357 131.571H115.5C124.373 131.571 131.571 124.373 131.571 115.5V101.839C131.571 96.8638 129.596 92.096 126.08 88.5804L120.991 83.4911C117.475 79.9754 112.708 78 107.732 78H86.0357Z";
+  return (
+    <svg
+      className="live-start-mark"
+      viewBox="-6 -6 168 168"
+      fill="none"
+      aria-hidden
+    >
+      <mask
+        id={mask}
+        maskUnits="userSpaceOnUse"
+        x="-6"
+        y="-6"
+        width="168"
+        height="168"
+      >
+        <rect fill="white" x="-6" y="-6" width="168" height="168" />
+        <path d={path} fill="black" fillRule="evenodd" clipRule="evenodd" />
+      </mask>
+      <path
+        d={path}
+        stroke="currentColor"
+        strokeWidth="12"
+        mask={`url(#${mask})`}
+      />
+    </svg>
   );
 }

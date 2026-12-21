@@ -674,7 +674,6 @@ export function LivePage({
               userId: m.id,
               name: m.displayName || m.name || "Team member",
             }))}
-          automatic={Boolean(project.sharing?.session)}
           sharing={Boolean(shared.value) && !connection}
           canShare={canShare}
           refresh={refresh}

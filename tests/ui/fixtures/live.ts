@@ -6,6 +6,7 @@ export async function openLive(
   mode:
     | "team"
     | "owner"
+    | "empty"
     | "restricted-source"
     | "moving"
     | "peer"
@@ -75,6 +76,7 @@ export async function openLive(
         text: "Include the migration notes and check the rollback steps.",
       },
     ];
+    if (mode === "empty") messages.length = 0;
     if (mode === "private-active") {
       for (let n = 1; n <= 16; n++)
         messages.push({
