@@ -408,7 +408,7 @@ for (const mode of ["queue", "shared-queue"] as const) {
 
 // App bug: Canvas settings lets the owner pick Team and Save while a
 // private message still waits for delivery. Main disabled sharing here.
-test.fixme("sharing waits for a pending private message", async ({ page }) => {
+test("sharing waits for a pending private message", async ({ page }) => {
   await openLive(page, "queue");
   await page.getByRole("button", { name: /Review the migration/ }).click();
   await page.locator(".session-editor input[type=file]").setInputFiles(photo);

@@ -1142,6 +1142,11 @@ export function Conversation({
             disabledReason={
               waiting ? "Finish or cancel the move before editing." : undefined
             }
+            shareBlocked={
+              privateDelivery
+                ? "Wait for delivery or cancel the message before sharing."
+                : undefined
+            }
             close={() => showSettings(false)}
             apply={applySettings}
             closeCanvas={

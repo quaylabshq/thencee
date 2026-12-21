@@ -38,6 +38,7 @@ export function CanvasSettings({
   shareDetails: initialDetails,
   shareCatalog: initialCatalog,
   disabledReason,
+  shareBlocked,
   close,
   apply,
   closeCanvas,
@@ -54,6 +55,7 @@ export function CanvasSettings({
   shareDetails: boolean;
   shareCatalog: boolean;
   disabledReason?: string;
+  shareBlocked?: string;
   close: () => void;
   apply: (changes: CanvasChanges) => Promise<void>;
   closeCanvas?: () => void;
@@ -147,9 +149,11 @@ export function CanvasSettings({
     ? undefined
     : !canShare
       ? "Sharing not allowed"
-      : team && locked
-        ? locked
-        : undefined;
+      : shareBlocked && !shared
+        ? shareBlocked
+        : team && locked
+          ? locked
+          : undefined;
   const hint = shared
     ? `Shared · ${people.length} ${people.length === 1 ? "person" : "people"}`
     : pending && team
@@ -227,6 +231,7 @@ export function CanvasSettings({
                 },
                 {
                   value: "team",
+                  disabled: !shared && !!shareBlocked && !team,
                   label: (
                     <>
                       <UsersIcon size={14} aria-hidden="true" />
