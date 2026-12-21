@@ -932,7 +932,7 @@ test("the insert menu and slash suggestions preserve the same draft and cursor",
   const plus = page.getByRole("button", {
     name: /Attach files.*skills or MCP tools/,
   });
-  const search = page.getByRole("searchbox", { name: "Find MCP tools" });
+  const search = page.getByRole("searchbox", { name: "Find MCPs" });
   await field.fill("Review tomorrow");
   await field.evaluate((input) =>
     (input as HTMLTextAreaElement).setSelectionRange(7, 7),
@@ -944,35 +944,35 @@ test("the insert menu and slash suggestions preserve the same draft and cursor",
   ).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(search).toBeFocused();
-  await search.press("ArrowDown");
-  await expect(options.getByRole("option", { selected: true })).toContainText(
-    "git/log",
-  );
-  await search.press("ArrowUp");
+  // One row per MCP server, without its tools or their descriptions.
+  await expect(options.getByRole("option")).toHaveText(["git"]);
   await search.fill("missing");
   await expect(page.getByText("No matches.", { exact: true })).toBeVisible();
   await search.press("Enter");
   await expect(field).toHaveValue("Review tomorrow");
   await search.fill("pending");
-  await expect(options.getByRole("option", { selected: true })).toContainText(
-    "git/status",
+  await expect(page.getByText("No matches.", { exact: true })).toBeVisible();
+  await search.fill("gi");
+  await expect(options.getByRole("option", { selected: true })).toHaveText(
+    "git",
   );
   await search.press("Enter");
   await expect(field).toBeFocused();
-  await expect(field).toHaveValue("Review Use MCP tool git/status tomorrow");
+  await expect(field).toHaveValue("Review Use MCP server git tomorrow");
+  await expect(page.locator(".session-token")).toHaveCount(1);
   await plus.click();
   await page.getByRole("button", { name: "Skills /", exact: true }).click();
   const skills = page.getByRole("searchbox", { name: "Find skills" });
   await expect(skills).toBeFocused();
   await skills.press("Escape");
   await expect(field).toBeFocused();
-  await expect(field).toHaveValue("Review Use MCP tool git/status tomorrow");
+  await expect(field).toHaveValue("Review Use MCP server git tomorrow");
   await plus.click();
   await page.getByRole("button", { name: "Skills /", exact: true }).click();
   await skills.fill("changelog");
   await skills.press("Tab");
   await expect(field).toHaveValue(
-    "Review Use MCP tool git/status $release-notes tomorrow",
+    "Review Use MCP server git $release-notes tomorrow",
   );
   await field.fill("Inspect /pending");
   await expect(options.getByRole("option")).toContainText("git/status");
@@ -983,9 +983,9 @@ test("the insert menu and slash suggestions preserve the same draft and cursor",
   await page.keyboard.press("Escape");
   await plus.click();
   await page.getByRole("button", { name: "MCP tools", exact: true }).click();
-  await options.getByRole("option", { name: /git\/log/ }).click();
+  await options.getByRole("option", { name: "git", exact: true }).click();
   await expect(field).toHaveValue(
-    "Inspect Use MCP tool git/status Use MCP tool git/log ",
+    "Inspect Use MCP tool git/status Use MCP server git ",
   );
 });
 

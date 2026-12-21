@@ -20,6 +20,8 @@ export type LiveCatalog = {
 
 type Reference = Integration & {
   kind: keyof LiveCatalog;
+  // An MCP server row in the insert menu, standing in for all its tools.
+  server?: boolean;
   label: string;
   token: string;
   search: string;
@@ -60,13 +62,18 @@ export function useReferences(
 ) {
   return useMemo(() => {
     const plain = (name: string) => ({ name });
+    const tools = catalog?.connectors ?? connectors?.map(plain) ?? [];
+    const servers = new Set(tools.map(({ name }) => name.split("/", 1)[0]));
     return [
       ...(catalog?.skills ?? skills?.map(plain) ?? []).map((item) =>
         reference("skills", item, skillPrefix),
       ),
-      ...(catalog?.connectors ?? connectors?.map(plain) ?? []).map((item) =>
-        reference("connectors", item, skillPrefix),
-      ),
+      ...tools.map((item) => reference("connectors", item, skillPrefix)),
+      ...Array.from(servers, (name) => ({
+        ...reference("connectors", { name }, skillPrefix),
+        token: "Use MCP server " + name,
+        server: true,
+      })),
       ...Array.from(new Set([...(catalog?.files ?? []), ...files]), (name) =>
         reference("files", { name }, skillPrefix),
       ),
@@ -96,6 +103,8 @@ function matches(
   for (const item of entries) {
     if (kind && kind !== "files" && item.kind === "files") break;
     if (kind && kind !== "actions" && item.kind !== kind) continue;
+    // The MCP picker lists servers; typed suggestions list individual tools.
+    if (!!item.server !== (kind === "connectors")) continue;
     if (item.search.startsWith(term)) direct.push(item);
     else if (other.length < limit && item.search.includes(term))
       other.push(item);
@@ -156,7 +165,7 @@ function indexTokens(entries: Reference[]) {
 function lookup(text: string, index: Map<string, Reference[]>) {
   const tokens = [];
   let last = 0;
-  for (const match of text.matchAll(/(?:^|\s)([@$/]\S+|Use MCP tool \S+)/g)) {
+  for (const match of text.matchAll(/(?:^|\s)([@$/]\S+|Use MCP (?:tool|server) \S+)/g)) {
     const start = match.index + match[0].length - match[1].length;
     if (start < last) continue;
     const first = match[1].split(/\s/, 1)[0];
@@ -314,7 +323,7 @@ export function ReferencePicker({
     ? "project files"
     : kind === "skills"
       ? "skills"
-      : "MCP tools";
+      : "MCPs";
   const filtered = matches(entries, query, kind, limit + 1);
   const items = filtered.slice(0, limit);
   const suggestions = useSuggestions(files ? [] : items, pick);
