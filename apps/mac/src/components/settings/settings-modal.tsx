@@ -103,7 +103,6 @@ export const SettingsModal = forwardRef<
     onSignedOut: () => void;
     onSharingSaved: (projectId: string, sharing: ProjectSharing) => void;
     onSyncActivity: (projectId: string) => void;
-    onManage: (projectId: string, section: "requests" | "logs") => void;
     onViewInactiveProject: (projectId: string) => void;
     onClose: () => void;
   }
@@ -119,7 +118,6 @@ export const SettingsModal = forwardRef<
     onSignedOut,
     onSharingSaved,
     onSyncActivity,
-    onManage,
     onViewInactiveProject,
     onClose,
   },
@@ -1252,14 +1250,7 @@ export const SettingsModal = forwardRef<
                   </>
                 )}
                 {section === "members" && project && (
-                  <SettingsMembers
-                    state={state}
-                    project={project}
-                    onReviews={() =>
-                      request(() => onManage(projectId, "requests"))
-                    }
-                    onLogs={() => request(() => onManage(projectId, "logs"))}
-                  />
+                  <SettingsMembers state={state} project={project} />
                 )}
                 {section === "permissions" && project && (
                   <SettingsPermissions state={state} project={project} />

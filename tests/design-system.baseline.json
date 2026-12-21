@@ -11,7 +11,7 @@
     "apps/mac/src/components/sync/sync-menu.css": 5,
     "apps/mac/src/components/ui/item-menu.css": 3,
     "apps/mac/src/components/workspace/project-home.css": 1,
-    "apps/mac/src/style.css": 22
+    "apps/mac/src/style.css": 21
   },
   "spacing-literal": {
     "apps/mac/src/components/account/sign-in.css": 22,
@@ -46,7 +46,7 @@
     "apps/mac/src/components/ui/onboarding/shell.css": 38,
     "apps/mac/src/components/ui/toasts.css": 6,
     "apps/mac/src/components/workspace/project-home.css": 15,
-    "apps/mac/src/style.css": 228
+    "apps/mac/src/style.css": 218
   },
   "apply-usage": {
     "apps/mac/src/components/connectors/plugin-authorization.css": 29,
@@ -65,7 +65,7 @@
     "apps/mac/src/components/ui/modal.css": 1,
     "apps/mac/src/components/ui/toasts.css": 1,
     "apps/mac/src/components/workspace/project-home.css": 2,
-    "apps/mac/src/style.css": 221
+    "apps/mac/src/style.css": 220
   },
   "icon-set": {},
   "raw-button": {

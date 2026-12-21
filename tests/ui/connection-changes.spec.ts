@@ -907,6 +907,24 @@ test("a Member reverts only their own connection's changes", async ({
   ).toEqual([jamieCursor]);
 });
 
+test("project settings show nothing when no connection changed Team items", async ({
+  page,
+}) => {
+  const settings = await settingsPage(
+    page,
+    "Team",
+    revertScene({ connections: {} }),
+  );
+  await expect(settings.getByText("Jamie Rivera").first()).toBeVisible();
+  await expect
+    .poll(async () =>
+      (await revertRequests(page)).some((request) => request.action === "list"),
+    )
+    .toBe(true);
+  await settle(page);
+  await expect(changes(page)).toHaveCount(0);
+});
+
 test("connection changes say when there are none, and when the check failed", async ({
   page,
 }) => {

@@ -1,6 +1,5 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { test, expect, type Page } from "./support/test.js";
-import { openSettings } from "./fixtures/settings.js";
 import {
   compact,
   day,
@@ -274,31 +273,6 @@ test("20 long titles at the smallest window", async ({ page }) => {
   await toReviews(page);
   await shot(page, "20-open-long-900", "Long names end in an ellipsis.");
 });
-test("40 entry: Settings pending work opens Open from History", async ({
-  page,
-}) => {
-  await start(page, owner);
-  await toReviews(page);
-  await reviews(page).getByRole("button", { name: "History" }).click();
-  await expect(
-    reviews(page).getByRole("button", { name: "Old deploy notes" }),
-  ).toBeVisible();
-  await openSettings(page, "Team");
-  await page.getByRole("button", { name: /Review pending requests/ }).click();
-  await expect(
-    reviews(page).getByRole("button", { name: "Open", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
-  await expect(
-    reviews(page)
-      .getByRole("region", { name: /^To decide/ })
-      .getByRole("button", { name: "release-checklist" }),
-  ).toBeVisible();
-  await shot(
-    page,
-    "40-entry-settings",
-    "The old Settings button now opens the Reviews tab.",
-  );
-});
 test("41 no tab without permissions", async ({ page }) => {
   await start(page, { governed: false });
   await expect(
@@ -307,22 +281,6 @@ test("41 no tab without permissions", async ({ page }) => {
   await expect(page.getByRole("button", { name: /^Reviews/ })).toHaveCount(0);
   await shot(page, "41-no-permissions", "Permissions off: no Reviews tab.");
 });
-test("42 permissions off still reaches setup", async ({ page }) => {
-  await start(page, { governed: false, requests: mixed });
-  await openSettings(page, "Team");
-  await page
-    .getByRole("button", { name: /Review pending requests|View requests/ })
-    .click();
-  await expect(
-    reviews(page).getByRole("region", { name: "Enable project permissions" }),
-  ).toBeVisible();
-  await shot(
-    page,
-    "42-permissions-setup",
-    "Permissions off: the old route still shows the setup card.",
-  );
-});
-
 const flag = (page: Page, flags: Record<string, boolean | number | string>) =>
   page.evaluate((flags) => Object.assign(window, flags), flags);
 const setReviewRequests = (

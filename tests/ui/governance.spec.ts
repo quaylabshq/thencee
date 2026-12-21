@@ -250,68 +250,6 @@ async function fixture(
             if (command.startsWith("plugin:")) return null;
             if (command === "governance_command")
               switch (args.action) {
-                case "logs":
-                  if (mode === "paginated-logs")
-                    return {
-                      items: [
-                        args.input?.before
-                          ? {
-                              id: "older-log",
-                              at: "2026-10-18T00:00:00Z",
-                              action: "member.joined",
-                              actorName: "Mira Shah",
-                            }
-                          : {
-                              id: "latest-log",
-                              at: "2026-10-19T00:00:00Z",
-                              action: "request.approved",
-                              actorName: "Saket Rao",
-                              subjectName: "Mira Shah",
-                            },
-                        ...(!args.input?.before
-                          ? [
-                              {
-                                id: "revoked-invite-log",
-                                at: "2026-10-19T00:00:00Z",
-                                action: "invite.revoked",
-                                actorName: "Saket Rao",
-                              },
-                              {
-                                id: "future-log",
-                                at: "2026-10-19T00:00:00Z",
-                                action: "project.future_action",
-                                actorName: "Mira Shah",
-                              },
-                              {
-                                id: "unsupported-log",
-                                at: "2026-10-19T00:00:00Z",
-                                action: "unknown.changed",
-                                actorName: "Unknown action actor",
-                              },
-                              {
-                                id: "unsupported-category-log",
-                                at: "2026-10-19T00:00:00Z",
-                                action: "permissions.updated",
-                                category: "unknown",
-                                actorName: "Unknown category actor",
-                              },
-                            ]
-                          : []),
-                      ],
-                      next: args.input?.before ? null : "older-logs",
-                    };
-                  return {
-                    items: [
-                      {
-                        id: "1",
-                        at: "2026-10-19T00:00:00Z",
-                        action: "request.approved",
-                        actorName: "Saket Rao",
-                        subjectName: "Mira Shah",
-                      },
-                    ],
-                    next: null,
-                  };
                 case "catalog":
                   if (roleBased)
                     await new Promise<void>((resolve, reject) => {
@@ -324,8 +262,6 @@ async function fixture(
                     await new Promise<void>((resolve) => {
                       ((window as any).finishMemberLoads ??= []).push(resolve);
                     });
-                  if ((window as any).failCatalog)
-                    throw new Error("503: Network unavailable");
                   if (args.input?.projectId === "second")
                     return {
                       ...catalog,
@@ -457,17 +393,10 @@ async function fixture(
     },
   );
   await page.goto("/");
-  if (mode === "role-policy-skills") return;
-  await openSettings(page, "Team");
-  await page
-    .getByRole("button", {
-      name: /Review pending requests|View requests and history/,
-    })
-    .click();
+  if (mode === "role-policy-skills" || !governed) return;
+  await page.getByRole("button", { name: "Reviews", exact: true }).click();
 }
 
-const management = (page: Page) =>
-  page.getByRole("region", { name: "Manage", exact: true });
 const requestPage = (page: Page) =>
   page.getByRole("region", { name: "Review details", exact: true });
 const requestInfo = (page: Page) =>
@@ -530,46 +459,7 @@ test("a suggestion refused because the role changed says why", async ({
   ).toBeFocused();
 });
 
-test("Settings Members opens activity logs, paginates, and returns to Members", async ({
-  page,
-}) => {
-  await fixture(page, true, false, "paginated-logs");
-  await toMembers(page);
-  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
-  await settings
-    .getByRole("button", { name: "View logs", exact: true })
-    .click();
-  const logs = page.getByRole("region", { name: "Activity logs", exact: true });
-  await expect(logs).toContainText("Saket Rao approved Mira Shah's request");
-  await expect
-    .soft(logs.getByText("Saket Rao revoked a member invite", { exact: true }))
-    .toBeVisible();
-  await expect
-    .soft(logs.getByText("Mira Shah updated the project", { exact: true }))
-    .toBeVisible();
-  await expect(logs).not.toContainText("Unknown action actor");
-  await expect(logs).not.toContainText("Unknown category actor");
-  await logs
-    .getByRole("button", { name: "View more logs", exact: true })
-    .click();
-  await expect(logs).toContainText("Mira Shah joined the project");
-  await expect(logs).toContainText("Saket Rao approved Mira Shah's request");
-  await expect(
-    logs.getByRole("button", { name: "View more logs", exact: true }),
-  ).toHaveCount(0);
-  expect(await calls(page, "logs")).toEqual([
-    { projectId: "project", limit: 25 },
-    { projectId: "project", limit: 25, before: "older-logs" },
-  ]);
-  await management(page)
-    .getByRole("button", { name: "Back to Team", exact: true })
-    .click();
-  await expect(
-    settings.getByRole("heading", { name: "Team", exact: true }),
-  ).toBeVisible();
-});
-
-test("revisiting Reviews, Members and activity logs shows the last content while it refreshes", async ({
+test("revisiting Reviews and Members shows the last content while it refreshes", async ({
   page,
 }) => {
   await fixture(page);
@@ -579,11 +469,6 @@ test("revisiting Reviews, Members and activity logs shows the last content while
   const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   const members = settings.getByRole("list").getByRole("listitem");
   await expect(members).toHaveCount(2);
-  await settings
-    .getByRole("button", { name: "View logs", exact: true })
-    .click();
-  const logs = page.getByRole("region", { name: "Activity logs", exact: true });
-  await expect(logs).toContainText("Saket Rao approved Mira Shah's request");
 
   await page.evaluate(() => {
     (window as unknown as { holdCatalog: boolean }).holdCatalog = true;
@@ -591,6 +476,10 @@ test("revisiting Reviews, Members and activity logs shows the last content while
   const reads = (await calls(page, "catalog")).length;
   const loading = (scope: Locator) =>
     scope.getByRole("status").filter({ hasText: /^Loading/ });
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(reviews(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Reviews", exact: true }).click();
   await expect(toDecide).toBeVisible();
   await expect
@@ -600,63 +489,6 @@ test("revisiting Reviews, Members and activity logs shows the last content while
   await toMembers(page);
   await expect(members).toHaveCount(2);
   await expect(loading(settings)).toHaveCount(0);
-  await settings
-    .getByRole("button", { name: "View logs", exact: true })
-    .click();
-  await expect(logs).toContainText("Saket Rao approved Mira Shah's request");
-  await expect(loading(management(page))).toHaveCount(0);
-});
-
-test("a failed catalog read shows where it failed and not again on a revisit", async ({
-  page,
-}) => {
-  await fixture(page);
-  const toDecide = rowButton(section(page, "To decide"), "Sample skill");
-  await expect(toDecide).toBeVisible();
-  await toMembers(page);
-  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
-  const members = settings.getByRole("list").getByRole("listitem");
-  await expect(members).toHaveCount(2);
-  const flag = (flags: Record<string, boolean>) =>
-    page.evaluate((flags) => Object.assign(window, flags), flags);
-  await flag({ failCatalog: true });
-  await settings
-    .getByRole("button", { name: "View logs", exact: true })
-    .click();
-  const manage = management(page);
-  const alert = manage.getByRole("alert");
-  await expect(alert).toHaveText(
-    "Could not load members and permissions. Error: 503: Network unavailable",
-  );
-  const refresh = manage.getByRole("button", { name: "Refresh", exact: true });
-  await flag({ failCatalog: false });
-  await refresh.click();
-  await expect(alert).toHaveCount(0);
-  const logs = page.getByRole("region", { name: "Activity logs", exact: true });
-  await expect(logs).toContainText("Saket Rao approved Mira Shah's request");
-  await flag({ failCatalog: true });
-  await refresh.click();
-  await expect(alert).toHaveText("Error: 503: Network unavailable");
-  await expect(refresh).toBeEnabled();
-
-  await flag({ failCatalog: false, holdCatalog: true });
-  const reads = (await calls(page, "catalog")).length;
-  await manage
-    .getByRole("button", { name: "Back to Team", exact: true })
-    .click();
-  await expect(members).toHaveCount(2);
-  await expect
-    .poll(async () => (await calls(page, "catalog")).length)
-    .toBeGreaterThan(reads);
-  await expect(settings.getByRole("alert")).toHaveCount(0);
-  await settings
-    .getByRole("button", { name: "View logs", exact: true })
-    .click();
-  await expect(logs).toContainText("Saket Rao approved Mira Shah's request");
-  await expect(alert).toHaveCount(0);
-  await page.getByRole("button", { name: "Reviews", exact: true }).click();
-  await expect(toDecide).toBeVisible();
-  await expect(reviews(page).getByRole("alert")).toHaveCount(0);
 });
 
 test("requests for unsupported categories stay out of Reviews", async ({
@@ -1541,10 +1373,13 @@ test("legacy activation keeps the consequence visible and migration details avai
 }) => {
   await page.setViewportSize({ width: 900, height: 640 });
   await fixture(page, false);
-  const activation = reviews(page).getByRole("region", {
-    name: "Enable project permissions",
-    exact: true,
-  });
+  await openSettings(page, "Permissions");
+  const activation = page
+    .getByRole("dialog", { name: "Settings", exact: true })
+    .getByRole("region", {
+      name: "Enable project permissions",
+      exact: true,
+    });
   await expect(activation).toContainText(
     "Shared memory and skill changes will need approval unless you allow editing.",
   );

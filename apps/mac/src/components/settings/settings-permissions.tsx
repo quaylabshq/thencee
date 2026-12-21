@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "../platform/product-command.js";
-import { policyClassSchema } from "@portable/protocol";
+import { defaultProjectRules, policyClassSchema } from "@portable/protocol";
 import type { KnowledgeRole, Project, Snapshot } from "../../types.js";
 import {
   governanceCall,
@@ -8,6 +8,7 @@ import {
   type GovernanceCatalog,
 } from "../access/project-permissions.js";
 import { Button } from "../ui/button.js";
+import { PermissionSetup } from "../projects/permission-setup.js";
 import { resourceDisplayTitle } from "../library/resource-presentation.js";
 import { ActivityIndicator } from "../ui/activity-indicator.js";
 import { LoadingRegion } from "../ui/loading-region.js";
@@ -68,6 +69,7 @@ export function SettingsPermissions({
   );
   const [error, setError] = useState("");
   const [lost, setLost] = useState(false);
+  const [enabling, setEnabling] = useState(false);
   const [roleReview, setRoleReview] = useState<KnowledgeRolesPreview | null>(
       null,
     ),
@@ -111,6 +113,22 @@ export function SettingsPermissions({
   const rolesOwner = project.role === "owner" && Boolean(catalog?.owner);
   const rolesAdmin = project.role === "admin" && catalog?.role === "admin";
   const online = state.sync?.online !== false;
+
+  async function enablePermissions(policyRevision: number) {
+    setEnabling(true);
+    setError("");
+    try {
+      await call("activate", {
+        expectedPolicyRevision: policyRevision,
+        rules: defaultProjectRules,
+      });
+      await query.refresh();
+    } catch (cause) {
+      if (active.current) setError(String(cause));
+    } finally {
+      if (active.current) setEnabling(false);
+    }
+  }
 
   async function reviewRoles() {
     if (locked.current) return;
@@ -257,6 +275,16 @@ export function SettingsPermissions({
           <p>Loading permissions…</p>
         )}
       </div>
+      {catalog && !catalog.governed && (
+        <PermissionSetup
+          catalog={catalog}
+          queuedChanges={
+            state.outbox.filter((item) => item.project === projectId).length
+          }
+          busy={enabling || !online}
+          onEnable={() => void enablePermissions(catalog.policyRevision)}
+        />
+      )}
       {rolesOffered && (
         <div className="settings-notice">
           <p>

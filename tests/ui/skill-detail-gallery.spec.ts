@@ -1,6 +1,5 @@
 import { test, expect, type Page } from "./support/test.js";
 import { capture } from "./fixtures/detail-gallery.js";
-import { openSettings } from "./fixtures/settings.js";
 import {
   detail,
   rail,
@@ -339,10 +338,7 @@ test("incoming up to date", async ({ page }) => {
 
 test("approved removal", async ({ page }) => {
   await open(page, wide, { installation: "removal", open: false });
-  await openSettings(page, "Team");
-  await page
-    .getByRole("button", { name: "View requests and history", exact: true })
-    .click();
+  await page.getByRole("button", { name: /^Reviews/ }).click();
   await page
     .getByRole("region", { name: "Reviews", exact: true })
     .getByRole("region", { name: /^On this Mac \d+$/ })
