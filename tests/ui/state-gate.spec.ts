@@ -1001,12 +1001,9 @@ const states: Record<string, State> = {
         .getByRole("button", { name: "Connect", exact: true })
         .click();
       const dialog = repositoryDialog(page);
-      await dialog.getByText("Change location", { exact: true }).click();
-      await dialog
-        .getByRole("button", { name: "Choose folder", exact: true })
-        .click();
+      await dialog.getByRole("button", { name: "Change", exact: true }).click();
       await expect(
-        dialog.getByText("Clone to", { exact: false }),
+        dialog.locator(".repository-connection-folder"),
       ).toContainText("long-workspace-");
       return dialog;
     },
