@@ -269,7 +269,7 @@
     width: 100%;
     border: 0;
   }
-  .live-page[data-selected="true"] .live-directory,
+  .live-page[data-selected="true"][data-directory="false"] .live-directory,
   .live-page > .live-empty {
     display: none;
   }
@@ -1511,7 +1511,7 @@
   .live-directory-slot:not([data-hidden="true"]) {
     min-width: 100%;
   }
-  .live-page[data-selected="true"] .live-directory-slot {
+  .live-page[data-selected="true"][data-directory="true"] > .canvas-frame {
     display: none;
   }
 }

@@ -594,17 +594,22 @@ test("compact, older services keep local sessions private and usable", async ({
 
 // App bug: below 800px an open canvas hides the list with CSS, and the old
 // .live-back button is gone, so the header toggle can't bring the list back.
-test.fixme("a compact window can return from a canvas to the list", async ({
+test("a compact window can return from a canvas to the list", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 880, height: 660 });
   await openLive(page, "disabled");
-  await page.getByRole("button", { name: /Review the migration/ }).click();
-  await page.getByRole("button", { name: "Collapse canvas list" }).click();
+  const row = page.getByRole("button", { name: /Review the migration/ });
+  const canvas = page.locator(".canvas-frame");
+  await row.click();
+  await expect(canvas).toBeVisible();
+  await expect(row).toBeHidden();
   await page.getByRole("button", { name: "Expand canvas list" }).click();
-  await expect(
-    page.getByRole("button", { name: /Review the migration/ }),
-  ).toBeVisible();
+  await expect(row).toBeVisible();
+  await expect(canvas).toBeHidden();
+  await row.click();
+  await expect(canvas).toBeVisible();
+  await expect(row).toBeHidden();
 });
 
 test("writer attribution and notes stay separate from agent drafts", async ({

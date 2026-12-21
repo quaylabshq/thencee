@@ -390,6 +390,7 @@ function NewCanvas({
 }
 
 const startedKey = (projectId: string) => `canvas-started:${projectId}`;
+const compactWidth = 800;
 function remember(key: string) {
   try {
     localStorage.setItem(key, "1");
@@ -429,10 +430,12 @@ export function LivePage({
   onConnectFolder,
   listOpen,
   onListShown,
+  onCompactOpen,
 }: {
   onConnectFolder: () => void;
   listOpen?: boolean;
   onListShown?: (shown: boolean) => void;
+  onCompactOpen?: () => void;
   members: ProjectMember[];
   startRequest?: string;
   consumed: () => void;
@@ -446,8 +449,11 @@ export function LivePage({
   const selected = selection?.target;
   const [, setStarted] = useState(0);
   const started = stored(startedKey(scope.projectId));
+  const pageRef = useRef<HTMLElement>(null);
   function select(target?: Selection, initial?: Local) {
     setSelection(target ? { target, initial } : undefined);
+    if (target && (pageRef.current?.clientWidth ?? Infinity) <= compactWidth)
+      onCompactOpen?.();
     if (target && !started) {
       setStarted((count) => count + 1);
       remember(startedKey(scope.projectId));
@@ -603,6 +609,7 @@ export function LivePage({
   const collapsed = closed ?? (firstVisit ? ["On this Mac"] : []);
   return (
     <section
+      ref={pageRef}
       className="live-page"
       aria-label="Canvases"
       data-selected={Boolean(selected)}

@@ -1755,6 +1755,7 @@ function WorkspaceApp({
                       onConnectFolder={connect.onConnect}
                       listOpen={canvasList}
                       onListShown={setCanvasListShown}
+                      onCompactOpen={() => setCanvasList(false)}
                       consumed={() => requestLiveStart(undefined)}
                       members={
                         state.governance?.find((g) => g.projectId === project)
