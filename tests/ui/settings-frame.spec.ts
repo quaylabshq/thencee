@@ -57,3 +57,32 @@ test("keyboard users can reach a visible close button", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(settings).toHaveCount(0);
 });
+
+test("the project menu opens the current project's settings", async ({
+  page,
+}) => {
+  await settingsFixture(page, { openSettings: false });
+  const picker = page.getByRole("combobox", { name: "Select project" });
+  const row = page.getByRole("button", {
+    name: "Project settings",
+    exact: true,
+  });
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  const general = settings.getByRole("heading", { name: "General", level: 2 });
+
+  await picker.click();
+  await row.click();
+  await expect(general).toBeVisible();
+  await expect(
+    settings.getByRole("navigation", { name: "Settings sections" }),
+  ).toContainText("Orka");
+
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
+  await picker.focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Tab");
+  await expect(row).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(general).toBeVisible();
+});

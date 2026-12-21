@@ -1430,6 +1430,7 @@ function WorkspaceApp({
               collapsed={sidebarCollapsed}
               triggerRef={projectPickerTrigger}
               onEmptyAutoFocus={focusSettingsTrigger}
+              onProjectSettings={() => openProjectSettings(project, "general")}
               projectActions={(target) => {
                 const open: ItemMenuAction = {
                   id: "open",
