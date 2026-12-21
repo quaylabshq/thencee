@@ -12,10 +12,12 @@ export function PermissionSelect<T extends string>({
   onChange,
   placeholder,
   icon,
+  align = "start",
 }: {
   label: string;
   placeholder?: string;
   icon?: React.ReactNode;
+  align?: "start" | "end";
   value: T;
   valueLabel?: string;
   options: { value: T; label: string; disabled?: boolean }[];
@@ -47,6 +49,7 @@ export function PermissionSelect<T extends string>({
         <Select.Content
           className="project-menu permission-select-menu"
           position="popper"
+          align={align}
           sideOffset={6}
           collisionPadding={12}
         >

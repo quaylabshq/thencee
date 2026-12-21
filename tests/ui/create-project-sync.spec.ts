@@ -140,13 +140,13 @@ async function fixture(
   await dialog
     .getByRole("button", { name: `${mode} project`, exact: true })
     .click();
-  await expect(progress(dialog)).toContainText("Waiting for sync to finish.");
+  await expect(progress(dialog)).toContainText("when sync finishes.");
   return { dialog, footer, restingFooter };
 }
 
 const invite = `orka://join/${"ab".repeat(24)}`;
 const progress = (dialog: ReturnType<Page["getByRole"]>) =>
-  dialog.getByRole("status", { name: "Project setup progress" });
+  dialog.locator(".ui-modal-progress");
 
 const calls = (page: Page) =>
   page.evaluate(() => (window as unknown as Fixture).setupCalls);
@@ -284,7 +284,7 @@ test("folder failure preserves both selections and retries only attachment", asy
   await release(page, "created");
   await expect(dialog).toHaveAccessibleName("Connect project folders");
   await expect(dialog.getByRole("alert")).toContainText(
-    "Project created. Couldn’t connect the selected folders.",
+    "Project created. Couldn’t connect folders.",
   );
   await expect(dialog.getByRole("checkbox", { name: /desktop/ })).toBeChecked();
   await expect(dialog.getByRole("checkbox", { name: /backend/ })).toBeChecked();

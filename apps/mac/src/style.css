@@ -1,5 +1,6 @@
 @import "@thencee/ui/fonts.css";
 @import "@thencee/ui/tokens.css";
+@import "@thencee/ui/components/choice.css";
 @import "./design-system.css";
 @import "./components/settings/settings.css";
 @import "./components/connectors/plugin-connections.css";
@@ -1152,17 +1153,11 @@
   .source-folder-name {
     @apply min-w-0 flex-1 truncate;
   }
-  .modal.ui-modal .create-project-status {
-    @apply m-0 min-w-0 flex-1 text-body-xs text-secondary;
-  }
-  .setup-error.create-project-connection-error {
-    @apply mt-2 max-h-24 shrink-0 overflow-y-auto;
-  }
   .project-sharing {
     @apply mt-4 min-w-0 border-0 p-0;
   }
   .project-sharing legend {
-    @apply text-label-sm;
+    @apply mb-2 text-label-sm;
   }
   .project-sharing .project-sharing-help {
     @apply mb-2 mt-1 text-body-xs text-secondary;
@@ -1213,8 +1208,11 @@
   .project-sharing-choice strong {
     @apply text-label-sm;
   }
+  .create-project-modal .project-sharing-choices {
+    background: none;
+  }
   .create-project-modal .project-sharing-choice {
-    padding-block: 4px;
+    padding: 4px 0;
   }
   .create-project-modal .source-folder-selection {
     gap: 8px;
@@ -1228,9 +1226,6 @@
   }
   .project-sharing .project-sharing-summary {
     @apply mb-0 mt-2;
-  }
-  .create-project-submit {
-    min-inline-size: 10rem;
   }
   .setup-error {
     @apply mt-5 flex items-start gap-2.5 rounded-md border border-edge bg-tint p-3 text-body-xs;
@@ -1559,6 +1554,7 @@
 }
 .permission-select-menu {
   --permission-select-surface: var(--surface-secondary);
+  width: max-content;
   min-width: var(--radix-select-trigger-width);
   max-height: min(320px, var(--radix-select-content-available-height));
   z-index: 100;

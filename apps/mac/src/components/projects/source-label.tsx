@@ -20,23 +20,27 @@ export const isSnapshotSource = (
 export const readsToolCalls = (source: ResourceSource) =>
   source !== "opencode" && source !== "antigravity";
 
+export function SourceIcon({ source }: { source: ResourceSource }) {
+  return source === "shared" ? (
+    <UsersIcon size={14} aria-hidden="true" />
+  ) : isSnapshotSource(source) ? (
+    <TerminalIcon size={16} aria-hidden="true" />
+  ) : (
+    <img
+      src={`${import.meta.env.BASE_URL}source-icons/${source}.svg`}
+      width={16}
+      height={16}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+    />
+  );
+}
+
 export function SourceLabel({ source }: { source: ResourceSource }) {
   return (
     <span className="source-label">
-      {source === "shared" ? (
-        <UsersIcon size={14} aria-hidden="true" />
-      ) : isSnapshotSource(source) ? (
-        <TerminalIcon size={16} aria-hidden="true" />
-      ) : (
-        <img
-          src={`${import.meta.env.BASE_URL}source-icons/${source}.svg`}
-          width={16}
-          height={16}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-        />
-      )}
+      <SourceIcon source={source} />
       <span>{sourceName(source)}</span>
     </span>
   );

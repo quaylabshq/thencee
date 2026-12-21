@@ -1,10 +1,4 @@
-import {
-  ArrowRightIcon,
-  FolderIcon,
-  LogInIcon,
-  PlusIcon,
-  TriangleAlertIcon,
-} from "lucide-react";
+import { ArrowRightIcon, FolderIcon, LogInIcon, PlusIcon } from "lucide-react";
 import { TextField } from "../ui/text-field.js";
 import { Button } from "../ui/button.js";
 import { EmptyState } from "../ui/empty-state.js";
@@ -99,18 +93,21 @@ export function ProjectSetupDialog({
     (duplicateFolder ? "Remove folders that are already connected." : "");
   const formId = useId();
   const fields = useRef<HTMLDivElement>(null);
-  const cancel = useRef<HTMLButtonElement>(null);
   const submit = useRef<HTMLButtonElement>(null);
   const attachingFolders = busy && connectingFolders && !folderError;
   const status = cancelling
     ? "Cancelling…"
     : waiting
-      ? `Waiting for sync to finish. Thencee will ${creating ? "create" : "join"} the project.`
+      ? `${creating ? "Creates" : "Joins"} the project when sync finishes.`
       : attachingFolders
         ? "Connecting folders…"
         : "";
   useLayoutEffect(() => {
-    if (waiting && !cancelling) cancel.current?.focus({ preventScroll: true });
+    if (waiting && !cancelling)
+      fields.current
+        ?.closest(".ui-modal")
+        ?.querySelector<HTMLButtonElement>(".ui-modal-header button")
+        ?.focus({ preventScroll: true });
     else if (busy) fields.current?.focus({ preventScroll: true });
     else if (folderError) submit.current?.focus({ preventScroll: true });
   }, [busy, cancelling, folderError, waiting]);
@@ -125,37 +122,34 @@ export function ProjectSetupDialog({
           ? "create-project-modal create-project-modal--discovery"
           : "create-project-modal"
       }
-      closeLabel={
-        connectingFolders
-          ? "Close project folder setup"
-          : creating
-            ? "Close create project"
-            : "Close join project"
-      }
+      closeLabel="Cancel"
       closeDisabled={!dismiss || cancelling}
+      error={
+        folderError
+          ? `Project created. Couldn’t connect folders. ${folderError}`
+          : problem
+            ? creating
+              ? problem
+              : joinErrorMessage(problem)
+            : undefined
+      }
+      progress={status || undefined}
       footer={
         <>
-          <p
-            className="create-project-status"
-            role="status"
-            aria-label="Project setup progress"
-          >
-            {status}
-          </p>
-          <Button
-            ref={cancel}
-            size="sm"
-            variant="tertiary"
-            onClick={dismiss}
-            disabled={!dismiss || cancelling}
-          >
-            {connectingFolders ? "Open project" : "Cancel"}
-          </Button>
+          {connectingFolders && (
+            <Button
+              size="md"
+              variant="secondary"
+              onClick={dismiss}
+              disabled={!dismiss || cancelling}
+            >
+              Open project
+            </Button>
+          )}
           <Button
             ref={submit}
-            size="sm"
+            size="md"
             form={formId}
-            className="create-project-submit"
             type="submit"
             variant="primary"
             disabled={
@@ -199,7 +193,6 @@ export function ProjectSetupDialog({
             <>
               <TextField
                 label="Project name"
-                icon={FolderIcon}
                 autoFocus
                 required
                 maxLength={128}
@@ -226,12 +219,9 @@ export function ProjectSetupDialog({
                   />
                 </div>
               )}
-              {sourceMode === "github" && !connectingFolders ? (
-                <p className="create-project-source-hint">
-                  Choose an account and repository next.
-                </p>
-              ) : (
+              {(sourceMode !== "github" || connectingFolders) && (
                 <ProjectPicker
+                  searchable={false}
                   projects={discovery.projects}
                   selected={selection.folders}
                   selectionMode="multiple"
@@ -272,7 +262,6 @@ export function ProjectSetupDialog({
             <>
               <TextField
                 label="Invite link or token"
-                icon={LogInIcon}
                 autoFocus
                 required
                 maxLength={2048}
@@ -288,24 +277,20 @@ export function ProjectSetupDialog({
               )}
             </>
           )}
-          {!creating && inviteService && (
+          {!creating && inviteService && serviceMismatch && (
             <div className="project-invite-service" role="status">
               <p>Project service: {inviteService}</p>
-              {serviceMismatch && (
-                <>
-                  <p>
-                    Sign in to this service to join. Your current projects stay
-                    saved.
-                  </p>
-                  <Button
-                    variant="secondary"
-                    disabled={busy}
-                    onClick={onSwitchService}
-                  >
-                    Switch service and sign in
-                  </Button>
-                </>
-              )}
+              <p>
+                Sign in to this service to join. Your current projects stay
+                saved.
+              </p>
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={onSwitchService}
+              >
+                Switch service and sign in
+              </Button>
             </div>
           )}
           {!connectingFolders && (
@@ -315,26 +300,7 @@ export function ProjectSetupDialog({
               onChange={onSharingChange}
             />
           )}
-          {problem && (
-            <div className="setup-error" role="alert">
-              <TriangleAlertIcon size={16} aria-hidden="true" />
-              <span>{creating ? problem : joinErrorMessage(problem)}</span>
-            </div>
-          )}
         </div>
-        {folderError && (
-          <div
-            className="create-project-connection-error setup-error"
-            role="alert"
-            tabIndex={0}
-          >
-            <TriangleAlertIcon size={16} aria-hidden="true" />
-            <span>
-              Project created. Couldn’t connect the selected folders.{" "}
-              {folderError}
-            </span>
-          </div>
-        )}
       </form>
     </Modal>
   );

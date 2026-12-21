@@ -174,12 +174,7 @@ for (const size of [
       .getByRole("button", { name: "Add project", exact: true })
       .click();
     const dialog = page.getByRole("dialog", { name: "Create project" });
-    await expect(
-      dialog.getByText(
-        "Share individual snapshots from an item’s menu or with the Thencee plugin.",
-        { exact: true },
-      ),
-    ).toBeVisible();
+    await expect(dialog.getByText("Share from this Mac")).toBeVisible();
     await expect(
       dialog.getByRole("combobox", { name: /sharing$/ }),
     ).toHaveCount(4);
