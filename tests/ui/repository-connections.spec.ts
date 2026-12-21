@@ -216,7 +216,7 @@ for (const width of [1160, 900])
     await expect(picker(page).getByRole("combobox")).toHaveCount(2);
     await expect(
       picker(page).getByRole("button", {
-        name: /Disconnect GitHub|Connect another GitHub account|Manage GitHub access/,
+        name: /Disconnect GitHub|Connect another GitHub account/,
       }),
     ).not.toBeVisible();
     const primary = picker(page).getByRole("button", {
@@ -224,7 +224,7 @@ for (const width of [1160, 900])
       exact: true,
     });
     const secondary = picker(page).getByRole("button", {
-      name: "Use Local Folder",
+      name: "Use local folder",
       exact: true,
     });
     const primaryBox = await primary.boundingBox();
@@ -299,13 +299,12 @@ test("a failed clone retains its repository binding for retry", async ({
   await picker(page)
     .getByRole("button", { name: "Connect repository", exact: true })
     .click();
-  await expect(picker(page).getByRole("alert")).toContainText(
-    "Destination already exists",
+  await expect(picker(page).getByRole("alert")).toHaveText(
+    "Folder already exists. Choose another.",
   );
-  await picker(page).getByText("Change location", { exact: true }).click();
   await picker(page)
-    .getByRole("textbox", { name: "Checkout folder name" })
-    .fill("web-app-new");
+    .getByRole("button", { name: "Change", exact: true })
+    .click();
   await picker(page)
     .getByRole("button", { name: "Connect repository", exact: true })
     .click();
@@ -315,7 +314,7 @@ test("a failed clone retains its repository binding for retry", async ({
   ).toHaveLength(1);
   expect(
     (await calls(page)).filter((call) => call.action === "clone").at(-1)?.input,
-  ).toMatchObject({ sourceId: "added", folderName: "web-app-new" });
+  ).toMatchObject({ sourceId: "added", directory: "/chosen/workspace" });
 });
 
 test("the workspace location can only change through the folder picker", async ({
@@ -325,23 +324,22 @@ test("the workspace location can only change through the folder picker", async (
   await panel(page)
     .getByRole("button", { name: "Connect", exact: true })
     .click();
-  await picker(page).getByText("Change location", { exact: true }).click();
   const chooseFolder = picker(page).getByRole("button", {
-    name: "Choose folder",
+    name: "Change",
     exact: true,
   });
-  await expect(picker(page).getByRole("textbox")).toHaveCount(1);
+  await expect(picker(page).getByRole("textbox")).toHaveCount(0);
   await expect(
-    picker(page).getByText("/local/Orka", { exact: true }),
+    picker(page).getByText("/local/Orka/private-repo", { exact: true }),
   ).toBeVisible();
   await chooseFolder.press("Enter");
   await expect(chooseFolder).toBeEnabled();
   await expect(
-    picker(page).getByText("Clone to /local/Orka/private-repo"),
+    picker(page).getByText("/local/Orka/private-repo", { exact: true }),
   ).toBeVisible();
   await chooseFolder.click();
   await expect(
-    picker(page).getByText("/chosen/workspace/", { exact: true }),
+    picker(page).getByText("/chosen/workspace/private-repo", { exact: true }),
   ).toBeVisible();
   expect(
     (await calls(page))
@@ -357,19 +355,13 @@ test("the workspace location can only change through the folder picker", async (
     }),
   );
   await picker(page)
-    .getByRole("textbox", { name: "Checkout folder name" })
-    .fill("my-checkout");
-  await expect(
-    picker(page).getByText("Clone to /chosen/workspace/my-checkout"),
-  ).toBeVisible();
-  await picker(page)
     .getByRole("button", { name: "Connect repository", exact: true })
     .click();
   expect(
     (await calls(page)).find((call) => call.action === "clone")?.input,
   ).toMatchObject({
     directory: "/chosen/workspace/",
-    folderName: "my-checkout",
+    folderName: "private-repo",
   });
 });
 
@@ -386,10 +378,7 @@ test("a chosen workspace works when the default location is unavailable", async 
     exact: true,
   });
   await expect(connect).toBeDisabled();
-  await expect(
-    dialog.getByText("Choose where to clone this repository."),
-  ).toBeVisible();
-  await dialog.getByText("Change location", { exact: true }).click();
+  await expect(dialog.getByText("No folder chosen")).toBeVisible();
   await dialog.getByRole("button", { name: "Choose folder" }).click();
   await connect.click();
   await expect(dialog).toBeHidden();
@@ -634,9 +623,9 @@ test("existing local folders can be linked without cloning again", async ({
     picker(page).getByRole("combobox", { name: "Repository", exact: true }),
     "8484",
   );
-  await expect(
-    picker(page).getByText("Change location", { exact: true }),
-  ).toHaveCount(0);
+  await expect(picker(page).getByText("Clone to", { exact: true })).toHaveCount(
+    0,
+  );
   await picker(page)
     .getByRole("button", { name: "Connect repository", exact: true })
     .click();
@@ -1146,7 +1135,7 @@ test("a temporary polling failure retains the same authorization and recovers", 
   );
   await expect(picker(page).getByText("ABCD-EFGH")).toBeVisible();
   await expect(
-    picker(page).getByText("GitHub connected", { exact: true }),
+    picker(page).getByRole("button", { name: /GitHub account options/ }),
   ).toBeVisible({ timeout: 10000 });
   expect(
     (await calls(page)).filter((call) => call.action === "begin"),
@@ -1239,10 +1228,12 @@ test("choosing another repository clears a previous folder-matching error", asyn
   const connectBox = await picker(page)
     .getByRole("button", { name: "Connect repository", exact: true })
     .boundingBox();
-  expect(errorBox!.y + errorBox!.height).toBeLessThanOrEqual(connectBox!.y);
-  expect(
-    await error.evaluate((node) => node.scrollHeight - node.clientHeight),
-  ).toBeLessThanOrEqual(1);
+  expect(errorBox!.x + errorBox!.width).toBeLessThanOrEqual(connectBox!.x);
+  expect(errorBox!.y).toBeLessThan(connectBox!.y + connectBox!.height);
+  await expect(error).toHaveAttribute(
+    "title",
+    "More than one connected folder matches this repository",
+  );
   await expect(
     picker(page).getByRole("button", {
       name: "Connect repository",
