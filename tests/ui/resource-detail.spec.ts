@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "./support/test.js";
+import { openSettings } from "./fixtures/settings.js";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expectCollection, openLibrary } from "./support/library.js";
 
@@ -681,14 +682,7 @@ for (const [action, row, title] of [
     page,
   }) => {
     await detailFixture(page, { memberCatalog: "cached" });
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
-    const settings = page.getByRole("dialog", {
-      name: "Settings",
-      exact: true,
-    });
-    await settings
-      .getByRole("button", { name: "General", exact: true })
-      .click();
+    const settings = await openSettings(page, "General");
     const name = settings.getByRole("textbox", {
       name: "Project name",
       exact: true,
@@ -986,8 +980,7 @@ for (const [width, height, memberCatalog] of [
     await page.keyboard.press("Escape");
     if (memberCatalog === "cached")
       expect(await calls(page, "governance_command")).toEqual([]);
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
-    await page.getByRole("button", { name: "Members", exact: true }).click();
+    await openSettings(page, "Team");
     await expect(
       page
         .getByRole("dialog", { name: "Settings", exact: true })

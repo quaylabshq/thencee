@@ -35,6 +35,7 @@ import {
 } from "./settings-navigation.js";
 import { SettingsGeneral, SettingsFolder } from "./settings-sections.js";
 import { SettingsFrame } from "./settings-frame.js";
+import { isProjectSection } from "./settings-navigation.js";
 import { SettingsDanger } from "./settings-danger.js";
 import { projectLabel } from "../workspace/project-navigation.js";
 import { SettingsDiagnostics } from "./settings-diagnostics.js";
@@ -63,12 +64,6 @@ export interface SettingsNavigationHandle {
     onGuardCloseAutoFocus?: (accepted: boolean) => void,
   ) => void;
   requestSection: (section: SettingsSection) => void;
-  requestProject: (projectId: string, action: () => void) => void;
-  requestProjectSection: (
-    projectId: string,
-    section: SettingsSection,
-    onGuardCloseAutoFocus: (accepted: boolean) => void,
-  ) => void;
 }
 type SharingEdit = {
   kind: keyof ProjectSharing;
@@ -78,9 +73,9 @@ type SharingEdit = {
 type Destination =
   { section: SettingsSection; projectId: string } | (() => void) | "close";
 const normalized = (section: SettingsSection) =>
-  section === "folder" || section === "sharing" ? "general" : section;
+  section === "sharing" ? "general" : section;
 function focusSection(panel: HTMLDivElement | null, section: SettingsSection) {
-  if (section === "folder" || section === "sharing") {
+  if (section === "sharing") {
     const anchor = panel?.querySelector<HTMLElement>(`#settings-${section}`);
     anchor?.scrollIntoView({ block: "start" });
     anchor?.querySelector("h3")?.focus({ preventScroll: true });
@@ -393,14 +388,6 @@ export const SettingsModal = forwardRef<
   };
   useImperativeHandle(ref, () => ({
     requestExit: requestNavigation,
-    requestProject: (id, action) =>
-      request(() => {
-        reset();
-        setProjectId(id);
-        action();
-      }),
-    requestProjectSection: (id, next, onGuardClose) =>
-      requestNavigation(() => selectSection(id, next), onGuardClose),
     requestSection: (next) => {
       if (normalized(next) !== section) request({ section: next, projectId });
       else if (next !== section) setFocusTarget({ section: next });
@@ -780,7 +767,11 @@ export const SettingsModal = forwardRef<
   return (
     <RevertInFlight.Provider value={markReverting}>
       <SettingsFrame
-        version={updates.status?.installedVersion}
+        version={
+          isProjectSection(section)
+            ? undefined
+            : updates.status?.installedVersion
+        }
         onOpen={() => {
           if (!focusTarget) return false;
           focusSection(heading.current, focusTarget.section);
@@ -855,7 +846,7 @@ export const SettingsModal = forwardRef<
                   <>
                     <SettingsHeading
                       title="General"
-                      description="Project name, connected folders, and sharing."
+                      description="Project name and sharing."
                       action={
                         <Button
                           variant="primary"
@@ -971,51 +962,6 @@ export const SettingsModal = forwardRef<
                         )}
                       </div>
                     )}
-                    <section id="settings-folder" aria-label="Source folders">
-                      <h3 tabIndex={-1}>Source Folder</h3>
-                      <SettingsFolder
-                        project={project}
-                        state={state}
-                        run={folderRun}
-                        queued={queued}
-                        busy={folderBusy || workspaceBusy}
-                        onConnect={() =>
-                          void folderRun(() => connectProject(projectId))
-                        }
-                        onDisconnect={() =>
-                          setConfirmation({ action: "disconnect" })
-                        }
-                        onDisconnectSource={(sourceId) =>
-                          setConfirmation({ action: "disconnect", sourceId })
-                        }
-                        onRemoveSource={(sourceId) =>
-                          setConfirmation({ action: "remove-source", sourceId })
-                        }
-                        onMergeSource={(sourceId, targetSourceId) => {
-                          setFolderError("");
-                          setConfirmation({
-                            action: "merge-source",
-                            sourceId,
-                            targetSourceId,
-                          });
-                        }}
-                        onResetSourceRemote={(sourceId) =>
-                          setConfirmation({
-                            action: "reset-source-remote",
-                            sourceId,
-                          })
-                        }
-                        onSyncActivity={() =>
-                          request(() => onSyncActivity(projectId))
-                        }
-                      />
-                      {folderBusy && (
-                        <p role="status">
-                          <ActivityIndicator /> Updating source folders…
-                        </p>
-                      )}
-                      {folderError && <p role="alert">{folderError}</p>}
-                    </section>
                     <section id="settings-sharing" aria-label="Sharing">
                       <h3 tabIndex={-1}>Sharing</h3>
                       {isConsumer(project) && (
@@ -1252,6 +1198,58 @@ export const SettingsModal = forwardRef<
                     run={run}
                     onServiceDirty={setServiceDirty}
                   />
+                )}
+                {section === "folder" && project && (
+                  <>
+                    <SettingsHeading
+                      title="Folders"
+                      description="Folders and repositories this project syncs from on this Mac."
+                    />
+                    <section id="settings-folder" aria-label="Source folders">
+                      <SettingsFolder
+                        project={project}
+                        state={state}
+                        run={folderRun}
+                        queued={queued}
+                        busy={folderBusy || workspaceBusy}
+                        onConnect={() =>
+                          void folderRun(() => connectProject(projectId))
+                        }
+                        onDisconnect={() =>
+                          setConfirmation({ action: "disconnect" })
+                        }
+                        onDisconnectSource={(sourceId) =>
+                          setConfirmation({ action: "disconnect", sourceId })
+                        }
+                        onRemoveSource={(sourceId) =>
+                          setConfirmation({ action: "remove-source", sourceId })
+                        }
+                        onMergeSource={(sourceId, targetSourceId) => {
+                          setFolderError("");
+                          setConfirmation({
+                            action: "merge-source",
+                            sourceId,
+                            targetSourceId,
+                          });
+                        }}
+                        onResetSourceRemote={(sourceId) =>
+                          setConfirmation({
+                            action: "reset-source-remote",
+                            sourceId,
+                          })
+                        }
+                        onSyncActivity={() =>
+                          request(() => onSyncActivity(projectId))
+                        }
+                      />
+                      {folderBusy && (
+                        <p role="status">
+                          <ActivityIndicator /> Updating source folders…
+                        </p>
+                      )}
+                      {folderError && <p role="alert">{folderError}</p>}
+                    </section>
+                  </>
                 )}
                 {section === "members" && project && (
                   <SettingsMembers

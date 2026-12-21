@@ -17,8 +17,10 @@ const usageSignals = async (page: Page): Promise<string[]> =>
     .flatMap((call) => call.args.events);
 
 async function openProfile(page: Page, options = {}) {
-  const settings = await settingsFixture(page, options);
-  await settings.getByRole("button", { name: "Profile", exact: true }).click();
+  const settings = await settingsFixture(page, {
+    ...options,
+    section: "Profile",
+  });
   await expect(
     settings.getByRole("textbox", { name: "Display name" }),
   ).toBeVisible();

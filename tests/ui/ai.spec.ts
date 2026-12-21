@@ -139,9 +139,6 @@ for (const noProject of [false, true]) {
         "Sync & startup",
         "Connections",
         "Updates",
-        "General",
-        "Members",
-        "Permissions",
       ]);
       for (const name of ["Devices", "Projects", "Sync & startup", "Profile"]) {
         await sections.getByRole("button", { name, exact: true }).click();

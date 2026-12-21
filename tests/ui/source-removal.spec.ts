@@ -15,6 +15,7 @@ test("an owner can reset a conflicting Git repository even with queued work", as
   page,
 }) => {
   const settings = await settingsFixture(page, {
+    section: "Folders",
     sourceRows: [mismatchedFolder],
     queued: true,
   });
@@ -62,6 +63,7 @@ for (const [label, scenario, privateIdentity] of [
 ] as const) {
   test(`reset is not offered to ${label}`, async ({ page }) => {
     const settings = await settingsFixture(page, {
+      section: "Folders",
       ...scenario,
       sourceRows: [
         { ...mismatchedFolder, repositoryIdentity: privateIdentity },
@@ -79,6 +81,7 @@ test("owner removes a source after review while retaining its historical metadat
   page,
 }, info) => {
   const settings = await settingsFixture(page, {
+    section: "Folders",
     sourceRows: [
       {
         id: "source",
@@ -94,11 +97,6 @@ test("owner removes a source after review while retaining its historical metadat
       },
     ],
   });
-  const name = settings.getByRole("textbox", {
-    name: "Project name",
-    exact: true,
-  });
-  await name.fill("Unsaved project name");
   await settings
     .getByRole("button", { name: "Options for desktop", exact: true })
     .click();
@@ -142,7 +140,6 @@ test("owner removes a source after review while retaining its historical metadat
   await expect(
     settings.getByRole("button", { name: "Options for api", exact: true }),
   ).toBeVisible();
-  await expect(name).toHaveValue("Unsaved project name");
   expect(
     (await settingsCalls(page)).find(
       (call) => call.args.action === "remove-source",
@@ -172,7 +169,10 @@ test("owner removes a source after review while retaining its historical metadat
 test("source removal failure keeps the source and retry visible", async ({
   page,
 }) => {
-  const settings = await settingsFixture(page, { failSourceRemoval: true });
+  const settings = await settingsFixture(page, {
+    section: "Folders",
+    failSourceRemoval: true,
+  });
   await settings
     .getByRole("button", { name: "Options for orka", exact: true })
     .click();
@@ -205,6 +205,7 @@ test("members can disconnect stale folders and cannot remove project sources", a
   page,
 }) => {
   const settings = await settingsFixture(page, {
+    section: "Folders",
     role: "member",
     folderState: "reconnect",
   });
@@ -244,6 +245,7 @@ test("queued changes prevent removal and disconnected removed sources remain hid
   page,
 }) => {
   const settings = await settingsFixture(page, {
+    section: "Folders",
     queued: true,
     sourceRows: [
       {
@@ -284,7 +286,10 @@ test("queued changes prevent removal and disconnected removed sources remain hid
 test("older services keep folder disconnection without offering unsupported removal", async ({
   page,
 }) => {
-  const settings = await settingsFixture(page, { olderService: true });
+  const settings = await settingsFixture(page, {
+    section: "Folders",
+    olderService: true,
+  });
   await settings
     .getByRole("button", { name: "Options for orka", exact: true })
     .click();

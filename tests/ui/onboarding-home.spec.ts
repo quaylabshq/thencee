@@ -153,7 +153,7 @@ test("nothing shared in setup adds Turn on sharing first, which opens the projec
     .click();
   await expect(
     page.locator(".sidebar").getByRole("button", {
-      name: "Settings",
+      name: "Manage project",
       exact: true,
       includeHidden: true,
     }),

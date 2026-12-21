@@ -214,11 +214,10 @@ const connectionReview = (page: Page) =>
 async function openConnectionChanges(
   page: Page,
   service: RevertService,
-  section: "Connections" | "Members" = "Connections",
+  section: "Connections" | "Team" = "Connections",
 ) {
   await connectionRevertFixture(page, service);
-  const settings = await settingsFixture(page);
-  await settings.getByRole("button", { name: section, exact: true }).click();
+  await settingsFixture(page, { section });
   return connectionChanges(page);
 }
 async function reviewConnectionChanges(page: Page, service = revertScene()) {
@@ -231,10 +230,9 @@ async function reviewConnectionChanges(page: Page, service = revertScene()) {
 /** The same Settings page on a service without connection reverts. */
 async function settingsWithoutReverts(
   page: Page,
-  section: "Connections" | "Members" = "Connections",
+  section: "Connections" | "Team" = "Connections",
 ) {
-  const settings = await settingsFixture(page);
-  await settings.getByRole("button", { name: section, exact: true }).click();
+  const settings = await settingsFixture(page, { section });
   await expect(
     section === "Connections"
       ? settings.getByRole("heading", { name: "Connect or reconnect" })
@@ -744,6 +742,7 @@ const states: Record<string, State> = {
     opener: (page) => page.getByRole("button", { name: "Add local folders" }),
     open: async (page) => {
       await settingsFixture(page, {
+        section: "Folders",
         repositoryRecovery: "folder-overlap",
         sourceRows: [coveringSource],
       });
@@ -766,6 +765,7 @@ const states: Record<string, State> = {
       page.getByRole("button", { name: "Connect folder for desktop" }),
     open: async (page) => {
       await settingsFixture(page, {
+        section: "Folders",
         repositoryRecovery: "repair",
         sourceRows: [
           {
@@ -790,6 +790,7 @@ const states: Record<string, State> = {
       page.getByRole("button", { name: "Connect folder for desktop" }),
     open: async (page) => {
       await settingsFixture(page, {
+        section: "Folders",
         sourceRows: [...duplicateSourceRows],
         repositoryRecovery: "already-connected",
       });
@@ -813,6 +814,7 @@ const states: Record<string, State> = {
       page.getByRole("button", { name: "Connect folder for desktop" }),
     open: async (page) => {
       const settings = await settingsFixture(page, {
+        section: "Folders",
         repositoryRecovery: "owner-verification",
         role: "member",
         sourceRows: [duplicateSourceRows[0]],
@@ -855,6 +857,7 @@ const states: Record<string, State> = {
       page.getByRole("button", { name: "Options for desktop", exact: true }),
     open: async (page) => {
       await settingsFixture(page, {
+        section: "Folders",
         sourceRows: [...duplicateSourceRows],
         repositoryRecovery: "already-connected",
         sourceMerge: true,
@@ -1001,12 +1004,9 @@ const states: Record<string, State> = {
         .getByRole("button", { name: "Connect", exact: true })
         .click();
       const dialog = repositoryDialog(page);
-      await dialog.getByText("Change location", { exact: true }).click();
-      await dialog
-        .getByRole("button", { name: "Choose folder", exact: true })
-        .click();
+      await dialog.getByRole("button", { name: "Change", exact: true }).click();
       await expect(
-        dialog.getByText("Clone to", { exact: false }),
+        dialog.locator(".repository-connection-folder"),
       ).toContainText("long-workspace-");
       return dialog;
     },
@@ -1033,7 +1033,7 @@ const states: Record<string, State> = {
     open: async (page) => {
       const message =
         "The local marketplace is read-only. Check its permissions and try again.";
-      const settings = await settingsFixture(page, {
+      await settingsFixture(page, {
         pluginUpdates: {
           status: {
             bundledVersion: "0.3.7",
@@ -1047,10 +1047,8 @@ const states: Record<string, State> = {
           },
           updateError: message,
         },
+        section: "Connections",
       });
-      await settings
-        .getByRole("button", { name: "Connections", exact: true })
-        .click();
       const surface = page.getByRole("region", {
         name: "Thencee plugin",
         exact: true,
@@ -1068,7 +1066,7 @@ const states: Record<string, State> = {
   "settings: plugin install failed": {
     kind: "error",
     open: async (page) => {
-      const settings = await settingsFixture(page, {
+      await settingsFixture(page, {
         pluginUpdates: {
           status: {
             bundledVersion: "0.3.3",
@@ -1082,10 +1080,8 @@ const states: Record<string, State> = {
           },
           installError: true,
         },
+        section: "Connections",
       });
-      await settings
-        .getByRole("button", { name: "Connections", exact: true })
-        .click();
       const surface = page.getByRole("region", {
         name: "Thencee plugin",
         exact: true,
@@ -1108,7 +1104,7 @@ const states: Record<string, State> = {
     open: async (page) => {
       const message =
         "Couldn’t create the folder ~/.config/opencode/skills/orka-share-selected. Check that you can change ~/.config/opencode/skills, then try again.";
-      const settings = await settingsFixture(page, {
+      await settingsFixture(page, {
         pluginUpdates: {
           status: {
             bundledVersion: "0.3.3",
@@ -1122,10 +1118,8 @@ const states: Record<string, State> = {
           },
           installError: { message },
         },
+        section: "Connections",
       });
-      await settings
-        .getByRole("button", { name: "Connections", exact: true })
-        .click();
       const surface = page.getByRole("region", {
         name: "Thencee plugin",
         exact: true,
@@ -1150,7 +1144,7 @@ const states: Record<string, State> = {
   "settings: plugin removal failed": {
     kind: "error",
     open: async (page) => {
-      const settings = await settingsFixture(page, {
+      await settingsFixture(page, {
         pluginUpdates: {
           status: {
             bundledVersion: "0.3.3",
@@ -1165,10 +1159,8 @@ const states: Record<string, State> = {
           },
           removeError: true,
         },
+        section: "Connections",
       });
-      await settings
-        .getByRole("button", { name: "Connections", exact: true })
-        .click();
       const surface = page.getByRole("region", {
         name: "Thencee plugin",
         exact: true,
@@ -1188,7 +1180,7 @@ const states: Record<string, State> = {
   "settings: assistant sign-out failed": {
     kind: "error",
     open: async (page) => {
-      const settings = await settingsFixture(page, {
+      await settingsFixture(page, {
         pluginUpdates: {
           status: {
             bundledVersion: "0.3.3",
@@ -1209,10 +1201,8 @@ const states: Record<string, State> = {
             signOuts: ["codex", "antigravity"],
           },
         },
+        section: "Connections",
       });
-      await settings
-        .getByRole("button", { name: "Connections", exact: true })
-        .click();
       const surface = page.getByRole("region", {
         name: "Thencee plugin",
         exact: true,
@@ -1233,10 +1223,10 @@ const states: Record<string, State> = {
   "settings: no hosted connections": {
     kind: "empty",
     open: async (page) => {
-      const settings = await settingsFixture(page, { hostedConnections: {} });
-      await settings
-        .getByRole("button", { name: "Connections", exact: true })
-        .click();
+      await settingsFixture(page, {
+        hostedConnections: {},
+        section: "Connections",
+      });
       const surface = page.getByRole("region", {
         name: "Hosted connections for morgan@example.com",
         exact: true,
@@ -1248,12 +1238,10 @@ const states: Record<string, State> = {
   "settings: hosted connections check failed": {
     kind: "error",
     open: async (page) => {
-      const settings = await settingsFixture(page, {
+      await settingsFixture(page, {
         hostedConnections: { error: "Service unavailable. Try again." },
+        section: "Connections",
       });
-      await settings
-        .getByRole("button", { name: "Connections", exact: true })
-        .click();
       const surface = page.getByRole("region", {
         name: "Hosted connections for morgan@example.com",
         exact: true,
@@ -1272,7 +1260,7 @@ const states: Record<string, State> = {
     open: async (page) => {
       const message =
         "Antigravity already has a plugin at ~/.gemini/config/plugins/orka that Thencee didn’t install. Move it away, then try again.";
-      const settings = await settingsFixture(page, {
+      await settingsFixture(page, {
         pluginUpdates: {
           status: {
             bundledVersion: "0.3.3",
@@ -1286,10 +1274,8 @@ const states: Record<string, State> = {
           },
           installError: { message },
         },
+        section: "Connections",
       });
-      await settings
-        .getByRole("button", { name: "Connections", exact: true })
-        .click();
       const surface = page.getByRole("region", {
         name: "Thencee plugin",
         exact: true,
@@ -1316,7 +1302,7 @@ const states: Record<string, State> = {
     open: async (page) => {
       const reason =
         "Thencee won’t delete files in ~/.gemini/config/plugins/orka/skills, because it’s a link or a file, not a folder. Move it away, then try again.";
-      const settings = await settingsFixture(page, {
+      await settingsFixture(page, {
         pluginUpdates: {
           status: {
             bundledVersion: "0.3.3",
@@ -1331,10 +1317,8 @@ const states: Record<string, State> = {
           },
           removeError: reason,
         },
+        section: "Connections",
       });
-      await settings
-        .getByRole("button", { name: "Connections", exact: true })
-        .click();
       const surface = page.getByRole("region", {
         name: "Thencee plugin",
         exact: true,
@@ -1785,7 +1769,7 @@ async function openInvite(page: Page, knowledgeRoles: boolean) {
     emailInvites: true,
     ...(knowledgeRoles && { knowledgeRoles: "converted" as const }),
   });
-  await settings.getByRole("button", { name: "Members", exact: true }).click();
+  await settings.getByRole("button", { name: "Team", exact: true }).click();
   await inviteMember(page).click();
   const dialog = page.getByRole("dialog", { name: "Invite teammate" });
   await expect(dialog.getByLabel("Email address")).toBeFocused();
@@ -2172,14 +2156,14 @@ const referencedStates: [string, (page: Page) => Promise<Locator>, State][] = [
   ],
   [
     "settings: no member connection changes",
-    (page) => settingsWithoutReverts(page, "Members"),
+    (page) => settingsWithoutReverts(page, "Team"),
     {
       kind: "empty",
       open: async (page) => {
         const section = await openConnectionChanges(
           page,
           revertScene({ connections: {} }),
-          "Members",
+          "Team",
         );
         await expect(section).toContainText(
           "No cloud connections changed Team items in this project.",

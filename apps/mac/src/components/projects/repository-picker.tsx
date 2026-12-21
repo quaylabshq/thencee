@@ -1,7 +1,6 @@
 import {
   ChevronDownIcon,
   CopyIcon,
-  GitBranchIcon,
   ShieldUserIcon,
   UnplugIcon,
   UserPlusIcon,
@@ -60,7 +59,6 @@ export function RepositoryPicker({
   const loading = loadingAccounts || loadingRepositories;
   const [loadError, setLoadError] = useState("");
   const [directory, setDirectory] = useState("");
-  const [folderName, setFolderName] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [awaitingGitHubAccess, setAwaitingGitHubAccess] = useState(false);
@@ -256,8 +254,52 @@ export function RepositoryPicker({
     setAwaitingGitHubAccess(true);
     return openGitHub(status!.installationUrl);
   };
-  const defaultName = selected?.fullName.split("/")[1] ?? "";
-  const name = folderName ?? defaultName;
+  const name = selected?.fullName.split("/")[1] ?? "";
+  const rawError = (error || loadError || matchingError).replace(
+    /^Error:\s*/,
+    "",
+  );
+  const shownError = /destination already exists/i.test(rawError)
+    ? "Folder already exists. Choose another."
+    : rawError;
+  const chooseDirectory = () =>
+    run(async () => {
+      const value = await open({
+        directory: true,
+        multiple: false,
+        title: "Choose workspace location",
+      });
+      if (typeof value === "string") setDirectory(value);
+    });
+  const accountMenu = (
+    <ActionPopover
+      label="GitHub account options"
+      trigger={
+        <Button
+          size="sm"
+          className="repository-account-trigger"
+          aria-label={`GitHub account options for @${status?.identity?.login}`}
+          disabled={busy}
+        >
+          <span>@{status?.identity?.login}</span>
+          <ChevronDownIcon size={14} aria-hidden="true" />
+        </Button>
+      }
+    >
+      <Button size="sm" onClick={() => void run(manageAccess)}>
+        <Icon icon={ShieldUserIcon} variant="secondary" />
+        Manage GitHub access
+      </Button>
+      <Button size="sm" onClick={() => void run(controller.connectGitHub)}>
+        <Icon icon={UserPlusIcon} variant="secondary" />
+        Connect another GitHub account
+      </Button>
+      <Button size="sm" onClick={() => void run(controller.disconnectGitHub)}>
+        <Icon icon={UnplugIcon} variant="secondary" />
+        Disconnect GitHub
+      </Button>
+    </ActionPopover>
+  );
   const connect = () =>
     run(async () => {
       if (!selected) return;
@@ -330,8 +372,8 @@ export function RepositoryPicker({
       title="Connect repository"
       className="repository-dialog"
       closeLabel="Close repository connection"
-      error={error || loadError || matchingError || undefined}
-      fullWidthError
+      error={shownError || undefined}
+      progress={loading ? "Loading repositories…" : undefined}
       closeDisabled={busy}
       onClose={close}
       footer={
@@ -365,7 +407,7 @@ export function RepositoryPicker({
                   })
                 }
               >
-                Use Local Folder
+                Use local folder
               </Button>
             )}
             {status &&
@@ -450,42 +492,6 @@ export function RepositoryPicker({
         </>
       ) : (
         <>
-          <div className="repository-account-row">
-            <span>GitHub connected</span>
-            <ActionPopover
-              label="GitHub account options"
-              trigger={
-                <Button
-                  className="repository-account-trigger"
-                  aria-label={`GitHub account options for @${status?.identity?.login}`}
-                  disabled={busy}
-                >
-                  <GitBranchIcon size={16} aria-hidden="true" />
-                  <span>@{status?.identity?.login}</span>
-                  <ChevronDownIcon size={14} aria-hidden="true" />
-                </Button>
-              }
-            >
-              <Button size="sm" onClick={() => void run(manageAccess)}>
-                <Icon icon={ShieldUserIcon} variant="secondary" />
-                Manage GitHub access
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => void run(controller.connectGitHub)}
-              >
-                <Icon icon={UserPlusIcon} variant="secondary" />
-                Connect another GitHub account
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => void run(controller.disconnectGitHub)}
-              >
-                <Icon icon={UnplugIcon} variant="secondary" />
-                Disconnect GitHub
-              </Button>
-            </ActionPopover>
-          </div>
           {awaitingGitHubAccess && (
             <div className="repository-access-setup" role="status">
               <p>Choose repository access on GitHub, then come back.</p>
@@ -504,11 +510,20 @@ export function RepositoryPicker({
             </div>
           )}
           {linked ? (
-            <p className="repository-selection-name">{linked.fullName}</p>
+            <div className="repository-picker-field">
+              <span className="repository-picker-label">
+                Repository
+                {accountMenu}
+              </span>
+              <p className="repository-selection-name">{linked.fullName}</p>
+            </div>
           ) : (
             <div className="repository-picker-fields">
               <div className="repository-picker-field">
-                <span>GitHub account</span>
+                <span className="repository-picker-label">
+                  GitHub account
+                  {accountMenu}
+                </span>
                 <PermissionSelect
                   label="GitHub account"
                   placeholder={
@@ -562,7 +577,6 @@ export function RepositoryPicker({
                   disabled={busy || loading || !account}
                   onChange={(value) => {
                     setRepositoryId(value);
-                    setFolderName(null);
                   }}
                   options={repositories
                     .filter((repository) =>
@@ -605,84 +619,40 @@ export function RepositoryPicker({
                 </Button>
               )}
               {!loading && (
-                <details
-                  className="repository-help"
-                  open={!accounts.length || undefined}
-                >
-                  <summary>Can’t find a repository?</summary>
-                  <p>
-                    Give Thencee access on GitHub. An organization owner may
-                    need to approve.
-                  </p>
-                  <div className="actions">
-                    <Button
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => void run(manageAccess)}
-                    >
-                      Manage GitHub access
-                    </Button>
-                    <Button
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => setRefreshVersion((value) => value + 1)}
-                    >
-                      Refresh repositories
-                    </Button>
-                  </div>
-                </details>
+                <p className="repository-help-line">
+                  Can’t find a repository?
+                  <Button
+                    size="sm"
+                    variant="tertiary"
+                    disabled={busy}
+                    onClick={() => void run(manageAccess)}
+                  >
+                    Manage GitHub access
+                  </Button>
+                </p>
               )}
             </div>
           )}
-          {loading && <p role="status">Loading repositories…</p>}
           {selected && !existing?.path && canConnectSource && (
-            <div className="repository-location">
-              <p>
-                {directory ? (
-                  <>
-                    Clone to{" "}
-                    <span>
-                      {directory.replace(/\/+$/, "")}/{name}
-                    </span>
-                  </>
-                ) : (
-                  "Choose where to clone this repository."
-                )}
-              </p>
-              <details>
-                <summary>Change location</summary>
-                <div className="repository-location-fields">
-                  <div className="repository-workspace-row">
-                    <p className="repository-workspace-path">
-                      Workspace location
-                      <span>{directory || "No folder selected"}</span>
-                    </p>
-                    <Button
-                      size="sm"
-                      disabled={busy}
-                      onClick={() =>
-                        void run(async () => {
-                          const value = await open({
-                            directory: true,
-                            multiple: false,
-                            title: "Choose workspace location",
-                          });
-                          if (typeof value === "string") setDirectory(value);
-                        })
-                      }
-                    >
-                      Choose folder
-                    </Button>
-                  </div>
-                  <TextField
-                    label="Checkout folder name"
-                    value={name}
+            <dl className="repository-connection-details">
+              <div>
+                <dt>Clone to</dt>
+                <dd className="repository-connection-folder">
+                  <span>
+                    {directory
+                      ? `${directory.replace(/\/+$/, "")}/${name}`
+                      : "No folder chosen"}
+                  </span>
+                  <Button
+                    size="sm"
                     disabled={busy}
-                    onChange={(event) => setFolderName(event.target.value)}
-                  />
-                </div>
-              </details>
-            </div>
+                    onClick={() => void chooseDirectory()}
+                  >
+                    {directory ? "Change" : "Choose folder"}
+                  </Button>
+                </dd>
+              </div>
+            </dl>
           )}
           {duplicateBinding && (
             <p role="status">
@@ -730,7 +700,10 @@ export function RepositoryAuthorization({
           errorTitle="Couldn’t copy code"
           icon={CopyIcon}
           onError={(message) =>
-            setCopyError({ authorizationId: authorization.id, message })
+            setCopyError({
+              authorizationId: authorization.id,
+              message: message.replace(/Error:\s*/, ""),
+            })
           }
         />
       </div>
