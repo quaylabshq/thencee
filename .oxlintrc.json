@@ -848,11 +848,6 @@
             ]
           },
           {
-            "components/ui/loading-region.tsx": [
-              "components/settings/settings-permission-model.js"
-            ]
-          },
-          {
             "types.ts": ["components/onboarding/model.js"]
           }
         ],

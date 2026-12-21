@@ -63,12 +63,12 @@ test("a Markdown memory renders when WebKit has no native Object.hasOwn", async 
   ).toEqual([true, false]);
 });
 
-test("Permissions can save and resolve a conflict on the macOS 12.0 API baseline", async ({
+test("the Owner can review knowledge roles on the macOS 12.0 API baseline", async ({
   page,
 }) => {
   await removeNewerApis(page, true);
   const settings = await settingsFixture(page, {
-    policyFailure: "conflict",
+    knowledgeRoles: "unconverted",
     withoutStructuredClone: true,
   });
   expect(
@@ -80,40 +80,27 @@ test("Permissions can save and resolve a conflict on the macOS 12.0 API baseline
   await settings
     .getByRole("button", { name: "Permissions", exact: true })
     .click();
-  const access = settings.getByRole("combobox", {
-    name: "Member default memory access",
-  });
-  await access.click();
-  await page.getByRole("option", { name: "No access", exact: true }).click();
-
-  const save = settings.getByRole("button", {
-    name: "Save changes",
+  await settings
+    .getByRole("button", { name: "Review roles", exact: true })
+    .click();
+  const review = page.getByRole("dialog", {
+    name: "Review roles",
     exact: true,
   });
-  await save.click();
-  const review = page.getByRole("dialog", {
-    name: "Review latest permissions",
-  });
   await expect(review).toBeVisible();
-  await review.getByRole("button", { name: "Use reviewed values" }).click();
+  await review.getByRole("checkbox").check();
+  await review
+    .getByRole("button", { name: "Confirm roles", exact: true })
+    .click();
   await expect(
-    settings.getByRole("combobox", {
-      name: "Admin Skills access",
-      exact: true,
-    }),
-  ).toContainText("Read only");
-  await expect(access).toContainText("No access");
-  await save.click();
-  await expect(settings.getByText("Permissions saved.")).toBeVisible();
+    settings.getByRole("list", { name: "Roles", exact: true }),
+  ).toBeVisible();
 
   const operations = (await settingsCalls(page))
-    .filter((call) => call.args.action === "save-role-policy")
+    .filter((call) => call.args.action === "knowledge-roles-confirm")
     .map((call) => call.args.input.operationId);
-  expect(operations).toHaveLength(2);
-  expect(new Set(operations).size).toBe(2);
-  for (const operation of operations) {
-    expect(operation).toMatch(
-      /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/,
-    );
-  }
+  expect(operations).toHaveLength(1);
+  expect(operations[0]).toMatch(
+    /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/,
+  );
 });
