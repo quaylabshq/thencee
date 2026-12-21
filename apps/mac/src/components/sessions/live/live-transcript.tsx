@@ -64,6 +64,10 @@ export const TranscriptHistory = memo(function TranscriptHistory({
             : message.authorId && message.authorId !== ownerId
               ? "Teammate"
               : roomOwnerName.trim() || "Session host");
+    // Your own prompts sit on the right; teammates' on the left, named.
+    const mine =
+      message.role === "user" &&
+      (message.authorId || ownerId) === actions.scope.accountId;
     return (
       <Fragment key={position}>
         {position === newFrom && (
@@ -75,6 +79,7 @@ export const TranscriptHistory = memo(function TranscriptHistory({
         {...actions}
         message={message}
         name={name}
+        mine={mine}
         ownerId={ownerId}
         position={position}
         tools={tools.get(position)}
@@ -90,6 +95,7 @@ const TranscriptTurn = memo(
   function TranscriptTurn({
     message,
     name,
+    mine,
     position,
     ownerId,
     tools,
@@ -99,6 +105,7 @@ const TranscriptTurn = memo(
   }: TurnActions & {
     message: Message;
     name: string;
+    mine: boolean;
     ownerId: string;
     position: number;
     tools?: Tool[];
@@ -128,6 +135,7 @@ const TranscriptTurn = memo(
           position={position}
           ownerId={ownerId}
           name={name}
+          mine={mine}
         />
       </Notes>
     );
@@ -140,11 +148,13 @@ export function Bubble({
   name,
   position,
   ownerId,
+  mine,
 }: {
   message: Message;
   name: string;
   position?: number;
   ownerId?: string;
+  mine?: boolean;
 }) {
   return (
     <article
@@ -152,10 +162,14 @@ export function Bubble({
       data-position={position}
       className="live-message"
       data-role={message.role}
+      data-mine={mine || undefined}
       aria-label={message.role === "user" ? undefined : name}
     >
       {message.role === "user" && (
-        <Sender name={name} memberId={message.authorId || ownerId || ""} />
+        <div className="live-author">
+          <Sender name={name} memberId={message.authorId || ownerId || ""} />
+          {!mine && <span aria-hidden="true">{name}</span>}
+        </div>
       )}
       <PromptImages images={message.images} />
       <LiveMarkdown text={message.text} streaming={position === undefined} />
