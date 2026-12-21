@@ -50,10 +50,44 @@ test("keyboard users can reach a visible close button", async ({ page }) => {
   const settings = await settingsFixture(page);
   const close = settings.getByRole("button", { name: "Close settings" });
   await expect(close).toHaveCSS("opacity", "0");
-  await settings.getByRole("button", { name: "Profile", exact: true }).focus();
+  await settings.getByRole("button", { name: "General", exact: true }).focus();
   await page.keyboard.press("Shift+Tab");
   await expect(close).toBeFocused();
   await expect(close).toHaveCSS("opacity", "1");
   await page.keyboard.press("Enter");
   await expect(settings).toHaveCount(0);
+});
+
+test("Manage project opens the current project's settings", async ({
+  page,
+}) => {
+  await settingsFixture(page, { openSettings: false });
+  const manage = page.getByRole("button", {
+    name: "Manage project",
+    exact: true,
+  });
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+
+  await manage.click();
+  await expect(
+    settings.getByRole("heading", { name: "General", level: 2 }),
+  ).toBeVisible();
+  await expect(
+    settings.getByRole("navigation", { name: "Settings sections" }),
+  ).toContainText("Orka");
+  const sidebar = page.locator(".sidebar");
+  await expect(
+    sidebar.getByRole("button", {
+      name: "Manage project",
+      exact: true,
+      includeHidden: true,
+    }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(
+    sidebar.getByRole("button", {
+      name: "Settings",
+      exact: true,
+      includeHidden: true,
+    }),
+  ).not.toHaveAttribute("aria-current");
 });

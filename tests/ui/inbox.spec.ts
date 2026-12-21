@@ -1381,12 +1381,13 @@ test("the sidebar counts all open Inbox pages and clears the badge when the queu
   await expect(inbox).toHaveAttribute("aria-current", "page");
 
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
-  await expect(badge).toBeVisible();
-  await expect(badge).toHaveText("2");
+  await expect(badge).toBeHidden();
   await expect(inbox).toHaveAccessibleDescription("2 open messages");
-  const badgeBounds = (await badge.boundingBox())!;
-  const iconBounds = (await inbox.locator("svg").boundingBox())!;
-  expect(badgeBounds.y + badgeBounds.height).toBeLessThanOrEqual(iconBounds.y);
+  expect(
+    await sidebar
+      .locator(".project-sections")
+      .evaluate((list) => list.scrollWidth - list.clientWidth),
+  ).toBe(0);
   await page.getByRole("button", { name: "Expand sidebar" }).click();
 
   const list = page.getByRole("list", { name: "Inbox messages" });

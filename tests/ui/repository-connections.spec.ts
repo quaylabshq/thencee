@@ -64,7 +64,7 @@ test("the GitHub picker opens recovery for a conflicting connected checkout", as
   ).toHaveLength(0);
 });
 
-test("General keeps local folder actions available and waits for confirmed GitHub status", async ({
+test("Folders keeps local folder actions available and waits for confirmed GitHub status", async ({
   page,
 }) => {
   await fixture(page, { deferConnectionChecks: true });
@@ -107,12 +107,10 @@ test("General keeps local folder actions available and waits for confirmed GitHu
   const navigation = page.getByRole("navigation", {
     name: "Settings sections",
   });
-  await navigation
-    .getByRole("button", { name: "Profile", exact: true })
-    .click();
+  await navigation.getByRole("button", { name: "Team", exact: true }).click();
   await page.evaluate(() => window.repositoryControl.holdCheck("status"));
   await navigation
-    .getByRole("button", { name: "General", exact: true })
+    .getByRole("button", { name: "Folders", exact: true })
     .click();
   await expect(connectRepository).toBeEnabled();
   await expect(connectGitHub).toHaveCount(0);
@@ -1077,7 +1075,7 @@ test("Members settings no longer offers repository access requests", async ({
 }, info) => {
   await fixture(page);
   const settings = page.getByRole("dialog", { name: "Settings", exact: true });
-  await settings.getByRole("button", { name: "Members", exact: true }).click();
+  await settings.getByRole("button", { name: "Team", exact: true }).click();
   await expect(settings.getByText("Fixture", { exact: true })).toBeVisible();
   await expect(
     settings.getByRole("region", { name: "Repository access requests" }),

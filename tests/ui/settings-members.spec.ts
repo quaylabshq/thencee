@@ -26,9 +26,7 @@ for (const [role, width, height] of [
       },
       { role, otherEmail },
     );
-    await settings
-      .getByRole("button", { name: "Members", exact: true })
-      .click();
+    await settings.getByRole("button", { name: "Team", exact: true }).click();
     const rows = settings.getByRole("listitem");
     await expect(rows).toHaveCount(3);
     await expect(rows.nth(0).getByText("You", { exact: true })).toBeVisible();
@@ -68,7 +66,7 @@ test("Members keeps supplied emails and does not invent an unavailable account e
       { id: "owner", name: "Morgan Taylor", role: "owner" },
     ];
   });
-  await settings.getByRole("button", { name: "Members", exact: true }).click();
+  await settings.getByRole("button", { name: "Team", exact: true }).click();
   const rows = settings.getByRole("listitem");
   await expect(rows.nth(0).getByText("You", { exact: true })).toBeVisible();
   await expect(rows.nth(0).locator("p")).toHaveCount(0);
@@ -81,7 +79,7 @@ test("a confirmed missing email does not revive the cached account email", async
   page,
 }) => {
   const settings = await settingsFixture(page);
-  await settings.getByRole("button", { name: "Members", exact: true }).click();
+  await settings.getByRole("button", { name: "Team", exact: true }).click();
   const self = settings
     .getByRole("listitem")
     .filter({ has: page.getByText("You", { exact: true }) });
@@ -115,7 +113,7 @@ test("removal and ownership transfer identify the selected member in full", asyn
     },
     { name, email },
   );
-  await settings.getByRole("button", { name: "Members", exact: true }).click();
+  await settings.getByRole("button", { name: "Team", exact: true }).click();
   for (const [action, title] of [
     ["Remove Member", "Remove member?"],
     ["Transfer ownership", "Transfer ownership?"],
@@ -147,7 +145,7 @@ test("Members uses invite wording for the invite action and pending invites", as
       { email: "teammate@example.com", expiresAt: "2026-11-14T12:00:00Z" },
     ],
   });
-  await settings.getByRole("button", { name: "Members", exact: true }).click();
+  await settings.getByRole("button", { name: "Team", exact: true }).click();
   const pending = settings.getByRole("region", {
     name: "Pending invites",
     exact: true,
@@ -202,7 +200,7 @@ test("Resend sends the invite again to the same address", async ({ page }) => {
     emailInvites: true,
     pendingInvites: invites,
   });
-  await settings.getByRole("button", { name: "Members", exact: true }).click();
+  await settings.getByRole("button", { name: "Team", exact: true }).click();
   await inviteAction(page, "Resend");
   await expect(settings.getByRole("status")).toHaveText(
     `Invite sent again to ${email}.`,
@@ -221,7 +219,7 @@ test("Resend shows the service's rate limit message", async ({ page }) => {
     pendingInvites: invites,
     emailInviteError: `429: ${message}`,
   });
-  await settings.getByRole("button", { name: "Members", exact: true }).click();
+  await settings.getByRole("button", { name: "Team", exact: true }).click();
   await inviteAction(page, "Resend");
   await expect(settings.getByRole("alert")).toHaveText(message);
   await expect(pendingRow(settings).getByText("Pending")).toBeVisible();
@@ -235,7 +233,7 @@ test("an unconfirmed delivery keeps Resend without claiming the email was not de
     emailInviteError:
       "503: Invitation email delivery could not be confirmed. Try again in a minute or use a joining link.",
   });
-  await settings.getByRole("button", { name: "Members", exact: true }).click();
+  await settings.getByRole("button", { name: "Team", exact: true }).click();
   await inviteAction(page, "Resend");
   await expect(settings.getByRole("alert")).toHaveText(
     "Invitation email delivery could not be confirmed. Try again in a minute or use a joining link.",
@@ -251,7 +249,7 @@ test("an unconfirmed delivery keeps Resend without claiming the email was not de
 
 test("Revoke asks first, then removes the invite", async ({ page }) => {
   const settings = await settingsFixture(page, { pendingInvites: invites });
-  await settings.getByRole("button", { name: "Members", exact: true }).click();
+  await settings.getByRole("button", { name: "Team", exact: true }).click();
   await inviteAction(page, "Revoke");
   const dialog = page.getByRole("dialog", { name: "Revoke invite?" });
   await dialog.getByRole("button", { name: "Stay" }).click();
@@ -274,7 +272,7 @@ test("an older service hides Revoke and asks for an update", async ({
     pendingInvites: invites,
     revokeMissing: true,
   });
-  await settings.getByRole("button", { name: "Members", exact: true }).click();
+  await settings.getByRole("button", { name: "Team", exact: true }).click();
   await inviteAction(page, "Revoke");
   await page
     .getByRole("dialog", { name: "Revoke invite?" })
@@ -310,7 +308,7 @@ test("a policy change during the initial Members read obtains the latest catalog
       return original(command, args);
     };
   });
-  await settings.getByRole("button", { name: "Members", exact: true }).click();
+  await settings.getByRole("button", { name: "Team", exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => (window as any).memberCatalogReads))
     .toBe(1);

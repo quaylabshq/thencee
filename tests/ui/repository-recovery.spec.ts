@@ -18,6 +18,7 @@ test("covered local folders are unavailable before connecting the remaining fold
   page,
 }) => {
   const settings = await settingsFixture(page, {
+    section: "Folders",
     sourceRows: [coveringSource],
     repositoryRecovery: "folder-overlap",
   });
@@ -54,6 +55,7 @@ test("a failed recheck keeps known covered folders unavailable", async ({
   page,
 }) => {
   const settings = await settingsFixture(page, {
+    section: "Folders",
     sourceRows: [coveringSource],
     repositoryRecovery: "folder-overlap",
     failFolderReviewAfterFirst: true,
@@ -79,6 +81,7 @@ test("a folder that becomes covered after review does not offer a separate conne
   page,
 }) => {
   const settings = await settingsFixture(page, {
+    section: "Folders",
     repositoryRecovery: "folder-overlap-after-review",
   });
   await settings.getByRole("button", { name: "Add local folders" }).click();
@@ -102,6 +105,7 @@ test("adding local folders keeps the folders that connect when one needs attenti
 }) => {
   await page.setViewportSize({ width: 900, height: 640 });
   const settings = await settingsFixture(page, {
+    section: "Folders",
     sourceRows: [desktop],
     repositoryRecovery: "folder-selection",
   });
@@ -156,6 +160,7 @@ test("choosing a source reviews only that folder and returns to the original lis
   page,
 }) => {
   const settings = await settingsFixture(page, {
+    section: "Folders",
     sourceRows: [desktop],
     repositoryRecovery: "folder-selection",
   });
@@ -192,6 +197,7 @@ test("an extra checkout is skipped without claiming that both paths sync", async
   page,
 }) => {
   const settings = await settingsFixture(page, {
+    section: "Folders",
     sourceRows: [{ ...desktop, folderState: "connected" }],
     repositoryRecovery: "folder-duplicate",
   });
@@ -214,6 +220,7 @@ test("same-named local sources can be distinguished without connecting to GitHub
   page,
 }) => {
   const settings = await settingsFixture(page, {
+    section: "Folders",
     sourceRows: ["alpha", "bravo"].map((id) => ({
       id,
       name: "desktop",
@@ -248,6 +255,7 @@ test("an owner can retry verification and repair the existing source with queued
 }) => {
   await page.setViewportSize({ width: 900, height: 640 });
   const settings = await settingsFixture(page, {
+    section: "Folders",
     sourceRows: [desktop],
     queued: true,
     repositoryRecovery: "retry",
@@ -303,6 +311,7 @@ test("a member can attach a folder to the source it matches", async ({
   page,
 }) => {
   const settings = await settingsFixture(page, {
+    section: "Folders",
     sourceRows: [
       desktop,
       {
@@ -342,6 +351,7 @@ test("a member requests owner confirmation without sharing a local path and can 
   page,
 }) => {
   const settings = await settingsFixture(page, {
+    section: "Folders",
     sourceRows: [desktop],
     role: "member",
     repositoryRecovery: "owner-verification",
@@ -385,6 +395,7 @@ test("a requested folder connects automatically after the owner approves it", as
   page,
 }) => {
   const settings = await settingsFixture(page, {
+    section: "Folders",
     sourceRows: [desktop],
     role: "member",
     repositoryRecovery: "approved-folder",
@@ -415,6 +426,7 @@ test("only pending folders return after dismissal, with no writes until Connect"
   page,
 }) => {
   const settings = await settingsFixture(page, {
+    section: "Folders",
     sourceRows: [desktop],
     role: "member",
     repositoryRecovery: "folder-access",
@@ -437,6 +449,7 @@ test("only pending folders return after dismissal, with no writes until Connect"
 
   const other = await page.context().newPage();
   const otherSettings = await settingsFixture(other, {
+    section: "Folders",
     sourceRows: [desktop],
     role: "owner",
     repositoryRecovery: "folder-access",
@@ -469,6 +482,7 @@ for (const accept of [true, false])
     page,
   }) => {
     const settings = await settingsFixture(page, {
+      section: "Folders",
       sourceRows: [desktop],
       repositoryRecovery: "owner-request",
     });
@@ -502,6 +516,7 @@ test("an older server cannot silently replace a remote or ask for its old addres
   page,
 }) => {
   const settings = await settingsFixture(page, {
+    section: "Folders",
     sourceRows: [desktop],
     repositoryRecovery: "old-recovery",
   });
@@ -531,6 +546,7 @@ test("five paths are matched without source IDs and only a denied folder resumes
   page,
 }) => {
   const settings = await settingsFixture(page, {
+    section: "Folders",
     sourceRows: [desktop],
     role: "member",
     repositoryRecovery: "folder-access",
@@ -569,6 +585,7 @@ for (const role of ["owner", "member"] as const) {
     page,
   }) => {
     const settings = await settingsFixture(page, {
+      section: "Folders",
       sourceRows: [{ ...desktop, folderState: "connected" }],
       role,
       repositoryRecovery: "repair",
@@ -616,6 +633,7 @@ test("checking the stale folder shows the already-connected checkout without pro
   page,
 }) => {
   const settings = await settingsFixture(page, {
+    section: "Folders",
     sourceRows: [...duplicateSourceRows],
     repositoryRecovery: "reuse-default-connection",
   });
@@ -651,6 +669,7 @@ test("changing folders discards the prior owner confirmation", async ({
   page,
 }) => {
   const settings = await settingsFixture(page, {
+    section: "Folders",
     sourceRows: [...duplicateSourceRows],
     repositoryRecovery: "already-connected",
   });
@@ -693,6 +712,7 @@ test("an owner can confirm a merge into the linked source", async ({
   page,
 }) => {
   const settings = await settingsFixture(page, {
+    section: "Folders",
     sourceRows: [...duplicateSourceRows],
     repositoryRecovery: "already-connected",
     sourceMerge: true,
@@ -736,6 +756,7 @@ for (const role of ["owner", "member"] as const)
     page,
   }) => {
     const settings = await settingsFixture(page, {
+      section: "Folders",
       sourceRows: [...duplicateSourceRows],
       repositoryRecovery: "already-connected",
       sourceMerge: role === "member",
@@ -756,6 +777,7 @@ for (const reason of ["github-access", "github-sign-in"] as const) {
   test(`a folder connection resumes once after ${reason}`, async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 640 });
     const settings = await settingsFixture(page, {
+      section: "Folders",
       sourceRows: [desktop],
       repositoryRecovery: reason,
     });
@@ -792,6 +814,7 @@ test("a verified transfer reconnects directly and keeps repository names private
   page,
 }) => {
   const settings = await settingsFixture(page, {
+    section: "Folders",
     sourceRows: [desktop],
     repositoryRecovery: "original-clone",
   });
@@ -821,6 +844,7 @@ test("a denied member can still switch accounts and keep their folder selection"
   page,
 }) => {
   const settings = await settingsFixture(page, {
+    section: "Folders",
     role: "member",
     sourceRows: [{ ...desktop, repository: duplicateSourceRows[1].repository }],
     repositoryRecovery: "denied-member",

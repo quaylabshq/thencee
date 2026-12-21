@@ -415,6 +415,7 @@
   }
   .project-sections {
     @apply grid overflow-y-auto;
+    overflow-x: hidden;
     grid-auto-rows: var(--sidebar-item-height);
     gap: var(--sidebar-item-gap);
   }
@@ -450,10 +451,12 @@
     color: var(--text-primary);
   }
   .sidebar.sidebar-collapsed .project-section {
-    overflow: visible;
+    justify-content: center;
+    padding-inline: 0;
   }
+  .sidebar-collapsed .project-section > span,
   .sidebar-collapsed .project-section-badge {
-    @apply absolute end-0 top-0 px-1 py-0 leading-none;
+    display: none;
   }
   .project-menu {
     @apply z-30 w-[280px] overflow-hidden rounded-lg border border-edge bg-panel shadow-2xl;
@@ -554,7 +557,8 @@
     @apply flex items-center justify-between gap-4 px-5 py-4;
   }
   .app > main > .workspace-header {
-    @apply relative flex flex-row items-center border-b border-edge bg-transparent px-6 py-0;
+    @apply relative flex flex-row items-center bg-transparent px-6 py-0;
+    border-bottom: 1px solid var(--border-card);
     height: var(--shell-header-height);
     min-height: var(--shell-header-height);
     padding-left: 28px;

@@ -1,5 +1,6 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { test, expect, type Page } from "./support/test.js";
+import { openSettings } from "./fixtures/settings.js";
 import {
   compact,
   day,
@@ -99,8 +100,7 @@ test("02 local reviews count in the sidebar", async ({ page }) => {
   );
 
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
-  await expect(badge).toBeVisible();
-  await expect(badge).toHaveText("2");
+  await expect(badge).toBeHidden();
   await expect(sidebarReviews).toHaveAccessibleDescription("2 pending reviews");
 });
 test("03 all clear", async ({ page }) => {
@@ -283,8 +283,7 @@ test("40 entry: Settings pending work opens Open from History", async ({
   await expect(
     reviews(page).getByRole("button", { name: "Old deploy notes" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Members", exact: true }).click();
+  await openSettings(page, "Team");
   await page.getByRole("button", { name: /Review pending requests/ }).click();
   await expect(
     reviews(page).getByRole("button", { name: "Open", exact: true }),
@@ -310,8 +309,7 @@ test("41 no tab without permissions", async ({ page }) => {
 });
 test("42 permissions off still reaches setup", async ({ page }) => {
   await start(page, { governed: false, requests: mixed });
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Members", exact: true }).click();
+  await openSettings(page, "Team");
   await page
     .getByRole("button", { name: /Review pending requests|View requests/ })
     .click();

@@ -57,7 +57,7 @@ test("an older service keeps current access and the legacy invite", async ({
   await expect(settings.getByRole("combobox")).toHaveCount(0);
   await expect(button(settings, "Save changes")).toHaveCount(0);
   await expect(button(settings, "Review roles")).toHaveCount(0);
-  await button(settings, "Members").click();
+  await button(settings, "Team").click();
   await button(settings, "Invite teammate").click();
   const dialog = page.getByRole("dialog", { name: "Invite teammate" });
   await dialog.getByLabel("Email address").fill("person@example.com");
@@ -968,7 +968,7 @@ test("an invite needs a role, and a link carries the role it was made with", asy
     knowledgeRoles: "unconverted",
     emailInvites: true,
   });
-  await button(settings, "Members").click();
+  await button(settings, "Team").click();
   await button(settings, "Invite teammate").click();
   const dialog = page.getByRole("dialog", { name: "Invite teammate" });
   const address = dialog.getByLabel("Email address");
@@ -1036,7 +1036,7 @@ test("a converted project still asks for a role when invite options can’t load
     emailInvites: true,
     failInviteCapabilities: true,
   });
-  await button(settings, "Members").click();
+  await button(settings, "Team").click();
   await button(settings, "Invite teammate").click();
   const dialog = page.getByRole("dialog", { name: "Invite teammate" });
   await expect(dialog.getByRole("alert")).toHaveText(
@@ -1062,7 +1062,7 @@ test("an open invite asks for a role once the project converts", async ({
     emailInvites: true,
     failInviteCapabilities: true,
   });
-  await button(settings, "Members").click();
+  await button(settings, "Team").click();
   await button(settings, "Invite teammate").click();
   const dialog = page.getByRole("dialog", { name: "Invite teammate" });
   await expect(dialog.getByRole("alert")).toHaveText(
@@ -1097,7 +1097,7 @@ test("Members show each person’s role and each invite’s role, and Resend kee
       },
     ],
   });
-  await button(settings, "Members").click();
+  await button(settings, "Team").click();
   const members = settings
     .getByRole("list")
     .filter({ hasText: "Jamie Rivera" });

@@ -51,23 +51,19 @@ test("project option context menus target the clicked project without selecting 
   await expect(picker).toContainText("Orka");
 });
 
-test("Source folders opens at its section from Profile and from General", async ({
+test("Folders opens its page from Profile and from another project's Folders", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 900, height: 640 });
-  const settings = await settingsFixture(page);
-  await settings.getByRole("button", { name: "Profile", exact: true }).click();
+  const settings = await settingsFixture(page, { section: "Profile" });
   for (const project of ["Website", "Orka"]) {
     await page.keyboard.press("Escape");
     const menu = await projectMenu(page, project);
-    await menu.getByRole("menuitem", { name: "Source folders…" }).click();
-    await expect(
-      settings.getByRole("textbox", { name: "Project name", exact: true }),
-    ).toHaveValue(project);
+    await menu.getByRole("menuitem", { name: "Folders…" }).click();
     await expect(
       settings.getByRole("group", { name: `Project settings for ${project}` }),
-    ).toContainText(`Project · ${project}`);
-    const target = settings.getByRole("heading", { name: "Source Folder" });
+    ).toContainText(project);
+    const target = settings.getByRole("heading", { name: "Folders" });
     await expect(target).toBeFocused();
     await expect(target).toBeInViewport();
   }
@@ -77,6 +73,7 @@ test("source context and ellipsis menus share actions and bind native reveal to 
   page,
 }) => {
   const settings = await settingsFixture(page, {
+    section: "Folders",
     sourceRows: [
       {
         id: "desktop",
@@ -204,9 +201,9 @@ test("sharing autosave and a guarded rename both target the original project", a
   await guard.getByRole("button", { name: "Save", exact: true }).click();
   await expect(settings).toHaveCount(0);
   const menu = await projectMenu(page, "Website");
-  await menu.getByRole("menuitem", { name: "Members…", exact: true }).click();
+  await menu.getByRole("menuitem", { name: "Team…", exact: true }).click();
   await expect(
-    settings.getByRole("heading", { name: "Members", exact: true }),
+    settings.getByRole("heading", { name: "Team", exact: true }),
   ).toBeVisible();
   const writes = (await settingsCalls(page))
     .map((call) => call.args)
@@ -238,7 +235,10 @@ test("sharing autosave and a guarded rename both target the original project", a
 test("queued source changes disable disconnect through both menu entry points", async ({
   page,
 }) => {
-  const settings = await settingsFixture(page, { queued: true });
+  const settings = await settingsFixture(page, {
+    section: "Folders",
+    queued: true,
+  });
   const row = settings
     .locator(".settings-folder-row")
     .filter({ hasText: "orka" });
@@ -274,7 +274,7 @@ test("member context removal opens the existing confirmation without removing th
   page,
 }) => {
   const settings = await settingsFixture(page);
-  await settings.getByRole("button", { name: "Members", exact: true }).click();
+  await settings.getByRole("button", { name: "Team", exact: true }).click();
   const member = settings
     .locator(".settings-member-row")
     .filter({ hasText: "Jamie Rivera" });
@@ -310,7 +310,7 @@ test("member context removal opens the existing confirmation without removing th
 
 test("member role cannot access owner context actions", async ({ page }) => {
   const settings = await settingsFixture(page, { role: "member" });
-  await settings.getByRole("button", { name: "Members", exact: true }).click();
+  await settings.getByRole("button", { name: "Team", exact: true }).click();
   const member = settings
     .locator(".settings-member-row")
     .filter({ hasText: "Jamie Rivera" });
