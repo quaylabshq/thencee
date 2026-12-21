@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { CheckIcon, ChevronDownIcon, LockIcon, UsersIcon } from "lucide-react";
 import { Button } from "../../ui/button.js";
@@ -75,25 +75,21 @@ export function CanvasSettings({
   const [removed, setRemoved] = useState<string[]>([]);
   const [details, setDetails] = useState(initialDetails);
   const [context, setContext] = useState(initialCatalog);
-  const [confirming, confirm] = useState(false);
+  // "stop" comes from the Stop sharing button and leaves the form as it was.
+  const [confirming, confirm] = useState<"save" | "stop">();
   const [busy, setBusy] = useState(false);
   const [error, show] = useState("");
   const people = initialPeople.filter((p) => !removed.includes(p.userId));
   const fixed = shared || !owner;
 
-  const changed = useMemo(
-    () =>
-      title.trim() !== initialTitle ||
-      team !== (shared || !!pending) ||
-      removed.length > 0 ||
-      (team &&
-        !shared &&
-        (details !== initialDetails || context !== initialCatalog)) ||
-      initialPeople.some(
-        (p) => (locked ? "view" : p.role) !== roles[p.userId],
-      ),
-    [title, team, removed, details, context, roles],
-  );
+  const changed =
+    title.trim() !== initialTitle ||
+    team !== (shared || !!pending) ||
+    removed.length > 0 ||
+    (team &&
+      !shared &&
+      (details !== initialDetails || context !== initialCatalog)) ||
+    initialPeople.some((p) => (locked ? "view" : p.role) !== roles[p.userId]);
   const losing = (shared && !team) || removed.length > 0;
 
   async function save() {
@@ -102,7 +98,7 @@ export function CanvasSettings({
     try {
       await apply({
         title: title.trim(),
-        team,
+        team: confirming !== "stop" && team,
         roles,
         removed,
         shareDetails: details,
@@ -110,7 +106,7 @@ export function CanvasSettings({
       });
       close();
     } catch (e) {
-      confirm(false);
+      confirm(undefined);
       show(String(e).replace(/^Error: /, ""));
     } finally {
       setBusy(false);
@@ -122,7 +118,7 @@ export function CanvasSettings({
 
   if (confirming) {
     const gone = initialPeople.filter((p) => removed.includes(p.userId));
-    const stopping = shared && !team;
+    const stopping = shared && (confirming === "stop" || !team);
     return (
       <Modal
         title={stopping ? "Stop sharing?" : "Remove access?"}
@@ -133,7 +129,7 @@ export function CanvasSettings({
         error={error}
         footer={
           <>
-            <Button disabled={busy} onClick={() => confirm(false)}>
+            <Button disabled={busy} onClick={() => confirm(undefined)}>
               Cancel
             </Button>
             <Button
@@ -169,11 +165,14 @@ export function CanvasSettings({
       : undefined;
   const showPeople = team && people.length > 0;
   const showOptions = owner && team && !locked;
-  // A canvas run from another app only lists people once it's shared.
-  const leaving =
-    owner &&
-    !(locked && team) &&
-    (shared ? "stop" : closeCanvas ? "close" : undefined);
+  // Stop sharing is always reachable; Close waits until the canvas is private.
+  const leaving = !owner
+    ? undefined
+    : shared
+      ? "stop"
+      : closeCanvas && !(locked && team)
+        ? "close"
+        : undefined;
 
   return (
     <Modal
@@ -195,7 +194,7 @@ export function CanvasSettings({
               disabled={
                 busy || !title.trim() || !changed || !!disabledReason
               }
-              onClick={() => (losing ? confirm(true) : void save())}
+              onClick={() => (losing ? confirm("save") : void save())}
             >
               Save
             </Button>
@@ -325,10 +324,7 @@ export function CanvasSettings({
                     size="sm"
                     className="canvas-danger"
                     disabled={busy}
-                    onClick={() => {
-                      setTeam(false);
-                      confirm(true);
-                    }}
+                    onClick={() => confirm("stop")}
                   >
                     Stop sharing
                   </Button>

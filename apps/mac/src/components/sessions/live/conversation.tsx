@@ -432,44 +432,85 @@ export function Conversation({
   async function applySettings(c: CanvasChanges) {
     if (!host) throw new Error("Reopen the local session.");
     const at = { ...selected, roomId };
-    const blocked = Object.keys(c.roles).filter((id) => c.roles[id] === "view");
+    const blocked = Object.keys(c.roles).filter(
+      (id) => c.roles[id] === "view" && !c.removed.includes(id),
+    );
     const choice = { collaborate: host.shareable, blocked };
-    const before = settingsPeople.map((p) => [p.userId, p.role] as const);
-    const rolesChanged = before.some(([id, role]) => c.roles[id] !== role);
-    try {
-      await saveSession(c.title, "");
-      if (roomId) {
-        if (!c.team) {
-          await live(scope, "end", { ...at, review: host.review });
-        } else {
-          for (const userId of c.removed)
-            await live(scope, "hide", { ...at, userId, hidden: true });
-          if (rolesChanged) {
+    const rolesChanged = settingsPeople.some(
+      (p) => !c.removed.includes(p.userId) && c.roles[p.userId] !== p.role,
+    );
+    const options = {
+      shareDetails: c.shareDetails,
+      shareCatalog: c.shareCatalog,
+    };
+    // Each step is its own request, so a failure says what already took effect.
+    const steps: [string, string, () => Promise<unknown>][] = [];
+    if (c.title !== host.title)
+      steps.push(["rename the canvas", "renamed", () => saveSession(c.title, "")]);
+    if (roomId && !c.team) {
+      steps.push([
+        "stop sharing",
+        "sharing stopped",
+        () => live(scope, "end", { ...at, review: host.review }),
+      ]);
+    } else if (roomId) {
+      for (const userId of c.removed) {
+        const name =
+          settingsPeople.find((p) => p.userId === userId)?.name ?? "someone";
+        steps.push([
+          `remove ${name}`,
+          `${name} removed`,
+          () => live(scope, "hide", { ...at, userId, hidden: true }),
+        ]);
+      }
+      if (rolesChanged)
+        steps.push([
+          "change roles",
+          "roles changed",
+          async () => {
             await live(scope, "configure", { ...at, ...choice });
             changed(JSON.stringify([choice.collaborate, [...blocked].sort()]));
-          }
+          },
+        ]);
+    } else if (!c.team) {
+      if (host.pendingShare)
+        steps.push(["keep it private", "kept private", () => live(scope, "cancel-share", at)]);
+    } else if (!host.messages.length) {
+      // An empty canvas goes to the team with its first message.
+      steps.push([
+        "share it",
+        "sharing set",
+        () => live(scope, "share-later", { ...at, ...choice, ...options }),
+      ]);
+    } else {
+      steps.push([
+        "share it",
+        "shared",
+        () =>
+          live(scope, "share", {
+            ...at,
+            ...choice,
+            ...options,
+            review: host.review,
+          }),
+      ]);
+    }
+    const done: string[] = [];
+    try {
+      for (const [label, past, step] of steps) {
+        try {
+          await step();
+        } catch (e) {
+          const reason = sourceAccessMessage(String(e).replace(/^Error: /, ""));
+          throw new Error(
+            `Couldn’t ${label}. ${reason}${
+              done.length ? ` Already done: ${done.join(", ")}.` : ""
+            }`,
+            { cause: e },
+          );
         }
-      } else if (!c.team) {
-        if (host.pendingShare) await live(scope, "cancel-share", at);
-      } else if (!host.messages.length) {
-        // An empty canvas goes to the team with its first message.
-        await live(scope, "share-later", {
-          ...at,
-          ...choice,
-          shareDetails: c.shareDetails,
-          shareCatalog: c.shareCatalog,
-        });
-      } else {
-        await live(scope, "share", {
-          ...at,
-          ...choice,
-          review: host.review,
-          shareDetails: c.shareDetails,
-          shareCatalog: c.shareCatalog,
-        });
+        done.push(past);
       }
-    } catch (e) {
-      throw new Error(sourceAccessMessage(String(e)));
     } finally {
       local.refresh();
       team.refresh();
