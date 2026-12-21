@@ -801,12 +801,12 @@ pub(super) async fn after_send(host: Arc<Host>) {
     if !host.lock().is_ok_and(|s| s.pending_share) {
         return;
     }
-    if begin(host.clone(), None).await.is_err() {
+    if let Err(reason) = begin(host.clone(), None).await {
         if let Ok(mut state) = host.lock() {
             if state.room.is_none() && state.pending_share {
-                // The canvas stays private; the header's Share button says so.
                 state.pending_share = false;
                 state.share_choice = None;
+                state.warning = Some(format!("Message sent. Sharing didn’t start. {reason}"));
             }
         }
         host.signal();
