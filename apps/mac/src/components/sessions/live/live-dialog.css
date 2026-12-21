@@ -348,7 +348,8 @@
 .canvas-new-option:hover:not(:disabled, [aria-checked="true"]) {
   background: var(--state-hover);
 }
-.canvas-new-option[aria-checked="true"] {
+.canvas-new-option[aria-checked="true"],
+.canvas-new-option.ui-button[aria-checked="true"]:hover:not(:disabled) {
   background: var(--bg-tint);
 }
 .canvas-new-option:focus-visible {

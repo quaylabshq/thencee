@@ -1111,6 +1111,7 @@
 }
 .canvas-panel-head [role="tab"].ui-button {
   min-height: 0;
+  letter-spacing: inherit;
   height: 30px;
   padding: 0 var(--space-3);
   border: 0;
