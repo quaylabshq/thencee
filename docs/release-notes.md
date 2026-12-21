@@ -1,5 +1,25 @@
 # Release notes
 
+## 0.3.63
+
+- Live is now Canvas. A first visit checks your project folder and finds Codex
+  and Claude Code for you. New Canvas asks for a name, a folder and who can see
+  it.
+- Canvas settings is one window. Rename the canvas, share it with your team,
+  choose who can prompt or only view, and stop sharing. Changes apply on Save,
+  and Thencee asks before anyone loses access.
+- Notes and sources open in a side panel. Notes stay with the shared canvas,
+  and clicking a source jumps to the message that cited it. Teammates' messages
+  show their name.
+- Model and effort come from one menu, and the mode switches in one click. The
+  Skills, Project files and MCP pickers are simpler, and MCP lists servers by
+  name. Fork is gone.
+- Each project has its own settings window. The Team page, the Connect
+  repository dialog and member permissions are simpler. Repository access
+  requests and the first-launch menu bar message are gone.
+- The cloud session tool-call preference moved to Sync. The sidebar review
+  count includes local reviews.
+
 ## 0.3.62
 
 - Settings opens in a modal over the current page. Close it to pick up where
