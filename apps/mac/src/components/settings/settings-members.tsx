@@ -9,7 +9,6 @@ import {
   UserPlusIcon,
   UserRoundIcon,
 } from "lucide-react";
-import { RepositoryRequests } from "../projects/repository-connections.js";
 import { invoke } from "../platform/product-command.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
@@ -500,7 +499,6 @@ export function SettingsMembers({
           <HistoryIcon size={16} aria-hidden="true" /> View logs
         </Button>
       )}
-      <RepositoryRequests project={project} state={state} />
       {revertsMembersChanges && members && (
         <ProjectConnectionChanges
           key={JSON.stringify([state.user, state.config?.apiUrl, projectId])}

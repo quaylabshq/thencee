@@ -8,16 +8,6 @@
   .repository-requests > .ui-button {
     @apply self-start;
   }
-  .repository-request-review,
-  .repository-request-status {
-    @apply flex min-w-0 flex-col gap-3;
-  }
-  .repository-request-status {
-    @apply gap-2;
-  }
-  .repository-request-review .actions {
-    @apply justify-start;
-  }
   .repository-panel p {
     overflow-wrap: anywhere;
   }

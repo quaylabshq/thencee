@@ -412,7 +412,7 @@
       "count": 1
     },
     "unicorn/prefer-array-find": {
-      "count": 3
+      "count": 2
     }
   },
   "tests/ui/resource-context-menu.spec.ts": {
