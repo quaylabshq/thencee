@@ -400,8 +400,7 @@ function Section({
             data-status={queueCount.status}
             aria-hidden="true"
           >
-            {collapsed && queueCount.count > 99 ? "99+" : queueCount.count}
-            {!collapsed && ` ${queueCount.status}`}
+            {queueCount.count} {queueCount.status}
           </small>
           <span id={descriptionId} hidden>
             {queueCount.description}
