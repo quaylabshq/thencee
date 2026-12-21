@@ -50,8 +50,7 @@ test("records the desktop screens and a successful session launch from real navi
   await expectEvent("settings_section_viewed:account");
   await openSettings(page, "Team");
   await expectEvent("settings_section_viewed:members");
-  await page.getByRole("button", { name: "View logs", exact: true }).click();
-  await expectEvent("project_logs_viewed");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Home", exact: true }).click();
   await expectEvent("project_home_viewed");
 });

@@ -1,5 +1,4 @@
 import {
-  HistoryIcon,
   KeyRoundIcon,
   MailIcon,
   MailXIcon,
@@ -37,7 +36,6 @@ import { ActivityIndicator } from "../ui/activity-indicator.js";
 import { SettingsHeading } from "./settings-shared.js";
 import { MemberIdentity } from "./member-identity.js";
 import { ProjectConnectionChanges } from "./settings-connection-changes.js";
-import { actionableRequest, visibleRequest } from "../../lib/features.js";
 
 export const sampleMembers: ProjectMember[] = [
   {
@@ -178,13 +176,9 @@ export function MemberRows({
 export function SettingsMembers({
   state,
   project,
-  onReviews,
-  onLogs,
 }: {
   state: Snapshot;
   project: Project;
-  onReviews: () => void;
-  onLogs: () => void;
 }) {
   const projectId = project.id;
   const call = useCallback(
@@ -200,10 +194,6 @@ export function SettingsMembers({
     query.data?.members ??
     (Array.isArray(stored?.members) ? stored.members : null);
   const pendingInvites = query.data?.pendingInvites ?? [];
-  const requests = (query.data?.requests ?? []).filter(
-    (request) => request.projectId === projectId && visibleRequest(request),
-  );
-  const pendingRequests = requests.filter(actionableRequest);
   const [busy, setBusy] = useState(""),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
@@ -487,18 +477,6 @@ export function SettingsMembers({
       )}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      {requests.length > 0 && (
-        <Button onClick={onReviews}>
-          {pendingRequests.length > 0
-            ? `Review pending requests (${pendingRequests.length})`
-            : "View requests and history"}
-        </Button>
-      )}
-      {query.data && (
-        <Button size="sm" variant="secondary" onClick={onLogs}>
-          <HistoryIcon size={16} aria-hidden="true" /> View logs
-        </Button>
-      )}
       {revertsMembersChanges && members && (
         <ProjectConnectionChanges
           key={JSON.stringify([state.user, state.config?.apiUrl, projectId])}

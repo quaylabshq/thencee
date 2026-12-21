@@ -556,7 +556,8 @@
     @apply flex items-center justify-between gap-4 px-5 py-4;
   }
   .app > main > .workspace-header {
-    @apply relative flex flex-row items-center border-b border-edge bg-transparent px-6 py-0;
+    @apply relative flex flex-row items-center bg-transparent px-6 py-0;
+    border-bottom: 1px solid var(--border-card);
     height: var(--shell-header-height);
     min-height: var(--shell-header-height);
     padding-left: 28px;
@@ -1433,48 +1434,12 @@
   flex-wrap: wrap;
 }
 
-.members-page {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  width: 100%;
-}
-.management-content {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  max-width: 1040px;
-  margin-inline: auto;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 28px 32px 76px;
-}
-.management-content > * {
-  margin-bottom: 20px;
-}
-.management-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-.management-heading h2 {
-  @apply text-heading-sm;
-}
-.members-page h3,
 .reviews-page .permission-card h2 {
   @apply text-heading-xs;
   margin-top: 0;
 }
-.members-page p,
 .reviews-page .permission-card p {
   color: var(--text-secondary);
-}
-.members-page p,
-.reviews-page .permission-card p {
   margin-block: 8px;
 }
 .member-list {
@@ -1510,16 +1475,6 @@
   border: 1px solid var(--border-card);
   border-radius: var(--radius-md);
   background: var(--bg-card);
-}
-@media (max-width: 999px) {
-  .management-content {
-    padding: 20px 20px 68px;
-  }
-}
-@media (max-width: 720px) {
-  .management-heading {
-    flex-wrap: wrap;
-  }
 }
 .permission-select-trigger {
   display: flex;
@@ -1645,43 +1600,11 @@ body:has(.modal[data-state="open"]) .permission-select-menu {
     animation-timeline: scroll(self);
   }
 }
-.management-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-.management-back {
-  margin-left: auto;
-}
 .management-danger {
   color: var(--fg-danger);
 }
 .management-danger:hover:not(:disabled) {
   color: var(--fg-danger);
-}
-.management-logs > * + * {
-  margin-top: 20px;
-}
-.management-log-entry {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding-block: 16px;
-  border-bottom: 1px solid var(--border-subtle);
-}
-.management-log-entry > svg {
-  flex-shrink: 0;
-  margin-top: 4px;
-  color: var(--text-secondary);
-}
-.management-log-entry p {
-  margin: 0 0 4px;
-  color: var(--text-primary);
-}
-.management-log-entry time {
-  font-size: 12px;
-  color: var(--text-secondary);
 }
 
 .fluid-hover-highlight {

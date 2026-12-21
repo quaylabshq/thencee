@@ -401,7 +401,6 @@ test("SettingsModal on section=handoffs does not emit settings_section_viewed:ha
             onSharingSaved={vi.fn()}
             onSignedOut={vi.fn()}
             onSyncActivity={vi.fn()}
-            onManage={vi.fn()}
             onViewInactiveProject={vi.fn()}
             onClose={vi.fn()}
           />
