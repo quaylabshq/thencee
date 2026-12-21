@@ -136,7 +136,7 @@ for (const width of [1160, 900]) {
     await openJoinDialog(page);
     const dialog = page.getByRole("dialog");
     await expect(dialog.locator(".ui-modal-header h2")).toHaveText("Join Acme");
-    const close = dialog.getByRole("button", { name: "Close join project" });
+    const close = dialog.getByRole("button", { name: "Cancel" });
     const anchors = async () => ({
       close: await close.boundingBox(),
       input: await dialog.getByLabel("Invite link or token").boundingBox(),

@@ -107,7 +107,7 @@
       "count": 2
     },
     "jsx-a11y/no-noninteractive-tabindex": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/mac/src/components/reader/file-diff.tsx": {

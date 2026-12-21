@@ -267,28 +267,15 @@ test("skipped onboarding user connects yesterday's non-Git workspace from Add Pr
     dialog.getByText("Some history couldn’t be scanned."),
   ).toBeVisible();
 
-  // Search finds older projects without needing to click All discovered.
-  const search = dialog.getByRole("searchbox", { name: "Search projects" });
-  await search.fill("legacy");
   await expect(
-    dialog.getByText("legacy-archive", { exact: true }),
-  ).toBeVisible();
-  await search.fill("");
+    dialog.getByRole("searchbox", { name: "Search projects" }),
+  ).toHaveCount(0);
 
   // Selecting yesterday's non-Git workspace auto-fills Project name.
   await dialog.getByRole("checkbox", { name: /client-notes/ }).check();
   await expect(
     dialog.getByRole("textbox", { name: "Project name" }),
   ).toHaveValue("client-notes");
-  await search.press("Enter");
-  await expect(dialog).toBeVisible();
-  expect(
-    await page.evaluate(() =>
-      (window as unknown as { discoveryCalls: Call[] }).discoveryCalls.some(
-        ({ command }) => command === "cloud_action",
-      ),
-    ),
-  ).toBe(false);
 
   expect(
     (await new AxeBuilder({ page }).include('[role="dialog"]').analyze())

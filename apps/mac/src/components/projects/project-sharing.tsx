@@ -5,7 +5,6 @@ import {
   ZapIcon,
 } from "lucide-react";
 import { type IconGlyph } from "../ui/icons.js";
-import { useId } from "react";
 import type { ProjectSharing } from "../../types.js";
 import { Icon } from "../ui/icon.js";
 import { PermissionSelect } from "../access/permission-select.js";
@@ -33,6 +32,7 @@ export function SharingModeSelect({
       label={`${label} sharing`}
       value={enabled ? "automatic" : "selected"}
       disabled={disabled}
+      align="end"
       options={[
         { value: "automatic", label: "Share automatically" },
         { value: "selected", label: "Only when asked" },
@@ -71,21 +71,13 @@ export function ProjectSharingChoices({
   onChange: (value: ProjectSharing, kind: keyof ProjectSharing) => void;
   context?: "setup" | "settings";
 }) {
-  const id = useId();
   return (
     <fieldset
       className="project-sharing"
       disabled={disabled}
       aria-label={context === "settings" ? "Share from this Mac" : undefined}
-      aria-describedby={context === "setup" ? `${id}-help` : undefined}
     >
       {context === "setup" && <legend>Share from this Mac</legend>}
-      {context === "setup" && (
-        <p id={`${id}-help`} className="project-sharing-help">
-          Share individual snapshots from an item’s menu or with the Thencee
-          plugin.
-        </p>
-      )}
       <div className="project-sharing-choices">
         {sharingChoices.map(({ key, label, icon }) => (
           <div
