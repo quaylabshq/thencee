@@ -847,6 +847,7 @@
               "workspace"
             ]
           },
+          {},
           {
             "types.ts": ["components/onboarding/model.js"]
           }
