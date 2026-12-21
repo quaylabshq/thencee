@@ -811,37 +811,6 @@
   .settings-add-member {
     background: var(--state-hover);
   }
-  .settings-content > .settings-role-tables {
-    @apply flex min-h-0 flex-col gap-6 overflow-y-scroll;
-    padding-bottom: var(--space-10);
-    flex: 1 1 auto;
-    width: calc(100% + 8px);
-  }
-  .settings-role-tables > section {
-    flex-shrink: 0;
-  }
-  .settings-policy-table {
-    @apply w-full border-separate;
-    border-spacing: 0;
-    table-layout: fixed;
-  }
-  .settings-policy-table tr + tr > * {
-    @apply border-t border-line;
-  }
-  .settings-policy-table th,
-  .settings-policy-table td {
-    @apply h-[52px] px-4 py-2;
-  }
-  .settings-policy-table th {
-    @apply text-left text-label-sm;
-  }
-  .settings-policy-table th svg {
-    @apply mr-2.5 inline-block text-muted;
-    vertical-align: -3px;
-  }
-  .settings-policy-table td {
-    @apply text-right text-body-xs;
-  }
   .settings-fixed-access {
     @apply inline-flex items-center gap-2 text-body-caption text-muted;
   }
@@ -896,15 +865,6 @@
   }
   .settings-panel .project-sharing-choice--switch .ui-switch-control {
     @apply order-1;
-  }
-  .settings-migration--permissions .ui-modal-body {
-    @apply overflow-hidden;
-  }
-  .modal.settings-migration--permissions p {
-    @apply m-0 text-body-sm;
-  }
-  .settings-migration-body {
-    @apply flex min-h-0 flex-col gap-4 overflow-auto;
   }
   .settings-migration-ack {
     @apply m-0 shrink-0 flex-row;
@@ -1003,10 +963,6 @@
     }
     .settings-account-rows > .settings-row > div:first-child {
       flex-basis: 100%;
-    }
-    .settings-policy-table th,
-    .settings-policy-table td {
-      @apply px-3;
     }
   }
 }

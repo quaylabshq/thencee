@@ -516,7 +516,9 @@ export const SettingsModal = forwardRef<
       ["general", "permissions", "members"].includes(section)
     ) {
       setError(
-        "This project is no longer available. Your draft is kept for copying.",
+        section === "general"
+          ? "This project is no longer available. Your draft is kept for copying."
+          : "This project is no longer available.",
       );
       return false;
     }
@@ -814,19 +816,18 @@ export const SettingsModal = forwardRef<
             ["general", "permissions", "members"].includes(section) && (
               <div>
                 <p role="alert">
-                  Access to {project!.name} is no longer available. Your draft
-                  is read-only so you can copy it before leaving.
+                  Access to {project!.name} is no longer available.
+                  {section === "general" &&
+                    " Your draft is read-only so you can copy it before leaving."}
                 </p>
-                <textarea
-                  className="settings-invite"
-                  aria-label="Settings draft to copy"
-                  readOnly
-                  value={
-                    section === "general"
-                      ? (name ?? project!.name)
-                      : (editor.current?.draftText?.() ?? "No unsaved text.")
-                  }
-                />
+                {section === "general" && (
+                  <textarea
+                    className="settings-invite"
+                    aria-label="Settings draft to copy"
+                    readOnly
+                    value={name ?? project!.name}
+                  />
+                )}
               </div>
             )}
           <fieldset
@@ -1263,15 +1264,7 @@ export const SettingsModal = forwardRef<
                   />
                 )}
                 {section === "permissions" && project && (
-                  <SettingsPermissions
-                    ref={editor}
-                    state={state}
-                    project={project}
-                    startSettingsSave={() => {
-                      const record = productAction();
-                      return () => record("permissions_policy_saved");
-                    }}
-                  />
+                  <SettingsPermissions state={state} project={project} />
                 )}
               </>
             )}
@@ -1352,14 +1345,12 @@ export const SettingsModal = forwardRef<
                 size="sm"
                 disabled={saving}
                 onClick={() => {
-                  if (!leavingRevert && !editor.current?.pendingSave)
+                  if (!leavingRevert)
                     productAction()("settings_draft_discarded");
                   navigate(pending);
                 }}
               >
-                {leavingRevert || editor.current?.pendingSave
-                  ? "Leave and check later"
-                  : "Discard"}
+                {leavingRevert ? "Leave and check later" : "Discard"}
               </Button>
               {!serviceDirty && !leavingRevert && (
                 <Button
@@ -1386,12 +1377,6 @@ export const SettingsModal = forwardRef<
             </p>
           )}
           {serviceDirty && <p>Your current service will stay connected.</p>}
-          {editor.current?.pendingSave && (
-            <p>
-              The save may already have reached the service. Leave and check its
-              outcome later.
-            </p>
-          )}
           {error && <p role="alert">{error}</p>}
         </Modal>
       )}
