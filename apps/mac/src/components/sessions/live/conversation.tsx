@@ -1,5 +1,9 @@
 import { PlanQuestions } from "./plan-questions.js";
-import { CanvasSettings } from "./canvas-settings.js";
+import {
+  CanvasSettings,
+  type CanvasChanges,
+  type Person,
+} from "./canvas-settings.js";
 import {
   CanvasPanel,
   NotesTab,
@@ -8,7 +12,6 @@ import {
   type CanvasNote,
 } from "./canvas-notes.js";
 import { createPortal } from "react-dom";
-import { SessionAccess } from "./live-sharing.js";
 import { SessionSources, useFileReferences } from "./session-sources.js";
 import {
   Bubble,
@@ -61,7 +64,7 @@ import {
 
 const noMessages: Message[] = [];
 const readPositions = new Map<string, number>();
-type Panel = "share" | "access" | "files" | "end" | "close" | "approve";
+type Panel = "files" | "end" | "close" | "approve";
 type Run = (
   action: string,
   extra?: Record<string, unknown>,
@@ -414,6 +417,53 @@ export function Conversation({
       local.refresh();
     }
   }
+  async function applySettings(c: CanvasChanges) {
+    if (!host) throw new Error("Reopen the local session.");
+    const at = { ...selected, roomId };
+    const blocked = Object.keys(c.roles).filter((id) => c.roles[id] === "view");
+    const choice = { collaborate: host.shareable, blocked };
+    const before = settingsPeople.map((p) => [p.userId, p.role] as const);
+    const rolesChanged = before.some(([id, role]) => c.roles[id] !== role);
+    try {
+      await saveSession(c.title, "");
+      if (roomId) {
+        if (!c.team) {
+          await live(scope, "end", { ...at, review: host.review });
+        } else {
+          for (const userId of c.removed)
+            await live(scope, "hide", { ...at, userId, hidden: true });
+          if (rolesChanged) {
+            await live(scope, "configure", { ...at, ...choice });
+            changed(JSON.stringify([choice.collaborate, [...blocked].sort()]));
+          }
+        }
+      } else if (!c.team) {
+        if (host.pendingShare) await live(scope, "cancel-share", at);
+      } else if (!host.messages.length) {
+        // An empty canvas goes to the team with its first message.
+        await live(scope, "share-later", {
+          ...at,
+          ...choice,
+          shareDetails: c.shareDetails,
+          shareCatalog: c.shareCatalog,
+        });
+      } else {
+        await live(scope, "share", {
+          ...at,
+          ...choice,
+          review: host.review,
+          shareDetails: c.shareDetails,
+          shareCatalog: c.shareCatalog,
+        });
+      }
+    } catch (e) {
+      throw new Error(sourceAccessMessage(String(e)));
+    } finally {
+      local.refresh();
+      team.refresh();
+      refresh();
+    }
+  }
   function startEdit(c: Command) {
     saved.current = text;
     savedImages.current = images;
@@ -565,18 +615,35 @@ export function Conversation({
     (room.members?.some((m) => m.canHide) ||
       (room.control !== "watch" && host?.shareable)),
   );
-  const canReview = Boolean(
-    sharing &&
-    !waiting &&
-    !privateDelivery &&
-    host?.messages.length &&
-    host.state !== "offline" &&
-    !host.commands?.length,
-  );
   const requestDialog =
     panel !== "approve" ||
     (currentRequest && !currentRequest.questions?.length);
-  function openSetting(action: "end" | "close" | "share" | "access") {
+  const settingsPeople: Person[] = room
+    ? (room.members ?? [])
+        .filter(
+          (p) =>
+            !p.hidden &&
+            p.userId !== room.ownerId &&
+            (!host || p.userId !== scope.accountId),
+        )
+        .map((p) => ({
+          userId: p.userId,
+          name: host || p.userId !== scope.accountId ? p.name : `${p.name} (you)`,
+          role: (host
+            ? room.collaborate && !(room.blocked ?? []).includes(p.userId)
+            : p.canPrompt)
+            ? "prompt"
+            : "view",
+          removable: p.canHide,
+        }))
+    : members
+        .filter((p) => p.userId !== scope.accountId)
+        .map((p) => ({
+          userId: p.userId,
+          name: p.name,
+          role: host?.pendingBlocked?.includes(p.userId) ? "view" : "prompt",
+        }));
+  function openSetting(action: "end" | "close") {
     showSettings(false);
     inspect(action);
   }
@@ -593,7 +660,7 @@ export function Conversation({
         Notes
         {unseenMention && <span className="canvas-dot" aria-hidden="true" />}
       </Button>
-      {host && !archived && (
+      {(host || room) && !archived && (
         <Button
           size="sm"
           className="canvas-header-button canvas-gear"
@@ -1011,38 +1078,31 @@ export function Conversation({
           {!waiting && !moving && <Icon icon={ArrowRightIcon} size="sm" />}
         </Button>
       )}
-      {host && settings && (
+      {(host || room) && settings && (
         <CanvasSettings
-          host={host}
-          close={() => showSettings(false)}
-          save={saveSession}
+          title={(host ?? current).title}
+          owner={!!host}
+          ownerName={room?.ownerName}
+          people={settingsPeople}
+          shared={Boolean(roomId)}
+          pending={Boolean(host?.pendingShare && !roomId)}
+          canShare={canShare}
+          locked={
+            host && !host.shareable
+              ? `Started in ${sourceName(host.source)}. Move it here to let teammates prompt.`
+              : undefined
+          }
+          catalog={Boolean(
+            host && host.control !== "watch" && !usesOriginalControls(host),
+          )}
+          shareDetails={Boolean(host?.shareDetails)}
+          shareCatalog={host?.shareCatalog ?? true}
           disabledReason={
             waiting ? "Finish or cancel the move before editing." : undefined
           }
-          shared={Boolean(roomId)}
-          pending={Boolean(host.pendingShare && !roomId)}
-          share={
-            roomId || host.pendingShare || !canShare
-              ? undefined
-              : !host.messages.length
-                ? // An empty canvas goes to the team with its first message.
-                  () => void run("share-later")
-                : canReview
-                  ? () => openSetting("share")
-                  : undefined
-          }
-          keepPrivate={
-            host.pendingShare && !roomId
-              ? () => void run("cancel-share")
-              : undefined
-          }
-          manageAccess={
-            roomId && permissions && !updating
-              ? () => openSetting("access")
-              : undefined
-          }
-          end={roomId ? () => openSetting("end") : undefined}
-          closeCanvas={!roomId ? () => openSetting("close") : undefined}
+          close={() => showSettings(false)}
+          apply={applySettings}
+          closeCanvas={!roomId && host ? () => openSetting("close") : undefined}
         />
       )}
       {panel === "approve" && !!currentRequest?.questions?.length && (
@@ -1057,41 +1117,9 @@ export function Conversation({
           }
         />
       )}
-      {host &&
-        preview &&
-        (panel === "share" || (panel === "access" && room)) && (
-          <SessionAccess
-            scope={scope}
-            host={host}
-            review={preview}
-            room={panel === "access" ? room : undefined}
-            members={members}
-            busy={busy}
-            close={closePanel}
-            error={error}
-            save={(settings) => {
-              if (panel === "share") {
-                void run("share", { ...settings, review: preview.review });
-              } else {
-                void run("configure", settings).then((ok) => {
-                  if (ok)
-                    changed(
-                      JSON.stringify([
-                        settings.collaborate,
-                        [...settings.blocked].sort(),
-                      ]),
-                    );
-                });
-              }
-            }}
-            hide={(userId, hidden) => void run("hide", { userId, hidden })}
-          />
-        )}
       {preview &&
         panel &&
         panel !== "files" &&
-        panel !== "access" &&
-        panel !== "share" &&
         requestDialog && (
           <Modal
             className="live-dialog"

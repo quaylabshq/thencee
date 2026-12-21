@@ -806,6 +806,7 @@ pub(super) async fn after_send(host: Arc<Host>) {
             if state.room.is_none() && state.pending_share {
                 // The canvas stays private; the header's Share button says so.
                 state.pending_share = false;
+                state.share_choice = None;
             }
         }
         host.signal();
@@ -859,7 +860,11 @@ async fn begin(host: Arc<Host>, request: Option<Value>) -> Result<Value> {
                     );
                 }
                 let review = Review::issue(&room.host.id, &state, &view)?;
-                json!({"review":review,"collaborate":true,"blocked":[],"shareCatalog":true})
+                let mut input = state.share_choice.take().unwrap_or_else(
+                    || json!({"collaborate":true,"blocked":[],"shareCatalog":true}),
+                );
+                input["review"] = json!(review);
+                input
             }
         };
         state.pending_share = false;

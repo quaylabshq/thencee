@@ -120,6 +120,8 @@ struct State {
     outbox: local_queue::Queue,
     share_details: bool,
     pending_share: bool,
+    /// Roles and options picked for an empty canvas, used when it shares.
+    share_choice: Option<Value>,
     share_catalog: bool,
     inventory: Option<inventory::Snapshot>,
     history: transcript::Transcript,
@@ -282,6 +284,7 @@ impl Host {
                 outbox: Default::default(),
                 share_details: false,
                 pending_share: false,
+                share_choice: None,
                 share_catalog: false,
                 inventory: None,
                 history: transcript::Transcript {
@@ -377,6 +380,14 @@ impl Host {
                 json!(runtime.native_id() != self.native && state.history.active_turn.is_some());
             view["timeline"]["modelName"] = view["modelName"].take();
             view["pendingShare"] = json!(state.pending_share);
+            let choice = state.share_choice.as_ref().filter(|_| state.pending_share);
+            view["shareDetails"] = choice.map_or(json!(state.share_details), |c| {
+                json!(c["shareDetails"] == true)
+            });
+            view["shareCatalog"] = choice.map_or(json!(state.share_catalog), |c| {
+                json!(c["shareCatalog"] == true)
+            });
+            view["pendingBlocked"] = choice.map_or(json!([]), |c| c["blocked"].clone());
             if let Some(index) = &state.inventory {
                 index.include(&mut view, known);
             }
@@ -448,6 +459,7 @@ impl Host {
                 return Err("Sharing has already changed. Check the canvas.".into());
             }
             state.pending_share = false;
+            state.share_choice = None;
             return Ok(json!({"ok":true}));
         }
         // The service needs a first message, so an empty canvas shares with it.
@@ -457,6 +469,10 @@ impl Host {
                 return Err("This canvas is already shared.".into());
             }
             state.pending_share = true;
+            state.share_choice = input["blocked"].is_array().then(|| {
+                json!({"blocked":input["blocked"],"collaborate":input["collaborate"] == true,
+                    "shareDetails":input["shareDetails"] == true,"shareCatalog":input["shareCatalog"] == true})
+            });
             return Ok(json!({"ok":true}));
         }
         if action == "local" {

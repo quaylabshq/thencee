@@ -1338,46 +1338,164 @@
   color: var(--text-secondary);
   font-size: var(--body-sm-font-size);
 }
-.canvas-setting-rows {
-  display: flex;
-  flex-direction: column;
-}
-.canvas-setting-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 0;
-}
-.canvas-setting-row + .canvas-setting-row {
-  border-top: 1px solid var(--border-subtle);
-}
-.canvas-setting-row p {
-  margin: 2px 0 0;
-  color: var(--text-secondary);
-  font-size: var(--body-sm-font-size);
-}
 .canvas-danger.ui-button {
   color: var(--fg-danger);
 }
 .canvas-notes {
   padding-top: 14px;
 }
-.canvas-setting-row > strong {
+/* Canvas settings: name, who sees it, roles and options in one window. */
+.canvas-settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.canvas-settings-group {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.canvas-settings-label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--body-sm-font-size);
+}
+.canvas-settings-label small,
+.canvas-settings-heading {
+  color: var(--text-secondary);
+}
+.canvas-settings-label small {
+  font-size: var(--body-xs-font-size);
+}
+.canvas-visibility.segmented-control {
+  align-self: flex-start;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--bg-tint);
+}
+.canvas-visibility.segmented-control .ui-button {
+  --control-height: 32px;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  font-size: var(--body-xs-font-size);
+  font-weight: var(--font-weight-medium);
+}
+.canvas-visibility.segmented-control .ui-button:not([aria-pressed="true"]) {
+  color: var(--text-primary);
+}
+.canvas-settings-card {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+}
+.canvas-person,
+.canvas-option {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 10px 0;
+}
+.canvas-person {
+  gap: 10px;
+}
+.canvas-option {
+  gap: 12px;
+}
+.canvas-person + .canvas-person,
+.canvas-option + .canvas-option {
+  border-top: 1px solid var(--border-subtle);
+}
+.canvas-avatar {
+  display: grid;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--bg-tint-strong);
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+}
+.canvas-person-name {
   flex: 1;
   min-width: 0;
-  font-weight: var(--font-weight-regular);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--body-sm-font-size);
 }
-.canvas-setting-row > .canvas-setting-value {
+.canvas-role {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+}
+.canvas-role:hover,
+.canvas-role[data-state="open"] {
+  background: var(--bg-tint);
+  color: var(--text-primary);
+}
+.canvas-role-text {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+}
+.canvas-role-menu {
+  min-width: 170px;
+}
+.canvas-role-remove.item-menu-action {
+  color: var(--fg-danger);
+}
+.canvas-option-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+  font-size: var(--body-sm-font-size);
+  line-height: 17px;
+}
+.canvas-option-text small {
+  color: var(--text-tertiary);
+  font-size: var(--body-xs-font-size);
+  line-height: 14px;
+}
+.canvas-option .canvas-danger.ui-button {
+  flex: none;
+  border-radius: 999px;
+  background: var(--bg-tint);
+  font-size: var(--body-xs-font-size);
+}
+.canvas-settings-note {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-tertiary);
+  font-size: var(--body-xs-font-size);
+}
+.canvas-settings-reason,
+.canvas-confirm-text {
+  margin: 0;
   color: var(--text-secondary);
   font-size: var(--body-sm-font-size);
 }
-.canvas-setting-row > :not(div) {
-  flex: none;
-}
-/* The mode dropdown sizes to its value so the label keeps the room. */
-.canvas-setting-row > .permission-select-trigger {
-  width: auto;
+.canvas-settings .ui-text-field input:disabled,
+.canvas-settings input:disabled {
+  color: var(--text-tertiary);
 }
 .canvas-question .live-question {
   border: 0;

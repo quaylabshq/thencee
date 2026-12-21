@@ -1063,12 +1063,35 @@ test("a new session prepares live sharing and can stay local before the first pr
   await expect(page.getByRole("button", { name: "Share", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Canvas settings" }).click();
   const settings = page.getByRole("dialog", { name: "Canvas settings" });
-  await expect(settings).toContainText("Shares with the first message");
-  await settings.getByRole("button", { name: "Keep private" }).click();
-  await expect(settings).toContainText("Only me");
-  // With messages already in it, Share opens the review before anything goes out.
-  await settings.getByRole("button", { name: "Share", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Share with team" })).toBeVisible();
+  const who = settings.getByRole("group", { name: "Who can see this" });
+  await expect(settings).toContainText("Goes live with your first message");
+  await expect(who.getByRole("button", { name: "Team" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  const save = settings.getByRole("button", { name: "Save" });
+  await expect(save).toBeDisabled();
+  // Nothing changes until Save.
+  await who.getByRole("button", { name: "Only me" }).click();
+  await expect(settings.getByText("Access")).toHaveCount(0);
+  await save.click();
+  await expect(settings).toBeHidden();
+  await page.getByRole("button", { name: "Canvas settings" }).click();
+  await expect(who.getByRole("button", { name: "Only me" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(settings).not.toContainText("Goes live");
+  // Each person gets one role; writers start at Can prompt.
+  await who.getByRole("button", { name: "Team" }).click();
+  await settings.getByRole("button", { name: "Mira: Can prompt" }).click();
+  await page.getByRole("menuitemradio", { name: "Can view" }).click();
+  await expect(
+    settings.getByRole("button", { name: "Mira: Can view" }),
+  ).toBeVisible();
+  await expect(settings.getByRole("switch", { name: "Tool previews" })).not.toBeChecked();
+  await save.click();
+  await expect(settings).toBeHidden();
 });
 
 test("a first visit checks the folder and agents, then creates a canvas", async ({
@@ -1201,6 +1224,7 @@ test("a consumer starts private canvases and sees no Share action", async ({
   await expect(dialog).toBeHidden();
   await page.getByRole("button", { name: "Canvas settings" }).click();
   const settings = page.getByRole("dialog", { name: "Canvas settings" });
-  await expect(settings.getByRole("button", { name: "Share", exact: true })).toHaveCount(0);
-  await expect(settings).not.toContainText("Sharing");
+  await expect(settings.getByRole("group", { name: "Who can see this" })).toHaveCount(0);
+  await expect(settings).toContainText("Sharing not allowed");
+  await expect(settings.getByRole("button", { name: "Close canvas" })).toBeVisible();
 });

@@ -327,11 +327,6 @@ function liveDialog(
         await page
           .getByRole("button", { name: /Review the migration/ })
           .click();
-      if (action === "Share with team") {
-        await page
-          .getByRole("button", { name: "Move session", exact: true })
-          .click();
-      }
       await trigger(page).click();
       if (menu)
         await page.getByRole("menuitem", { name: action, exact: true }).click();
@@ -392,8 +387,7 @@ const states: Record<string, State> = {
       return page.getByRole("alert").filter({ hasText: "Couldn’t move" });
     },
   },
-  "live: share": liveDialog("Share with team"),
-  "live: access": liveDialog("Access", "shared", true),
+  "live: canvas settings": liveDialog("Canvas settings", "shared"),
   "live: end": liveDialog("End sharing", "shared", true),
   "live: close": liveDialog("Close session", "owner", true),
   "live: plan": liveDialog("Answer questions", "questions"),
