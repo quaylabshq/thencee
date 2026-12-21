@@ -57,6 +57,7 @@ export async function settingsFixture(
     refusePrivateSaving?: boolean;
     /** Why Save all as Only me skipped some sessions on this service. */
     privateCloudServiceUpdate?: string;
+    includeToolCalls?: boolean;
     accountPreferences?: boolean;
     analyticsOptOut?: boolean;
     failAnalyticsSave?: boolean;
@@ -518,6 +519,7 @@ export async function settingsFixture(
         : null,
       captureKinds: ["session", "skill", "memory"],
     };
+    let includeToolCalls = options.includeToolCalls ?? false;
     let analyticsOptOut = options.analyticsOptOut ?? false;
     const calls: { command: string; args: any }[] = [];
     const operations = new Map<string, unknown>();
@@ -1279,6 +1281,9 @@ export async function settingsFixture(
               ...((window as any).connectionReverts && {
                 connectionReverts: 1,
               }),
+              ...(options.includeToolCalls !== undefined && {
+                cloudSessionPreferences: 1,
+              }),
               ...(options.accountPreferences && { accountPreferences: 1 }),
             };
           }
@@ -1325,6 +1330,12 @@ export async function settingsFixture(
                 throw new Error("Couldn’t save the notice");
               state.sessionFilesNoticePending = false;
               return null;
+            }
+            if (args.action === "cloud-session-preferences")
+              return { includeToolCalls };
+            if (args.action === "set-cloud-session-preferences") {
+              includeToolCalls = args.input.includeToolCalls;
+              return { includeToolCalls };
             }
             if (args.action === "analytics-preference")
               return { analyticsOptOut };
