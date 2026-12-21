@@ -71,7 +71,7 @@ export function SessionAccess({
   );
   return (
     <Modal
-      title={room ? "Session access" : "Share live"}
+      title={room ? "Session access" : "Share with team"}
       className={room ? "live-dialog" : "live-dialog live-cover"}
       fullWidthError
       error={error}
@@ -101,7 +101,7 @@ export function SessionAccess({
                 })
               }
             >
-              {room ? "Save access" : "Share live"}
+              {room ? "Save access" : "Share with team"}
             </Button>
           )}
         </>

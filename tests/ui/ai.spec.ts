@@ -104,7 +104,7 @@ for (const noProject of [false, true]) {
           navigation.getByRole("button", { name: "Home" }),
         ).toBeDisabled();
         await expect(
-          navigation.getByRole("button", { name: "Live", exact: true }),
+          navigation.getByRole("button", { name: "Canvas", exact: true }),
         ).toHaveCount(0);
         await expect(
           navigation.getByRole("button", { name: "Inbox" }),

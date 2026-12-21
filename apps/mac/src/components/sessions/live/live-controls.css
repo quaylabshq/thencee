@@ -131,9 +131,6 @@
   padding: 13px 10px 9px;
   box-shadow: none;
 }
-.session-editor:focus-within {
-  border-color: var(--border-focus);
-}
 .session-input {
   position: relative;
 }
@@ -333,9 +330,9 @@
   color: var(--text-primary);
   background: transparent;
 }
+/* Focus is quiet: the search field keeps its fill; the caret shows where you type. */
 .session-pop .session-reference-search input:focus {
-  outline: 1px solid var(--border-focus);
-  outline-offset: -1px;
+  outline: none;
 }
 .session-options {
   display: grid;
@@ -348,6 +345,25 @@
 }
 .session-options svg {
   flex: none;
+}
+/* Suggestion rows read as a list: start at the left edge. */
+.session-options .ui-button {
+  justify-content: flex-start;
+  text-align: left;
+}
+/* A thin, quiet scrollbar that only shows its thumb. */
+.session-options {
+  scrollbar-color: var(--bg-tint-strong) transparent;
+}
+.session-options::-webkit-scrollbar {
+  width: 6px;
+}
+.session-options::-webkit-scrollbar-track {
+  background: transparent;
+}
+.session-options::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-full);
+  background: var(--bg-tint-strong);
 }
 .session-dock .session-editor .session-pop [aria-selected="true"] {
   background: var(--session-highlight);
@@ -423,7 +439,7 @@
   font-weight: inherit;
   color: var(--fg-danger);
 }
-.session-group[open] > summary > svg:last-child,
+.session-group[open] > summary > .session-fold,
 .session-call[open] > summary > svg:last-child {
   transform: rotate(90deg);
 }

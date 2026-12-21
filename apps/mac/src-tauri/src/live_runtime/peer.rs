@@ -9,7 +9,7 @@ use std::{
 
 const PREFIX: &str = "live-delivery-";
 const UNAVAILABLE: &str =
-    "This session can’t receive live messages. Keep watching or resume it once the original closes.";
+    "This session can’t receive Canvas messages. Keep watching or resume it once the original closes.";
 
 pub(crate) struct Peer {
     id: String,

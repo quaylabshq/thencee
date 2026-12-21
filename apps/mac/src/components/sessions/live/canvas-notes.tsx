@@ -1,0 +1,357 @@
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { CheckIcon, Trash2Icon, XIcon } from "lucide-react";
+import { Button } from "../../ui/button.js";
+import { IconButton } from "../../ui/icon-button.js";
+import { ItemMenuButton } from "../../ui/item-menu.js";
+import { memberInitials } from "./sender.js";
+
+/** One canvas-wide note between teammates. Saved on this Mac until the server stores notes. */
+export type CanvasNote = {
+  id: string;
+  authorId: string;
+  authorName: string;
+  text: string;
+  at: number;
+  sentBy?: string;
+};
+
+export type Person = { userId: string; name: string };
+
+const changed = "canvas-notes-changed";
+
+function read(key: string): CanvasNote[] {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return Array.isArray(value) ? value : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Notes for one canvas, kept in sync across every view of it in this window. */
+export function useCanvasNotes(key: string | undefined) {
+  const [notes, setNotes] = useState<CanvasNote[]>(() =>
+    key ? read(key) : [],
+  );
+  useEffect(() => {
+    if (!key) return setNotes([]);
+    setNotes(read(key));
+    const update = (event: Event) => {
+      const other = (event as CustomEvent<string>).detail ?? (event as StorageEvent).key;
+      if (other === key) setNotes(read(key));
+    };
+    window.addEventListener(changed, update);
+    window.addEventListener("storage", update);
+    return () => {
+      window.removeEventListener(changed, update);
+      window.removeEventListener("storage", update);
+    };
+  }, [key]);
+  const save = useCallback(
+    (next: (old: CanvasNote[]) => CanvasNote[]) => {
+      if (!key) return;
+      const value = next(read(key));
+      localStorage.setItem(key, JSON.stringify(value));
+      window.dispatchEvent(new CustomEvent(changed, { detail: key }));
+    },
+    [key],
+  );
+  return { notes, save };
+}
+
+/** Whether a note @mentions this person. */
+export function mentions(note: CanvasNote, name: string) {
+  const first = name.trim().split(/\s+/)[0];
+  if (!first) return false;
+  return new RegExp(`(^|\\s)@${escape(first)}\\b`, "i").test(note.text);
+}
+
+function escape(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function time(at: number) {
+  return new Date(at).toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+/** Shows @names in medium weight. */
+function NoteText({ text, people }: { text: string; people: Person[] }) {
+  const names = people
+    .map((p) => p.name.trim().split(/\s+/)[0])
+    .filter(Boolean)
+    .map(escape);
+  if (!names.length) return <>{text}</>;
+  const parts = text.split(new RegExp(`(@(?:${names.join("|")})\\b)`, "gi"));
+  return (
+    <>
+      {parts.map((part, i) =>
+        i % 2 ? <strong key={i}>{part}</strong> : part,
+      )}
+    </>
+  );
+}
+
+export function NotesTab({
+  shared,
+  notes,
+  people,
+  me,
+  owner,
+  canPrompt,
+  busy,
+  write,
+  send,
+  remove,
+}: {
+  shared: boolean;
+  notes: CanvasNote[];
+  people: Person[];
+  me: Person;
+  owner: boolean;
+  canPrompt: boolean;
+  busy: boolean;
+  write: (text: string) => void;
+  send: (note: CanvasNote) => void;
+  remove: (note: CanvasNote) => void;
+}) {
+  const [draft, setDraft] = useState("");
+  const [mention, setMention] = useState<{ start: number; query: string }>();
+  const [active, setActive] = useState(0);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const list = useRef<HTMLOListElement>(null);
+  const caret = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const at = caret.current;
+    if (at === undefined || !field.current) return;
+    caret.current = undefined;
+    field.current.focus();
+    field.current.setSelectionRange(at, at);
+  }, [draft]);
+  useEffect(() => {
+    const scroll = list.current;
+    if (scroll) scroll.scrollTop = scroll.scrollHeight;
+  }, [notes.length]);
+  const matches = useMemo(() => {
+    if (!mention) return [];
+    const query = mention.query.toLocaleLowerCase();
+    return people
+      .filter((p) => p.userId !== me.userId)
+      .filter((p) => p.name.toLocaleLowerCase().startsWith(query))
+      .slice(0, 6);
+  }, [mention, people, me.userId]);
+  if (!shared)
+    return (
+      <div className="canvas-notes-empty">
+        <strong>Share this canvas to leave notes</strong>
+        <p>Notes are for the people in a shared canvas.</p>
+      </div>
+    );
+  function track(value: string, caret: number) {
+    const before = value.slice(0, caret);
+    const at = /(^|\s)@([^\s@]*)$/.exec(before);
+    setMention(
+      at ? { start: caret - at[2].length - 1, query: at[2] } : undefined,
+    );
+    setActive(0);
+  }
+  function pick(person: Person) {
+    if (!mention) return;
+    const first = person.name.trim().split(/\s+/)[0];
+    const end = mention.start + 1 + mention.query.length;
+    const next = draft.slice(0, mention.start) + "@" + first + " " + draft.slice(end);
+    setDraft(next);
+    setMention(undefined);
+    caret.current = mention.start + first.length + 2;
+  }
+  function add() {
+    if (!draft.trim()) return;
+    write(draft.trim());
+    setDraft("");
+    setMention(undefined);
+  }
+  return (
+    <>
+      <ol className="canvas-notes" ref={list} aria-label="Notes">
+        {!notes.length && (
+          <li className="canvas-notes-empty">
+            <strong>No notes yet</strong>
+            <p>Leave a note for your team. Anyone who can prompt can send it to the agent.</p>
+          </li>
+        )}
+        {notes.map((note) => {
+          const mine = note.authorId === me.userId;
+          const actions =
+            mine || owner
+              ? [
+                  {
+                    id: "delete",
+                    label: "Delete note",
+                    icon: Trash2Icon,
+                    danger: true,
+                    onSelect: () => remove(note),
+                  },
+                ]
+              : [];
+          return (
+            <li key={note.id} className="canvas-note">
+              <span className="canvas-note-avatar" aria-hidden="true">
+                {memberInitials(note.authorName) || "?"}
+              </span>
+              <div className="canvas-note-body">
+                <div className="canvas-note-author">
+                  <strong>{note.authorName}</strong>
+                  <time dateTime={new Date(note.at).toISOString()}>
+                    {time(note.at)}
+                  </time>
+                </div>
+                <p>
+                  <NoteText text={note.text} people={people} />
+                </p>
+                {note.sentBy && (
+                  <span className="canvas-note-sent">
+                    <CheckIcon size={12} aria-hidden="true" />
+                    Sent as prompt by {note.sentBy}
+                  </span>
+                )}
+              </div>
+              {(canPrompt || actions.length > 0) && (
+                <div className="canvas-note-actions">
+                  {canPrompt && (
+                    <Button
+                      size="sm"
+                      variant="tertiary"
+                      disabled={busy}
+                      onClick={() => send(note)}
+                    >
+                      Send as prompt
+                    </Button>
+                  )}
+                  {actions.length > 0 && (
+                    <ItemMenuButton label="Note actions" actions={actions} />
+                  )}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      <div className="canvas-note-compose">
+        {mention && matches.length > 0 && (
+          <ul className="canvas-mention-menu" role="listbox" aria-label="People">
+            {matches.map((person, i) => (
+              <li
+                key={person.userId}
+                role="option"
+                aria-selected={i === active}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  pick(person);
+                }}
+                onMouseEnter={() => setActive(i)}
+              >
+                <span className="canvas-note-avatar" aria-hidden="true">
+                  {memberInitials(person.name)}
+                </span>
+                {person.name}
+              </li>
+            ))}
+          </ul>
+        )}
+        <textarea
+          ref={field}
+          aria-label="Note"
+          placeholder="Leave a note for your team"
+          value={draft}
+          rows={2}
+          maxLength={2000}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            track(event.target.value, event.target.selectionStart);
+          }}
+          onKeyDown={(event) => {
+            if (mention && matches.length) {
+              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                event.preventDefault();
+                const step = event.key === "ArrowDown" ? 1 : -1;
+                setActive((n) => (n + step + matches.length) % matches.length);
+                return;
+              }
+              if (event.key === "Enter" || event.key === "Tab") {
+                event.preventDefault();
+                pick(matches[active]);
+                return;
+              }
+              if (event.key === "Escape") {
+                event.preventDefault();
+                setMention(undefined);
+                return;
+              }
+            }
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              add();
+            }
+          }}
+        />
+        <Button size="sm" variant="primary" disabled={!draft.trim()} onClick={add}>
+          Add note
+        </Button>
+      </div>
+    </>
+  );
+}
+
+export function CanvasPanel({
+  tab,
+  select,
+  close,
+  notes,
+  sources,
+}: {
+  tab: "notes" | "sources";
+  select: (tab: "notes" | "sources") => void;
+  close: () => void;
+  notes: React.ReactNode;
+  sources: React.ReactNode;
+}) {
+  return (
+    <aside className="canvas-panel" aria-label={tab === "notes" ? "Notes" : "Sources"}>
+      <div className="canvas-panel-head">
+        <div role="tablist" aria-label="Canvas panel">
+          {(["notes", "sources"] as const).map((name) => (
+            <button
+              key={name}
+              type="button"
+              role="tab"
+              aria-selected={tab === name}
+              onClick={() => select(name)}
+            >
+              {name === "notes" ? "Notes" : "Sources"}
+            </button>
+          ))}
+        </div>
+        <IconButton
+          icon={XIcon}
+          size="sm"
+          variant="tertiary"
+          aria-label="Close panel"
+          title="Close panel"
+          onClick={close}
+        />
+      </div>
+      <div className="canvas-panel-body" role="tabpanel">
+        {tab === "notes" ? notes : sources}
+      </div>
+    </aside>
+  );
+}

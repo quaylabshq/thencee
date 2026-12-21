@@ -225,12 +225,12 @@ export function useSubscription(
     const receive = (event: Invalidation) => {
       if (event.projectId !== projectId) return;
       if (event.kind === "lost") show("Reconnecting to Live…");
-      if (event.kind === "unavailable") show("Team Live is unavailable.");
+      if (event.kind === "unavailable") show("Team sharing is unavailable.");
       if (event.kind === "team") show("");
     };
     listeners.add(receive);
     const start = live(scope, "subscribe", input).catch(() => {
-      if (active) show("Team Live is unavailable.");
+      if (active) show("Team sharing is unavailable.");
     });
     return () => {
       listeners.delete(receive);
@@ -369,6 +369,6 @@ export async function readConversation(
   }
   const checkpoint = await read(0);
   if (checkpoint.room.roomId !== roomId)
-    throw new Error("The shared session changed. Reopen Live.");
+    throw new Error("The shared session changed. Reopen Canvas.");
   return extend(undefined, checkpoint);
 }

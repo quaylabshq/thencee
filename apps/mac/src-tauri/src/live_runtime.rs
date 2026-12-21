@@ -61,7 +61,7 @@ fn protocol(tool: &str) -> Result<Protocol> {
     match tool {
         "codex" => Ok(Protocol::Server),
         "claude" => Ok(Protocol::Stream),
-        _ => Err("This agent does not support live control.".into()),
+        _ => Err("This agent does not support Canvas.".into()),
     }
 }
 
@@ -69,7 +69,7 @@ fn valid_id(id: &str) -> Result<()> {
     if Uuid::parse_str(id).is_ok_and(|uuid| uuid.to_string() == id && !uuid.is_nil()) {
         Ok(())
     } else {
-        Err("Invalid live session or message identifier.".into())
+        Err("Invalid canvas or message identifier.".into())
     }
 }
 

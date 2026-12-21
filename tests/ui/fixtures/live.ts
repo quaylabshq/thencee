@@ -20,14 +20,18 @@ export async function openLive(
     | "formatted"
     | "shared"
     | "approval" = "team",
+  first?: { codex?: boolean; claude?: boolean; running?: boolean },
+  knowledgeRole?: "contributor" | "consumer",
 ) {
   await resourceLibraryFixture(page, {
     team: true,
     liveEnabled: true,
     online: true,
     withoutRepositories: true,
+    knowledgeRole,
   });
-  await page.evaluate((mode) => {
+  await page.evaluate(([mode, first]) => {
+    if (!first) localStorage.setItem("canvas-started:project", "1");
     const bridge = (
       window as unknown as {
         __TAURI_INTERNALS__: {
@@ -263,7 +267,14 @@ export async function openLive(
                   : [],
             eligible: ["mira"],
           };
+        case "agents":
+          return {
+            codex: first?.codex ?? true,
+            claude: first?.claude ?? true,
+          };
         case "discover":
+          if (first && !first.running)
+            return { open: [], sessions: [], errors: [] };
           return {
             open: opened ? [{ ...local }] : [],
             sessions: [
@@ -397,6 +408,9 @@ export async function openLive(
           return local;
         case "cancel-share":
           local.pendingShare = false;
+          return {};
+        case "share-later":
+          local.pendingShare = true;
           return {};
         case "rename":
           local.title = input.title;
@@ -642,8 +656,8 @@ export async function openLive(
       // The native bridge returns a fresh snapshot on every read.
       return cmd === "live_command" ? structuredClone(result) : result;
     };
-  }, mode);
-  await page.getByRole("button", { name: "Live", exact: true }).click();
+  }, [mode, first] as const);
+  await page.getByRole("button", { name: "Canvas", exact: true }).click();
 }
 
 export const photo = {

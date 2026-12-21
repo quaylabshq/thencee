@@ -82,27 +82,18 @@ export const ToolRows = memo(function ToolRows({
   const running = !ended && rows.some((row) => row.status === "running");
   const failed = rows.filter((row) => row.status === "failed").length;
   const shell = /shell|bash|command|exec_command/i;
-  const commands = rows.every((row) => shell.test(row.name));
+  const steps = rows.length === 1 ? "1 step" : `${rows.length} steps`;
+  // Steps stay open while the agent works, then fold into one line.
   return (
-    <details className="session-calls session-group">
+    <details className="session-calls session-group" open={running}>
       <summary>
         {running ? (
           <LoaderCircle className="session-spin" size={15} />
-        ) : commands ? (
-          <Terminal size={15} />
         ) : (
-          <Wrench size={15} />
+          <ChevronRight size={14} className="session-fold" />
         )}
-        {commands
-          ? running
-            ? "Running commands"
-            : "Ran commands"
-          : running
-            ? "Using tools"
-            : "Used tools"}
-        {rows.length > 1 && <span>· {rows.length} total</span>}
+        {running ? `Working · ${steps}` : `Ran ${steps}`}
         {failed > 0 && <strong>· {failed} failed</strong>}
-        <ChevronRight size={14} />
       </summary>
       <div className="session-steps">
         {rows.map((call) => {
@@ -892,10 +883,6 @@ export function Composer({
                   <Plug size={16} />
                   MCP tools <kbd aria-hidden="true">/</kbd>
                 </button>
-                <small>
-                  Attachments go to the agent and are visible to people in this
-                  live session.
-                </small>
               </>
             ) : loading ? (
               <small role="status">Loading options…</small>
@@ -1000,8 +987,8 @@ export function Composer({
         <div className="session-foot" role="status">
           {nativeQueue.paused
             ? pendingDelivery
-              ? "Queued. Live will continue when the desktop releases control."
-              : "After Stop, Live waits for the original app to release control."
+              ? "Queued. Canvas will continue when the desktop releases control."
+              : "After Stop, Canvas waits for the original app to release control."
             : pendingDelivery
               ? "Queued in the original session. Delivery can take a few seconds."
               : "Review requests and change settings in the original session."}

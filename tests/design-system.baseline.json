@@ -86,7 +86,6 @@
     "apps/mac/src/components/onboarding/welcome-step.tsx": 1,
     "apps/mac/src/components/reader/detail-document.tsx": 1,
     "apps/mac/src/components/sessions/live/live-controls.tsx": 14,
-    "apps/mac/src/components/sessions/live/live-page.tsx": 2,
     "apps/mac/src/components/sessions/live/model-picker.tsx": 2,
     "apps/mac/src/components/sessions/live/sender.tsx": 1,
     "apps/mac/src/components/sessions/live/session-sources.tsx": 1,

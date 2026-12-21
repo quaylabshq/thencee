@@ -332,11 +332,11 @@ function liveDialog(
     opener: trigger,
     open: async (page) => {
       await openLive(page, mode);
-      if (action !== "New chat")
+      if (action !== "New Canvas")
         await page
           .getByRole("button", { name: /Review the migration/ })
           .click();
-      if (action === "Share live") {
+      if (action === "Share with team") {
         await page
           .getByRole("button", { name: "Move session", exact: true })
           .click();
@@ -366,7 +366,29 @@ const states: Record<string, State> = {
       return page.getByRole("dialog");
     },
   },
-  "live: new session": liveDialog("New chat"),
+  "live: first visit": {
+    kind: "empty",
+    open: async (page) => {
+      await openLive(page, "owner", { claude: false });
+      return page.locator(".canvas-setup");
+    },
+  },
+  "live: first visit without an agent": {
+    kind: "empty",
+    open: async (page) => {
+      await openLive(page, "owner", { codex: false, claude: false });
+      return page.locator(".canvas-setup");
+    },
+  },
+  "live: first visit with running sessions": {
+    kind: "empty",
+    open: async (page) => {
+      await openLive(page, "owner", { running: true });
+      await page.locator(".live-list summary").click();
+      return page.locator(".canvas-setup");
+    },
+  },
+  "live: new session": liveDialog("New Canvas"),
   "live: edit session": liveDialog("Edit session", "owner", true),
   "live: move failed": {
     kind: "error",
@@ -380,9 +402,9 @@ const states: Record<string, State> = {
     },
   },
   "live: fork": liveDialog("Fork session", "owner", true),
-  "live: share": liveDialog("Share live"),
+  "live: share": liveDialog("Share with team"),
   "live: access": liveDialog("Access", "shared", true),
-  "live: end": liveDialog("End Live", "shared", true),
+  "live: end": liveDialog("End sharing", "shared", true),
   "live: close": liveDialog("Close session", "owner", true),
   "live: plan": liveDialog("Answer questions", "questions"),
   "live: tool review": liveDialog("Review request", "approval"),

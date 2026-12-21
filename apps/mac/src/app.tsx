@@ -208,7 +208,7 @@ const ResourceDetail = lazy(() =>
 
 const pageLabels: Record<ProjectPage, string> = {
   home: "home",
-  live: "live",
+  live: "canvas",
   members: "Manage",
   reviews: "reviews",
   memory: "memories",
@@ -399,7 +399,6 @@ function WorkspaceApp({
     workspaceScope,
   );
   const [standardCollapsed, setStandardCollapsed] = useState(false);
-  const [liveCollapsed, setLiveCollapsed] = useState(true);
   const reducedMotion = useReducedMotion();
   const [sidebarInstant, setSidebarInstant] = useState(false);
   const [requestedTab, setTab] = useState<ProjectPage>("home");
@@ -417,10 +416,13 @@ function WorkspaceApp({
   const [returnFocus, setReturnFocus] = useState("");
   const clearReturnFocus = useCallback(() => setReturnFocus(""), []);
   const [settings, setSettings] = useState<SettingsSection | null>(null);
-  const [sidebarCollapsed, setSidebarCollapsed] =
-    tab === "live"
-      ? ([liveCollapsed, setLiveCollapsed] as const)
-      : ([standardCollapsed, setStandardCollapsed] as const);
+  // Canvas keeps the sidebar as icons, so its own list has the room.
+  const canvasOpen = tab === "live";
+  const sidebarCollapsed = canvasOpen || standardCollapsed;
+  const setSidebarCollapsed = setStandardCollapsed;
+  // On Canvas the header's panel button belongs to the canvas list.
+  const [canvasList, setCanvasList] = useState<boolean>();
+  const [canvasListShown, setCanvasListShown] = useState(true);
   const [connectorRequest, setConnectorRequest] = useState<{
     requestId: string;
     scope: string;
@@ -1541,7 +1543,14 @@ function WorkspaceApp({
             />
           </div>
         </motion.aside>
-        <main data-inbox={(inboxOpen && Boolean(inboxAccount)) || undefined}>
+        <main
+          data-canvas={
+            canvasOpen ? (canvasListShown ? "list" : "") : undefined
+          }
+          data-inbox={
+            (inboxOpen && Boolean(inboxAccount)) || undefined
+          }
+        >
           <WorkspaceHeader
             leading={
               review ? (
@@ -1593,8 +1602,11 @@ function WorkspaceApp({
                 selectedProject &&
                 (tab === "home" || (tab === "reviews" && !review))),
             )}
-            collapsed={sidebarCollapsed}
+            collapsed={canvasOpen ? !canvasListShown : sidebarCollapsed}
+            panel={canvasOpen ? "canvas list" : undefined}
+            divider={canvasOpen}
             onToggle={(instant) => {
+              if (canvasOpen) return setCanvasList(!canvasListShown);
               setSidebarInstant(instant);
               setSidebarCollapsed((current) => !current);
             }}
@@ -1651,6 +1663,22 @@ function WorkspaceApp({
                 {inboxOpen && inboxAccount && (
                   <div ref={setInboxHeaderActions} />
                 )}
+                {canvasOpen &&
+                  !inboxOpen &&
+                  selectedProject &&
+                  !hasConnectedSource(selectedProject) && (
+                    <Button
+                      className="canvas-connect"
+                      size="sm"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={connect.onConnect}
+                    >
+                      {connect.repositories
+                        ? "Connect repositories"
+                        : "Connect folder"}
+                    </Button>
+                  )}
               </>
             }
           />
@@ -1727,6 +1755,7 @@ function WorkspaceApp({
               {!hasConnectedSource(selectedProject) &&
                 selected?.kind !== "skill" &&
                 tab !== "home" &&
+                !canvasOpen &&
                 !(listPage && !selected) && (
                   <FolderConnectionPrompt
                     projectName={projectLabel(selectedProject)}
@@ -1758,6 +1787,9 @@ function WorkspaceApp({
                   inboxAccount && (
                     <LivePage
                       startRequest={liveStart}
+                      onConnectFolder={connect.onConnect}
+                      listOpen={canvasList}
+                      onListShown={setCanvasListShown}
                       consumed={() => requestLiveStart(undefined)}
                       members={
                         state.governance?.find((g) => g.projectId === project)

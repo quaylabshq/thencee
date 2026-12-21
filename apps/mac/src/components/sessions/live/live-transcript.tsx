@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { Fragment, memo } from "react";
 import { replaceEqualDeep } from "@tanstack/react-query";
 import { Button } from "../../ui/button.js";
 import { Notes } from "./annotations.js";
@@ -38,8 +38,11 @@ export const TranscriptHistory = memo(function TranscriptHistory({
   ownerId,
   roomOwnerName,
   archived,
+  newFrom,
   ...actions
 }: TurnActions & {
+  /** The first message added since the last visit, marked with a line. */
+  newFrom?: number;
   messages: Message[];
   limit: number;
   tools: Map<number, Tool[]>;
@@ -62,8 +65,13 @@ export const TranscriptHistory = memo(function TranscriptHistory({
               ? "Teammate"
               : roomOwnerName.trim() || "Session host");
     return (
+      <Fragment key={position}>
+        {position === newFrom && (
+          <div className="live-new" role="separator" aria-label="New messages">
+            New
+          </div>
+        )}
       <TranscriptTurn
-        key={position}
         {...actions}
         message={message}
         name={name}
@@ -73,6 +81,7 @@ export const TranscriptHistory = memo(function TranscriptHistory({
         notes={notes.get(position)}
         archived={archived}
       />
+      </Fragment>
     );
   });
 });
@@ -143,11 +152,10 @@ export function Bubble({
       data-position={position}
       className="live-message"
       data-role={message.role}
+      aria-label={message.role === "user" ? undefined : name}
     >
-      {message.role === "user" ? (
+      {message.role === "user" && (
         <Sender name={name} memberId={message.authorId || ownerId || ""} />
-      ) : (
-        <strong>{name}</strong>
       )}
       <PromptImages images={message.images} />
       <LiveMarkdown text={message.text} streaming={position === undefined} />

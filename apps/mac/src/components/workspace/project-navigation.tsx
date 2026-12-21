@@ -9,7 +9,7 @@ import {
   InboxIcon,
   LibraryIcon,
   ListChecksIcon,
-  RadioIcon,
+  BlendIcon,
 } from "lucide-react";
 import React from "react";
 import * as Popover from "@radix-ui/react-popover";
@@ -37,7 +37,7 @@ const sections = [
   { kind: "home", label: "Home", icon: HouseIcon },
   { kind: "inbox", label: "Inbox", icon: InboxIcon },
   { kind: "library", label: "Library", icon: LibraryIcon },
-  { kind: "live", label: "Live", icon: RadioIcon },
+  { kind: "live", label: "Canvas", icon: BlendIcon },
   { kind: "reviews", label: "Reviews", icon: ListChecksIcon },
 ] as const;
 type NavigationSection = (typeof sections)[number];
@@ -368,7 +368,7 @@ function Section({
       className="project-section"
       title={
         item.kind === "live"
-          ? "Live · Experimental"
+          ? "Canvas · Experimental"
           : collapsed
             ? [item.label, queueCount?.description].filter(Boolean).join(" · ")
             : undefined

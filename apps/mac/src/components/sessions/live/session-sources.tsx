@@ -40,7 +40,9 @@ export function SessionSources({
   refresh,
   jump,
   ask,
+  inline,
 }: {
+  inline?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus: (event: Event) => void;
@@ -54,6 +56,7 @@ export function SessionSources({
   jump: (position: number) => void;
   ask?: (text: string) => void;
 }) {
+  open = open || !!inline;
   const evidence = snapshot?.evidence;
   const rows = useMemo(
     () => (open ? fileRows(messages, files, citation, evidence) : []),
@@ -81,6 +84,19 @@ export function SessionSources({
       </FileSource>
     );
   }
+  const list = (
+    <div className="live-inspector-list">
+      {!rows.length && <p>No files referenced yet.</p>}
+      {changes.map(renderFile)}
+      {!!changes.length && !!other.length && (
+        <div className="live-source-heading">
+          {citation === undefined ? "Sources" : "Message sources"}
+        </div>
+      )}
+      {other.map(renderFile)}
+    </div>
+  );
+  if (inline) return list;
   return (
     <ActionPopover
       label="Conversation sources"

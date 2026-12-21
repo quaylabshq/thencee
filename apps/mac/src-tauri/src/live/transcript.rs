@@ -93,13 +93,13 @@ pub(super) fn external(scope: Scope, resource: &str) -> Result<Host> {
     let preview = directory::preview(&scope, resource);
     let (current, entry) = local_resources::live_entry(&db, &project, resource, preview.as_ref())?;
     if !usable(&current, &scope.account) || current["resourceId"] != resource {
-        return Err("Only your own connected sessions can go live.".into());
+        return Err("Only your own connected sessions can be shared.".into());
     }
     let source =
         sources::for_resource(&project, &current).ok_or("Reconnect the project folder.")?;
     let tool = provider(&current)?.to_owned();
     let native = field(&entry, "nativeId")?.to_owned();
-    let title = redact(current["title"].as_str().unwrap_or("Live session"));
+    let title = redact(current["title"].as_str().unwrap_or("Canvas"));
     Ok(Host::new(
         scope,
         source,
@@ -180,7 +180,7 @@ impl Host {
                                 current["role"] != known["role"] || current["text"] != known["text"]
                             })
                     {
-                        return Err("The original conversation changed. End Live and review the new history.".into());
+                        return Err("The original conversation changed. End sharing and review the new history.".into());
                     }
                     messages[..previous].clone_from_slice(&state.history.messages);
                     let room = state.room.clone();

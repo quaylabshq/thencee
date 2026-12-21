@@ -16,8 +16,6 @@
     --surface-primary: var(--bg-app);
     --surface-secondary: var(--bg-content);
     --surface-tertiary: var(--bg-tint);
-    --live-input-glass: color-mix(in srgb, var(--bg-tint) 88%, transparent);
-    --live-input-filter: blur(16px);
     --live-editor-radius: var(--radius-xl);
     --motion-duration-spin: var(--duration-spin);
     --text-primary: var(--fg-default);
@@ -793,19 +791,3 @@
   }
 }
 
-@supports (
-  (-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))
-) {
-  .session-dock .session-editor {
-    background: var(--live-input-glass);
-    -webkit-backdrop-filter: var(--live-input-filter);
-    backdrop-filter: var(--live-input-filter);
-  }
-  @media (prefers-reduced-transparency: reduce) {
-    .session-dock .session-editor {
-      background: var(--bg-tint);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
-  }
-}

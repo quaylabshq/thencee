@@ -293,7 +293,7 @@ fn checked_servers(session: &Session, effective: &Value) -> Result<Value> {
                 key.split('.').next() == Some("mcp_servers") && origin["name"]["type"] == "project"
             })
         {
-            return Err("Only user-configured integrations are available in Live.".into());
+            return Err("Only user-configured integrations are available in Canvas.".into());
         }
         for name in installed.keys().filter(|_| !session.integrations) {
             servers[name] = json!({"enabled":false});
