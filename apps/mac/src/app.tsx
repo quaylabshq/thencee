@@ -415,6 +415,7 @@ function WorkspaceApp({
   const setSidebarCollapsed = setStandardCollapsed;
   const [canvasList, setCanvasList] = useState<boolean>();
   const [canvasListShown, setCanvasListShown] = useState(true);
+  const closeCanvasList = useCallback(() => setCanvasList(false), []);
   const [connectorRequest, setConnectorRequest] = useState<{
     requestId: string;
     scope: string;
@@ -1755,7 +1756,7 @@ function WorkspaceApp({
                       onConnectFolder={connect.onConnect}
                       listOpen={canvasList}
                       onListShown={setCanvasListShown}
-                      onCompactOpen={() => setCanvasList(false)}
+                      onCompactOpen={closeCanvasList}
                       consumed={() => requestLiveStart(undefined)}
                       members={
                         state.governance?.find((g) => g.projectId === project)

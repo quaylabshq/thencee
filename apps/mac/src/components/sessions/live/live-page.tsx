@@ -450,10 +450,23 @@ export function LivePage({
   const [, setStarted] = useState(0);
   const started = stored(startedKey(scope.projectId));
   const pageRef = useRef<HTMLElement>(null);
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const page = pageRef.current;
+    if (!page) return;
+    const resize = new ResizeObserver(() =>
+      setCompact(page.clientWidth <= compactWidth),
+    );
+    resize.observe(page);
+    return () => resize.disconnect();
+  }, []);
+  const hasSelection = Boolean(selected);
+  useEffect(() => {
+    if (compact && hasSelection) onCompactOpen?.();
+  }, [compact, hasSelection, onCompactOpen]);
   function select(target?: Selection, initial?: Local) {
     setSelection(target ? { target, initial } : undefined);
-    if (target && (pageRef.current?.clientWidth ?? Infinity) <= compactWidth)
-      onCompactOpen?.();
+    if (target && compact) onCompactOpen?.();
     if (target && !started) {
       setStarted((count) => count + 1);
       remember(startedKey(scope.projectId));
