@@ -35,11 +35,6 @@ test("disconnect keeps pending changes on this Mac and reconnect works after the
   await confirm.click();
   await expect(active).toHaveCount(0);
   await expect(disconnected.getByRole("listitem")).toHaveCount(2);
-  const general = settings.getByRole("button", {
-    name: "General",
-    exact: true,
-  });
-  await expect(general).toBeDisabled();
   await disconnected
     .getByRole("listitem")
     .filter({ hasText: "Orka" })
@@ -48,7 +43,11 @@ test("disconnect keeps pending changes on this Mac and reconnect works after the
   await expect(projectsHeading).toBeFocused();
   await expect(active).toContainText("Orka");
   await expect(disconnected).toContainText("Website");
-  await general.click();
+  await active
+    .getByRole("listitem")
+    .filter({ hasText: "Orka" })
+    .getByRole("button", { name: "Manage", exact: true })
+    .click();
   await expect(
     settings.getByRole("group", { name: "Project settings for Orka" }),
   ).toBeVisible();

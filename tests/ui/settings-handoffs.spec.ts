@@ -21,10 +21,8 @@ test("Settings -> Handoff links lists active links, confirms revoke, and handles
   const settings = await settingsFixture(page, {
     handoffsDelay: 250,
     revokeHandoffError: "Temporary network interruption",
+    section: "Handoff links",
   });
-  await settings
-    .getByRole("button", { name: "Handoff links", exact: true })
-    .click();
 
   await expect(
     settings.getByRole("heading", { name: "Handoff links", exact: true }),
@@ -92,10 +90,10 @@ test("Settings -> Handoff links shows empty, unsupported, and error-retry states
   page,
 }) => {
   // Empty state
-  const emptySettings = await settingsFixture(page, { handoffs: "empty" });
-  await emptySettings
-    .getByRole("button", { name: "Handoff links", exact: true })
-    .click();
+  const emptySettings = await settingsFixture(page, {
+    handoffs: "empty",
+    section: "Handoff links",
+  });
   await expect(
     emptySettings.getByText(/No active handoff links\./),
   ).toBeVisible();
@@ -111,10 +109,8 @@ test("Settings -> Handoff links shows empty, unsupported, and error-retry states
   const unsupportedSettings = await settingsFixture(page, {
     handoffs: "unsupported",
     handoffsDelay: 250,
+    section: "Handoff links",
   });
-  await unsupportedSettings
-    .getByRole("button", { name: "Handoff links", exact: true })
-    .click();
   await expect(
     unsupportedSettings.getByText(/doesn’t support browser handoffs yet/i),
   ).toBeVisible();
@@ -124,10 +120,8 @@ test("Settings -> Handoff links shows empty, unsupported, and error-retry states
   // Error + Retry recovers populated list and shows backend error detail
   const errorSettings = await settingsFixture(page, {
     handoffs: "unavailable",
+    section: "Handoff links",
   });
-  await errorSettings
-    .getByRole("button", { name: "Handoff links", exact: true })
-    .click();
   await expect(errorSettings.getByRole("alert")).toContainText(
     "Couldn’t load handoff links: Couldn’t reach your Thencee service.",
   );
@@ -271,10 +265,8 @@ for (const viewport of [
           url: null,
         },
       ],
+      section: "Handoff links",
     });
-    await settings
-      .getByRole("button", { name: "Handoff links", exact: true })
-      .click();
     await expect(settings.locator("[skullet-own]")).toBeVisible();
     await expect(settings.getByRole("listitem")).toHaveCount(1);
     await expect(settings.locator("[skullet-own]")).toHaveCount(0);
@@ -324,10 +316,10 @@ for (const viewport of [
 test("closes revoke confirmation when the refreshed list confirms the link is inactive", async ({
   page,
 }) => {
-  const settings = await settingsFixture(page, { loseRevokeResponse: true });
-  await settings
-    .getByRole("button", { name: "Handoff links", exact: true })
-    .click();
+  const settings = await settingsFixture(page, {
+    loseRevokeResponse: true,
+    section: "Handoff links",
+  });
   const rows = settings.getByRole("listitem");
   await expect(rows).toHaveCount(2);
   await rows

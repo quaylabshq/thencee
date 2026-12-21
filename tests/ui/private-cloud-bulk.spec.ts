@@ -42,10 +42,10 @@ test("the automatic Only me notice waits for a choice and Settings keeps the opt
 test("private bulk save requires confirmation and can pause MCP reads", async ({
   page,
 }) => {
-  const settings = await settingsFixture(page, { privateCloudBulk: true });
-  await settings
-    .getByRole("button", { name: "Connections", exact: true })
-    .click();
+  const settings = await settingsFixture(page, {
+    privateCloudBulk: true,
+    section: "Connections",
+  });
   await expect(
     settings.getByRole("heading", { name: "Connections", exact: true }),
   ).toBeVisible();
@@ -99,10 +99,8 @@ for (const viewport of [
     const settings = await settingsFixture(page, {
       privateCloudBulk: true,
       privateCloudServiceUpdate: reason,
+      section: "Connections",
     });
-    await settings
-      .getByRole("button", { name: "Connections", exact: true })
-      .click();
     const cloud = settings.getByRole("region", { name: "Only me items" });
     await cloud.getByRole("switch", { name: "Save all as Only me" }).check();
     await cloud.getByRole("button", { name: "Save all", exact: true }).click();
@@ -120,10 +118,10 @@ for (const viewport of [
 }
 
 test("older services do not show Only me bulk settings", async ({ page }) => {
-  const settings = await settingsFixture(page, { olderService: true });
-  await settings
-    .getByRole("button", { name: "Connections", exact: true })
-    .click();
+  const settings = await settingsFixture(page, {
+    olderService: true,
+    section: "Connections",
+  });
   await expect(
     settings.getByRole("region", { name: "Only me items" }),
   ).toHaveCount(0);

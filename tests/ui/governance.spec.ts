@@ -7,6 +7,7 @@ import {
   type ProjectRules,
 } from "@portable/protocol";
 import { openLibrary } from "./support/library.js";
+import { openSettings } from "./fixtures/settings.js";
 
 const savedProjectRules: ProjectRules = {
   instructions: { mode: "suggest", create: "suggest", canShare: false },
@@ -457,8 +458,7 @@ async function fixture(
   );
   await page.goto("/");
   if (mode === "role-policy-skills") return;
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Members", exact: true }).click();
+  await openSettings(page, "Team");
   await page
     .getByRole("button", {
       name: /Review pending requests|View requests and history/,
@@ -480,13 +480,7 @@ const section = (
 ) => reviews(page).getByRole("region", { name: new RegExp(`^${title} \\d+$`) });
 const rowButton = (scope: Locator, title: string) =>
   scope.getByRole("button", { name: title, exact: true });
-const toMembers = async (page: Page) => {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page
-    .getByRole("dialog", { name: "Settings", exact: true })
-    .getByRole("button", { name: "Members", exact: true })
-    .click();
-};
+const toMembers = (page: Page) => openSettings(page, "Team");
 const draftRow = (page: Page) =>
   rowButton(section(page, "On this Mac"), "Saved learning");
 
@@ -568,10 +562,10 @@ test("Settings Members opens activity logs, paginates, and returns to Members", 
     { projectId: "project", limit: 25, before: "older-logs" },
   ]);
   await management(page)
-    .getByRole("button", { name: "Back to Members", exact: true })
+    .getByRole("button", { name: "Back to Team", exact: true })
     .click();
   await expect(
-    settings.getByRole("heading", { name: "Members", exact: true }),
+    settings.getByRole("heading", { name: "Team", exact: true }),
   ).toBeVisible();
 });
 
@@ -648,7 +642,7 @@ test("a failed catalog read shows where it failed and not again on a revisit", a
   await flag({ failCatalog: false, holdCatalog: true });
   const reads = (await calls(page, "catalog")).length;
   await manage
-    .getByRole("button", { name: "Back to Members", exact: true })
+    .getByRole("button", { name: "Back to Team", exact: true })
     .click();
   await expect(members).toHaveCount(2);
   await expect
@@ -698,7 +692,7 @@ test("Reviews stays reachable from Settings and lists every request without pagi
   await expect(
     page
       .getByRole("dialog", { name: "Settings", exact: true })
-      .getByRole("heading", { name: "Members", exact: true }),
+      .getByRole("heading", { name: "Team", exact: true }),
   ).toBeVisible();
 });
 
@@ -724,7 +718,7 @@ test("switching projects keeps Reviews open and returns to Settings Members", as
   await expect(
     page
       .getByRole("dialog", { name: "Settings", exact: true })
-      .getByRole("heading", { name: "Members", exact: true }),
+      .getByRole("heading", { name: "Team", exact: true }),
   ).toBeVisible();
 });
 
