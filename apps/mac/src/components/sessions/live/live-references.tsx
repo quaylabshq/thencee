@@ -9,7 +9,7 @@ import {
   type RefObject,
 } from "react";
 import { Button } from "../../ui/button.js";
-import { ArrowLeft, Box, FileText, Paperclip, Plug } from "lucide-react";
+import { Box, FileText, Plug, Search } from "lucide-react";
 
 type Integration = { name: string; description?: string };
 export type LiveCatalog = {
@@ -298,20 +298,16 @@ export function ReferencePicker({
   entries,
   kind,
   pick,
-  back,
-  browse,
-  allowImages,
 }: {
   entries: Reference[];
   kind: keyof LiveCatalog;
   pick: (item: Reference) => void;
-  back: () => void;
-  browse: () => void;
-  allowImages?: boolean;
 }) {
   const [query, search] = useState("");
   const [limit, setLimit] = useState(100);
   const input = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const thumb = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => input.current?.focus(), []);
   const files = kind === "files";
   const name = files
@@ -319,29 +315,39 @@ export function ReferencePicker({
     : kind === "skills"
       ? "skills"
       : "MCP tools";
-  const attach = files
-    ? allowImages
-      ? "Choose a text file or image"
-      : "Choose a text file"
-    : kind === "skills"
-      ? "Attach SKILL.md"
-      : "Attach MCP result";
   const filtered = matches(entries, query, kind, limit + 1);
   const items = filtered.slice(0, limit);
   const suggestions = useSuggestions(files ? [] : items, pick);
+  // The scrollbar floats over the rows, so a row's highlight runs edge to edge.
+  // More rows load as the list nears its end.
+  function scrolled() {
+    const list = box.current?.querySelector<HTMLElement>(".session-options");
+    const bar = thumb.current;
+    if (!list || !bar) return;
+    const { scrollTop, scrollHeight, clientHeight } = list;
+    if (scrollHeight - scrollTop - clientHeight < 120 && filtered.length > limit)
+      setLimit(limit + 100);
+    const overflow = scrollHeight > clientHeight + 1;
+    bar.hidden = !overflow;
+    if (!overflow) return;
+    const size = Math.max(24, (clientHeight / scrollHeight) * clientHeight);
+    const top = (scrollTop / (scrollHeight - clientHeight)) * (clientHeight - size);
+    bar.style.height = `${size}px`;
+    bar.style.transform = `translateY(${list.offsetTop + top}px)`;
+  }
+  useLayoutEffect(scrolled);
   return (
     <>
-      <div className="session-reference-search">
-        <Button
-          size="sm"
-          variant="tertiary"
-          type="button"
-          title="Back to attachments"
-          aria-label="Back to attachments"
-          onClick={back}
-        >
-          <ArrowLeft size={16} />
-        </Button>
+      <div
+        className="session-reference-search"
+        onMouseDown={(e) => {
+          if (e.target !== input.current) {
+            e.preventDefault();
+            input.current?.focus();
+          }
+        }}
+      >
+        <Search size={16} aria-hidden />
         <input
           type="search"
           ref={input}
@@ -361,45 +367,32 @@ export function ReferencePicker({
             }
           }}
         />
-        <Button
-          size="sm"
-          variant="tertiary"
-          type="button"
-          title={attach}
-          aria-label={attach}
-          onClick={browse}
-        >
-          <Paperclip size={16} />
-        </Button>
       </div>
-      {files ? (
-        <div className="session-options">
-          {items.map((item) => (
-            <Button
-              size="sm"
-              variant="tertiary"
-              key={item.token}
-              type="button"
-              title={item.name}
-              onClick={() => pick(item)}
-            >
-              <ReferenceLabel item={item} />
-            </Button>
-          ))}
-        </div>
-      ) : (
-        suggestions.listbox
-      )}
-      {filtered.length > limit && (
-        <Button
-          size="sm"
-          variant="tertiary"
-          type="button"
-          onClick={() => setLimit(limit + 100)}
-        >
-          Show more
-        </Button>
-      )}
+      <div
+        ref={box}
+        className="session-reference-list"
+        onScrollCapture={scrolled}
+      >
+        {files ? (
+          <div className="session-options">
+            {items.map((item) => (
+              <Button
+                size="sm"
+                variant="tertiary"
+                key={item.token}
+                type="button"
+                title={item.name}
+                onClick={() => pick(item)}
+              >
+                <ReferenceLabel item={item} />
+              </Button>
+            ))}
+          </div>
+        ) : (
+          suggestions.listbox
+        )}
+        <span ref={thumb} className="session-reference-thumb" hidden aria-hidden />
+      </div>
       {!filtered.length && (
         <small role="status">
           {query

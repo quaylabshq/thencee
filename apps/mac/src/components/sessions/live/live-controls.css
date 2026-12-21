@@ -317,18 +317,55 @@
   flex-direction: column;
   overflow: hidden;
 }
+/* Search sits on its own row above a divider; the list scrolls under it. */
 .session-reference-search {
   display: flex;
   align-items: center;
-  gap: var(--button-sm-gap);
+  gap: var(--space-2);
   flex: none;
+  margin: -6px -6px 0;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--border-subtle);
   color: var(--session-quiet);
+  cursor: text;
 }
 .session-pop .session-reference-search input {
   flex: 1;
   min-width: 0;
+  padding: 8px 0;
   color: var(--text-primary);
   background: transparent;
+}
+.session-pop .session-reference-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.session-reference-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-top: 4px;
+}
+/* The native bar is hidden; a thin thumb floats over the rows instead. */
+.session-reference-list .session-options {
+  scrollbar-width: none;
+}
+.session-reference-list .session-options::-webkit-scrollbar {
+  display: none;
+}
+.session-reference-thumb {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  width: 4px;
+  border-radius: var(--radius-full);
+  background: var(--bg-tint-strong);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-base) var(--ease-out);
+}
+.session-reference-list:hover .session-reference-thumb {
+  opacity: 1;
 }
 /* Focus is quiet: the search field keeps its fill; the caret shows where you type. */
 .session-pop .session-reference-search input:focus {

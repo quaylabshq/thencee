@@ -939,9 +939,6 @@ export function Composer({
                 key={menu}
                 entries={entries}
                 kind={menu}
-                allowImages={allowImages}
-                back={() => void open("add")}
-                browse={() => browse(menu)}
                 pick={(item) => {
                   if (item.kind === "files")
                     add([{ name: item.name, text: item.token }]);

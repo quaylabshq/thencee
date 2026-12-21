@@ -991,7 +991,8 @@ test("the insert menu and slash suggestions preserve the same draft and cursor",
   await expect(field).toHaveValue("Inspect Use MCP tool git/status ");
   await plus.click();
   await page.getByRole("button", { name: "Skills /", exact: true }).click();
-  await page.getByRole("button", { name: "Back to attachments" }).click();
+  await page.keyboard.press("Escape");
+  await plus.click();
   await page.getByRole("button", { name: "MCP tools", exact: true }).click();
   await options.getByRole("option", { name: /git\/log/ }).click();
   await expect(field).toHaveValue(
