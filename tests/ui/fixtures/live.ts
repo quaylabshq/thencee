@@ -142,6 +142,7 @@ export async function openLive(
       }
       let opened = mode === "shared";
       let writerAccess = true;
+      let watchOnly: string[] = [];
       let prompts: {
         id: string;
         images?: string[];
@@ -328,7 +329,7 @@ export async function openLive(
                     roomId: "ours",
                     canPrompt: local.control !== "watch",
                     collaborate: writerAccess,
-                    blocked: [],
+                    blocked: watchOnly,
                     members: [
                       { userId: "teammate", name: "Morgan", canPrompt: true },
                     ],
@@ -404,6 +405,7 @@ export async function openLive(
             };
           case "configure":
             writerAccess = Boolean(input.collaborate);
+            watchOnly = Array.isArray(input.blocked) ? input.blocked : [];
             return {};
           case "start":
             if (!input.integrations) throw new Error("Local tools missing");

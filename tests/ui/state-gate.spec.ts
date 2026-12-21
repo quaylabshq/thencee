@@ -46,7 +46,7 @@ import {
 } from "./fixtures/connection-reverts.js";
 import { openLibrary } from "./support/library.js";
 
-type Kind = "dialog" | "empty" | "error" | "loading" | "menu";
+type Kind = "dialog" | "empty" | "error" | "inline" | "loading" | "menu";
 type State = {
   kind: Kind;
   open: (page: Page) => Promise<Locator>;
@@ -307,30 +307,46 @@ for (const viewport of [
     await expect(recovery).toHaveCount(0);
   });
 
-function liveDialog(
-  action: string,
+const canvasSettings = (page: Page) =>
+  page.getByRole("button", { name: "Canvas settings", exact: true });
+const newCanvas = (page: Page) =>
+  page
+    .getByRole("region", { name: "Canvases" })
+    .getByRole("complementary")
+    .getByRole("button", { name: "New Canvas", exact: true });
+
+async function openCanvas(
+  page: Page,
   mode: Parameters<typeof openLive>[1] = "owner",
-  menu = false,
+) {
+  await openLive(page, mode);
+  await page.getByRole("button", { name: /Review the migration/ }).click();
+}
+
+function liveSettings(
+  mode: Parameters<typeof openLive>[1],
+  then?: (dialog: Locator) => Promise<void>,
 ): State {
-  const trigger = (page: Page) =>
-    page.getByRole("button", {
-      name: menu ? "Session menu" : action,
-      exact: true,
-    });
   return {
     kind: "dialog",
     trapFocus: true,
-    opener: trigger,
+    opener: canvasSettings,
     open: async (page) => {
-      await openLive(page, mode);
-      if (action !== "New Canvas")
-        await page
-          .getByRole("button", { name: /Review the migration/ })
-          .click();
-      await trigger(page).click();
-      if (menu)
-        await page.getByRole("menuitem", { name: action, exact: true }).click();
-      return page.getByRole("dialog");
+      await openCanvas(page, mode);
+      await canvasSettings(page).click();
+      const dialog = page.getByRole("dialog");
+      await then?.(dialog);
+      return dialog;
+    },
+  };
+}
+
+function liveRequest(mode: "questions" | "approval", name: string): State {
+  return {
+    kind: "inline",
+    open: async (page) => {
+      await openCanvas(page, mode);
+      return page.getByRole("group", { name, exact: true });
     },
   };
 }
@@ -374,8 +390,24 @@ const states: Record<string, State> = {
       return page.locator(".canvas-setup");
     },
   },
-  "live: new session": liveDialog("New Canvas"),
-  "live: edit session": liveDialog("Edit session", "owner", true),
+  "live: new session": {
+    kind: "dialog",
+    trapFocus: true,
+    opener: newCanvas,
+    open: async (page) => {
+      await openLive(page, "owner");
+      await newCanvas(page).click();
+      return page.getByRole("dialog", { name: "New Canvas" });
+    },
+  },
+  "live: edit session": liveSettings("owner", async (dialog) => {
+    await dialog
+      .getByRole("textbox", { name: "Name", exact: true })
+      .fill("Review the migration rollback");
+    await expect(
+      dialog.getByRole("button", { name: "Save", exact: true }),
+    ).toBeEnabled();
+  }),
   "live: move failed": {
     kind: "error",
     open: async (page) => {
@@ -387,11 +419,21 @@ const states: Record<string, State> = {
       return page.getByRole("alert").filter({ hasText: "Couldn’t move" });
     },
   },
-  "live: canvas settings": liveDialog("Canvas settings", "shared"),
-  "live: end": liveDialog("End sharing", "shared", true),
-  "live: close": liveDialog("Close session", "owner", true),
-  "live: plan": liveDialog("Answer questions", "questions"),
-  "live: tool review": liveDialog("Review request", "approval"),
+  "live: canvas settings": liveSettings("shared"),
+  "live: end": liveSettings("shared", async (dialog) => {
+    await dialog
+      .getByRole("button", { name: "Stop sharing", exact: true })
+      .click();
+    await expect(dialog).toHaveAccessibleName("Stop sharing?");
+  }),
+  "live: close": liveSettings("owner", async (dialog) => {
+    await dialog
+      .getByRole("button", { name: "Close canvas", exact: true })
+      .click();
+    await expect(dialog).toHaveAccessibleName("Close local session?");
+  }),
+  "live: plan": liveRequest("questions", "Agent question"),
+  "live: tool review": liveRequest("approval", "Permission request"),
 
   "onboarding: invite clipboard refused": {
     kind: "error",
@@ -1637,7 +1679,11 @@ async function behavior(page: Page, state: State, surface: Locator) {
         found.push(`focus does not return to what opened the ${kind}`);
     }
   }
-  if (state.kind === "empty" || state.kind === "error") {
+  if (
+    state.kind === "empty" ||
+    state.kind === "error" ||
+    state.kind === "inline"
+  ) {
     if (!(await surface.innerText()).trim()) found.push("state says nothing");
   }
   if (state.kind === "loading") {

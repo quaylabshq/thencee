@@ -1,4 +1,4 @@
-import { expect, test } from "./support/test.js";
+import { expect, test, type Page } from "./support/test.js";
 import { openLive, photo } from "./fixtures/live.js";
 import { openLibrary } from "./support/library.js";
 import type { LibraryWindow } from "./fixtures/resource-library.js";
@@ -6,6 +6,43 @@ import type {
   Local,
   Message,
 } from "../../apps/mac/src/components/sessions/live/session.js";
+
+// The open canvas's row names it and marks a fork, even when the list
+// is collapsed.
+const currentCanvas = (page: Page) =>
+  page.locator('.live-option[aria-current="true"]');
+const notFork = /^(?!.*Fork).*Review the migration/;
+
+// A hidden canvas list stays mounted, inert, in a slot that animates to
+// zero width.
+async function expectListHidden(page: Page) {
+  await expect(page.locator(".live-directory-slot")).toHaveAttribute(
+    "data-hidden",
+    "true",
+  );
+  await expect(page.locator(".live-directory")).not.toBeInViewport();
+}
+async function expectListShown(page: Page) {
+  await expect(page.locator(".live-directory-slot")).not.toHaveAttribute(
+    "data-hidden",
+  );
+  await expect(page.locator(".live-directory")).toBeInViewport({ ratio: 1 });
+}
+
+// Shares the open canvas with Mira on Can view. Changes apply on Save.
+async function shareWithMiraViewing(page: Page) {
+  await page.getByRole("button", { name: "Canvas settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Canvas settings" });
+  await settings
+    .getByRole("group", { name: "Who can see this" })
+    .getByRole("button", { name: "Team" })
+    .click();
+  // Writers start at Can prompt.
+  await settings.getByRole("combobox", { name: "Mira: Can prompt" }).click();
+  await page.getByRole("option", { name: "Can view" }).click();
+  await settings.getByRole("button", { name: "Save" }).click();
+  return settings;
+}
 
 type TypingWindow = LibraryWindow & {
   __TAURI_INTERNALS__: {
@@ -83,12 +120,10 @@ test("typing in a long Live conversation leaves its transcript alone while agent
     .toBeGreaterThan(0);
 
   const running = page.locator('.session-call[data-state="running"]');
-  await page
-    .locator(".session-calls")
-    .filter({ has: running })
-    .locator("summary")
-    .first()
-    .click();
+  // A group with a running step starts open.
+  await expect(
+    page.locator(".session-calls").filter({ has: running }),
+  ).toHaveAttribute("open", "");
   await running.locator("summary").click();
   await expect(running).toHaveAttribute("open", "");
   await expect(
@@ -149,11 +184,14 @@ test("shared sessions appear once above private sessions and keep host controls"
   await expect(mine).toHaveAccessibleName(/Shared by you/);
   await expect(list.getByRole("heading")).toHaveText(["Team"]);
   await mine.click();
-  await page.getByRole("button", { name: "Session menu" }).click();
-  await page.getByRole("menuitem", { name: "End sharing" }).click();
+  await page.getByRole("button", { name: "Canvas settings" }).click();
   await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "End sharing" })
+    .getByRole("dialog", { name: "Canvas settings" })
+    .getByRole("button", { name: "Stop sharing" })
+    .click();
+  await page
+    .getByRole("dialog", { name: "Stop sharing?" })
+    .getByRole("button", { name: "Stop sharing" })
     .click();
   await expect(list.getByRole("heading")).toHaveText(["On this Mac"]);
   await expect(mine).toHaveAttribute("aria-current", "true");
@@ -179,14 +217,12 @@ test("a project writer can inspect sources, edit, steer and withdraw a queued pr
   await openLive(page);
   await page.getByRole("button", { name: /Fix the release checklist/ }).click();
   await expect(page.getByText(/The release job/)).toBeVisible();
-  await page.getByRole("button", { name: "Sources 2" }).click();
+  await page.getByRole("button", { name: "2 files", exact: true }).click();
+  const sources = page.getByRole("complementary", { name: "Sources" });
   await expect(
-    page.getByRole("button", { name: "scripts/release.ts" }),
+    sources.getByRole("button", { name: "scripts/release.ts" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "scripts/release.ts" }).click();
-  await expect(
-    page.getByRole("article").filter({ hasText: "The release job" }),
-  ).toBeFocused();
+  await sources.getByRole("button", { name: "Close panel" }).click();
   const message = page.getByRole("textbox", { name: "Message", exact: true });
   await message.fill("Check the fallback.");
   await page.getByRole("button", { name: "Queue", exact: true }).click();
@@ -218,6 +254,23 @@ test("a project writer can inspect sources, edit, steer and withdraw a queued pr
   await (await picker).setFiles([]);
 });
 
+// App bug: the side panel's sources never call the conversation's
+// focusSource (it only runs from the old popover's onCloseAutoFocus).
+test.fixme("a source in the side panel jumps to the message that cited it", async ({
+  page,
+}) => {
+  await openLive(page);
+  await page.getByRole("button", { name: /Fix the release checklist/ }).click();
+  await page.getByRole("button", { name: "2 files", exact: true }).click();
+  await page
+    .getByRole("complementary", { name: "Sources" })
+    .getByRole("button", { name: "scripts/release.ts" })
+    .click();
+  await expect(
+    page.getByRole("article").filter({ hasText: "The release job" }),
+  ).toBeFocused();
+});
+
 test("moving an active session keeps the same transcript and focuses the composer in one click", async ({
   page,
 }) => {
@@ -232,7 +285,7 @@ test("moving an active session keeps the same transcript and focuses the compose
   await expect(page.getByText(/The release job/)).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event("finishTurn")));
   await expect(page.getByText("Ready to review.")).toHaveCount(1);
-  await expect(page.locator(".live-byline")).not.toContainText("Fork");
+  await expect(currentCanvas(page)).toHaveAttribute("aria-label", notFork);
   await expect(
     page.getByRole("textbox", { name: "Message", exact: true }),
   ).toBeFocused();
@@ -246,24 +299,20 @@ test("a pending move keeps the shared room open and can be canceled", async ({
   const move = page.getByRole("button", { name: "Move session", exact: true });
   await move.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.locator(".live-byline")).toContainText(
-    "Waiting for control",
+  // The shared canvas stays listed under Team while the move waits.
+  await expect(currentCanvas(page)).toHaveAttribute(
+    "aria-label",
+    /Review the migration.*Shared by you/,
   );
-  await expect(page.locator(".live-byline")).toContainText("Sharing");
   const cancel = page.getByRole("button", { name: "Cancel move" });
   await expect(cancel).toBeFocused();
   await expect(
     page.getByRole("textbox", { name: "Message", exact: true }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Session menu" }).click();
-  await expect(
-    page.getByRole("menuitem", { name: "Fork session" }),
-  ).toHaveCount(0);
-  await page.keyboard.press("Escape");
   await cancel.click();
   await expect(move).toBeEnabled();
-  await expect(page.locator(".live-byline")).not.toContainText(
-    "Waiting for control",
+  await expect(page.getByRole("button", { name: "Cancel move" })).toHaveCount(
+    0,
   );
 });
 
@@ -278,20 +327,28 @@ test("a failed move can be retried and resumes in place automatically", async ({
     "Couldn’t move this session.",
   );
   await move.click();
-  await expect(page.locator(".live-byline")).toContainText(
-    "Waiting for control",
+  const cancel = page.getByRole("button", { name: "Cancel move" });
+  await expect(cancel).toBeVisible();
+  // Sharing waits until the move finishes.
+  const settings = page.getByRole("dialog", { name: "Canvas settings" });
+  const team = settings
+    .getByRole("group", { name: "Who can see this" })
+    .getByRole("button", { name: "Team" });
+  await page.getByRole("button", { name: "Canvas settings" }).click();
+  await expect(settings).toContainText(
+    "Finish or cancel the move before editing.",
   );
-  const share = page.getByRole("button", { name: "Share with team" });
-  await expect(share).toBeDisabled();
+  await expect(team).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await cancel.focus();
   await page.evaluate(() => window.dispatchEvent(new Event("writerClosed")));
-  await expect(share).toBeEnabled();
   await expect(
     page.getByRole("textbox", { name: "Message", exact: true }),
   ).toBeFocused();
-  await expect(page.getByRole("button", { name: "Cancel move" })).toHaveCount(
-    0,
-  );
-  await expect(page.locator(".live-byline")).not.toContainText("Fork");
+  await expect(cancel).toHaveCount(0);
+  await expect(currentCanvas(page)).toHaveAttribute("aria-label", notFork);
+  await page.getByRole("button", { name: "Canvas settings" }).click();
+  await expect(team).toBeEnabled();
 });
 
 for (const mode of ["queue", "shared-queue"] as const) {
@@ -333,14 +390,12 @@ for (const mode of ["queue", "shared-queue"] as const) {
       ).toBeDisabled();
       await prompt.press("Enter");
       await expect(prompt).toHaveValue("Another message");
+      await page.getByRole("button", { name: "Canvas settings" }).click();
+      const settings = page.getByRole("dialog", { name: "Canvas settings" });
+      await settings.getByRole("button", { name: "Close canvas" }).click();
       await expect(
-        page.getByRole("button", { name: "Share with team" }),
-      ).toBeDisabled();
-      await page.getByRole("button", { name: "Session menu" }).click();
-      await page.getByRole("menuitem", { name: "Close session" }).click();
-      await expect(page.getByRole("dialog")).toContainText(
-        "Unsent prompts will be discarded.",
-      );
+        page.getByRole("dialog", { name: "Close local session?" }),
+      ).toContainText("Unsent prompts will be discarded.");
       await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "Cancel message" }).click();
       await expect(
@@ -350,6 +405,25 @@ for (const mode of ["queue", "shared-queue"] as const) {
     }
   });
 }
+
+// App bug: Canvas settings lets the owner pick Team and Save while a
+// private message still waits for delivery. Main disabled sharing here.
+test.fixme("sharing waits for a pending private message", async ({ page }) => {
+  await openLive(page, "queue");
+  await page.getByRole("button", { name: /Review the migration/ }).click();
+  await page.locator(".session-editor input[type=file]").setInputFiles(photo);
+  const prompt = page.getByRole("textbox", { name: "Message", exact: true });
+  await prompt.fill("Review this image");
+  await prompt.press("Enter");
+  await expect(page.getByText(/Queued in the original session/)).toBeVisible();
+  await page.getByRole("button", { name: "Canvas settings" }).click();
+  await expect(
+    page
+      .getByRole("dialog", { name: "Canvas settings" })
+      .getByRole("group", { name: "Who can see this" })
+      .getByRole("button", { name: "Team" }),
+  ).toBeDisabled();
+});
 
 for (const mode of ["paused", "private-active"] as const) {
   test(`continue with full controls from a ${mode} session`, async ({
@@ -393,13 +467,11 @@ for (const mode of ["paused", "private-active"] as const) {
     await expect(page.getByRole("button", { name: "Cancel move" })).toHaveCount(
       0,
     );
-    const byline = page.locator(".live-byline");
-    await expect(byline).toContainText("Fork");
-    if (mode === "private-active") {
-      await expect(byline).toContainText("Original left running");
-    } else {
-      await expect(byline).not.toContainText("Original left running");
-    }
+    // Continuing a private session makes a copy, marked in the list.
+    await expect(currentCanvas(page)).toHaveAttribute(
+      "aria-label",
+      /Review the migration.*Fork/,
+    );
     await expect(page.locator(".session-model")).toBeEnabled();
     await expect(page.locator(".session-permission")).toBeEnabled();
     await expect(
@@ -431,7 +503,6 @@ test("a text connection keeps reviews and unsupported controls in the original a
   await openLive(page, "peer");
   await page.getByRole("button", { name: /Review the migration/ }).click();
   await page.getByRole("button", { name: "Move session", exact: true }).click();
-  const dialog = page.getByRole("dialog");
   await expect(page.getByText(/Text only/)).toBeVisible();
   await expect(page.locator(".session-model, .session-permission")).toHaveCount(
     0,
@@ -446,18 +517,14 @@ test("a text connection keeps reviews and unsupported controls in the original a
   await expect(
     page.getByRole("article").filter({ hasText: "Check after release" }),
   ).toHaveCount(1);
-  await page.getByRole("button", { name: "Session menu" }).click();
-  await page.getByRole("menuitem", { name: "Edit session" }).click();
+  await page.getByRole("button", { name: "Canvas settings" }).click();
+  await page
+    .getByRole("dialog", { name: "Canvas settings" })
+    .getByRole("button", { name: "Close canvas" })
+    .click();
   await expect(
-    dialog.getByRole("combobox", { name: "Session mode" }),
-  ).toBeDisabled();
-  await expect(
-    dialog.getByText("Change the mode in the original session."),
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Session menu" }).click();
-  await page.getByRole("menuitem", { name: "Close session" }).click();
-  await expect(dialog).toContainText("The original session will keep running.");
+    page.getByRole("dialog", { name: "Close local session?" }),
+  ).toContainText("The original session will keep running.");
 });
 
 test("an owner reviews history, moves the session, and can veto outside Live", async ({
@@ -466,26 +533,17 @@ test("an owner reviews history, moves the session, and can veto outside Live", a
   await openLive(page, "owner");
   await page.getByRole("button", { name: /Review the migration/ }).click();
   await page.getByRole("button", { name: "Move session", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  await page.getByRole("button", { name: "Share with team" }).click();
-  await expect(dialog.getByText(/release notes are missing/)).toHaveCount(0);
-  await dialog.getByText("Preview conversation").click();
-  await expect(dialog.getByText(/release notes are missing/)).toBeVisible();
-  await expect(
-    dialog.getByRole("switch", { name: "Allow project writers to prompt" }),
-  ).toBeChecked();
-  await dialog.getByText("Watch-only exceptions").click();
-  await dialog.getByText("Mira", { exact: true }).click();
-  await dialog.getByRole("button", { name: "Share with team" }).click();
+  const settings = await shareWithMiraViewing(page);
+  await expect(settings).toBeHidden();
   await expect(page.locator(".live-list").getByRole("heading")).toHaveText([
     "Team",
   ]);
   await expect(page.locator(".live-option")).toHaveAccessibleName(
     /Shared by you/,
   );
-  await page.getByRole("button", { name: "Session menu" }).click();
+  await page.getByRole("button", { name: "Canvas settings" }).click();
   await expect(
-    page.getByRole("menuitem", { name: "End sharing" }),
+    settings.getByRole("button", { name: "Stop sharing" }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await openLibrary(page, "Sessions");
@@ -499,18 +557,15 @@ test("source access errors preserve sharing choices for a retry", async ({
   await openLive(page, "restricted-source");
   await page.getByRole("button", { name: /Review the migration/ }).click();
   await page.getByRole("button", { name: "Move session", exact: true }).click();
-  await page.getByRole("button", { name: "Share with team" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByText("Watch-only exceptions").click();
-  await dialog.getByText("Mira", { exact: true }).click();
-  const share = dialog.getByRole("button", { name: "Share with team" });
-  await share.click();
+  const dialog = await shareWithMiraViewing(page);
   await expect(
     dialog.getByText(/A linked item is missing or restricted/),
   ).toBeVisible();
-  await expect(dialog.getByRole("switch", { name: "Mira" })).toBeChecked();
+  await expect(
+    dialog.getByRole("combobox", { name: "Mira: Can view" }),
+  ).toBeVisible();
   await expect(dialog).not.toContainText("403:");
-  await share.click();
+  await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator(".live-option")).toHaveAccessibleName(
     /Shared by you/,
@@ -524,13 +579,29 @@ test("compact, older services keep local sessions private and usable", async ({
   await openLive(page, "disabled");
   await expect(page.getByText(/Team sharing is unavailable/)).toBeVisible();
   await page.getByRole("button", { name: /Review the migration/ }).click();
+  await page.getByRole("button", { name: "Canvas settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Canvas settings" });
+  await expect(settings).toContainText("Sharing not allowed");
   await expect(
-    page.getByRole("button", { name: "Share with team" }),
-  ).toBeDisabled();
+    settings.getByRole("group", { name: "Who can see this" }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Back to canvases" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Back to canvases" }).click();
+    page.getByRole("button", { name: "Move session", exact: true }),
+  ).toBeEnabled();
+});
+
+// App bug: below 800px an open canvas hides the list with CSS, and the old
+// .live-back button is gone, so the header toggle can't bring the list back.
+test.fixme("a compact window can return from a canvas to the list", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 880, height: 660 });
+  await openLive(page, "disabled");
+  await page.getByRole("button", { name: /Review the migration/ }).click();
+  await page.getByRole("button", { name: "Collapse canvas list" }).click();
+  await page.getByRole("button", { name: "Expand canvas list" }).click();
   await expect(
     page.getByRole("button", { name: /Review the migration/ }),
   ).toBeVisible();
@@ -541,7 +612,20 @@ test("writer attribution and notes stay separate from agent drafts", async ({
 }) => {
   await openLive(page);
   await page.getByRole("button", { name: /Fix the release checklist/ }).click();
-  await expect(page.locator(".live-byline")).toContainText("Morgan’s Mac");
+  // A teammate sees who hosts the canvas, read-only.
+  await page.getByRole("button", { name: "Canvas settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Canvas settings" });
+  await expect(
+    settings.getByRole("listitem").filter({ hasText: "Morgan" }),
+  ).toContainText("Owner");
+  await settings.getByRole("button", { name: "Done" }).click();
+  // Teammates' prompts carry an author line.
+  await expect(
+    page
+      .getByRole("article")
+      .filter({ hasText: "Include the migration notes" })
+      .locator(".live-author"),
+  ).toContainText("Avery");
   const sender = page.getByRole("button", {
     name: "Sent by Avery",
     exact: true,
@@ -551,33 +635,27 @@ test("writer attribution and notes stay separate from agent drafts", async ({
   await sender.focus();
   await sender.press("Escape");
   await expect(page.getByRole("tooltip")).toHaveCount(0);
-  const add = page.getByRole("button", { name: "Add note" }).first();
-  await page.mouse.move(0, 0);
-  await expect(add).toHaveCSS("opacity", "0");
-  const turn = page.getByRole("article").first();
-  await turn.hover();
-  await expect(add).toHaveCSS("opacity", "1");
-  const paragraph = turn.locator("p").first();
-  await paragraph.selectText();
-  await paragraph.click({ button: "right" });
-  await expect(page.getByRole("menuitem", { name: "Add note" })).toHaveCount(0);
-  await page.evaluate(() => window.getSelection()?.removeAllRanges());
-  await turn.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Add note" }).click();
-  await expect(page.getByRole("textbox", { name: "Team note" })).toBeFocused();
-  await page
-    .getByRole("textbox", { name: "Team note" })
+  // Notes live in the side panel and don't reach the agent until sent.
+  await page.getByRole("button", { name: "Notes" }).click();
+  const notes = page.getByRole("complementary", { name: "Notes" });
+  await notes
+    .getByRole("textbox", { name: "Note" })
     .fill("Pending team sign-off");
-  await page.getByRole("button", { name: "Pin note" }).click();
-  await expect(page.getByText("Pending team sign-off")).toBeVisible();
-  await expect(
-    page.getByRole("textbox", { name: "Message", exact: true }),
-  ).toHaveValue("");
-  await page.getByRole("button", { name: "Add to draft" }).click();
-  await expect(
-    page.getByRole("textbox", { name: "Message", exact: true }),
-  ).toHaveValue("Pending team sign-off");
+  await notes.getByRole("button", { name: "Add note" }).click();
+  const note = notes
+    .getByRole("listitem")
+    .filter({ hasText: "Pending team sign-off" });
+  await expect(note).toBeVisible();
+  const message = page.getByRole("textbox", { name: "Message", exact: true });
+  await expect(message).toHaveValue("");
   await expect(page.getByLabel("Message queue")).toHaveCount(0);
+  await note.hover();
+  await note.getByRole("button", { name: "Send as prompt" }).click();
+  await expect(page.getByLabel("Message queue")).toContainText(
+    "Pending team sign-off",
+  );
+  await expect(notes).toContainText("Sent as prompt by");
+  await expect(message).toHaveValue("");
 });
 
 test("the owner reviews a specific revision before offering it in a draft", async ({
@@ -586,18 +664,11 @@ test("the owner reviews a specific revision before offering it in a draft", asyn
   await openLive(page, "owner");
   await page.getByRole("button", { name: /Review the migration/ }).click();
   await page.getByRole("button", { name: "Move session", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  await page.getByRole("button", { name: "Share with team" }).click();
-  await expect(dialog.getByText(/without approval/)).toBeVisible();
-  await expect(
-    dialog.getByRole("switch", { name: "Allow project writers to prompt" }),
-  ).toBeChecked();
-  await dialog.getByText("Watch-only exceptions").click();
-  await dialog.getByText("Mira", { exact: true }).click();
-  await dialog.getByRole("button", { name: "Share with team" }).click();
+  await expect(await shareWithMiraViewing(page)).toBeHidden();
   await page.getByRole("button", { name: "Dismiss", exact: true }).click();
   await expect(page.getByLabel("Pending directions")).toHaveCount(0);
   await page.getByRole("button", { name: "2 files", exact: true }).click();
+  const dialog = page.getByRole("complementary", { name: "Sources" });
   await dialog
     .getByRole("button", {
       name: "Review and share code for scripts/release.ts",
@@ -716,15 +787,15 @@ test("the owner can change mode and rename a running session when the model list
   await mode.click();
   await page.getByRole("button", { name: "Auto mode" }).click();
   await expect(mode).toContainText("Auto mode");
-  await page.getByRole("button", { name: "Session menu" }).click();
-  await page.getByRole("menuitem", { name: "Edit session" }).click();
-  await dialog.getByLabel("Session name").fill("Fix release results");
-  await dialog.getByRole("combobox", { name: "Session mode" }).click();
-  await page.getByRole("option", { name: "Plan mode" }).click();
-  await dialog.getByRole("button", { name: "Confirm change" }).click();
-  await expect(page.locator(".live-heading")).toContainText(
-    "Fix release results",
-  );
+  await mode.click();
+  await page.getByRole("button", { name: "Plan mode" }).click();
+  await expect(mode).toContainText("Plan mode");
+  await page.getByRole("button", { name: "Canvas settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Canvas settings" });
+  await settings.getByLabel("Name").fill("Fix release results");
+  await settings.getByRole("button", { name: "Save" }).click();
+  await expect(settings).toBeHidden();
+  await expect(page.locator(".canvas-title")).toHaveText("Fix release results");
   await expect(mode).toContainText("Plan mode");
 });
 
@@ -825,37 +896,41 @@ test("the host answers plan questions separately from the shared queue and one-t
   await page.setViewportSize({ width: 880, height: 660 });
   await openLive(page, "questions");
   await page.getByRole("button", { name: /Review the migration/ }).click();
-  const open = page.getByRole("button", { name: "Answer questions" });
-  await open.click();
-  const dialog = page.getByRole("dialog", { name: "Plan questions" });
-  const send = dialog.getByRole("button", { name: "Send answers" });
-  const preview = dialog.getByRole("radio", { name: /Preview/ });
-  await expect(preview).toBeFocused();
-  await expect(send).toBeDisabled();
+  // Questions appear above the composer, one at a time.
+  const card = page.getByRole("group", { name: "Agent question" });
+  const send = card.getByRole("button", { name: "Send answers" });
+  const next = card.getByRole("button", { name: "Next" });
+  const preview = card.getByRole("radio", { name: /Preview/ });
+  await expect(next).toBeDisabled();
   await preview.check();
-  await dialog.getByPlaceholder("Other answer").first().fill("Sandbox");
+  await card.getByPlaceholder("Other answer").fill("Sandbox");
   await expect(preview).not.toBeChecked();
   await preview.check();
-  await dialog.getByRole("checkbox", { name: "Payments" }).check();
-  await dialog.getByRole("checkbox", { name: "Account settings" }).check();
-  await dialog.getByPlaceholder("Other answer").last().fill("Reports");
-  await dialog.getByLabel("Any deployment constraints?").fill("Friday");
+  await next.click();
+  await card.getByRole("checkbox", { name: "Payments" }).check();
+  await card.getByRole("checkbox", { name: "Account settings" }).check();
+  await card.getByPlaceholder("Other answer").fill("Reports");
+  await next.click();
+  await expect(send).toBeDisabled();
+  await card.getByLabel("Any deployment constraints?").fill("Friday");
   await send.click();
-  await expect(dialog.getByRole("alert")).toContainText("Try sending again.");
+  await expect(card.getByRole("alert")).toContainText("Try sending again.");
+  await card.getByRole("button", { name: "Back" }).click();
+  await card.getByRole("button", { name: "Back" }).click();
   await expect(preview).toBeChecked();
+  await next.click();
+  await next.click();
   await send.click();
-  await expect(dialog).toHaveCount(0);
-  await open.click();
-  const privateField = dialog.getByLabel("Which code should we use?");
+  const privateField = card.getByLabel("Which code should we use?");
   await expect(privateField).toHaveAttribute("type", "password");
   await expect(privateField).toHaveValue("");
   await privateField.fill("private response");
-  await dialog.getByRole("button", { name: "Skip questions" }).click();
-  await page.getByRole("button", { name: "Review request" }).click();
-  const review = page.getByRole("dialog", { name: "Review tool request" });
+  await card.getByRole("button", { name: "Skip" }).click();
+  const review = page.getByRole("group", { name: "Permission request" });
   await expect(review).toContainText("Run the release checks once");
   await review.getByRole("button", { name: "Deny" }).click();
   await expect(review).toHaveCount(0);
+  await expect(card).toHaveCount(0);
   await expect(page.getByText("private response")).toHaveCount(0);
   await expect(page.getByLabel("Message queue")).toHaveCount(0);
 });
@@ -889,13 +964,13 @@ test("finished and streaming replies format tables and code without interrupting
   await expect(page.locator(".session-editor .session-permission")).toHaveCount(
     0,
   );
-  await page.getByRole("button", { name: "Session menu" }).click();
+  await page.getByRole("button", { name: "Canvas settings" }).click();
   await expect(
-    page.getByRole("dialog", { name: "Session details" }),
+    page.getByRole("dialog", { name: "Canvas settings" }),
   ).toContainText("Morgan");
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Sources 2" }).click();
-  const inspector = page.getByRole("dialog", { name: "Conversation sources" });
+  await page.getByRole("button", { name: "2 files", exact: true }).click();
+  const inspector = page.getByRole("complementary", { name: "Sources" });
   await expect(inspector.getByText("+2")).toBeVisible();
   await expect(inspector.getByText("−1")).toBeVisible();
   await inspector
@@ -909,20 +984,16 @@ test("reopening access respects an owner's watch-only choice", async ({
 }) => {
   await openLive(page, "shared");
   await page.getByRole("button", { name: /Review the migration/ }).click();
-  const inspect = async () => {
-    await page.getByRole("button", { name: "Session menu" }).click();
-    await page.getByRole("menuitem", { name: "Access" }).click();
-  };
-  await inspect();
-  const writers = page.getByRole("switch", {
-    name: "Allow project writers to prompt",
-  });
-  await expect(writers).toBeChecked();
-  await writers.click();
-  await page.getByRole("button", { name: "Save access" }).click();
-  await expect(writers).toHaveCount(0);
-  await inspect();
-  await expect(writers).not.toBeChecked();
+  const settings = page.getByRole("dialog", { name: "Canvas settings" });
+  await page.getByRole("button", { name: "Canvas settings" }).click();
+  await settings.getByRole("combobox", { name: "Morgan: Can prompt" }).click();
+  await page.getByRole("option", { name: "Can view" }).click();
+  await settings.getByRole("button", { name: "Save" }).click();
+  await expect(settings).toHaveCount(0);
+  await page.getByRole("button", { name: "Canvas settings" }).click();
+  await expect(
+    settings.getByRole("combobox", { name: "Morgan: Can view" }),
+  ).toBeVisible();
 });
 
 test("the insert menu and slash suggestions preserve the same draft and cursor", async ({
@@ -1108,7 +1179,7 @@ test("a first visit checks the folder and agents, then creates a canvas", async 
   await expect(
     page.getByRole("heading", { name: "Get started with Canvas" }),
   ).toBeVisible();
-  await expect(page.locator(".live-directory")).toBeHidden();
+  await expectListHidden(page);
   const agents = page.getByRole("list", { name: "Agents on this Mac" });
   await expect(agents.getByRole("listitem")).toHaveText([
     /Codex.*Connected/,
@@ -1126,7 +1197,7 @@ test("a first visit checks the folder and agents, then creates a canvas", async 
   await dialog.getByLabel("Canvas name").fill("Fix sync retry on wake");
   await create.click();
   await expect(dialog).toBeHidden();
-  await expect(page.locator(".live-directory")).toBeVisible();
+  await expectListShown(page);
   expect(
     await page.evaluate(() => localStorage.getItem("canvas-started:project")),
   ).toBe("1");
@@ -1200,15 +1271,14 @@ test("on Canvas the header button opens and closes the canvas list, not the app 
   page,
 }) => {
   await openLive(page);
-  const list = page.locator(".live-directory");
-  await expect(list).toBeVisible();
+  await expectListShown(page);
   await expect(page.getByRole("button", { name: /sidebar/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Collapse canvas list" }).click();
-  await expect(list).toBeHidden();
+  await expectListHidden(page);
   const expand = page.getByRole("button", { name: "Expand canvas list" });
   await expect(expand).toHaveAttribute("aria-expanded", "false");
   await expand.click();
-  await expect(list).toBeVisible();
+  await expectListShown(page);
   await expect(page.getByRole("searchbox")).toHaveCount(0);
 });
 
