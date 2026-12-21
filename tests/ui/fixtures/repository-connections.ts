@@ -582,7 +582,7 @@ export async function repositoryConnectionsFixture(
   if (options.onboarding) return;
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page
-    .getByRole("region", { name: "Settings", exact: true })
+    .getByRole("dialog", { name: "Settings", exact: true })
     .getByRole("button", { name: "General", exact: true })
     .click();
 }

@@ -483,7 +483,7 @@ const rowButton = (scope: Locator, title: string) =>
 const toMembers = async (page: Page) => {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page
-    .getByRole("region", { name: "Settings", exact: true })
+    .getByRole("dialog", { name: "Settings", exact: true })
     .getByRole("button", { name: "Members", exact: true })
     .click();
 };
@@ -541,7 +541,7 @@ test("Settings Members opens activity logs, paginates, and returns to Members", 
 }) => {
   await fixture(page, true, false, "paginated-logs");
   await toMembers(page);
-  const settings = page.getByRole("region", { name: "Settings", exact: true });
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   await settings
     .getByRole("button", { name: "View logs", exact: true })
     .click();
@@ -582,7 +582,7 @@ test("revisiting Reviews, Members and activity logs shows the last content while
   const toDecide = rowButton(section(page, "To decide"), "Sample skill");
   await expect(toDecide).toBeVisible();
   await toMembers(page);
-  const settings = page.getByRole("region", { name: "Settings", exact: true });
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   const members = settings.getByRole("list").getByRole("listitem");
   await expect(members).toHaveCount(2);
   await settings
@@ -620,7 +620,7 @@ test("a failed catalog read shows where it failed and not again on a revisit", a
   const toDecide = rowButton(section(page, "To decide"), "Sample skill");
   await expect(toDecide).toBeVisible();
   await toMembers(page);
-  const settings = page.getByRole("region", { name: "Settings", exact: true });
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   const members = settings.getByRole("list").getByRole("listitem");
   await expect(members).toHaveCount(2);
   const flag = (flags: Record<string, boolean>) =>
@@ -697,7 +697,7 @@ test("Reviews stays reachable from Settings and lists every request without pagi
   await toMembers(page);
   await expect(
     page
-      .getByRole("region", { name: "Settings", exact: true })
+      .getByRole("dialog", { name: "Settings", exact: true })
       .getByRole("heading", { name: "Members", exact: true }),
   ).toBeVisible();
 });
@@ -723,7 +723,7 @@ test("switching projects keeps Reviews open and returns to Settings Members", as
   await toMembers(page);
   await expect(
     page
-      .getByRole("region", { name: "Settings", exact: true })
+      .getByRole("dialog", { name: "Settings", exact: true })
       .getByRole("heading", { name: "Members", exact: true }),
   ).toBeVisible();
 });

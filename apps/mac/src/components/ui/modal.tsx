@@ -173,7 +173,11 @@ function focusModalContent(event: Event) {
   frame.focus();
 }
 
-function DialogFrame({
+export function DialogTitle({ children }: { children: string }) {
+  return <Dialog.Title className="sr-only">{children}</Dialog.Title>;
+}
+
+export function DialogFrame({
   onClose,
   className,
   children,

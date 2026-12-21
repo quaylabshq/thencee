@@ -186,12 +186,12 @@ for (const width of [1160, 900])
       .click();
     await expect(panel(page).getByText("Clone canceled")).toBeVisible();
     expect(
-      (await new AxeBuilder({ page }).include(".settings-workspace").analyze())
+      (await new AxeBuilder({ page }).include(".settings-frame").analyze())
         .violations,
     ).toEqual([]);
     expect(
       await page
-        .locator(".settings-workspace")
+        .locator(".settings-frame")
         .evaluate((element) => element.scrollWidth <= element.clientWidth),
     ).toBe(true);
   });
@@ -268,7 +268,7 @@ test("records a confirmed clone attachment after closing repository settings", a
   await expect(panel(page).getByText("Git transfer: 45%")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(
-    page.getByRole("region", { name: "Settings", exact: true }),
+    page.getByRole("dialog", { name: "Settings", exact: true }),
   ).toHaveCount(0);
   const features = () =>
     page.evaluate(() =>
@@ -886,6 +886,7 @@ test("project creation connects selected local folders once without asking again
 }) => {
   const paths = ["/Projects/one", "/Projects/two"];
   await fixture(page, { folderSetup: true, folderSelections: paths });
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Add project", exact: true }).click();
   const create = page.getByRole("dialog", {
     name: "Create project",
@@ -910,6 +911,7 @@ test("joining a project with private folder identities opens the local picker wi
   page,
 }) => {
   await fixture(page, { folderSetup: true, multiple: true });
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Join project", exact: true }).click();
   const dialog = page.getByRole("dialog", {
     name: "Join project",
@@ -933,6 +935,7 @@ test("project creation moves directly into repository selection", async ({
   page,
 }, info) => {
   await fixture(page);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Add project", exact: true }).click();
   const create = page.getByRole("dialog", {
     name: "Create project",
@@ -964,6 +967,7 @@ test("joining a multi-repository project connects its existing sources", async (
   page,
 }) => {
   await fixture(page, { multiple: true });
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Join project", exact: true }).click();
   const join = page.getByRole("dialog", { name: "Join project", exact: true });
   await join
@@ -1053,7 +1057,7 @@ test("request review still records coordination without granting GitHub access",
 }) => {
   await fixture(page);
   await page
-    .getByRole("region", { name: "Settings", exact: true })
+    .getByRole("dialog", { name: "Settings", exact: true })
     .getByRole("button", { name: "Members", exact: true })
     .click();
   const requests = page.getByRole("region", {

@@ -78,6 +78,10 @@ test("a member can cancel, retry a failed disconnect, and keep other projects ac
     deferDisconnect: true,
     olderService: true,
   });
+  const attention = page.getByRole("button", { name: /^Needs you/ });
+  await page.keyboard.press("Escape");
+  await expect(attention).toBeVisible();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   await settings.getByRole("button", { name: "Projects", exact: true }).click();
   const active = settings.getByRole("region", { name: "Active projects" });
   const opener = active
@@ -89,8 +93,6 @@ test("a member can cancel, retry a failed disconnect, and keep other projects ac
     name: "Disconnect",
     exact: true,
   });
-  const attention = page.getByRole("button", { name: /^Needs you/ });
-  await expect(attention).toBeVisible();
   await opener.press("Enter");
   await page.keyboard.press("Escape");
   await expect(opener).toBeFocused();
@@ -118,9 +120,11 @@ test("a member can cancel, retry a failed disconnect, and keep other projects ac
   });
   await confirm.click();
   await expect(dialog).toHaveCount(0);
-  await expect(attention).toHaveCount(0);
   await expect(active).toContainText("Website");
   await expect(
     settings.getByRole("region", { name: "Disconnected on this Mac" }),
   ).toContainText("Orka");
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
+  await expect(attention).toHaveCount(0);
 });

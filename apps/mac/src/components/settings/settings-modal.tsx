@@ -34,6 +34,7 @@ import {
   type SettingsSection,
 } from "./settings-navigation.js";
 import { SettingsGeneral, SettingsFolder } from "./settings-sections.js";
+import { SettingsFrame } from "./settings-frame.js";
 import { SettingsDanger } from "./settings-danger.js";
 import { projectLabel } from "../workspace/project-navigation.js";
 import { SettingsDiagnostics } from "./settings-diagnostics.js";
@@ -253,7 +254,8 @@ export const SettingsModal = forwardRef<
     const frame = window.requestAnimationFrame(() => {
       const control = sharingFocus.current;
       sharingFocus.current = null;
-      if (document.activeElement === document.body)
+      const active = document.activeElement;
+      if (active === document.body || active?.matches(".settings-frame"))
         control?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
@@ -471,21 +473,6 @@ export const SettingsModal = forwardRef<
       });
     };
   }, []);
-  useEffect(() => {
-    const escape = (event: KeyboardEvent) => {
-      if (
-        event.key === "Escape" &&
-        !event.defaultPrevented &&
-        !pending &&
-        !confirmation
-      ) {
-        event.preventDefault();
-        request("close");
-      }
-    };
-    document.addEventListener("keydown", escape);
-    return () => document.removeEventListener("keydown", escape);
-  });
   async function saveSharing(kind: keyof ProjectSharing, enabled: boolean) {
     if (!availableProject || locked.current || workspaceBusy) return;
     sharingFocus.current =
@@ -789,7 +776,25 @@ export const SettingsModal = forwardRef<
     }[confirmation.action];
   return (
     <RevertInFlight.Provider value={markReverting}>
-      <section className="settings-workspace" aria-label="Settings">
+      <SettingsFrame
+        version={updates.status?.installedVersion}
+        onOpen={() => {
+          if (!focusTarget) return false;
+          focusSection(heading.current, focusTarget.section);
+          return heading.current?.contains(document.activeElement) ?? false;
+        }}
+        onClose={() => request("close")}
+        navigation={
+          <SettingsNavigation
+            projects={state.projects}
+            projectId={projectId}
+            section={section}
+            onSection={(next) => {
+              if (next !== section) request({ section: next, projectId });
+            }}
+          />
+        }
+      >
         <DesktopUsageScreen screen="settings_viewed" />
         <DesktopUsageScreen
           screen={
@@ -797,14 +802,6 @@ export const SettingsModal = forwardRef<
               ? undefined
               : `settings_section_viewed:${section}`
           }
-        />
-        <SettingsNavigation
-          projects={state.projects}
-          projectId={projectId}
-          section={section}
-          onSection={(next) => {
-            if (next !== section) request({ section: next, projectId });
-          }}
         />
         <div
           className="settings-panel"
@@ -1313,7 +1310,7 @@ export const SettingsModal = forwardRef<
             </>
           )}
         </div>
-      </section>
+      </SettingsFrame>
       {pending !== null && (
         <Modal
           title={

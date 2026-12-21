@@ -479,7 +479,7 @@ function WorkspaceApp({
   const clearReturnFocus = useCallback(() => setReturnFocus(""), []);
   const [settings, setSettings] = useState<SettingsSection | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] =
-    tab === "live" && !settings
+    tab === "live"
       ? ([liveCollapsed, setLiveCollapsed] as const)
       : ([standardCollapsed, setStandardCollapsed] as const);
   const [connectorRequest, setConnectorRequest] = useState<{
@@ -563,6 +563,23 @@ function WorkspaceApp({
       settingsNavigation.current.requestSection(section);
     else setSettings(section);
   }, []);
+  const settingsShortcut = Boolean(state.user) && !state.onboarding?.active;
+  useEffect(() => {
+    if (!settingsShortcut) return;
+    const open = (event: KeyboardEvent) => {
+      if (
+        event.key !== "," ||
+        !(event.metaKey || event.ctrlKey) ||
+        event.altKey ||
+        event.shiftKey
+      )
+        return;
+      event.preventDefault();
+      if (!document.querySelector('[role="dialog"]')) openSettings("account");
+    };
+    document.addEventListener("keydown", open);
+    return () => document.removeEventListener("keydown", open);
+  }, [openSettings, settingsShortcut]);
   const canApproveConnector = Boolean(state.user);
   const countedReconnect = useRef<string | null>(null);
   const activeConnectorRequest =
@@ -571,7 +588,8 @@ function WorkspaceApp({
     if (busy || activeConnectorRequest) return;
     let stopped = false;
     let timer: number | undefined;
-    const dialogOpen = () => !!document.querySelector('[role="dialog"]');
+    const dialogOpen = () =>
+      !!document.querySelector('[role="dialog"]:not(.settings-frame)');
     const notifyConnections = (
       title: string,
       id: string,
@@ -693,6 +711,7 @@ function WorkspaceApp({
     resource: string;
     mode?: "incoming" | "outgoing";
   } | null>(null);
+  const [managementVisit, setManagementVisit] = useState(0);
   const openManagement = useCallback(
     (
       section: ManagementSection = "members",
@@ -715,6 +734,7 @@ function WorkspaceApp({
           : null,
       );
       setSettings(null);
+      setManagementVisit((visit) => visit + 1);
       setInboxScope(null);
       setTab(section === "requests" ? "reviews" : "members");
       setReview(null);
@@ -748,7 +768,6 @@ function WorkspaceApp({
   const selectedProject =
     state.projects.find((p) => p.id === project) ?? inactiveProject;
   const review =
-    !settings &&
     !inboxOpen &&
     !inactiveProject &&
     tab === "reviews" &&
@@ -1299,11 +1318,7 @@ function WorkspaceApp({
     resourceLabel.charAt(0).toUpperCase() + resourceLabel.slice(1);
   const listPage = isLibraryKind(tab);
   const libraryList =
-    !settings &&
-    !inboxOpen &&
-    !inactiveProject &&
-    !selected &&
-    isLibraryKind(tab);
+    !inboxOpen && !inactiveProject && !selected && isLibraryKind(tab);
   const repositoryProject = activeSources(selectedProject?.sources).some(
     (source) => source.repository,
   );
@@ -1382,10 +1397,7 @@ function WorkspaceApp({
       onNotice={setNotice}
       onError={setError}
     >
-      <div
-        className="app"
-        data-detail-kind={!settings ? selected?.kind : undefined}
-      >
+      <div className="app" data-detail-kind={selected?.kind}>
         {liveEnabled && inboxAccount && (
           <Suspense fallback={null}>
             <LiveAlerts key={`live-${workspaceScope}`} account={inboxAccount} />
@@ -1465,8 +1477,8 @@ function WorkspaceApp({
               />
             )}
             <SidebarQuickAccess
-              settingsActive={Boolean(settings)}
               collapsed={sidebarCollapsed}
+              settingsActive={Boolean(settings)}
               onSettings={() => openSettings("account")}
               onCreate={() => leaveSettings(() => setup.show("create"))}
               onJoin={() => leaveSettings(() => setup.show("join"))}
@@ -1598,11 +1610,7 @@ function WorkspaceApp({
             />
           </div>
         </motion.aside>
-        <main
-          data-inbox={
-            (!settings && inboxOpen && Boolean(inboxAccount)) || undefined
-          }
-        >
+        <main data-inbox={(inboxOpen && Boolean(inboxAccount)) || undefined}>
           <WorkspaceHeader
             leading={
               review ? (
@@ -1613,7 +1621,7 @@ function WorkspaceApp({
                 >
                   Back to Reviews
                 </Button>
-              ) : !settings && !inboxOpen && inactiveProject ? (
+              ) : !inboxOpen && inactiveProject ? (
                 <Button
                   ref={(button) => {
                     if (
@@ -1630,27 +1638,24 @@ function WorkspaceApp({
                 >
                   Back to Projects
                 </Button>
-              ) : !settings && !inboxOpen && selected ? (
+              ) : !inboxOpen && selected ? (
                 <Button size="sm" variant="tertiary" onClick={closeDetail}>
                   Back to {collectionLabel}
                 </Button>
               ) : undefined
             }
             title={
-              settings
-                ? "Settings"
-                : inboxOpen
-                  ? "Inbox"
-                  : inactiveProject
-                    ? projectLabel(inactiveProject)
-                    : libraryList
-                      ? "Library"
-                      : selectedProject
-                        ? collectionLabel
-                        : "Your projects"
+              inboxOpen
+                ? "Inbox"
+                : inactiveProject
+                  ? projectLabel(inactiveProject)
+                  : libraryList
+                    ? "Library"
+                    : selectedProject
+                      ? collectionLabel
+                      : "Your projects"
             }
             untitled={Boolean(
-              settings ||
               libraryList ||
               (!inboxOpen &&
                 !inactiveProject &&
@@ -1677,7 +1682,7 @@ function WorkspaceApp({
                 <SyncMenu
                   key={`${workspaceScope}:${syncDetailsRequest}`}
                   badge={
-                    firstSync && tab === "home" && !settings && !inboxOpen
+                    firstSync && tab === "home" && !inboxOpen
                       ? {
                           label:
                             firstSync === "syncing"
@@ -1710,9 +1715,9 @@ function WorkspaceApp({
                   refreshError={refreshError}
                   onAction={runSyncAction}
                   onSettings={() => openSettings("sync")}
-                  describeAttentionCount={!settings && inboxOpen}
+                  describeAttentionCount={inboxOpen}
                 />
-                {!settings && inboxOpen && inboxAccount && (
+                {inboxOpen && inboxAccount && (
                   <div ref={setInboxHeaderActions} />
                 )}
               </>
@@ -1721,7 +1726,7 @@ function WorkspaceApp({
           <DesktopUsageScreen
             screen={trackScreen ? workspaceUsageScreen : undefined}
           />
-          {settings ? (
+          {settings && (
             <SettingsModal
               ref={settingsNavigation}
               key={workspaceScope}
@@ -1766,7 +1771,8 @@ function WorkspaceApp({
                 requestAnimationFrame(focusSettingsTrigger);
               }}
             />
-          ) : inboxOpen && inboxAccount ? (
+          )}
+          {inboxOpen && inboxAccount ? (
             <Inbox
               key={workspaceScope}
               account={inboxAccount}
@@ -1852,7 +1858,7 @@ function WorkspaceApp({
                   />
                 ) : tab === "members" ? (
                   <MembersPage
-                    key={project}
+                    key={`${project}:${managementVisit}`}
                     project={selectedProject}
                     state={state}
                     onBack={() => openManagement()}

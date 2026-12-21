@@ -17,7 +17,7 @@ const deleted = {
 };
 
 async function openPausedProject(page: Page, name: string) {
-  const settings = page.getByRole("region", { name: "Settings", exact: true });
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   await settings.getByRole("button", { name: "Projects", exact: true }).click();
   await settings
     .getByRole("listitem")

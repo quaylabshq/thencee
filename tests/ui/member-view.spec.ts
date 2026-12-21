@@ -13,7 +13,7 @@ async function openPicker(page: Page) {
 async function openProjectsSettings(page: Page) {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Projects", exact: true }).click();
-  return page.getByRole("region", { name: "Settings", exact: true });
+  return page.getByRole("dialog", { name: "Settings", exact: true });
 }
 
 async function openInactiveProject(page: Page, name: string) {

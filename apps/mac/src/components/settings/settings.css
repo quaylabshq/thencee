@@ -232,28 +232,36 @@
     }
   }
 
-  .settings-workspace {
-    @apply grid min-h-0 flex-1;
-    grid-template-columns: 239px minmax(0, 1fr);
-  }
   .settings-navigation {
-    @apply min-h-0 overflow-y-auto p-5;
+    min-height: 0;
+    flex: 1;
+    overflow-y: auto;
+    padding: var(--space-5) var(--space-3) 0;
   }
   .settings-nav-group {
-    @apply mb-5 flex flex-col gap-2.5;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin-bottom: var(--space-5);
   }
   .settings-nav-label {
-    @apply m-0 truncate text-label-caption uppercase text-muted;
+    @apply m-0 truncate text-label-caption text-muted;
+    padding: 0 var(--space-3) var(--space-1);
   }
   .settings-nav-group button {
-    @apply flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-label-sm text-muted;
-  }
-  .settings-nav-group button + button {
-    @apply mt-0;
+    @apply flex w-full items-center text-left text-label-sm text-foreground;
+    @apply min-h-9;
+    gap: var(--space-2);
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-full);
   }
   .settings-nav-group button:hover:not(:disabled),
+  .settings-nav-group button:focus-visible {
+    background: var(--bg-tint);
+    outline: none;
+  }
   .settings-nav-group button[aria-current="page"] {
-    @apply bg-tint text-foreground;
+    background: var(--bg-tint-strong);
   }
   .settings-nav-group button svg {
     @apply shrink-0;
@@ -261,13 +269,11 @@
   .settings-nav-group button:disabled {
     opacity: var(--opacity-disabled);
   }
-  .settings-nav-group button:focus-visible {
-    outline: 1px solid var(--border-focus);
-    outline-offset: 2px;
-  }
   .settings-panel {
-    @apply flex min-h-0 min-w-0 flex-col gap-7 overflow-y-scroll pb-7 pl-9 pt-7;
-    --settings-content-right: 24px;
+    @apply flex min-h-0 min-w-0 flex-col gap-7 overflow-y-scroll;
+    padding-block: var(--space-10);
+    padding-left: var(--space-10);
+    --settings-content-right: var(--space-10);
     --settings-heading-gap: 32px;
     --settings-scrollbar-width: 8px;
     padding-right: calc(
@@ -289,6 +295,7 @@
     overflow-y: auto;
     scrollbar-gutter: auto;
     padding-right: var(--settings-content-right);
+    padding-bottom: 0;
   }
   .settings-heading {
     @apply flex items-center justify-between gap-5;
@@ -299,7 +306,9 @@
     @apply min-w-0 flex-1;
   }
   .settings-panel .settings-heading h2 {
-    @apply m-0 text-heading-settings;
+    margin: 0;
+    font: var(--text-heading);
+    letter-spacing: var(--text-heading-tracking);
   }
   .settings-heading h2:focus {
     outline: none;
@@ -328,7 +337,10 @@
     @apply min-w-0;
   }
   .settings-group {
-    @apply m-0 list-none border border-card-edge bg-card p-0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    background: var(--bg-tint);
     border-radius: var(--radius-list);
   }
   .settings-update-card {
@@ -810,7 +822,8 @@
     background: var(--state-hover);
   }
   .settings-content > .settings-role-tables {
-    @apply flex min-h-0 flex-col gap-6 overflow-y-scroll pb-4;
+    @apply flex min-h-0 flex-col gap-6 overflow-y-scroll;
+    padding-bottom: var(--space-10);
     flex: 1 1 auto;
     width: calc(100% + 8px);
   }
@@ -866,8 +879,10 @@
     @apply m-0;
   }
   .settings-panel .project-sharing-choices {
-    @apply flex flex-col gap-0 overflow-visible border border-card-edge bg-card p-0;
+    @apply flex flex-col gap-0 overflow-visible p-0;
+    border: 0;
     border-radius: var(--radius-list);
+    background: var(--bg-tint);
   }
   .settings-panel .project-sharing-choice--switch,
   .settings-panel .project-sharing-choice--switch:hover {
@@ -978,28 +993,12 @@
     @apply text-foreground;
   }
   @media (max-width: 1160px) {
-    .settings-workspace {
-      grid-template-columns: 192px minmax(0, 1fr);
-    }
-    .settings-panel {
-      @apply pl-6;
-    }
     .settings-sync-group > .settings-row {
       @apply flex-wrap;
       height: auto;
     }
   }
   @media (max-width: 950px) {
-    .settings-workspace {
-      grid-template-columns: 156px minmax(0, 1fr);
-    }
-    .settings-navigation {
-      @apply px-3;
-    }
-    .settings-panel {
-      @apply pl-5;
-      --settings-content-right: 20px;
-    }
     .settings-field-pair {
       @apply grid-cols-1;
     }

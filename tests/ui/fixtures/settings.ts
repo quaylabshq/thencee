@@ -2097,7 +2097,7 @@ export async function settingsFixture(
     });
   }, options);
   await page.goto(options.debug ? "/?skullet-debug" : "/");
-  const settings = page.getByRole("region", { name: "Settings", exact: true });
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   if (options.openSettings === false) return settings;
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(settings).toBeVisible();

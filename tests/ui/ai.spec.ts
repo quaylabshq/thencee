@@ -124,7 +124,7 @@ for (const noProject of [false, true]) {
         }
       }
       await page.getByRole("button", { name: "Settings", exact: true }).click();
-      const dialog = page.getByRole("region", {
+      const dialog = page.getByRole("dialog", {
         name: "Settings",
         exact: true,
       });

@@ -89,7 +89,7 @@ for (const [width, height] of [
       0,
     );
     const accessibility = await new AxeBuilder({ page })
-      .include('section[aria-label="Settings"]')
+      .include(".settings-frame")
       .analyze();
     expect(accessibility.violations).toEqual([]);
     await devices.first().scrollIntoViewIfNeeded();

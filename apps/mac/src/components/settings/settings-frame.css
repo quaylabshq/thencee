@@ -1,0 +1,42 @@
+.settings-frame {
+  position: fixed;
+  z-index: var(--z-sticky);
+  inset: 0;
+  display: grid;
+  width: min(880px, calc(100vw - var(--space-16)));
+  height: min(640px, calc(100vh - var(--space-16)));
+  margin: auto;
+  grid-template-columns: 204px minmax(0, 1fr);
+  overflow: hidden;
+  outline: none;
+  border: 1px solid var(--border-overlay);
+  border-radius: var(--radius-xl);
+  background: var(--bg-content);
+  box-shadow: var(--shadow-lg);
+}
+
+.settings-frame-sidebar {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  background: var(--bg-app);
+}
+
+.settings-frame-sidebar > p {
+  margin: 0;
+  padding: var(--space-2) var(--space-6) var(--space-4);
+  color: var(--text-secondary);
+  font-size: var(--label-caption-font-size);
+  line-height: var(--label-caption-line-height);
+}
+
+.settings-frame-close.ui-button {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+}
+
+.settings-frame-close.ui-button:not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
+}
