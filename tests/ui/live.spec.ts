@@ -421,26 +421,15 @@ for (const mode of ["paused", "private-active"] as const) {
   });
 }
 
-test("the session menu can explicitly start a separate conversation", async ({
-  page,
-}) => {
+test("a canvas can't be forked from the session menu", async ({ page }) => {
   await openLive(page, "owner");
   await page.getByRole("button", { name: /Review the migration/ }).click();
-  const menu = page.getByRole("button", { name: "Session menu" });
-  await menu.click();
-  await page.getByRole("menuitem", { name: "Fork session" }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("New replies stay separate.");
-  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Session menu" }).click();
   await expect(
-    page.getByRole("button", { name: "Move session", exact: true }),
+    page.getByRole("menuitem", { name: "Edit session" }),
   ).toBeVisible();
-  await menu.click();
-  await page.getByRole("menuitem", { name: "Fork session" }).click();
-  await dialog.getByRole("button", { name: "Fork session" }).click();
-  await expect(page.locator(".live-byline")).toContainText("Fork");
   await expect(
-    page.getByRole("button", { name: "Move session", exact: true }),
+    page.getByRole("menuitem", { name: "Fork session" }),
   ).toHaveCount(0);
 });
 
