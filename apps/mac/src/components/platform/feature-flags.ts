@@ -4,7 +4,6 @@ import { invoke } from "./product-command.js";
 export type Flag =
   | "onboarding_mcp_autoconnect"
   | "project_picker_default_selection"
-  | "menu_bar_first_launch"
   | "default_sharing_policy"
   | "compact_session_tools_nudge"
   | "inbox_handoff_cta";
