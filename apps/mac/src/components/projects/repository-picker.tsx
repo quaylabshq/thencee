@@ -494,7 +494,8 @@ export function RepositoryPicker({
                 disabled={busy || loading}
                 onClick={() => {
                   setAwaitingGitHubAccess(false);
-                  if (source) void run(() => controller.recheck(source.id));
+                  if (source?.repository)
+                    void run(() => controller.recheck(source.id));
                   else setRefreshVersion((value) => value + 1);
                 }}
               >

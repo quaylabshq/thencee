@@ -613,11 +613,27 @@ test("a long repository list stays on screen and scrolls to every repository", a
 test("existing local folders can be linked without cloning again", async ({
   page,
 }) => {
-  await fixture(page, { connected: true, unbound: true });
+  await fixture(page, {
+    connected: true,
+    unbound: true,
+    github: false,
+    accounts: 0,
+  });
   await panel(page)
     .getByRole("button", { name: "Options for private-repo" })
     .click();
   await page.getByRole("menuitem", { name: "Link GitHub repository" }).click();
+  await picker(page).getByRole("button", { name: "Connect GitHub" }).click();
+  const configured = picker(page).getByRole("button", {
+    name: "I’ve configured access",
+    exact: true,
+  });
+  await expect(configured).toBeVisible({ timeout: 10000 });
+  await page.evaluate(() => window.repositoryControl.install());
+  await configured.click();
+  await expect(
+    picker(page).getByRole("combobox", { name: "GitHub account" }),
+  ).toHaveText("fixtures");
   await choose(
     page,
     picker(page).getByRole("combobox", { name: "Repository", exact: true }),
