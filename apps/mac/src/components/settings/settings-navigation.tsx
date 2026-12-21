@@ -1,5 +1,6 @@
 import {
   FolderIcon,
+  FolderOpenIcon,
   LinkIcon,
   UsersIcon,
   RefreshCwIcon,
@@ -21,17 +22,21 @@ export const settingsSections = {
   connections: { label: "Connections", icon: PlugIcon },
   sync: { label: "Sync & startup", icon: RefreshCwIcon },
   general: { label: "General", icon: FolderIcon },
-  members: { label: "Members", icon: UsersIcon },
+  members: { label: "Team", icon: UsersIcon },
   permissions: { label: "Permissions", icon: ShieldUserIcon },
-  folder: { label: "Source folders", icon: FolderIcon },
+  folder: { label: "Folders", icon: FolderOpenIcon },
   sharing: { label: "Sharing", icon: UsersIcon },
 } as const;
 export type SettingsSection = keyof typeof settingsSections;
 const groups = {
   Account: ["account", "devices", "projects", "handoffs"],
   "This Mac": ["sync", "connections", "updates"],
-  Project: ["general", "members", "permissions"],
+  Project: ["general", "members", "folder", "permissions"],
 } as const;
+export const isProjectSection = (section: SettingsSection) =>
+  (groups.Project as readonly SettingsSection[]).includes(
+    section === "sharing" ? "general" : section,
+  );
 export function SettingsNavigation({
   projects,
   projectId,
@@ -47,42 +52,46 @@ export function SettingsNavigation({
   const projectName = selected ? projectLabel(selected) : null;
   return (
     <nav className="settings-navigation" aria-label="Settings sections">
-      {Object.entries(groups).map(([group, sections]) => (
-        <div
-          className="settings-nav-group"
-          role="group"
-          aria-label={
-            group === "Project" && projectName
-              ? `Project settings for ${projectName}`
-              : group
-          }
-          key={group}
-        >
-          <p
-            className="settings-nav-label"
-            title={group === "Project" ? (projectName ?? undefined) : undefined}
+      {Object.entries(groups)
+        .filter(
+          ([group]) => (group === "Project") === isProjectSection(section),
+        )
+        .map(([group, sections]) => (
+          <div
+            className="settings-nav-group"
+            role="group"
+            aria-label={
+              group === "Project" && projectName
+                ? `Project settings for ${projectName}`
+                : group
+            }
+            key={group}
           >
-            {group === "Project" && projectName
-              ? `Project · ${projectName}`
-              : group}
-          </p>
-          {sections.map((id) => {
-            const { label, icon: Icon } = settingsSections[id];
-            return (
-              <button
-                key={id}
-                type="button"
-                aria-current={section === id ? "page" : undefined}
-                disabled={group === "Project" && !selected}
-                onClick={() => onSection(id)}
-              >
-                <Icon size={16} aria-hidden="true" />
-                <span>{label}</span>
-              </button>
-            );
-          })}
-        </div>
-      ))}
+            <p
+              className="settings-nav-label"
+              title={
+                group === "Project" ? (projectName ?? undefined) : undefined
+              }
+            >
+              {group === "Project" ? (projectName ?? group) : group}
+            </p>
+            {sections.map((id) => {
+              const { label, icon: Icon } = settingsSections[id];
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-current={section === id ? "page" : undefined}
+                  disabled={group === "Project" && !selected}
+                  onClick={() => onSection(id)}
+                >
+                  <Icon size={16} aria-hidden="true" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        ))}
     </nav>
   );
 }

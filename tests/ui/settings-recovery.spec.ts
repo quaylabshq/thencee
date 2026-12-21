@@ -1,5 +1,9 @@
 import { test, expect, type Locator } from "./support/test.js";
-import { settingsFixture, settingsCalls } from "./fixtures/settings.js";
+import {
+  openSettings,
+  settingsFixture,
+  settingsCalls,
+} from "./fixtures/settings.js";
 
 const button = (scope: Locator, name: string) =>
   scope.getByRole("button", { name, exact: true });
@@ -12,8 +16,10 @@ for (const section of ["General", "Profile"])
   test(`header requests navigation protects unsaved ${section} edits`, async ({
     page,
   }) => {
-    const settings = await settingsFixture(page, { pendingRequests: true });
-    await button(settings, section).click();
+    const settings = await settingsFixture(page, {
+      pendingRequests: true,
+      section,
+    });
     const name = settings.getByRole("textbox", {
       name: section === "General" ? "Project name" : "Display name",
       exact: true,
@@ -29,10 +35,7 @@ for (const section of ["General", "Profile"])
         .getByRole("button", { name: /^Review / })
         .click();
     };
-    const returnToSection = async () => {
-      await page.getByRole("button", { name: "Settings", exact: true }).click();
-      await button(settings, section).click();
-    };
+    const returnToSection = () => openSettings(page, section);
     const dialog = page.getByRole("dialog", {
       name: "Save your changes?",
       exact: true,
@@ -68,8 +71,7 @@ for (const section of ["General", "Profile"])
 test("G1: Profile save failure is visible in the navigation dialog", async ({
   page,
 }) => {
-  const settings = await settingsFixture(page);
-  await button(settings, "Profile").click();
+  const settings = await settingsFixture(page, { section: "Profile" });
   await settings
     .getByRole("textbox", { name: "Display name", exact: true })
     .fill("");
@@ -87,8 +89,10 @@ test("G1: Profile save failure is visible in the navigation dialog", async ({
 test("G2: Profile navigation save locks conflicting actions until completion", async ({
   page,
 }) => {
-  const settings = await settingsFixture(page, { saveDelay: 1200 });
-  await button(settings, "Profile").click();
+  const settings = await settingsFixture(page, {
+    saveDelay: 1200,
+    section: "Profile",
+  });
   await settings
     .getByRole("textbox", { name: "Display name", exact: true })
     .fill("Updated name");
@@ -115,7 +119,7 @@ test("G3: an empty member list can refresh in place", async ({ page }) => {
   await page.evaluate(() => {
     (window as any).settingsCatalog.members = [];
   });
-  await button(settings, "Members").click();
+  await button(settings, "Team").click();
   await expect(
     settings.getByText("No members were returned.", { exact: false }),
   ).toBeVisible();
@@ -133,8 +137,7 @@ test("G3: an empty member list can refresh in place", async ({ page }) => {
 test("G4: a failed service check retries the unchanged URL", async ({
   page,
 }) => {
-  const settings = await settingsFixture(page);
-  await button(settings, "Profile").click();
+  const settings = await settingsFixture(page, { section: "Profile" });
   await button(settings, "Move to self-hosted").click();
   await page.evaluate(() => {
     (window as any).settingsControls.failService = true;
@@ -158,8 +161,10 @@ test("G4: a failed service check retries the unchanged URL", async ({
 test("G5: unsupported profiles are read-only before editing", async ({
   page,
 }) => {
-  const settings = await settingsFixture(page, { profileSupported: false });
-  await button(settings, "Profile").click();
+  const settings = await settingsFixture(page, {
+    profileSupported: false,
+    section: "Profile",
+  });
   await expect(
     settings.getByText("This service does not support profile edits yet.", {
       exact: false,
@@ -224,7 +229,7 @@ for (const code of [403, 409])
     page,
   }) => {
     const settings = await settingsFixture(page);
-    await button(settings, "Members").click();
+    await button(settings, "Team").click();
     await page.evaluate((code) => {
       const w = window as any,
         original = w.__TAURI_INTERNALS__.invoke;
@@ -333,8 +338,7 @@ test("closing to the menu bar discards Settings and protects edits after reopeni
   const dialog = page.getByRole("dialog", { name: "Save your changes?" });
   await button(dialog, "Discard").click();
   await expect(settings).toHaveCount(0);
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await button(settings, "General").click();
+  await openSettings(page, "General");
   await expect(name).toHaveValue(original);
   await name.fill("Protected after reopening");
   expect(
@@ -394,8 +398,7 @@ test("C3: removed project keeps a copyable draft without switching its Settings 
 test("C4: profile comparison retains local edits and merges unedited shared values", async ({
   page,
 }) => {
-  const settings = await settingsFixture(page);
-  await button(settings, "Profile").click();
+  const settings = await settingsFixture(page, { section: "Profile" });
   await settings
     .getByRole("textbox", { name: "Display name", exact: true })
     .fill("My edit");

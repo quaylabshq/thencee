@@ -1,13 +1,13 @@
 import { inboxFixture } from "./fixtures/inbox.js";
-import { settingsFixture } from "./fixtures/settings.js";
+import { openSettings, settingsFixture } from "./fixtures/settings.js";
 import { expect, test, type Page } from "./support/test.js";
 
 async function openConnection(page: Page) {
-  await settingsFixture(page);
+  await settingsFixture(page, { openSettings: false });
   await page.evaluate(() => {
     (window as any).settingsControls.pluginRequestId = "fixture-request";
   });
-  await page.getByRole("button", { name: "Connections", exact: true }).click();
+  await openSettings(page, "Connections");
   await page
     .getByRole("button", { name: "Review request", exact: true })
     .click();

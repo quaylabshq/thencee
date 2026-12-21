@@ -332,8 +332,8 @@ export function SettingsMembers({
   return (
     <>
       <SettingsHeading
-        title="Members"
-        description="Manage project members and their roles."
+        title="Team"
+        description="People in this project and their roles."
         action={
           (owner || admin) && (
             <Button
