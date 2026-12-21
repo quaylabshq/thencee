@@ -381,12 +381,14 @@ impl Host {
             view["timeline"]["modelName"] = view["modelName"].take();
             view["pendingShare"] = json!(state.pending_share);
             let choice = state.share_choice.as_ref().filter(|_| state.pending_share);
-            view["shareDetails"] = choice.map_or(json!(state.share_details), |c| {
-                json!(c["shareDetails"] == true)
-            });
-            view["shareCatalog"] = choice.map_or(json!(state.share_catalog), |c| {
-                json!(c["shareCatalog"] == true)
-            });
+            // What sharing uses: the picked options, the live room's, or the defaults.
+            let (details, catalog) = match (choice, &state.room) {
+                (Some(c), _) => (c["shareDetails"] == true, c["shareCatalog"] == true),
+                (None, Some(_)) => (state.share_details, state.share_catalog),
+                (None, None) => (false, true),
+            };
+            view["shareDetails"] = json!(details);
+            view["shareCatalog"] = json!(catalog);
             view["pendingBlocked"] = choice.map_or(json!([]), |c| c["blocked"].clone());
             if let Some(index) = &state.inventory {
                 index.include(&mut view, known);
