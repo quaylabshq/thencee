@@ -486,7 +486,6 @@ export function Composer({
     [readFiles],
   );
   const [warning, warn] = useState("");
-  const [confirm, ask] = useState("");
   const [attachments, attach] = useState<Attachment[]>([]);
   const attached = edit ? [] : attachments;
   const form = useRef<HTMLFormElement>(null);
@@ -517,7 +516,6 @@ export function Composer({
     generation.current++;
     load(false);
     setMenu(undefined);
-    ask("");
     failure(undefined);
   }
   useDismiss(form, !!menu, close, field);
@@ -900,44 +898,18 @@ export function Composer({
             ) : menu === "permission" ? (
               <>
                 <strong>Session mode</strong>
-                <small>{permission || access}</small>
                 {options &&
-                  (confirm && configure ? (
-                    <>
-                      <small>
-                        Change this session to {confirm}?{" "}
-                        {modeDescription(confirm, source)} This changes the mode
-                        for everyone in this session.
-                      </small>
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        disabled={busy}
-                        onClick={() => void choose("permission", confirm)}
-                      >
-                        Confirm change
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="tertiary"
-                        onClick={() => ask("")}
-                      >
-                        Cancel
-                      </Button>
-                    </>
-                  ) : (
-                    modes(source).map((mode) => (
-                      <button
-                        type="button"
-                        key={mode}
-                        onClick={() => ask(mode)}
-                        title={modeDescription(mode, source)}
-                        disabled={busy || !configure || mode === access}
-                      >
-                        {mode}
-                        {mode === access && <Check size={14} />}
-                      </button>
-                    ))
+                  modes(source).map((mode) => (
+                    <button
+                      type="button"
+                      key={mode}
+                      onClick={() => void choose("permission", mode)}
+                      title={modeDescription(mode, source)}
+                      disabled={busy || !configure || mode === access}
+                    >
+                      {mode}
+                      {mode === access && <Check size={14} />}
+                    </button>
                   ))}
                 {!configure && (
                   <small>

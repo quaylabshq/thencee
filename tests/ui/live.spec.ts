@@ -723,7 +723,6 @@ test("the owner can change mode and rename a running session when the model list
   await expect(page.locator(".session-model")).toContainText("Low");
   await mode.click();
   await page.getByRole("button", { name: "Auto mode" }).click();
-  await page.getByRole("button", { name: "Confirm change" }).click();
   await expect(mode).toContainText("Auto mode");
   await page.getByRole("button", { name: "Session menu" }).click();
   await page.getByRole("menuitem", { name: "Edit session" }).click();
