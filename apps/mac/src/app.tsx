@@ -1448,7 +1448,11 @@ function WorkspaceApp({
                     item.projectId === project && isMemoryConflict(item),
                 ))
                 ? attention.items.reduce(
-                    (count, item) => count + item.requests.length,
+                    (count, item) =>
+                      count +
+                      item.requests.length +
+                      (item.binding && item.resourceId ? 1 : 0) +
+                      (item.draft ? 1 : 0),
                     0,
                   )
                 : undefined
