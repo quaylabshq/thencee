@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.3.62
+
+- Settings opens in a modal over the current page. Close it to pick up where
+  you left off. If you have unsaved changes, Thencee prompts you before closing.
+
 ## 0.3.61
 
 - A fresher look across the app. Sidebar items, buttons, switches and dialogs

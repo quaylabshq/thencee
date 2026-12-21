@@ -197,11 +197,6 @@
       "count": 1
     }
   },
-  "apps/mac/src/components/settings/settings-permissions.tsx": {
-    "jsx-a11y/no-noninteractive-tabindex": {
-      "count": 2
-    }
-  },
   "apps/mac/src/components/settings/settings-profile.tsx": {
     "jsx-a11y/img-redundant-alt": {
       "count": 1
@@ -417,7 +412,7 @@
       "count": 1
     },
     "unicorn/prefer-array-find": {
-      "count": 3
+      "count": 2
     }
   },
   "tests/ui/resource-context-menu.spec.ts": {

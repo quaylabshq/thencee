@@ -42,7 +42,6 @@ async function flags(page: Page, variant: Variant) {
             : {
                 onboarding_mcp_autoconnect: variant,
                 project_picker_default_selection: variant,
-                menu_bar_first_launch: variant,
               };
         }
         if (command === "record_flag_exposure") {
@@ -93,9 +92,6 @@ test("workspace treatments suggest the recent project and default new shares to 
     privateCloud: true,
     teamCompactSessions: true,
   });
-  await expect(
-    page.getByText("Thencee is available in the Mac menu bar"),
-  ).toBeVisible();
   await page.getByRole("combobox", { name: "Select project" }).click();
   await expect(
     page.getByRole("listbox", { name: "Projects" }).getByText("Last opened"),
@@ -133,13 +129,9 @@ test("workspace treatments suggest the recent project and default new shares to 
     .toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          flag: "menu_bar_first_launch",
-          variant: "treatment",
-          scope: expect.not.objectContaining({ projectId: expect.any(String) }),
-        }),
-        expect.objectContaining({
           flag: "project_picker_default_selection",
           variant: "treatment",
+          scope: expect.not.objectContaining({ projectId: expect.any(String) }),
         }),
         expect.objectContaining({
           flag: "default_sharing_policy",

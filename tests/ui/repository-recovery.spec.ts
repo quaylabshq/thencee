@@ -817,7 +817,7 @@ test("a verified transfer reconnects directly and keeps repository names private
   ).toHaveLength(0);
 });
 
-test("a denied member can request access or switch accounts without losing their folder", async ({
+test("a denied member can still switch accounts and keep their folder selection", async ({
   page,
 }) => {
   const settings = await settingsFixture(page, {
@@ -836,12 +836,12 @@ test("a denied member can request access or switch accounts without losing their
   await dialog.getByRole("button", { name: "Change folder" }).click();
   await dialog.getByText("Still need access?").click();
   await expect(
-    dialog.getByRole("button", { name: "Connect another GitHub account" }),
-  ).toBeVisible();
-  await dialog.getByRole("button", { name: "Request access" }).click();
-  await expect(
-    page.getByRole("textbox", { name: "Reason for repository access" }),
-  ).toBeVisible();
+    dialog.getByRole("button", { name: "Request access", exact: true }),
+  ).toHaveCount(0);
+  await dialog
+    .getByRole("button", { name: "Connect another GitHub account" })
+    .click();
+  await expect(dialog.getByText("ABCD-EFGH", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await open.click();
   await expect(
