@@ -38,7 +38,6 @@ export function RepositoryRecovery({
   storageKey,
   onClose,
   onConnected,
-  onRequestAccess,
   initialPath,
 }: {
   source: RepositorySource;
@@ -48,7 +47,6 @@ export function RepositoryRecovery({
   storageKey?: string;
   onClose: () => void;
   onConnected: () => void;
-  onRequestAccess?: () => void;
   initialPath?: string;
 }) {
   const { call, authorization, identity } = controller;
@@ -332,11 +330,6 @@ export function RepositoryRecovery({
       {checkAccess && !authorization && (
         <details className="repository-help">
           <summary>Still need access?</summary>
-          {onRequestAccess && (
-            <Button size="sm" disabled={busy} onClick={onRequestAccess}>
-              Request access
-            </Button>
-          )}
           <Button
             size="sm"
             disabled={busy}
