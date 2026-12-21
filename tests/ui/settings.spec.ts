@@ -79,6 +79,58 @@ test("all ten destinations and no-project account and Mac settings stay usable",
   );
 });
 
+test("the tool-call preference is in Sync & startup and saves immediately", async ({
+  page,
+}) => {
+  const settings = await settingsFixture(page, {
+    openSettings: false,
+    includeToolCalls: true,
+  });
+  const entry = page.getByRole("button", { name: "Settings", exact: true });
+  const toolCalls = settings.getByRole("switch", {
+    name: "Include tool calls in future cloud session shares",
+    exact: true,
+  });
+  const preferenceCalls = async (action: string) =>
+    (await settingsCalls(page)).filter(
+      (call) =>
+        call.command === "settings_command" && call.args.action === action,
+    );
+
+  await entry.click();
+  await expect(button(settings, "Profile")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await button(settings, "Sync & startup").click();
+  await expect(toolCalls).toBeChecked();
+  await toolCalls.uncheck();
+  await expect(button(settings, "Save changes")).toBeDisabled();
+  expect(
+    (await preferenceCalls("set-cloud-session-preferences")).map(
+      (call) => call.args.input,
+    ),
+  ).toEqual([{ includeToolCalls: false }]);
+
+  await button(settings, "Profile").click();
+  await expect(
+    settings.getByRole("textbox", { name: "Display name" }),
+  ).toBeVisible();
+  await expect(toolCalls).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
+  await entry.click();
+  await button(settings, "Sync & startup").click();
+  await expect
+    .poll(
+      async () => (await preferenceCalls("cloud-session-preferences")).length,
+    )
+    .toBe(2);
+  await expect(toolCalls).toBeEnabled();
+  await expect(toolCalls).not.toBeChecked();
+});
+
 test("reports every committed settings change, including two in the same visit", async ({
   page,
 }) => {
