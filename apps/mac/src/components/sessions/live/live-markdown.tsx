@@ -20,12 +20,14 @@ const components: Components = {
 
 const formattedLimit = 100_000;
 
-// While a reply streams, each word gets its own span so it can fade in once.
-// Code stays untouched so it remains copyable as written.
 function wordSpans() {
   const split = (node: Root | Root["children"][number]) => {
     if (!("children" in node)) return;
-    if (node.type === "element" && (node.tagName === "code" || node.tagName === "pre")) return;
+    if (
+      node.type === "element" &&
+      (node.tagName === "code" || node.tagName === "pre")
+    )
+      return;
     node.children = node.children.flatMap((child): ElementContent[] => {
       if (child.type !== "text") {
         split(child);
@@ -47,8 +49,6 @@ function wordSpans() {
 }
 const streamingPlugins = [wordSpans];
 
-// Releases streamed text a word at a time, faster when it falls behind.
-// Text already on screen when the reply opens is shown at once.
 function usePaced(text: string, streaming: boolean) {
   const [shown, setShown] = useState(text.length);
   const end = Math.min(shown, text.length);
@@ -63,7 +63,8 @@ function usePaced(text: string, streaming: boolean) {
     const timer = setTimeout(() => {
       let next = end;
       for (let i = 0; i < words && next < text.length; i++)
-        next += /^\s*\S+/.exec(text.slice(next))?.[0].length ?? text.length - next;
+        next +=
+          /^\s*\S+/.exec(text.slice(next))?.[0].length ?? text.length - next;
       setShown(next);
     }, 40);
     return () => clearTimeout(timer);

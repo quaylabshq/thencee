@@ -317,14 +317,13 @@
   flex-direction: column;
   overflow: hidden;
 }
-/* Search sits on its own row above a divider; the list scrolls under it. */
 .session-reference-search {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   flex: none;
-  margin: -6px -6px 0;
-  padding: 4px 12px;
+  margin: calc(var(--space-half) * -3) calc(var(--space-half) * -3) 0;
+  padding: var(--space-1) var(--space-3);
   border-bottom: 1px solid var(--border-subtle);
   color: var(--session-quiet);
   cursor: text;
@@ -332,7 +331,7 @@
 .session-pop .session-reference-search input {
   flex: 1;
   min-width: 0;
-  padding: 8px 0;
+  padding: var(--space-2) 0;
   color: var(--text-primary);
   background: transparent;
 }
@@ -344,9 +343,8 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding-top: 4px;
+  padding-top: var(--space-1);
 }
-/* The native bar is hidden; a thin thumb floats over the rows instead. */
 .session-reference-list .session-options {
   scrollbar-width: none;
 }
@@ -356,7 +354,7 @@
 .session-reference-thumb {
   position: absolute;
   top: 0;
-  right: 2px;
+  right: var(--space-half);
   width: 4px;
   border-radius: var(--radius-full);
   background: var(--bg-tint-strong);
@@ -367,7 +365,6 @@
 .session-reference-list:hover .session-reference-thumb {
   opacity: 1;
 }
-/* Focus is quiet: the search field keeps its fill; the caret shows where you type. */
 .session-pop .session-reference-search input:focus {
   outline: none;
 }
@@ -383,12 +380,10 @@
 .session-options svg {
   flex: none;
 }
-/* Suggestion rows read as a list: start at the left edge. */
 .session-options .ui-button {
   justify-content: flex-start;
   text-align: left;
 }
-/* A thin, quiet scrollbar that only shows its thumb. */
 .session-options {
   scrollbar-color: var(--bg-tint-strong) transparent;
 }
@@ -613,7 +608,6 @@
   object-fit: contain;
 }
 
-/* Model menu: a plain model list, then one Effort row that opens its levels beside it. */
 .session-pop[data-menu="model"] {
   overflow: visible;
 }
@@ -627,17 +621,17 @@
   scrollbar-width: none;
 }
 .session-model-list[data-below="true"] {
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to bottom, black calc(100% - 40px), transparent);
 }
 .session-model-list[data-above="true"] {
-  mask-image: linear-gradient(to top, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to top, black calc(100% - 40px), transparent);
 }
 .session-model-list[data-above="true"][data-below="true"] {
   mask-image: linear-gradient(
     to bottom,
     transparent,
-    #000 40px,
-    #000 calc(100% - 40px),
+    black 40px,
+    black calc(100% - 40px),
     transparent
   );
 }
@@ -647,7 +641,7 @@
   gap: inherit;
 }
 .session-effort hr {
-  margin: 2px 9px;
+  margin: var(--space-half) calc(var(--space-half) * 4.5);
   border: 0;
   border-top: 1px solid var(--border-subtle);
 }
@@ -661,21 +655,19 @@
 .session-effort > button[aria-expanded="true"] {
   background: var(--session-highlight);
 }
-/* Bottom-aligned with the Effort row, so it never runs below the menu. */
 .session-effort-menu {
   position: absolute;
-  right: calc(100% + 10px);
-  bottom: -6px;
+  right: calc(100% + calc(var(--space-half) * 5));
+  bottom: calc(var(--space-half) * -3);
   display: grid;
-  gap: 2px;
+  gap: var(--space-half);
   min-width: 168px;
-  padding: 6px;
+  padding: calc(var(--space-half) * 3);
   border: 1px solid var(--border-edge);
   border-radius: var(--radius-list);
   background: var(--bg-panel);
   box-shadow: var(--shadow-workspace);
 }
-/* Bridges the gap so the pointer can cross into the levels. */
 .session-effort-menu::after {
   content: "";
   position: absolute;

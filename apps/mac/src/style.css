@@ -1528,7 +1528,6 @@
 }
 .permission-select-menu {
   --permission-select-surface: var(--surface-secondary);
-  /* Fit the options, never narrower than the field: the project menu's fixed width is for the project picker. */
   width: max-content;
   min-width: var(--radix-select-trigger-width);
   max-width: min(320px, var(--radix-select-content-available-width));
@@ -1544,6 +1543,9 @@ body:has(.modal[data-state="open"]) .permission-select-menu {
 }
 .permission-select-menu .project-menu-item > span + span {
   flex: none;
+}
+.project-menu .project-menu-item.project-menu-danger {
+  color: var(--fg-danger);
 }
 .project-menu .project-menu-item[aria-selected="true"],
 .project-menu .project-menu-item[data-state="checked"] {

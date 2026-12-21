@@ -169,7 +169,6 @@ function Access({
 }: {
   value: Audience;
   onChange: (value: Audience) => void;
-  /** Why this person can't share: sharing stays visible but can't be chosen. */
   locked?: string;
   disabled: boolean;
 }) {
@@ -185,6 +184,7 @@ function Access({
         ref={group}
         className="canvas-new-access"
         role="radiogroup"
+        tabIndex={-1}
         aria-label="Who can see this canvas"
         onKeyDown={(event) => {
           const step =
@@ -208,9 +208,9 @@ function Access({
         }}
       >
         {audiences.map(({ value: option, title, line, Mark }) => (
-          <button
+          <Button
             key={option}
-            type="button"
+            variant="secondary"
             role="radio"
             className="canvas-new-option"
             data-audience={option}
@@ -233,9 +233,13 @@ function Access({
               <span id={`${id}-${option}-line`}>{line}</span>
             </span>
             {value === option && (
-              <CheckIcon className="canvas-new-option-check" size={16} aria-hidden />
+              <CheckIcon
+                className="canvas-new-option-check"
+                size={16}
+                aria-hidden
+              />
             )}
-          </button>
+          </Button>
         ))}
       </div>
       {locked && (
@@ -247,7 +251,6 @@ function Access({
   );
 }
 
-// A project linked by its path alone has no folder id, so start sends none.
 const projectFolder = "project-folder";
 
 function NewCanvas({
@@ -264,7 +267,6 @@ function NewCanvas({
   agents?: Agents;
   onClose: () => void;
   sharing: boolean;
-  /** Why this person can't share, when the team exists but they can't publish. */
   sharingLocked?: string;
   onStart: (input: Record<string, string | boolean>) => void;
   busy: boolean;
@@ -278,7 +280,6 @@ function NewCanvas({
   const [audience, setAudience] = useState<Audience>("team");
   const [picked, pickFolder] = useState<string>();
   const folder = picked ?? folders[0]?.id;
-  // Mode is set in the message box; a new canvas starts with full access.
   const [mode, changeMode] = useState(fullAccess(source));
   const [title, setTitle] = useState("");
   const folderMark = <FolderIcon size={14} aria-hidden="true" />;
@@ -290,7 +291,7 @@ function NewCanvas({
         if (!busy) onClose();
       }}
       closeDisabled={busy}
-      error={startError(error, source)}
+      error={error}
       footer={
         <Button
           type="submit"
@@ -388,8 +389,15 @@ function NewCanvas({
   );
 }
 
-// Setup is marked done per project, so a new project starts with setup again.
 const startedKey = (projectId: string) => `canvas-started:${projectId}`;
+function remember(key: string) {
+  try {
+    localStorage.setItem(key, "1");
+    return true;
+  } catch {
+    return false;
+  }
+}
 function stored(key: string) {
   try {
     return Boolean(localStorage.getItem(key));
@@ -401,16 +409,7 @@ function stored(key: string) {
 function fullAccess(source: Provider): string {
   return source === "claude" ? "Bypass permissions" : "Full access";
 }
-// The agents report sign-in and install problems in their own words.
-function startError(error: string, source: Provider) {
-  if (/sign in to the local agent/i.test(error))
-    return `${sourceName(source)} needs sign-in.`;
-  if (/^(Error: )?Install /i.test(error))
-    return `${sourceName(source)} is not installed.`;
-  return error;
-}
 
-// The list shows one line at a time: a problem first, then loading, then empty.
 function ListStatus({
   lines,
 }: {
@@ -432,7 +431,6 @@ export function LivePage({
   onListShown,
 }: {
   onConnectFolder: () => void;
-  /** The person's choice from the top bar. Unset shows the list when it has rows. */
   listOpen?: boolean;
   onListShown?: (shown: boolean) => void;
   members: ProjectMember[];
@@ -452,18 +450,12 @@ export function LivePage({
     setSelection(target ? { target, initial } : undefined);
     if (target && !started) {
       setStarted((count) => count + 1);
-      try {
-        localStorage.setItem(startedKey(scope.projectId), "1");
-      } catch {
-        // The first-visit screen shows again next time.
-      }
+      remember(startedKey(scope.projectId));
     }
   }
   const connected = Boolean(
     project.path || project.sources?.some((s) => s.path && !s.removedAt),
   );
-  // Setup shows until the first canvas opens, and again whenever the project
-  // has no folder on this Mac, since nothing can start without one.
   const firstVisit = (!started || !connected) && !selected;
   const [closed, setClosed] = useState<string[]>();
   const agents = useAgents(scope);
@@ -491,7 +483,6 @@ export function LivePage({
     scope.projectId,
     scope.projectId,
   );
-  // A consumer can read team canvases but can't publish one.
   const canShare = Boolean(shared.value) && !connection && !isConsumer(project);
   function refresh() {
     local.refresh();
@@ -527,8 +518,7 @@ export function LivePage({
     owner?: string,
     fork?: boolean,
   ) {
-    const sharedBy =
-      group === "Team" ? "Shared by " + (owner || "you") : "";
+    const sharedBy = group === "Team" ? "Shared by " + (owner || "you") : "";
     const detail = [title, sourceName(source), sharedBy, fork && "Fork"]
       .filter(Boolean)
       .join(" · ");
@@ -608,9 +598,7 @@ export function LivePage({
     project.sources?.find(
       (s) => s.path && !s.removedAt && !s.mergedIntoSourceId,
     )?.name ?? (connected ? project.name : undefined);
-  // A first visit shows the list only when it has something to open.
-  const directory =
-    listOpen ?? (!firstVisit || groups.size > 0);
+  const directory = listOpen ?? (!firstVisit || groups.size > 0);
   useEffect(() => onListShown?.(directory), [directory, onListShown]);
   const collapsed = closed ?? (firstVisit ? ["On this Mac"] : []);
   return (
@@ -641,22 +629,21 @@ export function LivePage({
         canCreate={connected}
         busy={busy}
       >
-          <ListStatus
-            lines={[
-              local.error && { alert: true, text: local.error },
-              error && !creating && { alert: true, text: error },
-              shared.error && {
-                text: "Team sharing is unavailable. You can still work locally.",
-              },
-              connection && { text: connection },
-              ((connected &&
-                (!local.value ||
-                  (!groups.size && local.value.refreshPending)) &&
-                !local.error) ||
-                (!shared.value && !shared.error)) && { text: "Loading…" },
-              !groups.size && { text: "No canvases yet." },
-            ]}
-          />
+        <ListStatus
+          lines={[
+            local.error && { alert: true, text: local.error },
+            error && !creating && { alert: true, text: error },
+            shared.error && {
+              text: "Team sharing is unavailable. You can still work locally.",
+            },
+            connection && { text: connection },
+            ((connected &&
+              (!local.value || (!groups.size && local.value.refreshPending)) &&
+              !local.error) ||
+              (!shared.value && !shared.error)) && { text: "Loading…" },
+            !groups.size && { text: "No canvases yet." },
+          ]}
+        />
       </CanvasList>
       {selected ? (
         <Conversation
@@ -694,7 +681,6 @@ export function LivePage({
           {!directory && error && !creating && <p role="alert">{error}</p>}
         </CanvasSetup>
       ) : (
-        // Setup covers a project with no folder, so this only starts a canvas.
         <div className="live-empty">
           <Button variant="primary" onClick={newSession}>
             New Canvas

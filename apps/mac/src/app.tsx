@@ -410,11 +410,9 @@ function WorkspaceApp({
   const [returnFocus, setReturnFocus] = useState("");
   const clearReturnFocus = useCallback(() => setReturnFocus(""), []);
   const [settings, setSettings] = useState<SettingsSection | null>(null);
-  // Canvas keeps the sidebar as icons, so its own list has the room.
   const canvasOpen = tab === "live";
   const sidebarCollapsed = canvasOpen || standardCollapsed;
   const setSidebarCollapsed = setStandardCollapsed;
-  // On Canvas the header's panel button belongs to the canvas list.
   const [canvasList, setCanvasList] = useState<boolean>();
   const [canvasListShown, setCanvasListShown] = useState(true);
   const [connectorRequest, setConnectorRequest] = useState<{
@@ -1519,12 +1517,8 @@ function WorkspaceApp({
           </div>
         </motion.aside>
         <main
-          data-canvas={
-            canvasOpen ? (canvasListShown ? "list" : "") : undefined
-          }
-          data-inbox={
-            (inboxOpen && Boolean(inboxAccount)) || undefined
-          }
+          data-canvas={canvasOpen ? (canvasListShown ? "list" : "") : undefined}
+          data-inbox={(inboxOpen && Boolean(inboxAccount)) || undefined}
         >
           <WorkspaceHeader
             leading={

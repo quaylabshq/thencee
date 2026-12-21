@@ -1,6 +1,6 @@
 import { useState } from "react";
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { CheckIcon, ChevronDownIcon, LockIcon, UsersIcon } from "lucide-react";
+import { LockIcon, UsersIcon } from "lucide-react";
+import { PermissionSelect } from "../../access/permission-select.js";
 import { Button } from "../../ui/button.js";
 import { Modal } from "../../ui/modal.js";
 import { SegmentedControl } from "../../ui/segmented-control.js";
@@ -12,7 +12,6 @@ export type Person = {
   userId: string;
   name: string;
   role: Role;
-  /** The owner can take this person's access away. */
   removable?: boolean;
 };
 export type CanvasChanges = {
@@ -26,8 +25,6 @@ export type CanvasChanges = {
 
 const roleName = { prompt: "Can prompt", view: "Can view" } as const;
 
-/** One window for the canvas's name, who sees it, and what they can do.
- * Nothing changes until Save, which asks first when someone loses access. */
 export function CanvasSettings({
   title: initialTitle,
   owner,
@@ -46,17 +43,13 @@ export function CanvasSettings({
   closeCanvas,
 }: {
   title: string;
-  /** Teammates see the same window, read-only. */
   owner: boolean;
   people: Person[];
   ownerName?: string;
   shared: boolean;
-  /** An empty canvas goes to the team with its first message. */
   pending?: boolean;
   canShare: boolean;
-  /** Why every role is fixed at Can view, e.g. the agent runs elsewhere. */
   locked?: string;
-  /** Project context can be shared from here. */
   catalog: boolean;
   shareDetails: boolean;
   shareCatalog: boolean;
@@ -75,7 +68,6 @@ export function CanvasSettings({
   const [removed, setRemoved] = useState<string[]>([]);
   const [details, setDetails] = useState(initialDetails);
   const [context, setContext] = useState(initialCatalog);
-  // "stop" comes from the Stop sharing button and leaves the form as it was.
   const [confirming, confirm] = useState<"save" | "stop">();
   const [busy, setBusy] = useState(false);
   const [error, show] = useState("");
@@ -165,7 +157,6 @@ export function CanvasSettings({
       : undefined;
   const showPeople = team && people.length > 0;
   const showOptions = owner && team && !locked;
-  // Stop sharing is always reachable; Close waits until the canvas is private.
   const leaving = !owner
     ? undefined
     : shared
@@ -191,9 +182,7 @@ export function CanvasSettings({
             </Button>
             <Button
               variant="primary"
-              disabled={
-                busy || !title.trim() || !changed || !!disabledReason
-              }
+              disabled={busy || !title.trim() || !changed || !!disabledReason}
               onClick={() => (losing ? confirm("save") : void save())}
             >
               Save
@@ -405,54 +394,26 @@ function RoleMenu({
   remove?: () => void;
 }) {
   return (
-    <DropdownMenu.Root modal={false}>
-      <DropdownMenu.Trigger asChild disabled={disabled}>
-        <button
-          type="button"
-          className="canvas-role"
-          aria-label={`${name}: ${roleName[role]}`}
-        >
-          {roleName[role]}
-          <ChevronDownIcon size={12} aria-hidden="true" />
-        </button>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          className="item-menu-content canvas-role-menu"
-          align="end"
-          sideOffset={4}
-          collisionPadding={10}
-        >
-          <DropdownMenu.RadioGroup
-            value={role}
-            onValueChange={(next) => pick(next as Role)}
-          >
-            {(["prompt", "view"] as const).map((value) => (
-              <DropdownMenu.RadioItem
-                key={value}
-                value={value}
-                className="item-menu-action"
-              >
-                <span className="item-menu-label">{roleName[value]}</span>
-                <DropdownMenu.ItemIndicator>
-                  <CheckIcon size={14} aria-hidden="true" />
-                </DropdownMenu.ItemIndicator>
-              </DropdownMenu.RadioItem>
-            ))}
-          </DropdownMenu.RadioGroup>
-          {remove && (
-            <>
-              <DropdownMenu.Separator className="item-menu-separator" />
-              <DropdownMenu.Item
-                className="item-menu-action canvas-role-remove"
-                onSelect={remove}
-              >
-                <span className="item-menu-label">Remove access</span>
-              </DropdownMenu.Item>
-            </>
-          )}
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    <div className="canvas-role">
+      <PermissionSelect<Role | "remove">
+        label={`${name}: ${roleName[role]}`}
+        value={role}
+        disabled={disabled}
+        onChange={(next) => (next === "remove" ? remove?.() : pick(next))}
+        options={[
+          { value: "prompt", label: roleName.prompt },
+          { value: "view", label: roleName.view },
+          ...(remove
+            ? [
+                {
+                  value: "remove" as const,
+                  label: "Remove access",
+                  danger: true,
+                },
+              ]
+            : []),
+        ]}
+      />
+    </div>
   );
 }

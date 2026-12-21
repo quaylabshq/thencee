@@ -14,17 +14,17 @@ import { live, type Provider, type Scope } from "./session.js";
 export const providers: Provider[] = ["codex", "claude"];
 export type Agents = Partial<Record<Provider, boolean>> & { failed?: boolean };
 
-/** Which local agents are installed. Checked on open and when the window regains focus. */
-export function useAgents(scope: Scope) {
-  const key = `${scope.serviceOrigin}\n${scope.accountId}\n${scope.projectId}`;
+export function useAgents({ projectId, accountId, serviceOrigin }: Scope) {
+  const key = `${serviceOrigin}\n${accountId}\n${projectId}`;
   const [found, setFound] = useState<{ key: string; value: Agents }>();
   useEffect(() => {
+    const scope = { projectId, accountId, serviceOrigin };
+    const at = `${serviceOrigin}\n${accountId}\n${projectId}`;
     let active = true;
     function check() {
-      live<Agents>(scope, "agents").then(
-        (value) => active && setFound({ key, value }),
-        () => active && setFound({ key, value: { failed: true } }),
-      );
+      void live<Agents>(scope, "agents")
+        .then((value) => active && setFound({ key: at, value }))
+        .catch(() => active && setFound({ key: at, value: { failed: true } }));
     }
     check();
     window.addEventListener("focus", check);
@@ -32,9 +32,7 @@ export function useAgents(scope: Scope) {
       active = false;
       window.removeEventListener("focus", check);
     };
-    // The scope object is rebuilt on every render. Its key identifies it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [projectId, accountId, serviceOrigin]);
   return found?.key === key ? found.value : undefined;
 }
 
@@ -42,7 +40,6 @@ export function firstAgent(agents?: Agents): Provider {
   return providers.find((provider) => agents?.[provider]) ?? "codex";
 }
 
-/** The setup list names the local apps people install, not just the agent. */
 export function agentName(provider: Provider) {
   return provider === "claude" ? "Claude Code" : sourceName(provider);
 }
@@ -89,7 +86,6 @@ export function CanvasSetup({
 }) {
   const checked = Boolean(agents) && !agents?.failed;
   const anyAgent = providers.some((provider) => agents?.[provider]);
-  // A failed check does not block: starting the canvas reports the real problem.
   const ready = Boolean(folder) && (anyAgent || Boolean(agents?.failed));
   return (
     <div className="canvas-setup">

@@ -7,9 +7,7 @@ export interface WorkspaceHeaderProps {
   title: string;
   collapsed: boolean;
   onToggle: (instant: boolean) => void;
-  /** What the panel button opens and closes. Defaults to the app sidebar. */
   panel?: string;
-  /** A line under the header and no visible title, for pages whose own panel carries the title. */
   divider?: boolean;
   status?: React.ReactNode;
   navigation?: React.ReactNode;
@@ -56,10 +54,14 @@ export function WorkspaceHeader({
             {title}
           </h1>
         )}
-        {divider && <div id="canvas-heading-slot" className="canvas-heading-slot" />}
+        {divider && (
+          <div id="canvas-heading-slot" className="canvas-heading-slot" />
+        )}
       </div>
       <div className="workspace-header-actions" data-tauri-drag-region>
-        {divider && <div id="canvas-actions-slot" className="canvas-actions-slot" />}
+        {divider && (
+          <div id="canvas-actions-slot" className="canvas-actions-slot" />
+        )}
         {navigation}
         {status}
         <WindowControlsAnchor />

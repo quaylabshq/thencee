@@ -136,9 +136,8 @@
   margin-bottom: 8px;
   overflow-wrap: anywhere;
 }
-/* A new canvas: the mark and one quiet question. */
 .live-start {
-  gap: 20px;
+  gap: var(--space-5);
 }
 .live-start-mark {
   width: 40px;
@@ -192,7 +191,6 @@
   margin-top: 4px;
   line-height: var(--body-lg-line-height);
 }
-/* Teammates' prompts sit on the left under their name; yours on the right. */
 .live-message[data-role="user"] {
   display: flex;
   flex-direction: column;
@@ -204,8 +202,8 @@
 .live-author {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 2px;
+  gap: var(--space-2);
+  margin-bottom: var(--space-half);
   color: var(--text-secondary);
   font-size: var(--body-sm-font-size);
 }
@@ -398,7 +396,6 @@
   margin-top: 4px;
 }
 
-/* Where the unread messages start: a quiet line, not a summary box. */
 .live-new {
   display: flex;
   align-items: center;
@@ -507,7 +504,7 @@
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  left: calc(100% + 8px);
+  left: calc(100% + var(--space-2));
   z-index: 2;
   width: max-content;
   max-width: min(280px, 38vw);
@@ -738,11 +735,18 @@
   accent-color: var(--text-primary);
 }
 
-/* The conversation ends above the message box and fades out just before it. */
 .live-transcript:has(+ .live-dock-wrap .session-editor) {
   padding-bottom: var(--space-5);
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--space-8)), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--space-8)), transparent);
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    black calc(100% - var(--space-8)),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    black calc(100% - var(--space-8)),
+    transparent
+  );
 }
 .live-dock-wrap {
   position: relative;
@@ -997,7 +1001,7 @@
   justify-content: flex-start;
   width: 100%;
   height: 32px;
-  padding: 0 var(--space-2-5, 10px);
+  padding: 0 var(--space-2-5, calc(var(--space-half) * 5));
   border-radius: var(--radius-full);
 }
 .live-directory .live-option strong {
@@ -1013,7 +1017,6 @@
   }
 }
 
-/* On Canvas the list runs the full height and the top bar sits over the canvas only. */
 .app > main[data-canvas] {
   container-type: inline-size;
 }
@@ -1021,7 +1024,6 @@
   padding-left: var(--space-4);
 }
 @container (min-width:801px) {
-  /* Follows the list's edge while it slides (set by CanvasList). */
   .app > main[data-canvas] > .workspace-header {
     margin-left: var(--canvas-list-width, 0px);
   }
@@ -1032,7 +1034,6 @@
 .live-list details[open] > summary:not(:hover, :focus-visible) > h3 > svg {
   opacity: 0;
 }
-/* The setup screen carries its own folder step. */
 .app > main[data-canvas]:has(.canvas-setup) .canvas-connect {
   display: none;
 }
@@ -1040,7 +1041,6 @@
   display: none;
 }
 
-/* Canvas: merged header, Notes and Sources panel, inline requests */
 .canvas-frame {
   display: flex;
   flex: 1;
@@ -1070,7 +1070,7 @@
 }
 .canvas-header-button.ui-button {
   position: relative;
-  gap: 6px;
+  gap: calc(var(--space-half) * 3);
   border-radius: var(--radius-full);
   background: var(--bg-tint);
 }
@@ -1084,8 +1084,8 @@
 }
 .canvas-dot {
   position: absolute;
-  top: 3px;
-  right: 3px;
+  top: calc(var(--space-half) * 1.5);
+  right: calc(var(--space-half) * 1.5);
   width: 7px;
   height: 7px;
   border-radius: var(--radius-full);
@@ -1103,15 +1103,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 12px;
+  padding: calc(var(--space-half) * 5) var(--space-3);
 }
 .canvas-panel-head [role="tablist"] {
   display: flex;
-  gap: 4px;
+  gap: var(--space-1);
 }
-.canvas-panel-head [role="tab"] {
+.canvas-panel-head [role="tab"].ui-button {
+  min-height: 0;
   height: 30px;
-  padding: 0 12px;
+  padding: 0 var(--space-3);
   border: 0;
   border-radius: var(--radius-full);
   background: none;
@@ -1137,7 +1138,7 @@
 .canvas-panel-body > .live-inspector-list {
   flex: 1;
   overflow: auto;
-  padding: 0 12px 12px;
+  padding: 0 var(--space-3) var(--space-3);
 }
 .canvas-notes {
   flex: 1;
@@ -1145,17 +1146,17 @@
   overflow: auto;
   overscroll-behavior: contain;
   margin: 0;
-  padding: 0 12px 12px;
+  padding: 0 var(--space-3) var(--space-3);
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-half);
 }
 .canvas-note {
   position: relative;
   display: flex;
-  gap: 10px;
-  padding: 8px;
+  gap: calc(var(--space-half) * 5);
+  padding: var(--space-2);
   border-radius: var(--radius-md);
   user-select: text;
 }
@@ -1183,7 +1184,7 @@
 .canvas-note-author {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: calc(var(--space-half) * 3);
 }
 .canvas-note-author strong {
   font-size: var(--body-sm-font-size);
@@ -1203,19 +1204,19 @@
 .canvas-note-sent {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  margin-top: 4px;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
   font-size: var(--body-xs-font-size);
   color: var(--fg-success);
 }
 .canvas-note-actions {
   position: absolute;
-  top: -12px;
-  right: 8px;
+  top: calc(var(--space-3) * -1);
+  right: var(--space-2);
   display: none;
   align-items: center;
-  gap: 2px;
-  padding: 2px;
+  gap: var(--space-half);
+  padding: var(--space-half);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--bg-panel);
@@ -1228,8 +1229,8 @@
 .canvas-notes-empty {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 24px 12px;
+  gap: var(--space-1);
+  padding: var(--space-6) var(--space-3);
   text-align: center;
   color: var(--text-secondary);
   list-style: none;
@@ -1242,9 +1243,9 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 8px;
-  margin: 12px;
-  padding: 12px;
+  gap: var(--space-2);
+  margin: var(--space-3);
+  padding: var(--space-3);
   border-radius: var(--radius-overlay);
   background: var(--bg-tint);
 }
@@ -1264,51 +1265,51 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(100% + 6px);
+  bottom: calc(100% + calc(var(--space-half) * 3));
   z-index: 3;
   margin: 0;
-  padding: 4px;
+  padding: var(--space-1);
   list-style: none;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--bg-panel);
   box-shadow: var(--shadow-workspace);
 }
-.canvas-mention-menu li {
+.canvas-mention-menu [role="option"] {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   height: 32px;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border-radius: var(--radius-md);
 }
 .canvas-mention-menu .canvas-note-avatar {
   width: 22px;
   height: 22px;
 }
-.canvas-mention-menu li[aria-selected="true"] {
+.canvas-mention-menu [role="option"][aria-selected="true"] {
   background: var(--state-hover);
 }
 .canvas-request {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: calc(var(--space-half) * 5);
   width: calc(100% - 2 * clamp(14px, 5%, 60px));
   max-width: 760px;
-  margin: 0 auto 8px;
-  padding: 14px 16px;
+  margin: 0 auto var(--space-2);
+  padding: calc(var(--space-half) * 7) var(--space-4);
   border-radius: var(--radius-overlay);
   background: var(--bg-tint);
 }
 .canvas-request-title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   font-weight: var(--font-weight-medium);
 }
 .canvas-request pre {
   margin: 0;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   max-height: 160px;
   overflow: auto;
   border-radius: var(--radius-md);
@@ -1322,7 +1323,7 @@
 .canvas-request-foot {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .canvas-request-foot > span {
   flex: 1;
@@ -1333,8 +1334,8 @@
 .canvas-waiting {
   width: 100%;
   max-width: 760px;
-  margin: 0 auto 8px;
-  padding: 0 20px;
+  margin: 0 auto var(--space-2);
+  padding: 0 var(--space-5);
   color: var(--text-secondary);
   font-size: var(--body-sm-font-size);
 }
@@ -1342,24 +1343,23 @@
   color: var(--fg-danger);
 }
 .canvas-notes {
-  padding-top: 14px;
+  padding-top: calc(var(--space-half) * 7);
 }
-/* Canvas settings: name, who sees it, roles and options in one window. */
 .canvas-settings-body {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--space-5);
 }
 .canvas-settings-group {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .canvas-settings-label {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--space-2);
   font-size: var(--body-sm-font-size);
 }
 .canvas-settings-label small,
@@ -1371,16 +1371,16 @@
 }
 .canvas-visibility.segmented-control {
   align-self: flex-start;
-  gap: 6px;
-  padding: 4px;
-  border-radius: 999px;
+  gap: calc(var(--space-half) * 3);
+  padding: var(--space-1);
+  border-radius: var(--radius-full);
   background: var(--bg-tint);
 }
 .canvas-visibility.segmented-control .ui-button {
   --control-height: 32px;
-  gap: 6px;
-  padding: 8px 12px;
-  border-radius: 999px;
+  gap: calc(var(--space-half) * 3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-full);
   font-size: var(--body-xs-font-size);
   font-weight: var(--font-weight-medium);
 }
@@ -1390,22 +1390,22 @@
 .canvas-settings-card {
   display: flex;
   flex-direction: column;
-  padding: 4px 12px;
+  padding: var(--space-1) var(--space-3);
   border: 1px solid var(--border-subtle);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
 }
 .canvas-person,
 .canvas-option {
   display: flex;
   align-items: center;
   min-height: 30px;
-  padding: 10px 0;
+  padding: calc(var(--space-half) * 5) 0;
 }
 .canvas-person {
-  gap: 10px;
+  gap: calc(var(--space-half) * 5);
 }
 .canvas-option {
-  gap: 12px;
+  gap: var(--space-3);
 }
 .canvas-person + .canvas-person,
 .canvas-option + .canvas-option {
@@ -1417,9 +1417,9 @@
   width: 24px;
   height: 24px;
   place-items: center;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--bg-tint-strong);
-  font-size: 11px;
+  font-size: var(--label-xs-font-size);
   font-weight: var(--font-weight-medium);
 }
 .canvas-person-name {
@@ -1431,42 +1431,32 @@
   font-size: var(--body-sm-font-size);
 }
 .canvas-role {
-  display: inline-flex;
   flex: none;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 10px 0 12px;
+}
+.canvas-role .permission-select-trigger {
+  width: auto;
+  min-height: 30px;
+  gap: calc(var(--space-half) * 3);
+  padding: 0 calc(var(--space-half) * 5) 0 var(--space-3);
   border: 1px solid var(--border-subtle);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--label-xs-font-size);
   font-weight: var(--font-weight-medium);
-}
-.canvas-role:hover,
-.canvas-role[data-state="open"] {
-  background: var(--bg-tint);
-  color: var(--text-primary);
 }
 .canvas-role-text {
   flex: none;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--label-xs-font-size);
   font-weight: var(--font-weight-medium);
-}
-.canvas-role-menu {
-  min-width: 170px;
-}
-.canvas-role-remove.item-menu-action {
-  color: var(--fg-danger);
 }
 .canvas-option-text {
   display: flex;
   flex: 1;
   min-width: 0;
   flex-direction: column;
-  gap: 5px;
+  gap: calc(var(--space-half) * 2.5);
   font-size: var(--body-sm-font-size);
   line-height: 17px;
 }
@@ -1477,7 +1467,7 @@
 }
 .canvas-option .canvas-danger.ui-button {
   flex: none;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--bg-tint);
   font-size: var(--body-xs-font-size);
 }
@@ -1507,7 +1497,6 @@
   font-size: var(--body-sm-font-size);
 }
 
-/* Slides like the app sidebar; the list keeps its width while it moves. */
 .live-directory-slot {
   display: flex;
   flex-shrink: 0;
@@ -1519,7 +1508,7 @@
 }
 @container (max-width:800px) {
   .live-directory-slot:not([data-hidden="true"]) {
-    width: 100% !important;
+    min-width: 100%;
   }
   .live-page[data-selected="true"] .live-directory-slot {
     display: none;

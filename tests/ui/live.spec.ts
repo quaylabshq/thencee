@@ -165,10 +165,7 @@ test("a teammate's session names its owner and is sorted ahead of this Mac", asy
 }) => {
   await openLive(page);
   const list = page.locator(".live-list");
-  await expect(list.getByRole("heading")).toHaveText([
-    "Team",
-    "On this Mac",
-  ]);
+  await expect(list.getByRole("heading")).toHaveText(["Team", "On this Mac"]);
   await expect(list.locator("h3 .ui-icon")).toHaveCount(2);
   await expect(list.locator(".live-option")).toHaveCount(2);
   await expect(list.locator(".live-option").first()).toHaveAccessibleName(
@@ -487,7 +484,9 @@ test("an owner reviews history, moves the session, and can veto outside Live", a
     /Shared by you/,
   );
   await page.getByRole("button", { name: "Session menu" }).click();
-  await expect(page.getByRole("menuitem", { name: "End sharing" })).toBeVisible();
+  await expect(
+    page.getByRole("menuitem", { name: "End sharing" }),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
   await openLibrary(page, "Sessions");
   await page.getByRole("button", { name: /Cancel steer/ }).click();
@@ -525,7 +524,9 @@ test("compact, older services keep local sessions private and usable", async ({
   await openLive(page, "disabled");
   await expect(page.getByText(/Team sharing is unavailable/)).toBeVisible();
   await page.getByRole("button", { name: /Review the migration/ }).click();
-  await expect(page.getByRole("button", { name: "Share with team" })).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Share with team" }),
+  ).toBeDisabled();
   await expect(
     page.getByRole("button", { name: "Back to canvases" }),
   ).toBeVisible();
@@ -616,7 +617,9 @@ test("live tools, queue order and attached context stay in the conversation", as
   page,
 }) => {
   await openLive(page);
-  await expect(page.getByRole("button", { name: "New Canvas" }).first()).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "New Canvas" }).first(),
+  ).toBeVisible();
   await page.getByRole("button", { name: /Fix the release checklist/ }).click();
   const group = page.locator(".session-group").last();
   await expect(group.locator("pre")).toBeHidden();
@@ -1060,7 +1063,9 @@ test("a new session prepares live sharing and can stay local before the first pr
   await dialog.getByLabel("Canvas name").fill("Shared project review");
   await dialog.getByRole("button", { name: "Create Canvas" }).click();
   // Sharing lives in Canvas settings, not the header.
-  await expect(page.getByRole("button", { name: "Share", exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Share", exact: true }),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "Canvas settings" }).click();
   const settings = page.getByRole("dialog", { name: "Canvas settings" });
   const who = settings.getByRole("group", { name: "Who can see this" });
@@ -1089,7 +1094,9 @@ test("a new session prepares live sharing and can stay local before the first pr
   await expect(
     settings.getByRole("button", { name: "Mira: Can view" }),
   ).toBeVisible();
-  await expect(settings.getByRole("switch", { name: "Tool previews" })).not.toBeChecked();
+  await expect(
+    settings.getByRole("switch", { name: "Tool previews" }),
+  ).not.toBeChecked();
   await save.click();
   await expect(settings).toBeHidden();
 });
@@ -1224,7 +1231,11 @@ test("a consumer starts private canvases and sees no Share action", async ({
   await expect(dialog).toBeHidden();
   await page.getByRole("button", { name: "Canvas settings" }).click();
   const settings = page.getByRole("dialog", { name: "Canvas settings" });
-  await expect(settings.getByRole("group", { name: "Who can see this" })).toHaveCount(0);
+  await expect(
+    settings.getByRole("group", { name: "Who can see this" }),
+  ).toHaveCount(0);
   await expect(settings).toContainText("Sharing not allowed");
-  await expect(settings.getByRole("button", { name: "Close canvas" })).toBeVisible();
+  await expect(
+    settings.getByRole("button", { name: "Close canvas" }),
+  ).toBeVisible();
 });

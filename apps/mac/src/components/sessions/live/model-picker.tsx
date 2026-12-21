@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import React, { forwardRef, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronRight } from "lucide-react";
 import type { Options } from "./live-controls.js";
 
@@ -17,7 +17,6 @@ type PickerProps = {
   choose: (setting: "model" | "effort", value: string) => Promise<void>;
 };
 
-/** Models as a plain list; effort opens beside it from one row. */
 export function ModelPicker({
   models,
   current,
@@ -28,7 +27,8 @@ export function ModelPicker({
   const [levels, showLevels] = useState(false);
   const efforts = current?.efforts ?? [];
   const list = useRef<HTMLDivElement>(null);
-  // Fades the edge that has more models past it.
+  const effortButton = useRef<HTMLButtonElement>(null);
+  const effortMenu = useRef<HTMLDivElement>(null);
   function edges() {
     const el = list.current;
     if (!el) return;
@@ -43,8 +43,7 @@ export function ModelPicker({
       {models.length ? (
         <div className="session-model-list" ref={list} onScroll={edges}>
           {models.map((model) => (
-            <button
-              type="button"
+            <Row
               key={model.id}
               title={model.id}
               disabled={disabled && model !== current}
@@ -55,7 +54,7 @@ export function ModelPicker({
             >
               <span>{model.name}</span>
               {model === current && <Check size={15} />}
-            </button>
+            </Row>
           ))}
         </div>
       ) : (
@@ -66,22 +65,20 @@ export function ModelPicker({
           className="session-effort"
           onMouseEnter={() => showLevels(true)}
           onMouseLeave={() => showLevels(false)}
-          onKeyDown={(event) => {
-            if (event.key === "ArrowLeft" || event.key === "Escape") {
-              if (!levels) return;
-              event.stopPropagation();
-              showLevels(false);
-            }
-          }}
         >
           <hr />
-          <button
-            type="button"
+          <Row
             aria-haspopup="true"
             aria-expanded={levels}
+            ref={effortButton}
             onClick={() => showLevels(true)}
             onKeyDown={(event) => {
-              if (event.key === "ArrowRight") showLevels(true);
+              if (event.key !== "ArrowRight") return;
+              event.preventDefault();
+              showLevels(true);
+              requestAnimationFrame(() =>
+                effortMenu.current?.querySelector("button")?.focus(),
+              );
             }}
           >
             <span>Effort</span>
@@ -91,19 +88,27 @@ export function ModelPicker({
                 : "Default"}
             </span>
             <ChevronRight size={14} />
-          </button>
+          </Row>
           {levels && (
             <div
+              ref={effortMenu}
               className="session-effort-menu"
               role="group"
               aria-label="Effort"
             >
               {efforts.map((level) => (
-                <button
-                  type="button"
+                <Row
                   key={level}
                   disabled={disabled}
                   aria-pressed={level === effort}
+                  onKeyDown={(event) => {
+                    if (event.key !== "ArrowLeft" && event.key !== "Escape")
+                      return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    showLevels(false);
+                    effortButton.current?.focus();
+                  }}
                   onClick={() => {
                     if (level !== effort) void choose("effort", level);
                     showLevels(false);
@@ -111,7 +116,7 @@ export function ModelPicker({
                 >
                   <span>{effortLabel(level)}</span>
                   {level === effort && <Check size={15} />}
-                </button>
+                </Row>
               ))}
             </div>
           )}
@@ -120,3 +125,10 @@ export function ModelPicker({
     </>
   );
 }
+
+const Row = forwardRef<
+  HTMLButtonElement,
+  React.ButtonHTMLAttributes<HTMLButtonElement>
+>(function Row(props, ref) {
+  return <button type="button" {...props} ref={ref} />;
+});

@@ -89,10 +89,9 @@
   overscroll-behavior-x: contain;
 }
 
-/* Streaming: new words fade in quickly, and a thin bar marks where the
-   agent is writing. Words arrive constantly, so the motion stays short. */
 .live-word {
-  animation: live-word-in 120ms ease-out both;
+  animation: live-word-in calc(var(--duration-fast) * 4 / 3) var(--ease-out)
+    both;
 }
 @keyframes live-word-in {
   from {
@@ -108,7 +107,8 @@
   vertical-align: -0.15em;
   border-radius: var(--radius-full);
   background: currentColor;
-  animation: live-caret 1s ease-in-out infinite;
+  animation: live-caret calc(var(--duration-slow) * 4) var(--ease-in-out)
+    infinite;
 }
 @keyframes live-caret {
   50% {

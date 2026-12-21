@@ -236,7 +236,6 @@
   }
 }
 
-/* New Canvas: Figma "Dialog / New Canvas". */
 .modal.ui-modal.live-dialog.canvas-new {
   width: min(var(--layout-dialog-width), calc(100vw - var(--space-12)));
 }
@@ -276,13 +275,11 @@
   color: var(--text-primary);
   font-size: var(--label-sm-font-size);
 }
-/* Rest at the same tint as the dropdowns; hover and focus keep the field's own states. */
 .canvas-new-form .ui-field .ui-field__control {
   min-height: 36px;
   border-radius: var(--radius-field);
   background: var(--bg-tint);
 }
-/* The Codex mark is drawn in white: flip it on the light selected pill. */
 .canvas-new-agents .ui-button[aria-pressed="true"] img[src$="codex.svg"] {
   filter: invert(1);
 }
@@ -291,7 +288,6 @@
   flex-direction: column;
   gap: var(--space-2);
 }
-/* Same type as the "Canvas name" field label. */
 .canvas-new-label {
   color: var(--text-primary);
   font-size: var(--label-sm-font-size);
@@ -299,7 +295,6 @@
   line-height: var(--label-xs-line-height);
   letter-spacing: var(--label-xs-letter-spacing);
 }
-/* Stacked under "Canvas name", so it takes the same height and corners. */
 .canvas-new-field .permission-select-trigger {
   width: 100%;
   min-height: 36px;
@@ -329,8 +324,13 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-list);
 }
-.canvas-new-option {
+.canvas-new-option.ui-button {
   display: flex;
+  justify-content: flex-start;
+  min-height: 0;
+  border-radius: 0;
+  white-space: normal;
+  transform: none;
   align-items: center;
   gap: var(--space-3);
   width: 100%;

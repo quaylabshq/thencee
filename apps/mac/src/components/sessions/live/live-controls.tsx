@@ -83,7 +83,6 @@ export const ToolRows = memo(function ToolRows({
   const failed = rows.filter((row) => row.status === "failed").length;
   const shell = /shell|bash|command|exec_command/i;
   const steps = rows.length === 1 ? "1 step" : `${rows.length} steps`;
-  // Steps stay open while the agent works, then fold into one line.
   return (
     <details className="session-calls session-group" open={running}>
       <summary>

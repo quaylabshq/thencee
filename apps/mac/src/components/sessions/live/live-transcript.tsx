@@ -41,7 +41,6 @@ export const TranscriptHistory = memo(function TranscriptHistory({
   newFrom,
   ...actions
 }: TurnActions & {
-  /** The first message added since the last visit, marked with a line. */
   newFrom?: number;
   messages: Message[];
   limit: number;
@@ -64,7 +63,6 @@ export const TranscriptHistory = memo(function TranscriptHistory({
             : message.authorId && message.authorId !== ownerId
               ? "Teammate"
               : roomOwnerName.trim() || "Session host");
-    // Your own prompts sit on the right; teammates' on the left, named.
     const mine =
       message.role === "user" &&
       (message.authorId || ownerId) === actions.scope.accountId;
@@ -75,17 +73,17 @@ export const TranscriptHistory = memo(function TranscriptHistory({
             New
           </div>
         )}
-      <TranscriptTurn
-        {...actions}
-        message={message}
-        name={name}
-        mine={mine}
-        ownerId={ownerId}
-        position={position}
-        tools={tools.get(position)}
-        notes={notes.get(position)}
-        archived={archived}
-      />
+        <TranscriptTurn
+          {...actions}
+          message={message}
+          name={name}
+          mine={mine}
+          ownerId={ownerId}
+          position={position}
+          tools={tools.get(position)}
+          notes={notes.get(position)}
+          archived={archived}
+        />
       </Fragment>
     );
   });

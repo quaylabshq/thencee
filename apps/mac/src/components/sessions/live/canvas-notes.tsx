@@ -12,7 +12,6 @@ import { IconButton } from "../../ui/icon-button.js";
 import { ItemMenuButton } from "../../ui/item-menu.js";
 import { memberInitials } from "./sender.js";
 
-/** One canvas-wide note between teammates, stored with the shared canvas. */
 export type CanvasNote = {
   id: string;
   authorId: string;
@@ -35,7 +34,6 @@ function read(key: string): CanvasNote[] {
   }
 }
 
-/** Notes for one canvas, kept in sync across every view of it in this window. */
 export function useCanvasNotes(key: string | undefined) {
   const [notes, setNotes] = useState<CanvasNote[]>(() =>
     key ? read(key) : [],
@@ -44,7 +42,8 @@ export function useCanvasNotes(key: string | undefined) {
     if (!key) return setNotes([]);
     setNotes(read(key));
     const update = (event: Event) => {
-      const other = (event as CustomEvent<string>).detail ?? (event as StorageEvent).key;
+      const other =
+        (event as CustomEvent<string>).detail ?? (event as StorageEvent).key;
       if (other === key) setNotes(read(key));
     };
     window.addEventListener(changed, update);
@@ -55,9 +54,9 @@ export function useCanvasNotes(key: string | undefined) {
     };
   }, [key]);
   const save = useCallback(
-    (next: (old: CanvasNote[]) => CanvasNote[]) => {
+    (change: (old: CanvasNote[]) => CanvasNote[]) => {
       if (!key) return;
-      const value = next(read(key));
+      const value = change(read(key));
       localStorage.setItem(key, JSON.stringify(value));
       window.dispatchEvent(new CustomEvent(changed, { detail: key }));
     },
@@ -66,7 +65,6 @@ export function useCanvasNotes(key: string | undefined) {
   return { notes, save };
 }
 
-/** Whether a note @mentions this person. */
 export function mentions(note: CanvasNote, name: string) {
   const first = name.trim().split(/\s+/)[0];
   if (!first) return false;
@@ -84,7 +82,6 @@ function time(at: number) {
   });
 }
 
-/** Shows @names in medium weight. */
 function NoteText({ text, people }: { text: string; people: Person[] }) {
   const names = people
     .map((p) => p.name.trim().split(/\s+/)[0])
@@ -94,9 +91,10 @@ function NoteText({ text, people }: { text: string; people: Person[] }) {
   const parts = text.split(new RegExp(`(@(?:${names.join("|")})\\b)`, "gi"));
   return (
     <>
-      {parts.map((part, i) =>
-        i % 2 ? <strong key={i}>{part}</strong> : part,
-      )}
+      {parts.map((part, i) => {
+        const at = parts.slice(0, i).join("").length;
+        return i % 2 ? <strong key={`${at}:${part}`}>{part}</strong> : part;
+      })}
     </>
   );
 }
@@ -168,7 +166,8 @@ export function NotesTab({
     if (!mention) return;
     const first = person.name.trim().split(/\s+/)[0];
     const end = mention.start + 1 + mention.query.length;
-    const next = draft.slice(0, mention.start) + "@" + first + " " + draft.slice(end);
+    const next =
+      draft.slice(0, mention.start) + "@" + first + " " + draft.slice(end);
     setDraft(next);
     setMention(undefined);
     caret.current = mention.start + first.length + 2;
@@ -185,7 +184,10 @@ export function NotesTab({
         {!notes.length && (
           <li className="canvas-notes-empty">
             <strong>No notes yet</strong>
-            <p>Leave a note for your team. Anyone who can prompt can send it to the agent.</p>
+            <p>
+              Leave a note for your team. Anyone who can prompt can send it to
+              the agent.
+            </p>
           </li>
         )}
         {notes.map((note) => {
@@ -249,11 +251,16 @@ export function NotesTab({
       </ol>
       <div className="canvas-note-compose">
         {mention && matches.length > 0 && (
-          <ul className="canvas-mention-menu" role="listbox" aria-label="People">
+          <div
+            className="canvas-mention-menu"
+            role="listbox"
+            aria-label="People"
+          >
             {matches.map((person, i) => (
-              <li
+              <div
                 key={person.userId}
                 role="option"
+                tabIndex={-1}
                 aria-selected={i === active}
                 onMouseDown={(event) => {
                   event.preventDefault();
@@ -265,9 +272,9 @@ export function NotesTab({
                   {memberInitials(person.name)}
                 </span>
                 {person.name}
-              </li>
+              </div>
             ))}
-          </ul>
+          </div>
         )}
         <textarea
           ref={field}
@@ -299,13 +306,22 @@ export function NotesTab({
                 return;
               }
             }
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+            if (
+              event.key === "Enter" &&
+              !event.shiftKey &&
+              !event.nativeEvent.isComposing
+            ) {
               event.preventDefault();
               add();
             }
           }}
         />
-        <Button size="sm" variant="primary" disabled={!draft.trim()} onClick={add}>
+        <Button
+          size="sm"
+          variant="primary"
+          disabled={!draft.trim()}
+          onClick={add}
+        >
           Add note
         </Button>
       </div>
@@ -327,19 +343,23 @@ export function CanvasPanel({
   sources: React.ReactNode;
 }) {
   return (
-    <aside className="canvas-panel" aria-label={tab === "notes" ? "Notes" : "Sources"}>
+    <aside
+      className="canvas-panel"
+      aria-label={tab === "notes" ? "Notes" : "Sources"}
+    >
       <div className="canvas-panel-head">
         <div role="tablist" aria-label="Canvas panel">
           {(["notes", "sources"] as const).map((name) => (
-            <button
+            <Button
               key={name}
-              type="button"
+              variant="tertiary"
+              size="sm"
               role="tab"
               aria-selected={tab === name}
               onClick={() => select(name)}
             >
               {name === "notes" ? "Notes" : "Sources"}
-            </button>
+            </Button>
           ))}
         </div>
         <IconButton

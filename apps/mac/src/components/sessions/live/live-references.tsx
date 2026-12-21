@@ -20,7 +20,6 @@ export type LiveCatalog = {
 
 type Reference = Integration & {
   kind: keyof LiveCatalog;
-  // An MCP server row in the insert menu, standing in for all its tools.
   server?: boolean;
   label: string;
   token: string;
@@ -103,7 +102,6 @@ function matches(
   for (const item of entries) {
     if (kind && kind !== "files" && item.kind === "files") break;
     if (kind && kind !== "actions" && item.kind !== kind) continue;
-    // The MCP picker lists servers; typed suggestions list individual tools.
     if (!!item.server !== (kind === "connectors")) continue;
     if (item.search.startsWith(term)) direct.push(item);
     else if (other.length < limit && item.search.includes(term))
@@ -165,7 +163,9 @@ function indexTokens(entries: Reference[]) {
 function lookup(text: string, index: Map<string, Reference[]>) {
   const tokens = [];
   let last = 0;
-  for (const match of text.matchAll(/(?:^|\s)([@$/]\S+|Use MCP (?:tool|server) \S+)/g)) {
+  for (const match of text.matchAll(
+    /(?:^|\s)([@$/]\S+|Use MCP (?:tool|server) \S+)/g,
+  )) {
     const start = match.index + match[0].length - match[1].length;
     if (start < last) continue;
     const first = match[1].split(/\s/, 1)[0];
@@ -319,43 +319,33 @@ export function ReferencePicker({
   const thumb = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => input.current?.focus(), []);
   const files = kind === "files";
-  const name = files
-    ? "project files"
-    : kind === "skills"
-      ? "skills"
-      : "MCPs";
+  const name = files ? "project files" : kind === "skills" ? "skills" : "MCPs";
   const filtered = matches(entries, query, kind, limit + 1);
   const items = filtered.slice(0, limit);
   const suggestions = useSuggestions(files ? [] : items, pick);
-  // The scrollbar floats over the rows, so a row's highlight runs edge to edge.
-  // More rows load as the list nears its end.
   function scrolled() {
     const list = box.current?.querySelector<HTMLElement>(".session-options");
     const bar = thumb.current;
     if (!list || !bar) return;
     const { scrollTop, scrollHeight, clientHeight } = list;
-    if (scrollHeight - scrollTop - clientHeight < 120 && filtered.length > limit)
+    if (
+      scrollHeight - scrollTop - clientHeight < 120 &&
+      filtered.length > limit
+    )
       setLimit(limit + 100);
     const overflow = scrollHeight > clientHeight + 1;
     bar.hidden = !overflow;
     if (!overflow) return;
     const size = Math.max(24, (clientHeight / scrollHeight) * clientHeight);
-    const top = (scrollTop / (scrollHeight - clientHeight)) * (clientHeight - size);
+    const top =
+      (scrollTop / (scrollHeight - clientHeight)) * (clientHeight - size);
     bar.style.height = `${size}px`;
     bar.style.transform = `translateY(${list.offsetTop + top}px)`;
   }
   useLayoutEffect(scrolled);
   return (
     <>
-      <div
-        className="session-reference-search"
-        onMouseDown={(e) => {
-          if (e.target !== input.current) {
-            e.preventDefault();
-            input.current?.focus();
-          }
-        }}
-      >
+      <div className="session-reference-search">
         <Search size={16} aria-hidden />
         <input
           type="search"
@@ -400,7 +390,12 @@ export function ReferencePicker({
         ) : (
           suggestions.listbox
         )}
-        <span ref={thumb} className="session-reference-thumb" hidden aria-hidden />
+        <span
+          ref={thumb}
+          className="session-reference-thumb"
+          hidden
+          aria-hidden
+        />
       </div>
       {!filtered.length && (
         <small role="status">

@@ -14,19 +14,18 @@ export function PermissionSelect<T extends string>({
   icon,
   align = "end",
 }: {
-  /** Which trigger edge the menu lines up with. */
   align?: "start" | "end";
   label: string;
   placeholder?: string;
   icon?: React.ReactNode;
   value: T;
   valueLabel?: string;
-  /** An option's own mark, such as an agent logo, shown before its label in the field and the menu. */
   options: {
     value: T;
     label: string;
     disabled?: boolean;
     mark?: React.ReactNode;
+    danger?: boolean;
   }[];
   disabled?: boolean;
   required?: boolean;
@@ -77,7 +76,7 @@ export function PermissionSelect<T extends string>({
                 key={option.value}
                 value={option.value}
                 disabled={option.disabled}
-                className="project-menu-item"
+                className={`project-menu-item${option.danger ? " project-menu-danger" : ""}`}
                 textValue={option.label}
               >
                 {option.mark ? (

@@ -59,9 +59,7 @@ export function PlanQuestions({
           {header && <span>{header}</span>}
           {question}
         </legend>
-        {multiSelect && !!options.length && (
-          <p>Choose all that apply.</p>
-        )}
+        {multiSelect && !!options.length && <p>Choose all that apply.</p>}
         {options.map(({ label, description }) => (
           <label key={label}>
             <input
@@ -88,9 +86,7 @@ export function PlanQuestions({
         {(allowOther || !options.length) && (
           <TextField
             aria-label={question}
-            placeholder={
-              options.length ? "Other answer" : "Your answer"
-            }
+            placeholder={options.length ? "Other answer" : "Your answer"}
             value={other}
             disabled={busy}
             type={secret ? "password" : "text"}
@@ -132,7 +128,11 @@ export function PlanQuestions({
           <span>
             {questions.length > 1 && `${step + 1} of ${questions.length}`}
           </span>
-          <Button size="sm" disabled={busy} onClick={() => respond({ skip: true })}>
+          <Button
+            size="sm"
+            disabled={busy}
+            onClick={() => respond({ skip: true })}
+          >
             Skip
           </Button>
           {step > 0 && (

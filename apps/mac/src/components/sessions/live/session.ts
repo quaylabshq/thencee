@@ -94,7 +94,6 @@ export type Local = Connection & {
   catalog?: import("./live-controls.js").LiveCatalog;
   catalogRevision?: string;
   pendingShare?: boolean;
-  /** Sharing options: chosen for an empty canvas, or fixed once shared. */
   shareDetails?: boolean;
   shareCatalog?: boolean;
   pendingBlocked?: string[];

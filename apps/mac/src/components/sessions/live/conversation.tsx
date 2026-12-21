@@ -31,13 +31,11 @@ import React, {
   useId,
 } from "react";
 import {
-  ArrowLeftIcon,
   ArrowRightIcon,
   ChevronRightIcon,
   FileTextIcon,
   SettingsIcon,
   TerminalIcon,
-  UsersIcon,
 } from "lucide-react";
 import { Button } from "../../ui/button.js";
 import { Icon } from "../../ui/icon.js";
@@ -69,14 +67,6 @@ type Run = (
   action: string,
   extra?: Record<string, unknown>,
 ) => Promise<boolean>;
-const status = {
-  idle: "Ready",
-  working: "Working",
-  approval: "Waiting for the owner",
-  offline: "Offline",
-  ended: "Ended",
-};
-
 type Member = { userId: string; name: string };
 export function Conversation({
   members,
@@ -154,7 +144,6 @@ export function Conversation({
   useEffect(() => {
     if (updating === accessVersion) changed(undefined);
   }, [updating, accessVersion]);
-  const menuTrigger = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const moveButton = useRef<HTMLButtonElement>(null);
   const focusMove = useRef(false);
@@ -169,7 +158,6 @@ export function Conversation({
   const notesKey = roomId
     ? `canvas-notes:${scope.serviceOrigin}:${scope.accountId}:${scope.projectId}:${roomId}`
     : undefined;
-  // Notes live with the shared canvas; this Mac only remembers which were sent.
   const { notes: sent, save: markSent } = useCanvasNotes(notesKey);
   const people = useMemo(() => {
     const all = new Map<string, { userId: string; name: string }>();
@@ -280,7 +268,6 @@ export function Conversation({
     () => groupByPosition(timeline?.tools),
     [timeline?.tools],
   );
-  // Notes now belong to the whole canvas, in the Notes panel, not to a message.
   const notesByPosition = useMemo(
     () => groupByPosition<NonNullable<Snapshot["notes"]>[number]>(),
     [],
@@ -333,12 +320,15 @@ export function Conversation({
     },
     [write, setIntent],
   );
-  const inspectFiles = useCallback((position: number) => {
-    selectCitation(position);
-    freeze(undefined);
-    setSide("sources");
-    setError("");
-  }, []);
+  const inspectFiles = useCallback(
+    (position: number) => {
+      selectCitation(position);
+      freeze(undefined);
+      setSide("sources");
+      setError("");
+    },
+    [selectCitation],
+  );
   const closePanel = () => {
     show(undefined);
     selectCitation(undefined);
@@ -389,8 +379,7 @@ export function Conversation({
         back();
         return true;
       }
-      if (["share", "end", "move", "cancel-move"].includes(action))
-        refresh();
+      if (["share", "end", "move", "cancel-move"].includes(action)) refresh();
       local.refresh();
       team.refresh();
       return true;
@@ -443,10 +432,13 @@ export function Conversation({
       shareDetails: c.shareDetails,
       shareCatalog: c.shareCatalog,
     };
-    // Each step is its own request, so a failure says what already took effect.
     const steps: [string, string, () => Promise<unknown>][] = [];
     if (c.title !== host.title)
-      steps.push(["rename the canvas", "renamed", () => saveSession(c.title, "")]);
+      steps.push([
+        "rename the canvas",
+        "renamed",
+        () => saveSession(c.title, ""),
+      ]);
     if (roomId && !c.team) {
       steps.push([
         "stop sharing",
@@ -474,9 +466,12 @@ export function Conversation({
         ]);
     } else if (!c.team) {
       if (host.pendingShare)
-        steps.push(["keep it private", "kept private", () => live(scope, "cancel-share", at)]);
+        steps.push([
+          "keep it private",
+          "kept private",
+          () => live(scope, "cancel-share", at),
+        ]);
     } else if (!host.messages.length) {
-      // An empty canvas goes to the team with its first message.
       steps.push([
         "share it",
         "sharing set",
@@ -642,16 +637,6 @@ export function Conversation({
           : undefined;
   const archived = room?.state === "ended";
   const controlled = host && host.control !== "watch";
-  function activity(state: keyof typeof status) {
-    if (waiting) return "Waiting for control";
-    if (moving) return "Moving session";
-    if (state === "idle") {
-      if (host?.control === "watch") return "Watching";
-      if (nativeQueue && host.deliveryPaused) return "Waiting for control";
-      if (host?.pendingDelivery) return "Queued";
-    }
-    return status[state];
-  }
   function readOnlyReason() {
     if (archived)
       return "Sharing has ended. The conversation remains in shared Sessions.";
@@ -664,11 +649,6 @@ export function Conversation({
     return "Watch only";
   }
   const notice = canSend ? null : readOnlyReason();
-  const permissions = Boolean(
-    room &&
-    (room.members?.some((m) => m.canHide) ||
-      (room.control !== "watch" && host?.shareable)),
-  );
   const requestDialog =
     panel !== "approve" ||
     (currentRequest && !currentRequest.questions?.length);
@@ -682,10 +662,13 @@ export function Conversation({
         )
         .map((p) => ({
           userId: p.userId,
-          name: host || p.userId !== scope.accountId ? p.name : `${p.name} (you)`,
-          role: (host
-            ? room.collaborate && !(room.blocked ?? []).includes(p.userId)
-            : p.canPrompt)
+          name:
+            host || p.userId !== scope.accountId ? p.name : `${p.name} (you)`,
+          role: (
+            host
+              ? room.collaborate && !(room.blocked ?? []).includes(p.userId)
+              : p.canPrompt
+          )
             ? "prompt"
             : "view",
           removable: p.canHide,
@@ -735,446 +718,447 @@ export function Conversation({
   );
   return (
     <div className="canvas-frame" data-panel={side ?? undefined}>
-    <section className="live-chat" aria-label={current.title}>
-      {slots ? (
-        <>
-          {createPortal(heading, slots.title)}
-          {createPortal(headerActions, slots.actions)}
-        </>
-      ) : (
-        <header className="live-heading">
-          <div>{heading}</div>
-          {headerActions}
-        </header>
-      )}
-      {(failure || warning || (!panel && error)) && (
-        <p className="live-notice" role="alert">
-          {error || failure || (warning && sourceAccessMessage(warning))}
-        </p>
-      )}
-      <div
-        className="live-transcript"
-        ref={bottom}
-        onScroll={({ currentTarget: t }) => {
-          if (t.clientHeight !== viewportHeight.current) return;
-          follow.current = t.scrollHeight - t.clientHeight - t.scrollTop < 48;
-          markBehind(!follow.current);
-        }}
-      >
-        {messages.length > limit && (
-          <Button
-            size="sm"
-            onClick={() => {
-              const scroll = bottom.current;
-              const offset = scroll && scroll.scrollHeight - scroll.scrollTop;
-              page((n) => n + 80);
-              requestAnimationFrame(() => {
-                if (scroll && offset)
-                  scroll.scrollTop = scroll.scrollHeight - offset;
-              });
-            }}
-          >
-            Show earlier messages
-          </Button>
+      <section className="live-chat" aria-label={current.title}>
+        {slots ? (
+          <>
+            {createPortal(heading, slots.title)}
+            {createPortal(headerActions, slots.actions)}
+          </>
+        ) : (
+          <header className="live-heading">
+            <div>{heading}</div>
+            {headerActions}
+          </header>
         )}
-        {!messages.length && (
-          <div className="live-empty live-start">
-            <ThenceeMark />
-            <h2>What should we work on?</h2>
-          </div>
-        )}
-        <TranscriptHistory
-          messages={messages}
-          limit={limit}
-          tools={toolsByPosition}
-          notes={notesByPosition}
-          scope={scope}
-          roomId={team.value?.room.roomId}
-          canNote={false}
-          addToDraft={canSend && !editing && !busy ? addToDraft : undefined}
-          refresh={team.refresh}
-          inspectFiles={inspectFiles}
-          assistantName={sourceName(current.source)}
-          ownerId={room?.ownerId || scope.accountId}
-          roomOwnerName={room?.ownerName}
-          archived={archived}
-          newFrom={unread > 0 ? lastRead?.cursor : undefined}
-        />
-        <ToolRows
-          rows={toolsByPosition.get(messages.length)}
-          ended={archived}
-        />
-        {visiblePartial && (
-          <Bubble
-            name={sourceName(current.source)}
-            message={{ role: "assistant", text: visiblePartial }}
-          />
-        )}
-      </div>
-      {approval?.questions?.length ? (
-        <PlanQuestions
-          inline
-          key={approval.id}
-          questions={approval.questions}
-          busy={busy}
-          error={error}
-          onClose={() => undefined}
-          respond={(reply) => void run("answer", { id: approval.id, ...reply })}
-        />
-      ) : approval ? (
-        <div
-          className="canvas-request"
-          role="group"
-          aria-label="Permission request"
-        >
-          <div className="canvas-request-title">
-            <Icon icon={TerminalIcon} size="sm" />
-            {sourceName(current.source)} wants your permission
-          </div>
-          {approval.description && <pre>{approval.description}</pre>}
-          <div className="canvas-request-foot">
-            <span>
-              {host?.folder ? "In " + host.folder.split("/").pop() : ""}
-            </span>
-            <Button
-              size="sm"
-              disabled={busy}
-              onClick={() =>
-                void run("approve", {
-                  review: host?.review,
-                  id: approval.id,
-                  allow: false,
-                })
-              }
-            >
-              Deny
-            </Button>
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={busy}
-              onClick={() =>
-                void run("approve", {
-                  review: host?.review,
-                  id: approval.id,
-                  allow: true,
-                })
-              }
-            >
-              Allow once
-            </Button>
-          </div>
-        </div>
-      ) : (
-        canSend &&
-        room?.state === "approval" && (
-          <p className="canvas-waiting" role="status">
-            Waiting for {room.ownerName || "the owner"} to approve
+        {(failure || warning || (!panel && error)) && (
+          <p className="live-notice" role="alert">
+            {error || failure || (warning && sourceAccessMessage(warning))}
           </p>
-        )
-      )}
-      <div className="live-dock-wrap">
-        <div className="session-dock">
-          {(room || direct) && queue.length > 0 && (
-            <div className="session-tray">
-              <ol aria-label="Message queue">
-                {queue.map((c) => {
-                  const mine = c.authorId === scope.accountId;
-                  const pending =
-                    c.status === "queued" ||
-                    c.status === "steering" ||
-                    (direct && c.status === "failed");
-                  const manage =
-                    pending && (mine || room?.ownerId === scope.accountId);
-                  const change = (action: string, other = {}) =>
-                    void run(direct ? "local-" + action : action, {
-                      id: c.id,
-                      revision: c.revision,
-                      ...other,
-                    });
-                  const canSteer =
-                    editing?.id !== c.id &&
-                    manage &&
-                    (direct || (sharing && room?.canPrompt)) &&
-                    !steerReason &&
-                    c.status === "queued";
-                  return (
-                    <QueueLine
-                      key={c.id}
-                      text={c.text}
-                      images={c.images}
-                      steerReason={
-                        !external &&
-                        manage &&
-                        c.status === "queued" &&
-                        (direct || room?.canPrompt)
-                          ? editing?.id === c.id
-                            ? "Save your edit before steering."
-                            : steerReason
-                          : undefined
-                      }
-                      author={c.authorName}
-                      status={c.status === "queued" ? null : c.status}
-                      busy={busy}
-                      steerLabel={steering}
-                      first={pendingCommands[0] === c}
-                      last={pendingCommands[pendingCommands.length - 1] === c}
-                      edit={
-                        mine && pending && !editing
-                          ? () => startEdit(c)
-                          : undefined
-                      }
-                      cancel={manage ? () => change("cancel") : undefined}
-                      move={
-                        editing?.id !== c.id &&
-                        manage &&
-                        c.status === "queued" &&
-                        (direct || room?.canPrompt)
-                          ? (direction) => change("reorder", { direction })
-                          : undefined
-                      }
-                      steer={
-                        canSteer
-                          ? () => change("steer", { turnId: current.turnId })
-                          : undefined
-                      }
-                    >
-                      {mine &&
-                        !direct &&
-                        ["expired", "failed"].includes(c.status) &&
-                        canSend && (
-                          <Button
-                            size="sm"
-                            disabled={
-                              busy || Boolean(text) || images.length > 0
-                            }
-                            onClick={() => {
-                              edit(undefined);
-                              write(c.text);
-                              setImages(c.images ?? []);
-                              setIntent(undefined);
-                            }}
-                          >
-                            Use text as draft
-                          </Button>
-                        )}
-                      {host && c.status === "unknown" && (
-                        <>
-                          <Button
-                            size="sm"
-                            disabled={busy}
-                            onClick={() =>
-                              change("resolve", { status: "sent" })
-                            }
-                          >
-                            Mark sent
-                          </Button>
-                          <Button
-                            size="sm"
-                            disabled={busy}
-                            onClick={() =>
-                              change("resolve", { status: "failed" })
-                            }
-                          >
-                            Mark failed
-                          </Button>
-                        </>
-                      )}
-                    </QueueLine>
-                  );
-                })}
-              </ol>
-            </div>
-          )}
-          {canSend ? (
-            <Composer
-              field={field}
-              text={text}
-              write={(value) => {
-                write(value);
-                setIntent(undefined);
-              }}
-              send={submit}
-              working={
-                !external &&
-                (current.state === "working" || current.state === "approval")
-              }
-              source={current.source}
-              peer={peer}
-              pendingDelivery={host?.pendingDelivery}
-              deliveryBlocked={deliveryBlocked}
-              nativeQueue={
-                nativeQueue
-                  ? {
-                      paused: !!host.deliveryPaused,
-                      cancel: !roomId
-                        ? () => void run("cancel-delivery")
-                        : undefined,
-                    }
-                  : undefined
-              }
-              allowImages={!peer && (direct || !!room?.supportsImages)}
-              images={images}
-              reading={reading}
-              readFiles={readFiles}
-              setImages={setImages}
-              steerReason={steerReason}
-              editLast={latestMine ? () => startEdit(latestMine) : undefined}
-              discard={discardEdit}
-              busy={busy}
-              label="Message"
-              placeholder={
-                editing
-                  ? "Edit queued message"
-                  : "Work with " + sourceName(current.source)
-              }
-              action={
-                editing
-                  ? "Save edit"
-                  : direct
-                    ? !external && (host?.turnId || queue.length)
-                      ? roomId
-                        ? steering
-                        : "Queue"
-                      : "Send"
-                    : room?.state === "idle"
-                      ? "Send"
-                      : "Queue"
-              }
-              stop={
-                controlled && !external && host.turnId
-                  ? () => void run("interrupt")
-                  : undefined
-              }
-              permission={current.permissionMode}
-              timeline={timeline}
-              files={files}
-              contextCatalog={host?.catalog ?? team.value?.catalog}
-              options={
-                controlled && !external
-                  ? (section) =>
-                      live<Options>(scope, "options", {
-                        ...selected,
-                        section,
-                      })
-                  : undefined
-              }
-              configure={
-                controlled && !external && host.state === "idle"
-                  ? (setting, value) =>
-                      run("setting", {
-                        setting,
-                        value,
-                        confirmed: setting === "permission",
-                      })
-                  : undefined
-              }
-              edit={
-                editing && (
-                  <>
-                    Editing queued prompt
-                    <Button
-                      size="sm"
-                      variant="tertiary"
-                      disabled={busy}
-                      onClick={discardEdit}
-                    >
-                      Discard edit
-                    </Button>
-                  </>
-                )
-              }
-              folder={host?.folder?.split("/").pop()}
-            />
-          ) : notice ? (
-            <p className="live-notice" role="status">
-              {notice}
-            </p>
-          ) : null}
-        </div>
-      </div>
-      {host && !controlled && (
-        <Button
-          ref={moveButton}
-          className="live-continue"
-          variant={waiting ? "secondary" : "primary"}
-          disabled={busy || (!waiting && !host.messages.length)}
-          title={
-            !host.messages.length
-              ? "Waiting for the first saved message"
-              : canContinue && host.sourceTurnId
-                ? "Stop this reply if possible. Otherwise, fork while the original keeps running."
-                : undefined
-          }
-          onClick={(event) => {
-            event.currentTarget.focus({ preventScroll: true });
-            focusMove.current = true;
-            if (waiting) void run("cancel-move");
-            else
-              void run("move", {
-                review: host.review,
-                ...(canContinue
-                  ? {
-                      allowContinuation: true,
-                      interruptTurnId: host.sourceTurnId,
-                    }
-                  : {}),
-              });
+        )}
+        <div
+          className="live-transcript"
+          ref={bottom}
+          onScroll={({ currentTarget: t }) => {
+            if (t.clientHeight !== viewportHeight.current) return;
+            follow.current = t.scrollHeight - t.clientHeight - t.scrollTop < 48;
+            markBehind(!follow.current);
           }}
         >
-          {waiting
-            ? "Cancel move"
-            : moving
-              ? "Moving…"
-              : canContinue
-                ? "Continue here"
-                : "Move session"}
-          {!waiting && !moving && <Icon icon={ArrowRightIcon} size="sm" />}
-        </Button>
-      )}
-      {(host || room) && settings && (
-        <CanvasSettings
-          title={(host ?? current).title}
-          owner={!!host}
-          ownerName={room?.ownerName}
-          people={settingsPeople}
-          shared={Boolean(roomId)}
-          pending={Boolean(host?.pendingShare && !roomId)}
-          canShare={canShare}
-          locked={
-            host && !host.shareable
-              ? `Started in ${sourceName(host.source)}. Move it here to let teammates prompt.`
-              : undefined
-          }
-          catalog={Boolean(
-            host && host.control !== "watch" && !usesOriginalControls(host),
+          {messages.length > limit && (
+            <Button
+              size="sm"
+              onClick={() => {
+                const scroll = bottom.current;
+                const offset = scroll && scroll.scrollHeight - scroll.scrollTop;
+                page((n) => n + 80);
+                requestAnimationFrame(() => {
+                  if (scroll && offset)
+                    scroll.scrollTop = scroll.scrollHeight - offset;
+                });
+              }}
+            >
+              Show earlier messages
+            </Button>
           )}
-          shareDetails={Boolean(host?.shareDetails)}
-          shareCatalog={host?.shareCatalog ?? true}
-          disabledReason={
-            waiting ? "Finish or cancel the move before editing." : undefined
-          }
-          close={() => showSettings(false)}
-          apply={applySettings}
-          closeCanvas={!roomId && host ? () => openSetting("close") : undefined}
-        />
-      )}
-      {panel === "approve" && !!currentRequest?.questions?.length && (
-        <PlanQuestions
-          key={currentRequest.id}
-          questions={currentRequest.questions}
-          busy={busy}
-          error={error}
-          onClose={closePanel}
-          respond={(reply) =>
-            void run("answer", { id: currentRequest.id, ...reply })
-          }
-        />
-      )}
-      {preview &&
-        panel &&
-        panel !== "files" &&
-        requestDialog && (
+          {!messages.length && (
+            <div className="live-empty live-start">
+              <ThenceeMark />
+              <h2>What should we work on?</h2>
+            </div>
+          )}
+          <TranscriptHistory
+            messages={messages}
+            limit={limit}
+            tools={toolsByPosition}
+            notes={notesByPosition}
+            scope={scope}
+            roomId={team.value?.room.roomId}
+            canNote={false}
+            addToDraft={canSend && !editing && !busy ? addToDraft : undefined}
+            refresh={team.refresh}
+            inspectFiles={inspectFiles}
+            assistantName={sourceName(current.source)}
+            ownerId={room?.ownerId || scope.accountId}
+            roomOwnerName={room?.ownerName}
+            archived={archived}
+            newFrom={unread > 0 ? lastRead?.cursor : undefined}
+          />
+          <ToolRows
+            rows={toolsByPosition.get(messages.length)}
+            ended={archived}
+          />
+          {visiblePartial && (
+            <Bubble
+              name={sourceName(current.source)}
+              message={{ role: "assistant", text: visiblePartial }}
+            />
+          )}
+        </div>
+        {approval?.questions?.length ? (
+          <PlanQuestions
+            inline
+            key={approval.id}
+            questions={approval.questions}
+            busy={busy}
+            error={error}
+            onClose={() => undefined}
+            respond={(reply) =>
+              void run("answer", { id: approval.id, ...reply })
+            }
+          />
+        ) : approval ? (
+          <div
+            className="canvas-request"
+            role="group"
+            aria-label="Permission request"
+          >
+            <div className="canvas-request-title">
+              <Icon icon={TerminalIcon} size="sm" />
+              {sourceName(current.source)} wants your permission
+            </div>
+            {approval.description && <pre>{approval.description}</pre>}
+            <div className="canvas-request-foot">
+              <span>
+                {host?.folder ? "In " + host.folder.split("/").pop() : ""}
+              </span>
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() =>
+                  void run("approve", {
+                    review: host?.review,
+                    id: approval.id,
+                    allow: false,
+                  })
+                }
+              >
+                Deny
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={busy}
+                onClick={() =>
+                  void run("approve", {
+                    review: host?.review,
+                    id: approval.id,
+                    allow: true,
+                  })
+                }
+              >
+                Allow once
+              </Button>
+            </div>
+          </div>
+        ) : (
+          canSend &&
+          room?.state === "approval" && (
+            <p className="canvas-waiting" role="status">
+              Waiting for {room.ownerName || "the owner"} to approve
+            </p>
+          )
+        )}
+        <div className="live-dock-wrap">
+          <div className="session-dock">
+            {(room || direct) && queue.length > 0 && (
+              <div className="session-tray">
+                <ol aria-label="Message queue">
+                  {queue.map((c) => {
+                    const mine = c.authorId === scope.accountId;
+                    const pending =
+                      c.status === "queued" ||
+                      c.status === "steering" ||
+                      (direct && c.status === "failed");
+                    const manage =
+                      pending && (mine || room?.ownerId === scope.accountId);
+                    const change = (action: string, other = {}) =>
+                      void run(direct ? "local-" + action : action, {
+                        id: c.id,
+                        revision: c.revision,
+                        ...other,
+                      });
+                    const canSteer =
+                      editing?.id !== c.id &&
+                      manage &&
+                      (direct || (sharing && room?.canPrompt)) &&
+                      !steerReason &&
+                      c.status === "queued";
+                    return (
+                      <QueueLine
+                        key={c.id}
+                        text={c.text}
+                        images={c.images}
+                        steerReason={
+                          !external &&
+                          manage &&
+                          c.status === "queued" &&
+                          (direct || room?.canPrompt)
+                            ? editing?.id === c.id
+                              ? "Save your edit before steering."
+                              : steerReason
+                            : undefined
+                        }
+                        author={c.authorName}
+                        status={c.status === "queued" ? null : c.status}
+                        busy={busy}
+                        steerLabel={steering}
+                        first={pendingCommands[0] === c}
+                        last={pendingCommands[pendingCommands.length - 1] === c}
+                        edit={
+                          mine && pending && !editing
+                            ? () => startEdit(c)
+                            : undefined
+                        }
+                        cancel={manage ? () => change("cancel") : undefined}
+                        move={
+                          editing?.id !== c.id &&
+                          manage &&
+                          c.status === "queued" &&
+                          (direct || room?.canPrompt)
+                            ? (direction) => change("reorder", { direction })
+                            : undefined
+                        }
+                        steer={
+                          canSteer
+                            ? () => change("steer", { turnId: current.turnId })
+                            : undefined
+                        }
+                      >
+                        {mine &&
+                          !direct &&
+                          ["expired", "failed"].includes(c.status) &&
+                          canSend && (
+                            <Button
+                              size="sm"
+                              disabled={
+                                busy || Boolean(text) || images.length > 0
+                              }
+                              onClick={() => {
+                                edit(undefined);
+                                write(c.text);
+                                setImages(c.images ?? []);
+                                setIntent(undefined);
+                              }}
+                            >
+                              Use text as draft
+                            </Button>
+                          )}
+                        {host && c.status === "unknown" && (
+                          <>
+                            <Button
+                              size="sm"
+                              disabled={busy}
+                              onClick={() =>
+                                change("resolve", { status: "sent" })
+                              }
+                            >
+                              Mark sent
+                            </Button>
+                            <Button
+                              size="sm"
+                              disabled={busy}
+                              onClick={() =>
+                                change("resolve", { status: "failed" })
+                              }
+                            >
+                              Mark failed
+                            </Button>
+                          </>
+                        )}
+                      </QueueLine>
+                    );
+                  })}
+                </ol>
+              </div>
+            )}
+            {canSend ? (
+              <Composer
+                field={field}
+                text={text}
+                write={(value) => {
+                  write(value);
+                  setIntent(undefined);
+                }}
+                send={submit}
+                working={
+                  !external &&
+                  (current.state === "working" || current.state === "approval")
+                }
+                source={current.source}
+                peer={peer}
+                pendingDelivery={host?.pendingDelivery}
+                deliveryBlocked={deliveryBlocked}
+                nativeQueue={
+                  nativeQueue
+                    ? {
+                        paused: !!host.deliveryPaused,
+                        cancel: !roomId
+                          ? () => void run("cancel-delivery")
+                          : undefined,
+                      }
+                    : undefined
+                }
+                allowImages={!peer && (direct || !!room?.supportsImages)}
+                images={images}
+                reading={reading}
+                readFiles={readFiles}
+                setImages={setImages}
+                steerReason={steerReason}
+                editLast={latestMine ? () => startEdit(latestMine) : undefined}
+                discard={discardEdit}
+                busy={busy}
+                label="Message"
+                placeholder={
+                  editing
+                    ? "Edit queued message"
+                    : "Work with " + sourceName(current.source)
+                }
+                action={
+                  editing
+                    ? "Save edit"
+                    : direct
+                      ? !external && (host?.turnId || queue.length)
+                        ? roomId
+                          ? steering
+                          : "Queue"
+                        : "Send"
+                      : room?.state === "idle"
+                        ? "Send"
+                        : "Queue"
+                }
+                stop={
+                  controlled && !external && host.turnId
+                    ? () => void run("interrupt")
+                    : undefined
+                }
+                permission={current.permissionMode}
+                timeline={timeline}
+                files={files}
+                contextCatalog={host?.catalog ?? team.value?.catalog}
+                options={
+                  controlled && !external
+                    ? (section) =>
+                        live<Options>(scope, "options", {
+                          ...selected,
+                          section,
+                        })
+                    : undefined
+                }
+                configure={
+                  controlled && !external && host.state === "idle"
+                    ? (setting, value) =>
+                        run("setting", {
+                          setting,
+                          value,
+                          confirmed: setting === "permission",
+                        })
+                    : undefined
+                }
+                edit={
+                  editing && (
+                    <>
+                      Editing queued prompt
+                      <Button
+                        size="sm"
+                        variant="tertiary"
+                        disabled={busy}
+                        onClick={discardEdit}
+                      >
+                        Discard edit
+                      </Button>
+                    </>
+                  )
+                }
+                folder={host?.folder?.split("/").pop()}
+              />
+            ) : notice ? (
+              <p className="live-notice" role="status">
+                {notice}
+              </p>
+            ) : null}
+          </div>
+        </div>
+        {host && !controlled && (
+          <Button
+            ref={moveButton}
+            className="live-continue"
+            variant={waiting ? "secondary" : "primary"}
+            disabled={busy || (!waiting && !host.messages.length)}
+            title={
+              !host.messages.length
+                ? "Waiting for the first saved message"
+                : canContinue && host.sourceTurnId
+                  ? "Stop this reply if possible. Otherwise, fork while the original keeps running."
+                  : undefined
+            }
+            onClick={(event) => {
+              event.currentTarget.focus({ preventScroll: true });
+              focusMove.current = true;
+              if (waiting) void run("cancel-move");
+              else
+                void run("move", {
+                  review: host.review,
+                  ...(canContinue
+                    ? {
+                        allowContinuation: true,
+                        interruptTurnId: host.sourceTurnId,
+                      }
+                    : {}),
+                });
+            }}
+          >
+            {waiting
+              ? "Cancel move"
+              : moving
+                ? "Moving…"
+                : canContinue
+                  ? "Continue here"
+                  : "Move session"}
+            {!waiting && !moving && <Icon icon={ArrowRightIcon} size="sm" />}
+          </Button>
+        )}
+        {(host || room) && settings && (
+          <CanvasSettings
+            title={(host ?? current).title}
+            owner={!!host}
+            ownerName={room?.ownerName}
+            people={settingsPeople}
+            shared={Boolean(roomId)}
+            pending={Boolean(host?.pendingShare && !roomId)}
+            canShare={canShare}
+            locked={
+              host && !host.shareable
+                ? `Started in ${sourceName(host.source)}. Move it here to let teammates prompt.`
+                : undefined
+            }
+            catalog={Boolean(
+              host && host.control !== "watch" && !usesOriginalControls(host),
+            )}
+            shareDetails={Boolean(host?.shareDetails)}
+            shareCatalog={host?.shareCatalog ?? true}
+            disabledReason={
+              waiting ? "Finish or cancel the move before editing." : undefined
+            }
+            close={() => showSettings(false)}
+            apply={applySettings}
+            closeCanvas={
+              !roomId && host ? () => openSetting("close") : undefined
+            }
+          />
+        )}
+        {panel === "approve" && !!currentRequest?.questions?.length && (
+          <PlanQuestions
+            key={currentRequest.id}
+            questions={currentRequest.questions}
+            busy={busy}
+            error={error}
+            onClose={closePanel}
+            respond={(reply) =>
+              void run("answer", { id: currentRequest.id, ...reply })
+            }
+          />
+        )}
+        {preview && panel && panel !== "files" && requestDialog && (
           <Modal
             className="live-dialog"
             fullWidthError
@@ -1266,57 +1250,57 @@ export function Conversation({
             </div>
           </Modal>
         )}
-    </section>
-    {side && (
-      <CanvasPanel
-        tab={side}
-        select={setSide}
-        close={() => {
-          setSide(undefined);
-          selectCitation(undefined);
-        }}
-        notes={
-          <NotesTab
-            shared={Boolean(roomId) && !archived && !!team.value?.canNote}
-            notes={notes}
-            people={people}
-            me={me}
-            owner={(room?.ownerId ?? scope.accountId) === scope.accountId}
-            canPrompt={Boolean(canSend) && !deliveryBlocked}
-            busy={busy}
-            write={(text) =>
-              void run("note", {
-                id: createRequestId(),
-                position: messages.length,
-                text,
-              })
-            }
-            send={(note) => void sendNote(note)}
-          />
-        }
-        sources={
-          <SessionSources
-            inline
-            open
-            onOpenChange={() => undefined}
-            onCloseAutoFocus={focusSource}
-            files={files}
-            messages={messages}
-            citation={citation}
-            scope={scope}
-            snapshot={team.value}
-            host={host}
-            refresh={team.refresh}
-            jump={showSource}
-            ask={
-              canSend && !editing && !busy
-                ? (question) => addToDraft(question)
-                : undefined
-            }
-          />
-        }
-      />
-    )}
+      </section>
+      {side && (
+        <CanvasPanel
+          tab={side}
+          select={setSide}
+          close={() => {
+            setSide(undefined);
+            selectCitation(undefined);
+          }}
+          notes={
+            <NotesTab
+              shared={Boolean(roomId) && !archived && !!team.value?.canNote}
+              notes={notes}
+              people={people}
+              me={me}
+              owner={(room?.ownerId ?? scope.accountId) === scope.accountId}
+              canPrompt={Boolean(canSend) && !deliveryBlocked}
+              busy={busy}
+              write={(text) =>
+                void run("note", {
+                  id: createRequestId(),
+                  position: messages.length,
+                  text,
+                })
+              }
+              send={(note) => void sendNote(note)}
+            />
+          }
+          sources={
+            <SessionSources
+              inline
+              open
+              onOpenChange={() => undefined}
+              onCloseAutoFocus={focusSource}
+              files={files}
+              messages={messages}
+              citation={citation}
+              scope={scope}
+              snapshot={team.value}
+              host={host}
+              refresh={team.refresh}
+              jump={showSource}
+              ask={
+                canSend && !editing && !busy
+                  ? (question) => addToDraft(question)
+                  : undefined
+              }
+            />
+          }
+        />
+      )}
     </div>
   );
 }
@@ -1358,10 +1342,6 @@ function Recap({ snapshot, from }: { snapshot?: Snapshot; from: number }) {
   );
 }
 
-/**
- * The Thencee mark, drawn in the current text color. Its outline is thicker
- * than the 156px source so it reads like the 1.5px icons at 40px.
- */
 function ThenceeMark() {
   const mask = useId();
   const path =

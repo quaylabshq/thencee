@@ -4,7 +4,6 @@ export type IconGlyph = React.ComponentType<
   Omit<React.SVGProps<SVGSVGElement>, "ref"> & { size?: number | string }
 >;
 
-/** Brand logos are the one exception to Lucide: it ships none, and a sign-in button needs the real mark. */
 export function GithubMarkIcon({
   size = 24,
   ...props
