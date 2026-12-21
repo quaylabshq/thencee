@@ -1,4 +1,5 @@
 import type { Page } from "../support/test.js";
+import { openSettings } from "./settings.js";
 
 interface Call {
   action: string;
@@ -570,9 +571,5 @@ export async function repositoryConnectionsFixture(
   }, options);
   await page.goto("/");
   if (options.onboarding) return;
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page
-    .getByRole("dialog", { name: "Settings", exact: true })
-    .getByRole("button", { name: "General", exact: true })
-    .click();
+  await openSettings(page, "Folders");
 }

@@ -50,7 +50,7 @@ test("keyboard users can reach a visible close button", async ({ page }) => {
   const settings = await settingsFixture(page);
   const close = settings.getByRole("button", { name: "Close settings" });
   await expect(close).toHaveCSS("opacity", "0");
-  await settings.getByRole("button", { name: "Profile", exact: true }).focus();
+  await settings.getByRole("button", { name: "General", exact: true }).focus();
   await page.keyboard.press("Shift+Tab");
   await expect(close).toBeFocused();
   await expect(close).toHaveCSS("opacity", "1");

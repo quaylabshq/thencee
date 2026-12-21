@@ -51,10 +51,8 @@ for (const [width, height] of [
     const settings = await settingsFixture(page, {
       deviceRows: rows,
       localHardwareFamily: "laptop",
+      section: "Devices",
     });
-    await settings
-      .getByRole("button", { name: "Devices", exact: true })
-      .click();
     const devices = settings.getByRole("listitem");
     await expect(devices).toHaveCount(6);
     for (const [index, family] of families.entries()) {
@@ -113,8 +111,8 @@ test("This Mac uses native family with an older service; misleading remote names
         seen_at: "2026-11-07T09:30:00Z",
       },
     ],
+    section: "Devices",
   });
-  await settings.getByRole("button", { name: "Devices", exact: true }).click();
   const devices = settings.getByRole("listitem");
   await expect(devices.nth(0).locator("img")).toHaveAttribute(
     "src",
@@ -142,8 +140,8 @@ test("new reported metadata updates its own device row while Settings stays open
         hardwareFamily: "generic",
       },
     ],
+    section: "Devices",
   });
-  await settings.getByRole("button", { name: "Devices", exact: true }).click();
   const devices = settings.getByRole("listitem");
   await expect(devices.nth(1).locator("img")).toHaveAttribute(
     "src",
@@ -171,8 +169,8 @@ test("device loading keeps measured artwork geometry and reveals actual rows", a
     noCachedDevices: true,
     deviceRows: rows.slice(0, 2),
     delay: 1600,
+    section: "Devices",
   });
-  await settings.getByRole("button", { name: "Devices", exact: true }).click();
   await expect(settings.locator('[aria-busy="true"]')).toBeVisible();
   await expect(settings.getByRole("listitem")).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("devices-loading.png") });
@@ -199,8 +197,8 @@ test("a missing illustration is an asset failure and never changes the hardware 
         hardwareFamily: "mac-pro",
       },
     ],
+    section: "Devices",
   });
-  await settings.getByRole("button", { name: "Devices", exact: true }).click();
   const image = settings.getByRole("listitem").locator("img");
   await expect(image).toHaveAttribute("src", "/devices/mac-pro.png");
   await expect

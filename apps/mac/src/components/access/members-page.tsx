@@ -78,7 +78,7 @@ export function MembersPage({
             onClick={onBack}
           >
             <ArrowLeftIcon size={16} aria-hidden="true" />
-            Back to Members
+            Back to Team
           </Button>
         </div>
         {error && <p role="alert">{error}</p>}

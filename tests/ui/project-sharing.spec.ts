@@ -1,4 +1,5 @@
 import { setSharingMode } from "./fixtures/sharing-mode.js";
+import { openSettings } from "./fixtures/settings.js";
 import { test, expect, type Page } from "./support/test.js";
 import { AxeBuilder } from "@axe-core/playwright";
 import type { Project, ProjectSharing } from "../../apps/mac/src/types.js";
@@ -523,14 +524,7 @@ for (const browserInvites of [true, false]) {
     page,
   }) => {
     await fixture(page, false, browserInvites);
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
-    const settings = page.getByRole("dialog", {
-      name: "Settings",
-      exact: true,
-    });
-    await settings
-      .getByRole("button", { name: "Members", exact: true })
-      .click();
+    const settings = await openSettings(page, "Team");
     const addMember = settings.getByRole("button", {
       name: "Invite teammate",
       exact: true,

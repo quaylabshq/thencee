@@ -483,18 +483,8 @@ function WorkspaceApp({
     );
   const openProjectSettings = (id: string, section: SettingsSection) => {
     if (section === "folder") projectPickerTrigger.current?.focus();
-    if (settings && settingsNavigation.current) {
-      settingsNavigation.current.requestProjectSection(
-        id,
-        section,
-        (accepted) => {
-          if (!accepted) projectPickerTrigger.current?.focus();
-        },
-      );
-    } else {
-      setSettingsProject(id);
-      setSettings(section);
-    }
+    setSettingsProject(id);
+    setSettings(section);
   };
   const openSettings = useCallback((section: SettingsSection) => {
     if (settingsNavigation.current)
@@ -1497,13 +1487,8 @@ function WorkspaceApp({
                     "general",
                     PencilIcon,
                   ),
-                  settingsAction("members", "Members…", "members", UsersIcon),
-                  settingsAction(
-                    "folders",
-                    "Source folders…",
-                    "folder",
-                    FolderIcon,
-                  ),
+                  settingsAction("members", "Team…", "members", UsersIcon),
+                  settingsAction("folders", "Folders…", "folder", FolderIcon),
                 ];
                 if (target.role === "owner" || target.role === "admin")
                   actions.push(
@@ -1539,15 +1524,10 @@ function WorkspaceApp({
                 return actions;
               }}
               onProjectChange={(id) => {
-                const change = () => {
-                  setProject(id);
-                  setResource("");
-                  setReview(null);
-                  setGovernance(null);
-                };
-                if (settings && settingsNavigation.current)
-                  settingsNavigation.current.requestProject(id, change);
-                else change();
+                setProject(id);
+                setResource("");
+                setReview(null);
+                setGovernance(null);
               }}
             />
           </div>
