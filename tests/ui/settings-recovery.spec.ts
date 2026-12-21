@@ -65,58 +65,50 @@ for (const section of ["General", "Profile"])
     ).toHaveLength(1);
   });
 
-for (const section of ["Profile", "Permissions"])
-  test(`G1: ${section} save failure is visible in the navigation dialog`, async ({
-    page,
-  }) => {
-    const settings = await settingsFixture(page, { policyFailure: "offline" });
-    await button(settings, section).click();
-    if (section === "Profile")
-      await settings
-        .getByRole("textbox", { name: "Display name", exact: true })
-        .fill("");
-    else await choose(settings, "Member default memory access", "No access");
-    await button(settings, "Devices").click();
-    const dialog = page.getByRole("dialog", { name: "Save your changes?" });
-    await button(dialog, "Save").click();
-    await expect(dialog.getByRole("alert")).toContainText(
-      section === "Profile" ? "Enter a name" : "no confirmed result",
-    );
-    await expect(button(dialog, "Stay")).toBeEnabled();
-    await button(dialog, "Stay").click();
-    await expect(
-      settings.getByRole("heading", { name: section, exact: true }),
-    ).toBeVisible();
-  });
+test("G1: Profile save failure is visible in the navigation dialog", async ({
+  page,
+}) => {
+  const settings = await settingsFixture(page);
+  await button(settings, "Profile").click();
+  await settings
+    .getByRole("textbox", { name: "Display name", exact: true })
+    .fill("");
+  await button(settings, "Devices").click();
+  const dialog = page.getByRole("dialog", { name: "Save your changes?" });
+  await button(dialog, "Save").click();
+  await expect(dialog.getByRole("alert")).toContainText("Enter a name");
+  await expect(button(dialog, "Stay")).toBeEnabled();
+  await button(dialog, "Stay").click();
+  await expect(
+    settings.getByRole("heading", { name: "Profile", exact: true }),
+  ).toBeVisible();
+});
 
-for (const section of ["Profile", "Permissions"])
-  test(`G2: ${section} navigation save locks conflicting actions until completion`, async ({
-    page,
-  }) => {
-    const settings = await settingsFixture(page, { saveDelay: 1200 });
-    await button(settings, section).click();
-    if (section === "Profile")
-      await settings
-        .getByRole("textbox", { name: "Display name", exact: true })
-        .fill("Updated name");
-    else await choose(settings, "Member default memory access", "No access");
-    await button(settings, "Devices").click();
-    const dialog = page.getByRole("dialog", { name: "Save your changes?" });
-    await button(dialog, "Save").click();
-    await expect(button(dialog, "Stay")).toBeDisabled();
-    await expect(button(dialog, "Discard")).toBeDisabled();
-    await expect(button(dialog, "Save")).toBeDisabled();
-    await page.keyboard.press("Escape");
-    await expect(dialog).toBeVisible();
-    await expect(
-      settings.getByRole("heading", { name: "Devices", exact: true }),
-    ).toBeVisible();
-    const action =
-      section === "Profile" ? "save-settings-profile" : "save-role-policy";
-    expect(
-      (await settingsCalls(page)).filter((call) => call.args.action === action),
-    ).toHaveLength(1);
-  });
+test("G2: Profile navigation save locks conflicting actions until completion", async ({
+  page,
+}) => {
+  const settings = await settingsFixture(page, { saveDelay: 1200 });
+  await button(settings, "Profile").click();
+  await settings
+    .getByRole("textbox", { name: "Display name", exact: true })
+    .fill("Updated name");
+  await button(settings, "Devices").click();
+  const dialog = page.getByRole("dialog", { name: "Save your changes?" });
+  await button(dialog, "Save").click();
+  await expect(button(dialog, "Stay")).toBeDisabled();
+  await expect(button(dialog, "Discard")).toBeDisabled();
+  await expect(button(dialog, "Save")).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await expect(
+    settings.getByRole("heading", { name: "Devices", exact: true }),
+  ).toBeVisible();
+  expect(
+    (await settingsCalls(page)).filter(
+      (call) => call.args.action === "save-settings-profile",
+    ),
+  ).toHaveLength(1);
+});
 
 test("G3: an empty member list can refresh in place", async ({ page }) => {
   const settings = await settingsFixture(page);
@@ -286,48 +278,6 @@ for (const code of [403, 409])
     ).toHaveLength(1);
   });
 
-test("G8: failed conflict lookup retries without resubmitting the stale policy", async ({
-  page,
-}) => {
-  const settings = await settingsFixture(page, { policyFailure: "conflict" });
-  await button(settings, "Permissions").click();
-  await choose(settings, "Member default memory access", "No access");
-  await page.evaluate(() => {
-    const w = window as any,
-      original = w.__TAURI_INTERNALS__.invoke;
-    w.settingsControls.failLatest = true;
-    w.__TAURI_INTERNALS__.invoke = async (command: string, args: any) => {
-      if (
-        command === "governance_command" &&
-        args.action === "role-policy" &&
-        w.settingsControls.failLatest
-      )
-        throw new Error("Offline");
-      return original(command, args);
-    };
-  });
-  await button(settings, "Save changes").click();
-  await expect(settings.getByRole("alert")).toContainText(
-    "Couldn’t load the latest permissions",
-  );
-  await expect(button(settings, "Save changes")).toBeDisabled();
-  await page.evaluate(() => {
-    (window as any).settingsControls.failLatest = false;
-  });
-  await button(settings, "Retry loading latest").click();
-  const review = page.getByRole("dialog", {
-    name: "Review latest permissions",
-  });
-  await button(review, "Use reviewed values").click();
-  expect(
-    (await settingsCalls(page)).filter(
-      (call) => call.args.action === "save-role-policy",
-    ),
-  ).toHaveLength(1);
-  await button(settings, "Save changes").click();
-  await expect(settings.getByText("Permissions saved.")).toBeVisible();
-});
-
 test("C1: native quit and reload guard drafts and honor Stay or Discard", async ({
   page,
 }) => {
@@ -414,27 +364,6 @@ test("closing to the menu bar discards Settings and protects edits after reopeni
         .map((call) => call.args.quit),
     )
     .toEqual([false, true]);
-});
-
-test("C2: uncertain save offers Leave and check later and keeps its operation", async ({
-  page,
-}) => {
-  const settings = await settingsFixture(page, { policyFailure: "offline" });
-  await button(settings, "Permissions").click();
-  await choose(settings, "Member default memory access", "No access");
-  await button(settings, "Save changes").click();
-  await expect(button(settings, "Retry save")).toBeVisible();
-  await button(settings, "Devices").click();
-  const dialog = page.getByRole("dialog", { name: "Save your changes?" });
-  await expect(button(dialog, "Discard")).toHaveCount(0);
-  await button(dialog, "Leave and check later").click();
-  await button(settings, "Permissions").click();
-  await expect(button(settings, "Check save")).toBeVisible();
-  expect(
-    (await settingsCalls(page)).filter(
-      (call) => call.args.action === "save-role-policy",
-    ),
-  ).toHaveLength(1);
 });
 
 test("C3: removed project keeps a copyable draft without switching its Settings editor", async ({

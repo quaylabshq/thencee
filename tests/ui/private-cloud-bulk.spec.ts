@@ -174,8 +174,11 @@ test("only the Owner can change Only me saving, and older services do not offer 
   const older = await settingsFixture(page);
   await older.getByRole("button", { name: "Permissions", exact: true }).click();
   await expect(
-    older.getByRole("region", { name: "Member permissions" }),
+    older.getByText(/Current permissions still apply/),
   ).toBeVisible();
+  await expect(
+    older.getByRole("region", { name: "Member permissions" }),
+  ).toHaveCount(0);
   await expect(allow).toHaveCount(0);
 });
 

@@ -197,11 +197,6 @@
       "count": 1
     }
   },
-  "apps/mac/src/components/settings/settings-permissions.tsx": {
-    "jsx-a11y/no-noninteractive-tabindex": {
-      "count": 2
-    }
-  },
   "apps/mac/src/components/settings/settings-profile.tsx": {
     "jsx-a11y/img-redundant-alt": {
       "count": 1
