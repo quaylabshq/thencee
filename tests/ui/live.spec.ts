@@ -419,27 +419,13 @@ for (const mode of ["paused", "private-active"] as const) {
   });
 }
 
-test("the session menu can explicitly start a separate conversation", async ({
-  page,
-}) => {
+test("a canvas can't be forked from its settings", async ({ page }) => {
   await openLive(page, "owner");
   await page.getByRole("button", { name: /Review the migration/ }).click();
-  const menu = page.getByRole("button", { name: "Session menu" });
-  await menu.click();
-  await page.getByRole("menuitem", { name: "Fork session" }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("New replies stay separate.");
-  await page.keyboard.press("Escape");
-  await expect(
-    page.getByRole("button", { name: "Move session", exact: true }),
-  ).toBeVisible();
-  await menu.click();
-  await page.getByRole("menuitem", { name: "Fork session" }).click();
-  await dialog.getByRole("button", { name: "Fork session" }).click();
-  await expect(page.locator(".live-byline")).toContainText("Fork");
-  await expect(
-    page.getByRole("button", { name: "Move session", exact: true }),
-  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Canvas settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Canvas settings" });
+  await expect(settings.getByLabel("Name")).toBeVisible();
+  await expect(settings.getByText(/Fork/)).toHaveCount(0);
 });
 
 test("a text connection keeps reviews and unsupported controls in the original app", async ({

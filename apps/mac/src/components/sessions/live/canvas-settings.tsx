@@ -15,7 +15,6 @@ export function CanvasSettings({
   share,
   keepPrivate,
   manageAccess,
-  fork,
   end,
   closeCanvas,
   disabledReason,
@@ -29,7 +28,6 @@ export function CanvasSettings({
   share?: () => void;
   keepPrivate?: () => void;
   manageAccess?: () => void;
-  fork?: () => void;
   end?: () => void;
   closeCanvas?: () => void;
   disabledReason?: string;
@@ -99,14 +97,6 @@ export function CanvasSettings({
                   {shared ? "Manage access" : pending ? "Keep private" : "Share"}
                 </Button>
               )}
-            </div>
-          )}
-          {fork && (
-            <div className="canvas-setting-row">
-              <strong>Fork canvas</strong>
-              <Button size="sm" disabled={busy} onClick={fork}>
-                Fork
-              </Button>
             </div>
           )}
           {end && (

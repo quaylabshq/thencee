@@ -204,9 +204,7 @@ You can change settings, review requests and send messages in Live. After
 **Stop** in Live, send the next message here.
 
 For agents with a text inbox, choose **Move session** to send messages to
-the original window. Review requests and change settings there. To start a
-separate conversation explicitly, choose **Fork session** from the session
-menu before moving.
+the original window. Review requests and change settings there.
 
 ## Sync
 

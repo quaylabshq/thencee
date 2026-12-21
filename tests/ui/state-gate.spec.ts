@@ -401,7 +401,6 @@ const states: Record<string, State> = {
       return page.getByRole("alert").filter({ hasText: "Couldn’t move" });
     },
   },
-  "live: fork": liveDialog("Fork session", "owner", true),
   "live: share": liveDialog("Share with team"),
   "live: access": liveDialog("Access", "shared", true),
   "live: end": liveDialog("End sharing", "shared", true),

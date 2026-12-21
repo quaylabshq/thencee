@@ -8,7 +8,6 @@ import {
   type CanvasNote,
 } from "./canvas-notes.js";
 import { createPortal } from "react-dom";
-import { LiveMarkdown } from "./live-markdown.js";
 import { SessionAccess } from "./live-sharing.js";
 import { SessionSources, useFileReferences } from "./session-sources.js";
 import {
@@ -36,7 +35,6 @@ import {
   SettingsIcon,
   TerminalIcon,
   UsersIcon,
-  FolderIcon,
 } from "lucide-react";
 import { Button } from "../../ui/button.js";
 import { Icon } from "../../ui/icon.js";
@@ -63,8 +61,7 @@ import {
 
 const noMessages: Message[] = [];
 const readPositions = new Map<string, number>();
-type Panel =
-  "fork" | "share" | "access" | "files" | "end" | "close" | "approve";
+type Panel = "share" | "access" | "files" | "end" | "close" | "approve";
 type Run = (
   action: string,
   extra?: Record<string, unknown>,
@@ -371,13 +368,13 @@ export function Conversation({
         roomId,
         ...extra,
       });
-      if (action === "move" || action === "fork") local.replace(result);
+      if (action === "move") local.replace(result);
       closePanel();
       if (action === "close") {
         back();
         return true;
       }
-      if (["share", "end", "move", "fork", "cancel-move"].includes(action))
+      if (["share", "end", "move", "cancel-move"].includes(action))
         refresh();
       local.refresh();
       team.refresh();
@@ -579,10 +576,7 @@ export function Conversation({
   const requestDialog =
     panel !== "approve" ||
     (currentRequest && !currentRequest.questions?.length);
-  const canFork = Boolean(
-    host && !controlled && host.running && !waiting && host.messages.length,
-  );
-  function openSetting(action: "end" | "close" | "fork" | "share" | "access") {
+  function openSetting(action: "end" | "close" | "share" | "access") {
     showSettings(false);
     inspect(action);
   }
@@ -1047,7 +1041,6 @@ export function Conversation({
               ? () => openSetting("access")
               : undefined
           }
-          fork={canFork ? () => openSetting("fork") : undefined}
           end={roomId ? () => openSetting("end") : undefined}
           closeCanvas={!roomId ? () => openSetting("close") : undefined}
         />
@@ -1105,7 +1098,6 @@ export function Conversation({
             fullWidthError
             title={
               {
-                fork: "Fork this session?",
                 close: "Close local session?",
                 end: "End sharing?",
                 approve: "Review tool request",
@@ -1115,13 +1107,6 @@ export function Conversation({
               if (!busy) closePanel();
             }}
             closeDisabled={busy}
-            onCloseAutoFocus={(event) => {
-              if (panel !== "fork") return;
-              const next = field.current;
-              if (!next) return;
-              event.preventDefault();
-              next.focus({ preventScroll: true });
-            }}
             error={error}
             footer={
               <>
@@ -1155,7 +1140,6 @@ export function Conversation({
                 >
                   {
                     {
-                      fork: busy ? "Forking…" : "Fork session",
                       close: "Close session",
                       end: "End sharing",
                       approve: "Allow once",
@@ -1169,42 +1153,6 @@ export function Conversation({
               {panel !== "approve" && <strong>{preview.title}</strong>}
               {panel === "approve" && (
                 <pre>{preview.approval?.description}</pre>
-              )}
-              {panel === "fork" && (
-                <>
-                  <p>
-                    Start a separate conversation from the latest saved
-                    messages. New replies stay separate. Both sessions can edit
-                    the same files.
-                  </p>
-                  {preview.roomId && (
-                    <p>Your team stays in this canvas.</p>
-                  )}
-                  {preview.folder && (
-                    <div className="live-setting">
-                      Folder
-                      <span className="live-folder" title={preview.folder}>
-                        <FolderIcon size={15} />
-                        <span>
-                          {preview.folder.split("/").pop() || preview.folder}
-                        </span>
-                      </span>
-                    </div>
-                  )}
-                  <details className="live-disclosure">
-                    <summary>
-                      Latest saved message
-                      <ChevronRightIcon size={15} />
-                    </summary>
-                    <div className="live-review">
-                      <LiveMarkdown
-                        text={
-                          host?.messages[host.messages.length - 1]?.text ?? ""
-                        }
-                      />
-                    </div>
-                  </details>
-                </>
               )}
               {panel === "end" && (
                 <>
