@@ -10,15 +10,6 @@ export function localOnlyReason(
     return "unsupported";
 }
 
-export function syncIssueRecovery(error: string): string | undefined {
-  switch (localOnlyReason(error)) {
-    case "linkedFile":
-      return "The skill stays on this Mac. Replace the link with a regular file you intend to share, then scan again.";
-    case "tooLarge":
-      return "This session stays on this Mac. Start a new session for future work that you want to sync.";
-  }
-}
-
 export function isFolderError(error: string): boolean {
   return /folder (changed|unavailable)|mount is missing/i.test(error);
 }

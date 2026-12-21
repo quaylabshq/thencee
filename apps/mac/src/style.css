@@ -1093,11 +1093,6 @@
   .service-connection .service-help {
     @apply m-0 text-body-xs text-secondary;
   }
-  .auth .auth-status {
-    @apply m-0 bg-tint p-3 text-body-sm text-secondary;
-    border-radius: var(--radius-surface);
-    overflow-wrap: anywhere;
-  }
   .auth {
     @apply my-auto flex w-full max-w-[440px] shrink-0 flex-col gap-4 border border-edge bg-panel p-6;
     border-radius: var(--radius-overlay);
