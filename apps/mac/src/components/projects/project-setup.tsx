@@ -126,7 +126,9 @@ export function ProjectSetupDialog({
       closeDisabled={!dismiss || cancelling}
       error={
         folderError
-          ? `Project created. Couldn’t connect folders. ${folderError}`
+          ? /still running/i.test(folderError)
+            ? "Sync is busy. Try again soon."
+            : `Couldn’t connect folders. ${folderError}`
           : problem
             ? creating
               ? problem

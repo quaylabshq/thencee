@@ -284,7 +284,7 @@ test("folder failure preserves both selections and retries only attachment", asy
   await release(page, "created");
   await expect(dialog).toHaveAccessibleName("Connect project folders");
   await expect(dialog.getByRole("alert")).toContainText(
-    "Project created. Couldn’t connect folders.",
+    "Sync is busy. Try again soon.",
   );
   await expect(dialog.getByRole("checkbox", { name: /desktop/ })).toBeChecked();
   await expect(dialog.getByRole("checkbox", { name: /backend/ })).toBeChecked();
