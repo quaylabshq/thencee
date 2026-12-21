@@ -238,7 +238,7 @@ pub(super) fn open(
     c.session.permission_mode = label.into();
     c.session.account_mode = account_mode(account);
     if c.session.account_mode == "Unknown" && account["tokenSource"] == "none" {
-        return Err("Sign in to the local agent before starting a session.".into());
+        return Err("Sign in to Claude before starting a canvas.".into());
     }
     c.session.policy = json!(current);
     c.session.auth = account["apiKeySource"].as_str().unwrap_or("none").into();

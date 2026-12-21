@@ -242,7 +242,7 @@ fn initialize(session: Session, pipe: Pipe, home: &Path) -> Result<Connection> {
 fn read_account(c: &mut Connection) -> Result<Value> {
     let account = rpc(c, "account/read", json!({"refreshToken":false}))?;
     if account["requiresOpenaiAuth"] == true && account["account"].is_null() {
-        return Err("Sign in to the local agent before starting a session.".into());
+        return Err("Sign in to Codex before starting a canvas.".into());
     }
     Ok(account)
 }

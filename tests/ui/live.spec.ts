@@ -1089,10 +1089,10 @@ test("a new session prepares live sharing and can stay local before the first pr
   await expect(settings).not.toContainText("Goes live");
   // Each person gets one role; writers start at Can prompt.
   await who.getByRole("button", { name: "Team" }).click();
-  await settings.getByRole("button", { name: "Mira: Can prompt" }).click();
-  await page.getByRole("menuitemradio", { name: "Can view" }).click();
+  await settings.getByRole("combobox", { name: "Mira: Can prompt" }).click();
+  await page.getByRole("option", { name: "Can view" }).click();
   await expect(
-    settings.getByRole("button", { name: "Mira: Can view" }),
+    settings.getByRole("combobox", { name: "Mira: Can view" }),
   ).toBeVisible();
   await expect(
     settings.getByRole("switch", { name: "Tool previews" }),
@@ -1180,7 +1180,7 @@ test("the new canvas dialog names the agent that needs sign-in", async ({
     const invoke = win.__TAURI_INTERNALS__.invoke;
     win.__TAURI_INTERNALS__.invoke = async (command, args) => {
       if (command === "live_command" && args?.action === "start")
-        throw "Sign in to the local agent before starting a session.";
+        throw "Sign in to Codex before starting a canvas.";
       return invoke(command, args);
     };
   });
@@ -1188,7 +1188,9 @@ test("the new canvas dialog names the agent that needs sign-in", async ({
   const dialog = page.getByRole("dialog", { name: "New Canvas" });
   await dialog.getByLabel("Canvas name").fill("Fix sync retry on wake");
   await dialog.getByRole("button", { name: "Create Canvas" }).click();
-  await expect(dialog.getByRole("alert")).toHaveText("Codex needs sign-in.");
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "Sign in to Codex before starting a canvas.",
+  );
   await expect(dialog.getByLabel("Canvas name")).toHaveValue(
     "Fix sync retry on wake",
   );
