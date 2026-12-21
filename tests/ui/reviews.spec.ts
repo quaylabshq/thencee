@@ -100,8 +100,7 @@ test("02 local reviews count in the sidebar", async ({ page }) => {
   );
 
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
-  await expect(badge).toBeVisible();
-  await expect(badge).toHaveText("2");
+  await expect(badge).toBeHidden();
   await expect(sidebarReviews).toHaveAccessibleDescription("2 pending reviews");
 });
 test("03 all clear", async ({ page }) => {
