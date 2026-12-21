@@ -291,24 +291,21 @@
   flex-direction: column;
   gap: var(--space-2);
 }
-.canvas-new-field .permission-select-trigger,
-.canvas-new-folder {
+/* Same type as the "Canvas name" field label. */
+.canvas-new-label {
+  color: var(--text-primary);
+  font-size: var(--label-sm-font-size);
+  font-weight: var(--label-xs-font-weight);
+  line-height: var(--label-xs-line-height);
+  letter-spacing: var(--label-xs-letter-spacing);
+}
+/* Stacked under "Canvas name", so it takes the same height and corners. */
+.canvas-new-field .permission-select-trigger {
   width: 100%;
-  min-height: 32px;
+  min-height: 36px;
   padding: 0 var(--space-3);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-field);
   background: var(--bg-tint);
-}
-.canvas-new-folder {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--text-secondary);
-}
-.canvas-new-folder > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .canvas-new-field .permission-select-value {
   min-width: 0;
@@ -318,28 +315,89 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.canvas-new-field .permission-select-value > svg,
-.canvas-new-audience .permission-select-value > svg {
+.canvas-new-field .permission-select-value > svg {
   flex: none;
-  color: var(--text-secondary);
-}
-.live-dialog.canvas-new .ui-modal-footer {
-  justify-content: space-between;
-  padding: var(--space-4);
-}
-.live-dialog.canvas-new .ui-modal-footer > .ui-button:only-child {
-  margin-left: auto;
-}
-.canvas-new-audience .permission-select-trigger {
-  width: auto;
-  min-height: 36px;
-  gap: var(--space-3);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-full);
-  background: transparent;
   color: var(--text-secondary);
 }
 .canvas-new-field[data-field="folder"] .permission-select-trigger {
   color: var(--text-secondary);
+}
+.canvas-new-access {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-list);
+}
+.canvas-new-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  transition: background-color var(--duration-base) var(--ease-out);
+}
+.canvas-new-option + .canvas-new-option {
+  border-top: 1px solid var(--border-subtle);
+}
+.canvas-new-option:hover:not(:disabled, [aria-checked="true"]) {
+  background: var(--state-hover);
+}
+.canvas-new-option[aria-checked="true"] {
+  background: var(--bg-tint);
+}
+.canvas-new-option:focus-visible {
+  outline: var(--focus-width) solid var(--border-focus);
+  outline-offset: -2px;
+}
+.canvas-new-option:disabled {
+  opacity: var(--opacity-disabled);
+}
+.canvas-new-option-check {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-primary);
+}
+.canvas-new-option-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-full);
+  background: var(--bg-tint);
+  color: var(--text-secondary);
+}
+.canvas-new-option[aria-checked="true"] .canvas-new-option-mark {
+  background: var(--bg-tint-strong);
+  color: var(--text-primary);
+}
+.canvas-new-option-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--body-xs-font-size);
+  line-height: var(--body-xs-line-height);
+}
+.canvas-new-option-title {
+  color: var(--text-primary);
+  font-size: var(--label-sm-font-size);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--label-sm-line-height);
+}
+.canvas-new-note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--body-xs-font-size);
+  line-height: var(--body-xs-line-height);
+}
+.live-dialog.canvas-new .ui-modal-footer {
+  padding: var(--space-4);
 }

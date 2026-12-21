@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import {
   UsersIcon,
   LaptopIcon,
   FolderIcon,
   LockIcon,
+  CheckIcon,
 } from "lucide-react";
 import type { Project, ProjectMember } from "../../../types.js";
 import { Button } from "../../ui/button.js";
@@ -144,6 +145,111 @@ export function LiveAlerts({ account }: { account: Account }) {
   );
 }
 
+type Audience = "team" | "private";
+const audiences = [
+  {
+    value: "private",
+    title: "Only me",
+    line: "Only you can see this canvas.",
+    Mark: LockIcon,
+  },
+  {
+    value: "team",
+    title: "Share with team",
+    line: "Your project team can follow it. Writers can prompt.",
+    Mark: UsersIcon,
+  },
+] as const;
+
+function Access({
+  value,
+  onChange,
+  locked,
+  disabled,
+}: {
+  value: Audience;
+  onChange: (value: Audience) => void;
+  /** Why this person can't share: sharing stays visible but can't be chosen. */
+  locked?: string;
+  disabled: boolean;
+}) {
+  const id = useId();
+  const group = useRef<HTMLDivElement>(null);
+  const off = (option: Audience) =>
+    disabled || (Boolean(locked) && option === "team");
+  const open = audiences.map((a) => a.value).filter((a) => !off(a));
+  return (
+    <div className="canvas-new-field" data-field="access">
+      <span className="canvas-new-label">Access</span>
+      <div
+        ref={group}
+        className="canvas-new-access"
+        role="radiogroup"
+        aria-label="Who can see this canvas"
+        onKeyDown={(event) => {
+          const step =
+            event.key === "ArrowDown" || event.key === "ArrowRight"
+              ? 1
+              : event.key === "ArrowUp" || event.key === "ArrowLeft"
+                ? -1
+                : 0;
+          if (!step) return;
+          event.preventDefault();
+          const focused = (event.target as HTMLElement).closest<HTMLElement>(
+            "[data-audience]",
+          )?.dataset.audience as Audience | undefined;
+          const at = open.indexOf(focused ?? value);
+          const next = open[(at + step + open.length) % open.length];
+          if (!next) return;
+          if (next !== value) onChange(next);
+          group.current
+            ?.querySelector<HTMLElement>(`[data-audience="${next}"]`)
+            ?.focus();
+        }}
+      >
+        {audiences.map(({ value: option, title, line, Mark }) => (
+          <button
+            key={option}
+            type="button"
+            role="radio"
+            className="canvas-new-option"
+            data-audience={option}
+            aria-checked={value === option}
+            aria-labelledby={`${id}-${option}`}
+            aria-describedby={`${id}-${option}-line${
+              locked && option === "team" ? ` ${id}-locked` : ""
+            }`}
+            tabIndex={value === option ? 0 : -1}
+            disabled={off(option)}
+            onClick={() => onChange(option)}
+          >
+            <span className="canvas-new-option-mark" aria-hidden="true">
+              <Mark size={16} />
+            </span>
+            <span className="canvas-new-option-text">
+              <span id={`${id}-${option}`} className="canvas-new-option-title">
+                {title}
+              </span>
+              <span id={`${id}-${option}-line`}>{line}</span>
+            </span>
+            {value === option && (
+              <CheckIcon className="canvas-new-option-check" size={16} aria-hidden />
+            )}
+          </button>
+        ))}
+      </div>
+      {locked && (
+        <p id={`${id}-locked`} className="canvas-new-note">
+          {locked}
+        </p>
+      )}
+    </div>
+  );
+}
+
+// A project linked by its path alone has no folder id, so start sends none.
+const projectFolder = "project-folder";
+
 function NewCanvas({
   sharing,
   sharingLocked,
@@ -169,8 +275,9 @@ function NewCanvas({
       (s) => s.path && !s.removedAt && !s.mergedIntoSourceId,
     ) ?? [];
   const [source, setSource] = useState<Provider>(() => firstAgent(agents));
-  const [audience, setAudience] = useState<"team" | "private">("team");
-  const [folder, setFolder] = useState(folders[0]?.id);
+  const [audience, setAudience] = useState<Audience>("team");
+  const [picked, pickFolder] = useState<string>();
+  const folder = picked ?? folders[0]?.id;
   // Mode is set in the message box; a new canvas starts with full access.
   const [mode, changeMode] = useState(fullAccess(source));
   const [title, setTitle] = useState("");
@@ -185,57 +292,14 @@ function NewCanvas({
       closeDisabled={busy}
       error={startError(error, source)}
       footer={
-        <>
-          {!sharing && sharingLocked && (
-            <span className="canvas-new-audience" title={sharingLocked}>
-              <PermissionSelect
-                label="Who can see this canvas"
-                align="start"
-                value="private"
-                disabled
-                onChange={() => {}}
-                options={[
-                  {
-                    value: "private",
-                    label: "Only me",
-                    mark: <LockIcon size={14} aria-hidden="true" />,
-                  },
-                ]}
-              />
-            </span>
-          )}
-          {sharing && (
-            <span className="canvas-new-audience">
-              <PermissionSelect
-                label="Who can see this canvas"
-                align="start"
-                value={audience}
-                disabled={busy}
-                onChange={setAudience}
-                options={[
-                  {
-                    value: "team",
-                    label: "Shared with Team",
-                    mark: <UsersIcon size={14} aria-hidden="true" />,
-                  },
-                  {
-                    value: "private",
-                    label: "Only me",
-                    mark: <LockIcon size={14} aria-hidden="true" />,
-                  },
-                ]}
-              />
-            </span>
-          )}
-          <Button
-            type="submit"
-            form="live-start"
-            variant="primary"
-            disabled={busy || !title.trim()}
-          >
-            {busy ? "Creating…" : "Create Canvas"}
-          </Button>
-        </>
+        <Button
+          type="submit"
+          form="live-start"
+          variant="primary"
+          disabled={busy || !title.trim()}
+        >
+          {busy ? "Creating…" : "Create Canvas"}
+        </Button>
       }
     >
       <form
@@ -285,21 +349,39 @@ function NewCanvas({
           placeholder="What are you working on?"
           onChange={(e) => setTitle(e.target.value)}
         />
-        {folders.length > 1 && (
-          <div className="canvas-new-field" data-field="folder">
-            <span>Folder</span>
-            <PermissionSelect
-              label="Working folder"
-              value={folder ?? folders[0].id}
-              onChange={setFolder}
-              disabled={busy}
-              options={folders.map((f) => ({
-                value: f.id,
-                label: f.name,
-                mark: folderMark,
-              }))}
-            />
-          </div>
+        <div className="canvas-new-field" data-field="folder">
+          <span className="canvas-new-label">Folder</span>
+          <PermissionSelect
+            label="Working folder"
+            value={folder ?? projectFolder}
+            onChange={(value) => {
+              if (value !== projectFolder) pickFolder(value);
+            }}
+            disabled={busy}
+            options={
+              folders.length
+                ? folders.map((f) => ({
+                    value: f.id,
+                    label: f.name,
+                    mark: folderMark,
+                  }))
+                : [
+                    {
+                      value: projectFolder,
+                      label: project.name,
+                      mark: folderMark,
+                    },
+                  ]
+            }
+          />
+        </div>
+        {(sharing || sharingLocked) && (
+          <Access
+            value={sharing ? audience : "private"}
+            onChange={setAudience}
+            locked={sharing ? undefined : sharingLocked}
+            disabled={busy}
+          />
         )}
       </form>
     </Modal>

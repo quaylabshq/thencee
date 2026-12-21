@@ -692,12 +692,15 @@ test("the owner can change mode and rename a running session when the model list
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Canvas name").fill("Review test results");
   const agent = dialog.getByRole("group", { name: "Local agent" });
-  const audience = dialog.getByRole("combobox", {
+  const access = dialog.getByRole("radiogroup", {
     name: "Who can see this canvas",
   });
-  await expect(audience).toHaveText("Shared with Team");
-  await audience.click();
-  await page.getByRole("option", { name: "Only me" }).click();
+  await expect(
+    access.getByRole("radio", { name: "Share with team" }),
+  ).toBeChecked();
+  const onlyMe = access.getByRole("radio", { name: /Only me/ });
+  await onlyMe.click();
+  await expect(onlyMe).toBeChecked();
   // Mode is chosen in the message box, so the dialog doesn't repeat it.
   await expect(dialog.getByText("Mode", { exact: true })).toHaveCount(0);
   await agent.getByRole("button", { name: "Claude Code" }).click();
@@ -1050,9 +1053,21 @@ test("a new session prepares live sharing and can stay local before the first pr
   await openLive(page, "owner");
   await page.getByRole("button", { name: "New Canvas" }).first().click();
   const dialog = page.getByRole("dialog");
+  // One folder still shows, so the canvas's folder is never a guess.
   await expect(
-    dialog.getByRole("combobox", { name: "Who can see this canvas" }),
-  ).toHaveText("Shared with Team");
+    dialog.getByRole("combobox", { name: "Working folder" }),
+  ).toHaveText("Library");
+  const access = dialog.getByRole("radiogroup", {
+    name: "Who can see this canvas",
+  });
+  const team = access.getByRole("radio", { name: "Share with team" });
+  const onlyMe = access.getByRole("radio", { name: /Only me/ });
+  await expect(team).toBeChecked();
+  await team.press("ArrowUp");
+  await expect(onlyMe).toBeChecked();
+  await expect(onlyMe).toBeFocused();
+  await onlyMe.press("ArrowDown");
+  await expect(team).toBeChecked();
   await dialog.getByLabel("Canvas name").fill("Shared project review");
   await dialog.getByRole("button", { name: "Create Canvas" }).click();
   // Sharing lives in Canvas settings, not the header.
@@ -1182,11 +1197,16 @@ test("a consumer starts private canvases and sees no Share action", async ({
   await openLive(page, "owner", undefined, "consumer");
   await page.getByRole("button", { name: "New Canvas" }).first().click();
   const dialog = page.getByRole("dialog", { name: "New Canvas" });
-  const audience = dialog.getByRole("combobox", {
+  const access = dialog.getByRole("radiogroup", {
     name: "Who can see this canvas",
   });
-  await expect(audience).toBeDisabled();
-  await expect(audience).toHaveText("Only me");
+  await expect(access.getByRole("radio", { name: /Only me/ })).toBeChecked();
+  await expect(
+    access.getByRole("radio", { name: "Share with team" }),
+  ).toBeDisabled();
+  await expect(dialog).toContainText(
+    "You can view team canvases but can’t share in this project.",
+  );
   await dialog.getByLabel("Canvas name").fill("Private review");
   await dialog.getByRole("button", { name: "Create Canvas" }).click();
   await expect(dialog).toBeHidden();
