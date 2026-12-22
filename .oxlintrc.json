@@ -948,7 +948,10 @@
       }
     },
     {
-      "files": ["apps/mac/src/components/inbox/inbox-entry-content.tsx"],
+      "files": [
+        "apps/mac/src/components/inbox/inbox-entry-content.tsx",
+        "apps/mac/src/components/ui/image-preview.tsx"
+      ],
       "rules": {
         "jsx-a11y/no-noninteractive-tabindex": [
           "error",

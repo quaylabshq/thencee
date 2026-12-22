@@ -211,6 +211,12 @@ export function Conversation({
   const bottom = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const viewportHeight = useRef(0);
+  const lastScrollTop = useRef(0);
+  function followLatest(scroll: HTMLElement) {
+    if (!follow.current) return;
+    scroll.scrollTop = scroll.scrollHeight;
+    lastScrollTop.current = scroll.scrollTop;
+  }
   const [behind, markBehind] = useState(false);
   const [limit, page] = useState(80);
   const [citation, selectCitation] = useState<number>();
@@ -345,20 +351,22 @@ export function Conversation({
     setError("");
   }
   const ready = Boolean(current);
+  const hasPartial = Boolean(visiblePartial);
   useLayoutEffect(() => {
     const scroll = bottom.current;
     if (!scroll || !ready) return;
     viewportHeight.current = scroll.clientHeight;
     const resize = new ResizeObserver(() => {
       viewportHeight.current = scroll.clientHeight;
-      if (follow.current) scroll.scrollTop = scroll.scrollHeight;
+      followLatest(scroll);
     });
     resize.observe(scroll);
+    for (const row of scroll.children) resize.observe(row);
     return () => resize.disconnect();
-  }, [ready]);
+  }, [ready, messages.length, limit, hasPartial]);
   useLayoutEffect(() => {
     const scroll = bottom.current;
-    if (scroll && follow.current) scroll.scrollTop = scroll.scrollHeight;
+    if (scroll) followLatest(scroll);
   }, [
     messages.length,
     timeline,
@@ -748,7 +756,11 @@ export function Conversation({
           ref={bottom}
           onScroll={({ currentTarget: t }) => {
             if (t.clientHeight !== viewportHeight.current) return;
-            follow.current = t.scrollHeight - t.clientHeight - t.scrollTop < 48;
+            const movingUp = t.scrollTop < lastScrollTop.current;
+            const nearBottom =
+              t.scrollHeight - t.clientHeight - t.scrollTop < 48;
+            follow.current = nearBottom || (follow.current && !movingUp);
+            lastScrollTop.current = t.scrollTop;
             markBehind(!follow.current);
           }}
         >
@@ -776,6 +788,8 @@ export function Conversation({
           )}
           <TranscriptHistory
             messages={messages}
+            localId={host?.localId}
+            localMessages={host?.messages}
             limit={limit}
             tools={toolsByPosition}
             notes={notesByPosition}

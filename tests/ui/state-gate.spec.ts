@@ -1,4 +1,4 @@
-import { openLive, photo } from "./fixtures/live.js";
+import { openLive, openReply, photo } from "./fixtures/live.js";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test, expect, type Locator, type Page } from "./support/test.js";
 import { settled } from "./fixtures/design-measure.js";
@@ -352,6 +352,22 @@ function liveRequest(mode: "questions" | "approval", name: string): State {
 }
 
 const states: Record<string, State> = {
+  "live: reply image preview": {
+    kind: "dialog",
+    trapFocus: true,
+    opener: (page) =>
+      page.getByRole("button", { name: "Preview image: Release chart" }),
+    open: async (page) => {
+      await openReply(page, "![Release chart](chart.png)", {
+        image: async () =>
+          "data:image/png;base64," + photo.buffer.toString("base64"),
+      });
+      await page
+        .getByRole("button", { name: "Preview image: Release chart" })
+        .click();
+      return page.getByRole("dialog", { name: "Release chart" });
+    },
+  },
   "live: image preview": {
     kind: "dialog",
     trapFocus: true,

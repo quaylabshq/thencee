@@ -1,0 +1,24 @@
+.ui-image-preview {
+  display: flex;
+  height: 60vh;
+  overflow: auto;
+}
+
+.ui-image-preview img {
+  flex: none;
+  margin: auto;
+  max-height: 100%;
+  max-width: 100%;
+  height: auto;
+  width: auto;
+}
+
+.ui-image-preview[data-actual-size] img {
+  max-width: none;
+  max-height: none;
+}
+
+.ui-image-preview:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
