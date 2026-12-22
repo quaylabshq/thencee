@@ -113,11 +113,11 @@ pub fn matching_instruction(
     binding: &Value,
 ) -> Result<Option<Value>> {
     if crate::memory_context::temporary_instruction(project, resource) {
-        // Only settle the incoming review. This is neither an installation
-        // nor an approval, and local drafts and frozen uploads stay intact.
+        // Settle only the installation prompt. Leave the reviewed revision,
+        // local drafts and frozen uploads intact.
         return Ok(matches!(
             binding["installationState"].as_str(),
-            Some("review_pending" | "update_available")
+            Some("review_pending" | "update_available" | "locally_modified")
         )
         .then(|| {
             let mut next = binding.clone();

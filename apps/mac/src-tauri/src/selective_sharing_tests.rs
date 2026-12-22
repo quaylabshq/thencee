@@ -392,6 +392,14 @@ fn selected_preview_is_bound_to_account_service_project_expiry_and_folder() {
         preview["previewToken"].as_str().unwrap()
     );
     let saved = db::get(&f.db, &key).unwrap();
+    let mut temporary = saved.clone();
+    temporary["change"]["resource"]["kind"] = json!("memory");
+    temporary["change"]["resource"]["logicalPath"] = json!("instructions/.scratch/AGENTS.md");
+    db::set(&f.db, &key, &temporary).unwrap();
+    assert!(selective_sharing::queue(&f.db, &f.project, &request)
+        .unwrap_err()
+        .contains("temporary folders"));
+    assert!(f.outbox().is_empty());
     let mut expired = saved.clone();
     expired["expires"] = json!(0);
     db::set(&f.db, &key, &expired).unwrap();

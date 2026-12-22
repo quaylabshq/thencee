@@ -429,7 +429,31 @@ pub(crate) fn block_legacy_retry(db: &Connection, project: &Value) -> Result<()>
         return Ok(());
     }
     let id = project["id"].as_str().ok_or("Missing project")?;
-    db.execute("UPDATE outbox SET error='409: Legacy knowledge requires review in the desktop app before publication; original queued bytes and request ID preserved' WHERE project=? AND path NOT IN (?,?,?) AND NOT EXISTS(SELECT 1 FROM meta WHERE key='reviewed-memory-push:'||outbox.id) AND (error IS NULL OR error NOT IN (?,?,?)) AND json_extract(value,'$.resource.kind') IN ('memory','skill')",params![id,crate::global_skills::IMPORT_PATH,crate::selective_sharing::QUEUE_PATH,crate::context_sharing::QUEUE_PATH,crate::memory_upload_review::LOCAL_REVIEW,crate::memory_upload_review::CONTEXT_LIMIT,crate::selective_sharing::OWNER_DECISION_PENDING]).map_err(|e|e.to_string())?;
+    let tx = db.unchecked_transaction().map_err(|e| e.to_string())?;
+    let legacy = db::rows(
+        &tx,
+        "SELECT json_object('id',id,'resource',json_extract(value,'$.resource')) FROM outbox
+         WHERE project=? AND path NOT IN (?,?,?)
+           AND NOT EXISTS(SELECT 1 FROM meta WHERE key='reviewed-memory-push:'||outbox.id)
+           AND (error IS NULL OR error NOT IN (?,?,?))
+           AND json_extract(value,'$.resource.kind') IN ('memory','skill')",
+        &[
+            &id,
+            &crate::global_skills::IMPORT_PATH,
+            &crate::selective_sharing::QUEUE_PATH,
+            &crate::context_sharing::QUEUE_PATH,
+            &crate::memory_upload_review::LOCAL_REVIEW,
+            &crate::memory_upload_review::CONTEXT_LIMIT,
+            &crate::selective_sharing::OWNER_DECISION_PENDING,
+        ],
+    )?;
+    for queued in legacy {
+        if !memory_context::temporary_instruction(project, &queued["resource"]) {
+            tx.execute("UPDATE outbox SET error='409: Legacy knowledge requires review in the desktop app before publication; original queued bytes and request ID preserved' WHERE project=? AND id=?",
+                params![id, queued["id"].as_str()]).map_err(|e| e.to_string())?;
+        }
+    }
+    tx.commit().map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -654,6 +678,11 @@ fn reset_source(db: &Connection, project_id: &str, events: &Value, p: &Value) ->
         }
         let id = r["resourceId"].as_str().ok_or("Missing resource")?;
         if visible.iter().any(|e| e["resource"]["resourceId"] == id) {
+            continue;
+        }
+        // A local create has no server event. Keep its original request
+        // across full pulls while processing revocations for shared items.
+        if r["revision"] == 0 && memory_context::temporary_instruction(p, &r) {
             continue;
         }
         let b = indexer::binding(db, id)?;

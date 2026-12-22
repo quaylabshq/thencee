@@ -1186,7 +1186,7 @@ fn temporary_instruction_reviews_settle_without_approving_or_writing_files() {
     );
     let id = resource["resourceId"].as_str().unwrap();
     let normal = memory(&f, "instructions/AGENTS.md", "Root", "Real update");
-    for state in ["review_pending", "update_available"] {
+    for state in ["review_pending", "update_available", "locally_modified"] {
         let binding =
             json!({"installationState":state,"availableRevision":1,"guards":["unchanged"]});
         for r in [&resource, &normal] {

@@ -6799,7 +6799,12 @@ mod queue_tests {
             db::rows(&db,"SELECT json_array(id,path,value,error) FROM outbox WHERE id IN ('old','current') ORDER BY id",&[]).unwrap()
         };
         let before = snapshot();
+        let pending = json!({"resourceId":"old","projectId":"a","kind":"memory","revision":0,
+            "logicalPath":"instructions/.worktrees/old/AGENTS.md"});
+        db::upsert(&db, "resources", "old", "a", &pending).unwrap();
+        crate::governance::block_legacy_retry(&db, &project).unwrap();
         crate::governance::localize_outbox(&db, &project).unwrap();
+        crate::governance::reset(&db, "a", &json!([])).unwrap();
         let next = enqueue(&db, "a", "wanted");
         let queued = ProjectOutbox::open(&db, "a")
             .unwrap()

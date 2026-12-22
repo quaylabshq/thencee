@@ -321,6 +321,9 @@ pub fn queue(db: &Connection, project: &Value, input: &Value) -> Result<Value> {
     if preview["expires"].as_i64().unwrap_or(0) < chrono::Utc::now().timestamp() {
         return Err("Share preview expired; preview this item again".into());
     }
+    if crate::memory_context::temporary_instruction(project, &preview["change"]["resource"]) {
+        return Err("Instructions in temporary folders stay on this Mac.".into());
+    }
     if preview["change"]["resource"]["source"] == "pi"
         && !crate::team_compact_session::compact(&preview["change"]["resource"])
         && input["acknowledgedPiPreviewToken"].as_str() != Some(token)
