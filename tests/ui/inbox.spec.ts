@@ -1670,6 +1670,30 @@ test("sends and reads a message when the service has the original Inbox fields",
   ).toHaveCount(0);
 });
 
+test("hides the reading prompt when a refresh makes the Inbox unavailable", async ({
+  page,
+}) => {
+  await inboxFixture(page);
+  await page.getByRole("button", { name: "Inbox", exact: true }).click();
+  const reader = page.getByRole("region", { name: "Reading pane" });
+  await expect(reader).toContainText("Select a message");
+  await page.evaluate(() => {
+    (window as unknown as InboxFixture).inboxState.readFailures.list =
+      "unsupported";
+  });
+  const refresh = page.getByRole("button", { name: "Refresh Inbox" });
+  await refresh.click();
+  await expect(
+    page.getByRole("heading", { name: "Inbox unavailable on this service" }),
+  ).toBeVisible();
+  await expect(reader).toHaveCount(0);
+  await page.evaluate(() => {
+    delete (window as unknown as InboxFixture).inboxState.readFailures.list;
+  });
+  await refresh.click();
+  await expect(reader).toContainText("Select a message");
+});
+
 test("explains Inbox availability on older services", async ({ page }) => {
   await inboxFixture(page, { scene: "unsupported" });
   await page.getByRole("button", { name: "Inbox", exact: true }).click();

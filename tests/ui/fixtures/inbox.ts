@@ -49,7 +49,10 @@ export interface InboxFixture {
     imageData: Record<string, string>;
     assignableAgents?: InboxAssignableAgent[];
     readFailures: Partial<
-      Record<"list" | "read" | "replies", "unavailable" | "request_failed">
+      Record<
+        "list" | "read" | "replies",
+        "unavailable" | "request_failed" | "unsupported"
+      >
     >;
     replyReadGate?: { wait: Promise<void>; release: () => void };
   };

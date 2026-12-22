@@ -565,6 +565,8 @@ export function Inbox({
   const pending = query.isFetching && !query.isFetchedAfterMount;
   const unavailable = inboxFailure(query.error, "unsupported");
   const accessLost = inboxAccessLost(query.error);
+  const showMessages =
+    messages.length > 0 && !pending && !unavailable && !accessLost;
   const compact = width > 0 && width < READING_PANE_MIN_WIDTH;
   const showReader = selectedId !== null && !accessLost;
   const focused = compact && showReader;
@@ -700,7 +702,7 @@ export function Inbox({
               </>
             )}
           </div>
-          {messages.length > 0 && !pending && !unavailable && !accessLost && (
+          {showMessages && (
             <div className="inbox-list-footer">
               {messages.length} {messages.length === 1 ? "message" : "messages"}
               {query.hasNextPage ? " loaded" : ""}
@@ -719,7 +721,7 @@ export function Inbox({
             onBack={() => setSelectedId(null)}
             onRefresh={refreshInbox}
           />
-        ) : !compact && messages.length > 0 && !accessLost ? (
+        ) : !compact && showMessages ? (
           <section className="inbox-reader-pane" aria-label="Reading pane">
             <EmptyState
               size="compact"
