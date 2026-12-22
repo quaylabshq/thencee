@@ -464,12 +464,15 @@
   line-height: 1.6;
   color: var(--text-primary);
 }
-.live-message[data-role="user"] > .live-markdown {
-  max-width: 88%;
+.live-message[data-role="user"] > .live-markdown,
+.canvas-note-text {
   min-width: 0;
   border-radius: var(--radius-overlay);
   background: var(--bg-tint);
   padding: 11px 16px;
+}
+.live-message[data-role="user"] > .live-markdown {
+  max-width: 88%;
 }
 .live-sender {
   position: relative;
@@ -1096,7 +1099,7 @@
   flex: none;
   width: clamp(280px, 30%, 360px);
   min-height: 0;
-  border-left: 1px solid var(--border-edge);
+  border-inline-start: 1px solid var(--border-subtle);
 }
 .canvas-panel-head {
   display: flex;
@@ -1150,19 +1153,18 @@
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: var(--space-half);
+  gap: var(--space-4);
 }
 .canvas-note {
   position: relative;
   display: flex;
-  gap: calc(var(--space-half) * 5);
-  padding: var(--space-2);
-  border-radius: var(--radius-md);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
   user-select: text;
 }
-.canvas-note:hover,
-.canvas-note:focus-within {
-  background: var(--state-hover);
+.canvas-note[data-mine] {
+  align-items: flex-end;
 }
 .canvas-note-avatar {
   flex: none;
@@ -1177,35 +1179,32 @@
   font-weight: var(--font-weight-medium);
   user-select: none;
 }
-.canvas-note-body {
-  min-width: 0;
-  flex: 1;
-}
 .canvas-note-author {
-  display: flex;
-  align-items: baseline;
-  gap: calc(var(--space-half) * 3);
+  max-width: 100%;
+  margin-bottom: 0;
 }
-.canvas-note-author strong {
-  font-size: var(--body-sm-font-size);
+.canvas-note-author > span {
+  overflow-wrap: anywhere;
 }
 .canvas-note-author time {
   font-size: var(--body-xs-font-size);
-  color: var(--text-secondary);
+  white-space: nowrap;
 }
-.canvas-note-body p {
+.canvas-note-text {
+  max-width: 100%;
   margin: 0;
+  font-size: var(--body-sm-font-size);
+  line-height: var(--body-sm-line-height);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
-.canvas-note-body p strong {
+.canvas-note-text strong {
   font-weight: var(--font-weight-medium);
 }
 .canvas-note-sent {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  margin-top: var(--space-1);
   font-size: var(--body-xs-font-size);
   color: var(--fg-success);
 }
@@ -1238,28 +1237,12 @@
 .canvas-notes-empty strong {
   color: var(--text-primary);
 }
-.canvas-note-compose {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--space-2);
-  margin: var(--space-3);
-  padding: var(--space-3);
-  border-radius: var(--radius-overlay);
-  background: var(--bg-tint);
+.canvas-note-dock {
+  padding: var(--space-2) var(--space-3)
+    var(--canvas-message-footer-height, var(--space-5));
 }
-.canvas-note-compose textarea {
-  width: 100%;
-  resize: none;
-  border: 0;
-  outline: 0;
-  background: none;
-  color: var(--text-primary);
-  font: inherit;
-}
-.canvas-note-compose textarea::placeholder {
-  color: var(--text-secondary);
+.canvas-note-compose .session-buttons {
+  justify-content: flex-end;
 }
 .canvas-mention-menu {
   position: absolute;

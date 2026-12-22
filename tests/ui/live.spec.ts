@@ -613,6 +613,36 @@ test("a compact window can return from a canvas to the list", async ({
   await expect(row).toBeHidden();
 });
 
+test("the Notes composer stays aligned when the message status wraps", async ({
+  page,
+}) => {
+  await openLive(page, "shared-peer");
+  await page.getByRole("button", { name: /Review the migration/ }).click();
+  await page.getByRole("button", { name: "Notes" }).click();
+  const editors = page.locator(
+    ".live-chat .session-editor, .canvas-note-compose",
+  );
+  await expect(editors).toHaveCount(2);
+  const bottomGap = () =>
+    editors.evaluateAll(([message, note]) =>
+      Math.abs(
+        message.getBoundingClientRect().bottom -
+          note.getBoundingClientRect().bottom,
+      ),
+    );
+  const footer = page.locator(".session-foot");
+  await expect(footer).toContainText("Text only");
+  const wideHeight = await footer.evaluate(
+    (node) => node.getBoundingClientRect().height,
+  );
+  await expect.poll(bottomGap).toBeLessThan(1);
+  await page.setViewportSize({ width: 1070, height: 800 });
+  await expect
+    .poll(() => footer.evaluate((node) => node.getBoundingClientRect().height))
+    .toBeGreaterThan(wideHeight);
+  await expect.poll(bottomGap).toBeLessThan(1);
+});
+
 test("writer attribution and notes stay separate from agent drafts", async ({
   page,
 }) => {
@@ -644,19 +674,38 @@ test("writer attribution and notes stay separate from agent drafts", async ({
   // Notes live in the side panel and don't reach the agent until sent.
   await page.getByRole("button", { name: "Notes" }).click();
   const notes = page.getByRole("complementary", { name: "Notes" });
-  await notes
-    .getByRole("textbox", { name: "Note" })
-    .fill("Pending team sign-off");
-  await notes.getByRole("button", { name: "Add note" }).click();
+  await expect(notes).not.toHaveCSS("border-left-color", "rgba(0, 0, 0, 0)");
+  const addNote = notes.getByRole("button", { name: "Add note" });
+  await expect(addNote).toBeDisabled();
+  await expect(addNote).toHaveText("");
+  const noteField = notes.getByRole("textbox", { name: "Note" });
+  await noteField.fill("Pending team sign-off");
+  await noteField.press("Shift+Enter");
+  await noteField.pressSequentially("@Av");
+  await expect(notes.getByRole("option", { name: "Avery" })).toBeVisible();
+  await noteField.press("Enter");
+  await expect(noteField).toHaveValue("Pending team sign-off\n@Avery ");
+  await addNote.click();
   const note = notes
     .getByRole("listitem")
     .filter({ hasText: "Pending team sign-off" });
   await expect(note).toBeVisible();
+  await expect(note).toHaveAttribute("data-mine", "true");
+  const messageBubble = page
+    .locator('.live-message[data-role="user"] .live-markdown')
+    .first();
+  await expect(note.locator("p")).toHaveCSS(
+    "background-color",
+    await messageBubble.evaluate(
+      (node) => getComputedStyle(node).backgroundColor,
+    ),
+  );
+  await expect(note.getByText("@Avery", { exact: true })).toBeVisible();
   await expect(notes.getByRole("textbox", { name: "Note" })).toHaveValue("");
   const message = page.getByRole("textbox", { name: "Message", exact: true });
   await expect(message).toHaveValue("");
   await expect(page.getByLabel("Message queue")).toHaveCount(0);
-  await note.hover();
+  await note.getByRole("button", { name: /Sent by/ }).focus();
   await note.getByRole("button", { name: "Send as prompt" }).click();
   await expect(page.getByLabel("Message queue")).toContainText(
     "Pending team sign-off",
@@ -687,7 +736,7 @@ test("retrying a team note after a lost response saves it once without prompt ac
   await page.getByRole("tab", { name: "Notes" }).click();
   await expect(panel.getByRole("alert")).toContainText("Connection lost.");
   await expect(field).toHaveValue(draft);
-  await panel.getByRole("button", { name: "Add note" }).click();
+  await panel.getByRole("button", { name: "Add note" }).press("Enter");
   const note = panel.getByRole("listitem");
   await expect(note).toHaveCount(1);
   await expect(note).toContainText(draft);
