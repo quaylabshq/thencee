@@ -2304,7 +2304,7 @@ fn scan_source(
         };
         // The ignored-source path below cancels uploads. Preserve snapshots
         // queued before temporary checkouts stopped participating in sync.
-        if memory_context::temporary_instruction(project, &draft["resource"]) {
+        if memory_context::hold_temporary_instruction(db, project, &draft["resource"])? {
             continue;
         }
         let allowed = instruction_allowed(&root, Path::new(relative), &instructions)?;
@@ -3675,7 +3675,7 @@ fn scan_source(
         if seen.contains(id)
             || base["deleted"] == true
             || b["needsCopy"] == true
-            || memory_context::temporary_instruction(project, base)
+            || memory_context::hold_temporary_instruction(db, project, base)?
         {
             continue;
         }

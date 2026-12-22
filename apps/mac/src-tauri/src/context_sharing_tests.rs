@@ -1880,6 +1880,10 @@ fn temporary_instruction_drafts_and_frozen_uploads_survive_scan_and_shadowing() 
     context_sharing::queue_waiting(&f.db, &f.project).unwrap();
     assert!(context_sharing::check_upload_eligibility(&f.db, &frozen).is_err());
     assert_eq!(snapshot(), before);
+    let active = crate::commands::snapshot().unwrap();
+    assert!(active["outbox"].as_array().unwrap().is_empty());
+    assert!(active["drafts"].as_array().unwrap().is_empty());
+    assert_eq!(snapshot(), before);
     assert_eq!(
         db::blob_read(
             frozen["value"]["resource"]["files"][0]["hash"]

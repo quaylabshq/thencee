@@ -408,7 +408,7 @@ pub fn localize_outbox(db: &Connection, project: &Value) -> Result<()> {
             continue;
         }
         let r = &q["value"]["resource"];
-        if paused_sources.contains(&r["sourceId"]) || memory_context::temporary_instruction(project, r) {
+        if paused_sources.contains(&r["sourceId"]) || memory_context::hold_temporary_instruction(db, project, r)? {
             continue;
         }
         if r["kind"] == "memory" || r["kind"] == "skill" {
@@ -448,7 +448,7 @@ pub(crate) fn block_legacy_retry(db: &Connection, project: &Value) -> Result<()>
         ],
     )?;
     for queued in legacy {
-        if !memory_context::temporary_instruction(project, &queued["resource"]) {
+        if !memory_context::hold_temporary_instruction(&tx, project, &queued["resource"])? {
             tx.execute("UPDATE outbox SET error='409: Legacy knowledge requires review in the desktop app before publication; original queued bytes and request ID preserved' WHERE project=? AND id=?",
                 params![id, queued["id"].as_str()]).map_err(|e| e.to_string())?;
         }
@@ -682,7 +682,7 @@ fn reset_source(db: &Connection, project_id: &str, events: &Value, p: &Value) ->
         }
         // A local create has no server event. Keep its original request
         // across full pulls while processing revocations for shared items.
-        if r["revision"] == 0 && memory_context::temporary_instruction(p, &r) {
+        if r["revision"] == 0 && memory_context::hold_temporary_instruction(db, p, &r)? {
             continue;
         }
         let b = indexer::binding(db, id)?;
@@ -825,7 +825,7 @@ pub(crate) fn retire_shadowed_creates(db: &Connection, project: &Value) -> Resul
     }
     let project_id = project["id"].as_str().ok_or("Missing project")?;
     let selected = crate::selective_sharing::QUEUE_PATH;
-    let mut shadowed = db::rows(
+    let candidates = db::rows(
         db,
         "WITH team AS (
            SELECT id, json_extract(value,'$.kind') AS kind,
@@ -843,8 +843,7 @@ pub(crate) fn retire_shadowed_creates(db: &Connection, project: &Value) -> Resul
            UNION ALL SELECT value FROM resources WHERE project=?1
              AND coalesce(json_extract(value,'$.revision'),0)=0
          )
-         SELECT DISTINCT json_object('resourceId',json_extract(created.resource,'$.resourceId'),
-             'kind',team.kind,'logicalPath',team.path,'sourceId',nullif(team.source,''))
+         SELECT DISTINCT created.resource
          FROM created JOIN team ON team.kind=json_extract(created.resource,'$.kind')
            AND team.path=json_extract(created.resource,'$.logicalPath')
            AND team.source=coalesce(json_extract(created.resource,'$.sourceId'),'')
@@ -852,13 +851,22 @@ pub(crate) fn retire_shadowed_creates(db: &Connection, project: &Value) -> Resul
         &[&project_id, &selected],
     )?;
     // An excluded snapshot cannot be recreated by the next scan.
-    shadowed.retain(|r| !memory_context::temporary_instruction(project, r));
+    let mut shadowed = std::collections::BTreeSet::new();
+    let mut held = std::collections::BTreeSet::new();
+    for resource in &candidates {
+        let id = resource["resourceId"].as_str().ok_or("Missing resource")?;
+        if memory_context::hold_temporary_instruction(db, project, resource)? {
+            held.insert(id);
+        } else {
+            shadowed.insert(id);
+        }
+    }
+    shadowed.retain(|id| !held.contains(id));
     if shadowed.is_empty() {
         return Ok(0);
     }
     let tx = db.unchecked_transaction().map_err(|e| e.to_string())?;
-    for resource in &shadowed {
-        let id = resource["resourceId"].as_str().ok_or("Missing resource")?;
+    for &id in &shadowed {
         tx.execute(
             "DELETE FROM drafts WHERE project=?1 AND json_extract(value,'$.resource.resourceId')=?2
              AND json_extract(value,'$.status')='local'

@@ -1167,10 +1167,25 @@ fn temporary_instruction_trees_are_pruned_without_excluding_connected_roots() {
     );
     assert_eq!(discovered_instruction_paths(&f), expected);
     let checkout = f.root.join("nested-checkout");
+    let snapshot = memory(
+        &f,
+        "instructions/nested-checkout/src/AGENTS.md",
+        "Nested",
+        "Old",
+    );
+    assert!(memory_context::hold_temporary_instruction(&f.db, &f.project, &snapshot).unwrap());
     assert_eq!(
         indexer::instruction_files(&checkout).unwrap(),
         [PathBuf::from("src/AGENTS.md")].into_iter().collect()
     );
+    instruction_git(
+        &f.root,
+        &["worktree", "remove", "--force", "nested-checkout"],
+    );
+    assert!(memory_context::hold_temporary_instruction(&f.db, &f.project, &snapshot).unwrap());
+    let mut different = snapshot;
+    different["files"] = json!([]);
+    assert!(!memory_context::hold_temporary_instruction(&f.db, &f.project, &different).unwrap());
 }
 
 #[test]

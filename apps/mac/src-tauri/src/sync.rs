@@ -4110,10 +4110,22 @@ impl<'a> SyncPass<'a> {
             &[&project],
         )?;
         let apply_state = PullApplyState::load(db, p)?;
+        let mut included = Vec::with_capacity(resources.len());
+        for resource in resources {
+            if crate::memory_context::hold_temporary_instruction(db, p, &resource)? {
+                if let Some(id) = resource["resourceId"]
+                    .as_str()
+                    .filter(|id| apply_state.errors.contains(*id))
+                {
+                    record_result(db, id, Ok(()))?;
+                }
+            } else {
+                included.push(resource);
+            }
+        }
         let classify = || {
-            resources
+            included
                 .iter()
-                .filter(|r| !crate::memory_context::temporary_instruction(p, r))
                 .filter(|r| !apply_state.is_current(p, r))
                 .collect::<Vec<_>>()
         };
@@ -4970,26 +4982,31 @@ impl<'p> ProjectOutbox<'p> {
 
     fn eligible(&self, db: &rusqlite::Connection, p: &Value) -> Result<Vec<Value>> {
         let paused_sources = crate::sources::paused_upload_sources(p);
-        Ok(self
-            .queued(db)?
-            .into_iter()
-            .filter(|q| {
-                if paused_sources.contains(&q["sourceId"])
-                    || crate::memory_context::temporary_instruction(p, &q["value"]["resource"])
-                {
-                    return false;
-                }
-                if q["path"] == crate::selective_sharing::QUEUE_PATH {
-                    crate::selective_sharing::authorized_origin(db, q)
-                        .is_ok_and(|origin| origin.is_some())
-                } else {
-                    crate::projects::sharing_allowed(
-                        p,
-                        crate::projects::queued_kind(q["path"].as_str().unwrap_or(""), &q["value"]),
-                    )
-                }
-            })
-            .collect())
+        let mut eligible = Vec::new();
+        for q in self.queued(db)? {
+            if paused_sources.contains(&q["sourceId"])
+                || crate::memory_context::hold_temporary_instruction(
+                    db,
+                    p,
+                    &q["value"]["resource"],
+                )?
+            {
+                continue;
+            }
+            let allowed = if q["path"] == crate::selective_sharing::QUEUE_PATH {
+                crate::selective_sharing::authorized_origin(db, &q)
+                    .is_ok_and(|origin| origin.is_some())
+            } else {
+                crate::projects::sharing_allowed(
+                    p,
+                    crate::projects::queued_kind(q["path"].as_str().unwrap_or(""), &q["value"]),
+                )
+            };
+            if allowed {
+                eligible.push(q);
+            }
+        }
+        Ok(eligible)
     }
 
     /// The uploads of `queued` to send next, leaving out those the pass has

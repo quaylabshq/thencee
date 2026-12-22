@@ -121,21 +121,68 @@ pub fn parse_decision(text: &str) -> Option<(String, String)> {
     Some((decision, reason))
 }
 
-pub(crate) fn temporary_instruction(project: &Value, resource: &Value) -> bool {
-    let Some(relative) = resource["logicalPath"]
+fn instruction_path(resource: &Value) -> Option<&str> {
+    resource["logicalPath"]
         .as_str()
-        .filter(|_| resource["kind"] == "memory")
-        .and_then(|p| p.strip_prefix("instructions/"))
-    else {
+        .filter(|_| resource["kind"] == "memory")?
+        .strip_prefix("instructions/")
+}
+
+pub(crate) fn temporary_instruction(project: &Value, resource: &Value) -> bool {
+    let Some(relative) = instruction_path(resource) else {
         return false;
     };
-    // The common directory names still identify stale reviews after cleanup.
-    if orka_core::checkout::temporary_tree(Path::new(relative)) {
-        return true;
+    orka_core::checkout::temporary_tree(Path::new(relative))
+        || (relative.contains('/')
+            && crate::sources::for_resource(project, resource).is_some_and(|source| {
+                source["path"].as_str().is_some_and(|root| {
+                    orka_core::checkout::inside_worktree(Path::new(root), relative)
+                })
+            }))
+}
+
+// A linked checkout with an ordinary directory name loses its Git metadata
+// when removed. Remember the exact snapshot, so that neither upload nor
+// ignored-source cleanup can claim it after removal.
+fn hold_key(project: &Value, resource: &Value) -> String {
+    let identity = (
+        &project["id"],
+        &resource["sourceId"],
+        &resource["resourceId"],
+        &resource["logicalPath"],
+        &resource["files"],
+    );
+    format!(
+        "held-instruction:{}",
+        db::digest(&serde_json::to_vec(&identity).expect("JSON values"))
+    )
+}
+
+pub(crate) fn held_instruction(
+    db: &Connection,
+    project: &Value,
+    resource: &Value,
+) -> db::Result<bool> {
+    let Some(path) = instruction_path(resource) else {
+        return Ok(false);
+    };
+    Ok(orka_core::checkout::temporary_tree(Path::new(path))
+        || (path.contains('/') && db::get(db, &hold_key(project, resource))? == true))
+}
+
+pub(crate) fn hold_temporary_instruction(
+    db: &Connection,
+    project: &Value,
+    resource: &Value,
+) -> db::Result<bool> {
+    if held_instruction(db, project, resource)? {
+        return Ok(true);
     }
-    crate::sources::for_resource(project, resource)
-        .and_then(|source| source["path"].as_str().map(std::path::PathBuf::from))
-        .is_some_and(|root| orka_core::checkout::inside_worktree(&root, relative))
+    if !temporary_instruction(project, resource) {
+        return Ok(false);
+    }
+    db::set(db, &hold_key(project, resource), &Value::Bool(true))?;
+    Ok(true)
 }
 
 pub fn discoverable(path: &Path) -> bool {

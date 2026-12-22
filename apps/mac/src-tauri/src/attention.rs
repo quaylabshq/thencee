@@ -112,7 +112,9 @@ pub fn matching_instruction(
     resource: &Value,
     binding: &Value,
 ) -> Result<Option<Value>> {
-    if crate::memory_context::temporary_instruction(project, resource) {
+    if crate::memory_context::temporary_instruction(project, resource)
+        || crate::memory_context::held_instruction(db, project, resource)?
+    {
         // Settle only the installation prompt. Leave the reviewed revision,
         // local drafts and frozen uploads intact.
         return Ok(matches!(
