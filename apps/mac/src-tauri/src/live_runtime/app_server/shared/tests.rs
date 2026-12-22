@@ -1,5 +1,5 @@
 use super::*;
-use crate::live_runtime::Pending;
+use crate::live_runtime::{Delivery, Pending};
 
 fn joined(root: &Path) -> Session {
     let mut s = Session::new(Protocol::Server, root.to_owned(), Some("same-thread"));
@@ -66,6 +66,7 @@ fn native_input_has_no_queued_identity_even_during_dispatch() {
     event(&mut s, &prompt).unwrap();
     assert_eq!(s.messages, [json!({"role":"user","text":"from original"})]);
     s.pending = Some(Pending {
+        delivery: Delivery::Turn,
         id: "live".into(),
         text: "expected".into(),
         images: Images::default(),
@@ -155,4 +156,145 @@ fn changes_to_permissions_or_selected_environment_stop_control() {
     update["params"]["threadSettings"] = settings;
     update["params"]["threadSettings"]["environments"] = json!([]);
     assert!(event(&mut s, &update).is_err());
+}
+
+#[test]
+fn completion_without_an_echo_never_confirms_delivery() {
+    for (shared, queued) in [(false, false), (true, false), (true, true)] {
+        let mut s = joined(Path::new("."));
+        s.joined = shared;
+        s.turn = Some("current".into());
+        s.pending = Some(Pending {
+            id: "waiting".into(),
+            delivery: if queued {
+                Delivery::Enqueuing
+            } else {
+                Delivery::Turn
+            },
+            text: "test".into(),
+            images: Images::default(),
+        });
+        s.complete(false);
+        assert!(!s.confirmed("waiting"));
+        assert_eq!(s.pending.is_some(), queued);
+    }
+}
+
+#[cfg(unix)]
+impl crate::live_runtime::Runtime {
+    // Hold the input echo until the test releases it, independently of the
+    // successful turn/start reply. A second submission fails the fixture.
+    pub(crate) fn held_input(root: &Path) -> (Self, std::fs::File) {
+        use std::process::{Command, Stdio};
+        let id = Uuid::new_v4().to_string();
+        let locks = native::codex_home().unwrap().join("thread-writer-locks");
+        std::fs::create_dir_all(&locks).unwrap();
+        let writer = std::fs::File::create(locks.join(format!("{id}.lock"))).unwrap();
+        fs2::FileExt::lock_exclusive(&writer).unwrap();
+        let mut session = Session::new(Protocol::Server, root.to_owned(), Some(&id));
+        session.auth = auth_fingerprint(&json!({"requiresOpenaiAuth":false}));
+        let mut cmd = Command::new("node");
+        cmd.stdout(Stdio::piped()).args([
+            "-e",
+            r#"
+            let echo, queued;
+            const emit = event => console.log(JSON.stringify(event));
+            require('readline').createInterface({input:process.stdin}).on('line', line => {
+                const {id,method,params} = JSON.parse(line);
+                if (method === 'account/read') return emit({id,result:{requiresOpenaiAuth:false}});
+                if (method === 'release') return emit(echo);
+                if (method === 'complete') return emit({method:'turn/completed',params:{
+                    threadId:echo.params.threadId,turn:{id:'current',status:'completed'}}});
+                if (method === 'thread/queue/add' && !queued) {
+                    queued = {...params,id:require('crypto').randomUUID()};
+                    return emit({id,result:{queuedSubmission:queued}});
+                }
+                if (method === 'thread/queue/list')
+                    return emit({id,result:{data:queued ? [{id:'older'},queued] : []}});
+                if (method === 'thread/queue/delete' && queued?.id === params.queuedSubmissionId) {
+                    queued = undefined;
+                    return emit({id,result:{deleted:true}});
+                }
+                if (method === 'remove') {
+                    queued = undefined;
+                    return emit({id,result:{}});
+                }
+                if (method !== 'turn/start' || echo) process.exit(1);
+                const {threadId, clientUserMessageId:clientId, input:content} = params;
+                echo = {method:'item/completed',params:{threadId,turnId:'current',
+                    item:{type:'userMessage',clientId,content}}};
+                emit({id,result:{turn:{id:'current'}}});
+            });
+        "#,
+        ]);
+        let pipe = Pipe::start(&mut cmd).unwrap();
+        (
+            Self::connected(Connection { pipe, session }).unwrap(),
+            writer,
+        )
+    }
+
+    pub(crate) fn held_queue(root: &Path) -> (Self, std::fs::File) {
+        let (runtime, writer) = Self::held_input(root);
+        runtime.connection.lock().unwrap().session.joined = true;
+        (runtime, writer)
+    }
+
+    pub(crate) async fn release_input(&self) {
+        let mut changes = self.changes();
+        self.connection
+            .lock()
+            .unwrap()
+            .write(json!({"method":"release"}))
+            .unwrap();
+        changes.changed().await.unwrap();
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn removal_in_the_original_window_releases_only_an_idle_queue() {
+    let fixture = crate::tests::Fixture::new();
+    let (runtime, _writer) = crate::live_runtime::Runtime::held_queue(&fixture.root);
+    let id = Uuid::new_v4().to_string();
+    runtime
+        .submit_claim("test", &id, None, &Images::default())
+        .unwrap();
+    let next = Uuid::new_v4().to_string();
+    assert!(runtime
+        .submit_claim("next", &next, None, &Images::default())
+        .is_err());
+    assert!(runtime.pending_input().unwrap());
+    {
+        let mut c = runtime.connection.lock().unwrap();
+        c.session.turn = Some("other".into());
+        rpc(&mut c, "remove", json!({})).unwrap();
+    }
+    assert!(runtime.pending_input().unwrap());
+    runtime.connection.lock().unwrap().session.complete(false);
+    assert_eq!(runtime.snapshot()["state"], "idle");
+    runtime
+        .submit_claim("next", &next, None, &Images::default())
+        .unwrap();
+    assert!(!runtime.confirmed(&id));
+    assert!(runtime.shareable());
+}
+
+#[cfg(unix)]
+#[test]
+fn private_confirmation_requires_the_matching_input_before_completion() {
+    let fixture = crate::tests::Fixture::new();
+    let (runtime, _writer) = crate::live_runtime::Runtime::held_input(&fixture.root);
+    let id = Uuid::new_v4().to_string();
+    runtime
+        .submit_claim("test", &id, None, &Images::default())
+        .unwrap();
+    let mut c = runtime.connection.lock().unwrap();
+    c.write(json!({"method":"complete"})).unwrap();
+    assert_eq!(
+        c.confirm_input(&id).unwrap_err(),
+        crate::live_runtime::UNKNOWN
+    );
+    assert!(c.session.offline);
+    assert!(!c.session.confirmed(&id));
 }

@@ -29,7 +29,8 @@ struct Target {
     mode: &'static str,
 }
 
-struct Receipt {
+#[derive(Clone)]
+pub(in crate::live_runtime) struct Receipt {
     submission: String,
     digest: String,
 }
@@ -112,7 +113,7 @@ fn require_private_writer(id: &str, root: &Path) -> Result<()> {
 }
 
 impl Receipt {
-    fn read(row: &Value) -> Result<Self> {
+    pub(super) fn read(row: &Value) -> Result<Self> {
         let submission = row["id"].as_str().ok_or(MISMATCH)?;
         valid_id(submission)?;
         Ok(Self {
@@ -147,7 +148,24 @@ impl Receipt {
         self.check_sole(&rpc(c, "thread/queue/list", params)?, id)
     }
 
-    fn pending(&self, c: &mut Connection, id: &str) -> Result<bool> {
+    pub(in crate::live_runtime) fn cancel(&self, c: &mut Connection, id: &str) -> Result<()> {
+        if !self.pending(c, id)? {
+            return Err(STALE.into());
+        }
+        let deleted = rpc(
+            c,
+            "thread/queue/delete",
+            json!({
+                "threadId":c.session.id,"queuedSubmissionId":self.submission
+            }),
+        )?;
+        if deleted["deleted"] != true {
+            return Err(STALE.into());
+        }
+        Ok(())
+    }
+
+    pub(in crate::live_runtime) fn pending(&self, c: &mut Connection, id: &str) -> Result<bool> {
         let mut cursor = Value::Null;
         // Bound the number of pages and keep inline images below the pipe limit.
         for _ in 0..16 {
@@ -250,7 +268,12 @@ impl ExternalQueue {
 
     // The native interruption survives a cold resume. Reuse the exact
     // durable submission. Never add a second copy or wake older work.
-    pub(crate) fn resume_stopped(&self, id: &str, reviewed: &InheritedMode) -> Result<Runtime> {
+    pub(crate) fn resume_stopped(
+        &self,
+        id: &str,
+        reviewed: &InheritedMode,
+        shared: bool,
+    ) -> Result<Runtime> {
         let pending = self.pending.lock().map_err(|_| UNKNOWN)?;
         let item = pending.as_ref().filter(|p| p.id == id).ok_or(STALE)?;
         let receipt = item.receipt.as_ref().ok_or(UNKNOWN)?;
@@ -288,14 +311,15 @@ impl ExternalQueue {
             return Err(STALE.into());
         }
         c.session.pending = Some(crate::live_runtime::Pending {
+            delivery: crate::live_runtime::Delivery::Turn,
             id: id.into(),
             text: item.text.clone(),
             images: item.images.clone(),
         });
         let request = json!({"threadId":self.thread, "queuedSubmissionId":receipt.submission});
         rpc(&mut c, "thread/queue/start", request).map_err(|_| UNKNOWN)?;
-        if c.session.pending.is_some() {
-            c.until(|s, _| s.pending.is_none()).map_err(|_| UNKNOWN)?;
+        if !shared {
+            c.confirm_input(id)?;
         }
         Runtime::connected(c)
     }
@@ -331,20 +355,7 @@ impl ExternalQueue {
         let mut pending = self.pending.lock().map_err(|_| UNKNOWN)?;
         let reservation = pending.as_ref().filter(|p| p.id == id).ok_or(STALE)?;
         let receipt = reservation.receipt.as_ref().ok_or(UNKNOWN)?;
-        let mut c = self.checked()?;
-        if !receipt.pending(&mut c, id)? {
-            return Err(STALE.into());
-        }
-        let deleted = rpc(
-            &mut c,
-            "thread/queue/delete",
-            json!({
-                "threadId":self.thread,"queuedSubmissionId":receipt.submission
-            }),
-        )?;
-        if deleted["deleted"] != true {
-            return Err(STALE.into());
-        }
+        receipt.cancel(&mut self.checked()?, id)?;
         *pending = None;
         Ok(())
     }

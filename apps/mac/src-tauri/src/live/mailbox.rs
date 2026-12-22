@@ -7,10 +7,7 @@ use live_runtime::{
     peer::{self, Peer},
     ExternalQueue, InheritedMode,
 };
-use std::{
-    path::{Path, PathBuf},
-    time::{Duration, Instant},
-};
+use std::path::{Path, PathBuf};
 
 enum Recipient {
     Peer(Peer),
@@ -26,7 +23,6 @@ pub(super) struct Inbox {
     // Match only our own submissions within this room generation. Do not
     // attribute an arbitrary command ID found in a project transcript.
     sent: HashMap<String, (String, Option<String>)>,
-    pub(super) claim: Option<(String, Option<Instant>)>,
 }
 
 impl Inbox {
@@ -34,7 +30,6 @@ impl Inbox {
         Ok(Self {
             recipient: Recipient::Peer(Peer::attach(id, root)?),
             sent: HashMap::new(),
-            claim: None,
         })
     }
 
@@ -55,7 +50,6 @@ impl Inbox {
                 paused: false,
             },
             sent: HashMap::new(),
-            claim: None,
         })
     }
 
@@ -92,7 +86,7 @@ impl Inbox {
         {
             return Err("The session changed while the message was waiting.".into());
         }
-        writer.resume_stopped(id, reviewed)
+        writer.resume_stopped(id, reviewed, room.is_some())
     }
 
     pub(super) fn note_turn(&mut self, records: &[Value]) {
@@ -121,7 +115,6 @@ impl Inbox {
             writer.delivered(id);
         }
         self.sent.clear();
-        self.claim = None;
         result.map_err(|_| {
             "This message has left the original queue. Check the conversation before resending."
                 .into()
@@ -144,7 +137,6 @@ impl Inbox {
         }
         writer.delivered(id);
         self.sent.remove(id);
-        self.claim = None;
         Ok(())
     }
 
@@ -233,7 +225,6 @@ impl Host {
         state.runtime = Some(Arc::new(runtime));
         state.released = false;
         state.history.observed = false;
-        state.resumed = room.map(|_| id.to_string());
         drop(state);
         events::observe(self)?;
         events::tell(&self.scope, "catalog");
@@ -297,10 +288,7 @@ impl State {
             (db::digest(text.as_bytes()), self.room.clone()),
         );
         if self.room.is_some() {
-            inbox.claim = Some((
-                id.to_owned(),
-                Some(Instant::now() + Duration::from_secs(15)),
-            ));
+            self.claim = Some(relay::Claim::new(id.to_owned()));
         }
         result
     }

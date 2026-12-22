@@ -22,7 +22,7 @@ use serde_json::{json, Value};
 use std::{
     collections::VecDeque,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Mutex, MutexGuard},
     time::{Duration, Instant},
 };
 use tokio::sync::watch;
@@ -109,8 +109,15 @@ struct Connection {
     session: Session,
 }
 
+enum Delivery {
+    Turn,
+    Enqueuing,
+    Queued(app_server::Receipt),
+}
+
 struct Pending {
     id: String,
+    delivery: Delivery,
     text: String,
     images: Images,
 }
@@ -247,7 +254,21 @@ impl Session {
         }
     }
 
+    fn confirmed(&self, id: &str) -> bool {
+        self.messages.iter().rev().any(|row| row["commandId"] == id)
+    }
+
     fn complete(&mut self, failed: bool) {
+        // A queued submission can outlive this turn. A steer belongs to
+        // its target turn even when we joined from another window.
+        if self.protocol == Protocol::Server
+            && self
+                .pending
+                .as_ref()
+                .is_some_and(|p| matches!(p.delivery, Delivery::Turn))
+        {
+            self.pending = None;
+        }
         self.tools.interrupt();
         self.turn = None;
         self.partial.clear();
@@ -258,12 +279,22 @@ impl Session {
         self.error = failed.then_some(FAILED);
     }
 
+    fn queued_input(&self) -> Option<(&str, &app_server::Receipt)> {
+        let pending = self.pending.as_ref()?;
+        match &pending.delivery {
+            Delivery::Queued(receipt) => Some((&pending.id, receipt)),
+            _ => None,
+        }
+    }
+
     fn snapshot(&self) -> Value {
+        // A durable queue entry is not an active turn. After sharing ends,
+        // Send must stay reachable to recheck edits in the original window.
         let state = if self.offline {
             "offline"
         } else if !self.approvals.is_empty() {
             "approval"
-        } else if self.turn.is_some() || self.pending.is_some() {
+        } else if self.turn.is_some() || (self.pending.is_some() && self.queued_input().is_none()) {
             "working"
         } else {
             "idle"
@@ -445,24 +476,77 @@ impl Runtime {
         expected_turn: Option<&str>,
         images: &Images,
     ) -> Result<()> {
+        let mut c = self.submit(text, command_id, expected_turn, images)?;
+        c.confirm_input(command_id)
+    }
+
+    // A room observes the input echo on its existing event stream. Do not
+    // hold the room heartbeat or the host lock while waiting for that echo.
+    pub(crate) fn submit_claim(
+        &self,
+        text: &str,
+        command_id: &str,
+        expected_turn: Option<&str>,
+        images: &Images,
+    ) -> Result<()> {
+        self.submit(text, command_id, expected_turn, images)
+            .map(drop)
+    }
+
+    pub(crate) fn recall_claim(&self, command_id: &str) -> Result<()> {
+        let mut c = self.connection.lock().map_err(|_| OFFLINE)?;
+        c.drain()?;
+        let Some((_, receipt)) = c.session.queued_input().filter(|(id, _)| *id == command_id)
+        else {
+            return Ok(());
+        };
+        let receipt = receipt.clone();
+        c.verify_control()?;
+        receipt.cancel(&mut c, command_id)?;
+        c.session.pending = None;
+        Ok(())
+    }
+
+    pub(crate) fn pending_input(&self) -> Result<bool> {
+        let mut c = self.connection.lock().map_err(|_| OFFLINE)?;
+        c.drain()?;
+        c.check_queue()?;
+        Ok(c.session.pending.is_some())
+    }
+
+    pub(crate) fn confirmed(&self, command_id: &str) -> bool {
+        self.connection
+            .lock()
+            .is_ok_and(|c| c.session.confirmed(command_id))
+    }
+
+    fn submit(
+        &self,
+        text: &str,
+        command_id: &str,
+        expected_turn: Option<&str>,
+        images: &Images,
+    ) -> Result<MutexGuard<'_, Connection>> {
         valid_id(command_id)?;
         if text.trim().is_empty() || text.len() > 64 * 1024 || text.contains('\0') {
             return Err("Enter a shorter, non-empty message.".into());
         }
         let mut c = self.connection.lock().map_err(|_| OFFLINE)?;
         c.verify_control()?;
+        c.check_queue()?;
+        if c.session.queued_input().is_some() {
+            return Err("Check the previous message in the original queue before sending.".into());
+        }
         if c.session.pending.is_some()
             || !c.session.approvals.is_empty()
             || c.session.turn.as_deref() != expected_turn
-            || c.session
-                .messages
-                .iter()
-                .any(|m| m["commandId"] == command_id)
+            || c.session.confirmed(command_id)
         {
             return Err(STALE.into());
         }
         c.session.pending = Some(Pending {
             id: command_id.into(),
+            delivery: Delivery::Turn,
             text: text.into(),
             images: images.clone(),
         });
@@ -472,14 +556,11 @@ impl Runtime {
                 stream::send(&mut c, text, command_id, expected_turn.is_some(), images)
             }
         };
-        // A write or steer acknowledgement alone does not prove delivery.
-        if dispatched.is_err()
-            || (c.session.pending.is_some() && c.until(|s, _| s.pending.is_none()).is_err())
-        {
+        if dispatched.is_err() {
             c.disconnect(UNKNOWN);
             return Err(UNKNOWN.into());
         }
-        Ok(())
+        Ok(c)
     }
 
     pub(crate) fn interrupt(&self) -> Result<()> {
@@ -534,6 +615,37 @@ impl Runtime {
 }
 
 impl Connection {
+    // Private sends and handovers have no room receipt to reconcile a late echo.
+    fn confirm_input(&mut self, id: &str) -> Result<()> {
+        if (self.session.pending.is_some() && self.until(|s, _| s.pending.is_none()).is_err())
+            || !self.session.confirmed(id)
+        {
+            self.disconnect(UNKNOWN);
+            return Err(UNKNOWN.into());
+        }
+        Ok(())
+    }
+
+    // The original window may have removed or edited our queued submission.
+    // Check only on user action, and never retire it during a turn that
+    // could still emit the input. Absence is not proof of delivery.
+    fn check_queue(&mut self) -> Result<()> {
+        let Some((id, receipt)) = self.session.queued_input() else {
+            return Ok(());
+        };
+        if self.session.turn.is_some() {
+            return Ok(());
+        }
+        let (id, receipt) = (id.to_owned(), receipt.clone());
+        if !receipt.pending(self, &id)? {
+            self.drain()?;
+            if self.session.turn.is_none() {
+                self.session.pending = None;
+            }
+        }
+        Ok(())
+    }
+
     fn verify_control(&mut self) -> Result<()> {
         self.drain()?;
         let result = match self.session.protocol {
