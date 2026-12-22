@@ -785,6 +785,9 @@ test("live tools, queue order and attached context stay in the conversation", as
   await prompt.press("Enter");
   const queue = page.getByLabel("Message queue");
   await expect(queue).toContainText("@docs/releases.md");
+  const tray = await page.locator(".session-tray").boundingBox();
+  const editor = await page.locator(".session-editor").boundingBox();
+  expect(tray!.y + tray!.height).toBeLessThanOrEqual(editor!.y);
   const dropped = await page.evaluateHandle(() => {
     const transfer = new DataTransfer();
     transfer.items.add(new File(["Dropped draft"], "draft.txt"));
