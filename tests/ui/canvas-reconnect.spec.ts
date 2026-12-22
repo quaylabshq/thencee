@@ -20,6 +20,7 @@ type Fault =
   | "denied"
   | "warning"
   | "expired"
+  | "expiredPrompt"
   | "receipt"
   | "disconnectDuringSend"
   | "none";
@@ -93,7 +94,17 @@ async function working(
           await new Promise<void>((resolve) => {
             w.release = resolve;
           });
-        const { room } = result as Snapshot;
+        const { room, commands } = result as Snapshot;
+        if (w.fault === "expiredPrompt") {
+          commands.push({
+            id: "old-prompt",
+            revision: 2,
+            status: "expired",
+            authorId: "user",
+            authorName: "Alex",
+            text: "Review the release notes",
+          });
+        }
         w.cursor = (result as Snapshot).cursor;
         if (w.fault === "offline" || w.fault === "ended") room.state = w.fault;
         if (["offline", "ended", "revoked"].includes(w.fault))
@@ -128,6 +139,7 @@ async function working(
           "local-queue",
           "edit",
           "local-edit",
+          "cancel",
           "steer",
           "note",
         ].includes(action)
@@ -286,6 +298,50 @@ test("the queue tucks behind the composer and stands alone in Watch only", async
   const standalone = await tray.boundingBox();
   const label = await notice.boundingBox();
   expect(standalone!.y + standalone!.height).toBeLessThan(label!.y);
+});
+
+test("the owner can remove an expired prompt without disturbing the queue or draft", async ({
+  page,
+}) => {
+  const { input } = await working(page);
+  await input.press("Enter");
+  const queue = page.getByLabel("Message queue");
+  await expect(queue).toContainText("Keep this draft");
+  await input.fill("Another draft");
+  await change(page, "expiredPrompt");
+  const expired = queue.getByRole("listitem").filter({ hasText: "expired" });
+  await expired.getByRole("button", { name: "Prompt options" }).click();
+  const remove = expired.getByRole("button", { name: "Remove from my view" });
+  await expect(remove).toBeVisible();
+  await remove.press("Enter");
+  await expect(expired).toHaveCount(0);
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("Another draft");
+  await expect(queue).toContainText("Keep this draft");
+  expect(
+    await page.evaluate(() => (window as unknown as TestWindow).writes),
+  ).toEqual(["queue"]);
+
+  const reopened = await working(page);
+  await change(page, "expiredPrompt");
+  await reopened.input.press("Enter");
+  await expect(queue).toContainText("Keep this draft");
+  await expect(expired).toHaveCount(0);
+});
+
+test("a non-owner can reuse their expired text but cannot remove the row", async ({
+  page,
+}) => {
+  const { input } = await working(page, "team");
+  await input.clear();
+  await change(page, "expiredPrompt");
+  const queue = page.getByLabel("Message queue");
+  await queue.getByRole("button", { name: "Prompt options" }).click();
+  await expect(
+    queue.getByRole("button", { name: "Remove from my view" }),
+  ).toHaveCount(0);
+  await queue.getByRole("button", { name: "Use text as draft" }).click();
+  await expect(input).toHaveValue("Review the release notes");
 });
 
 test("an old response cannot reenable sends before a fresh permission check", async ({

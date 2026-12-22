@@ -70,6 +70,43 @@ type Run = (
   extra?: Record<string, unknown>,
 ) => Promise<boolean>;
 type Member = { userId: string; name: string };
+
+function usePromptQueue(commands: Command[], key: string | undefined) {
+  const [local, setLocal] = useState<{ key: string; ids: string[] }>();
+  const ids = useMemo<string[]>(() => {
+    if (!key) return [];
+    if (local?.key === key) return local.ids;
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) ?? "[]");
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  }, [key, local]);
+
+  function dismiss(id: string) {
+    if (!key) return;
+    // Keep only IDs still present in the room's recent outcomes.
+    const next = commands
+      .filter(
+        (c) => c.status === "expired" && (c.id === id || ids.includes(c.id)),
+      )
+      .map((c) => c.id);
+    setLocal({ key, ids: next });
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      // Keep the row hidden for this visit when storage is unavailable.
+    }
+  }
+  const queue = commands.filter(
+    (c) =>
+      !["sent", "canceled"].includes(c.status) &&
+      !(c.status === "expired" && ids.includes(c.id)),
+  );
+  return { queue, dismiss };
+}
+
 export function Conversation({
   members,
   scope,
@@ -323,10 +360,11 @@ export function Conversation({
     () => groupByPosition<NonNullable<Snapshot["notes"]>[number]>(),
     [],
   );
-  const queue =
-    (team.value?.commands ?? host?.commands)?.filter(
-      (c) => !["sent", "canceled"].includes(c.status),
-    ) ?? [];
+  const owner = room?.ownerId === scope.accountId;
+  const { queue, dismiss } = usePromptQueue(
+    team.value?.commands ?? host?.commands ?? [],
+    owner ? `canvas-dismissed:${seenKey}` : undefined,
+  );
   const files = useFileReferences(messages, team.value?.evidence);
   const unread =
     lastRead?.key === seenKey ? lastRead.initial - lastRead.cursor : 0;
@@ -964,8 +1002,7 @@ export function Conversation({
                       c.status === "queued" ||
                       c.status === "steering" ||
                       (direct && c.status === "failed");
-                    const manage =
-                      pending && (mine || room?.ownerId === scope.accountId);
+                    const manage = pending && (mine || owner);
                     const change = (action: string, other = {}) =>
                       void run(direct ? "local-" + action : action, {
                         id: c.id,
@@ -1005,6 +1042,14 @@ export function Conversation({
                             : undefined
                         }
                         cancel={manage ? () => change("cancel") : undefined}
+                        dismiss={
+                          owner && c.status === "expired"
+                            ? () => {
+                                dismiss(c.id);
+                                field.current?.focus({ preventScroll: true });
+                              }
+                            : undefined
+                        }
                         move={
                           editing?.id !== c.id &&
                           manage &&

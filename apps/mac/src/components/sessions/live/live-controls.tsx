@@ -231,6 +231,7 @@ type RowProps = {
   busy: boolean;
   edit?: () => void;
   cancel?: () => void;
+  dismiss?: () => void;
   steer?: () => void;
   steerLabel: string;
   move?: (direction: "up" | "down") => void;
@@ -247,6 +248,7 @@ export function QueueLine({
   busy,
   edit,
   cancel,
+  dismiss,
   steer,
   steerLabel,
   move,
@@ -308,6 +310,11 @@ export function QueueLine({
       {menu && (
         <div className="session-actions">
           <span>{text}</span>
+          {dismiss && (
+            <Button size="sm" variant="tertiary" onClick={dismiss}>
+              Remove from my view
+            </Button>
+          )}
           {edit && (
             <button
               disabled={busy}
