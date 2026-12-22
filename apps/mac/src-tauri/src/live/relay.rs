@@ -216,10 +216,12 @@ pub(super) struct Claim {
 }
 
 impl Claim {
+    const TIMEOUT: Duration = Duration::from_secs(15);
+
     pub(super) fn new(id: String) -> Self {
         Self {
             id,
-            deadline: Some(Instant::now() + Duration::from_secs(15)),
+            deadline: Some(Instant::now() + Claim::TIMEOUT),
         }
     }
 }
@@ -634,6 +636,7 @@ impl Room {
 
     fn delivery_receipt(&self, snapshot: &Value) -> Result<Option<(String, Option<&'static str>)>> {
         let mut state = self.active()?;
+        let resumed = state.runtime.is_some();
         let Some(claim) = &mut state.claim else {
             return Ok(None);
         };
@@ -645,6 +648,11 @@ impl Room {
             .and_then(|c| c["status"].as_str());
         match status {
             Some("unknown") => claim.deadline = None,
+            // The original writer may have kept the prompt queued past
+            // the deadline. Once control moves here, bound the wait again.
+            Some("claimed") if resumed && claim.deadline.is_none() => {
+                claim.deadline = Some(Instant::now() + Claim::TIMEOUT);
+            }
             Some("claimed") => {}
             _ => {
                 state.claim = None;
@@ -1273,6 +1281,34 @@ async fn delayed_confirmation_keeps_the_room_online_and_never_replays_input() {
     })
     .await
     .unwrap();
+}
+
+#[cfg(all(test, unix))]
+#[tokio::test]
+async fn handover_restarts_a_paused_receipt_deadline() {
+    let fixture = crate::tests::Fixture::new();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (runtime, _writer) = Runtime::held_input(&fixture.root);
+    let room = test_room(&fixture, &listener, runtime);
+    let id = Uuid::new_v4().to_string();
+    let mut snapshot = json!({"commands":[{"id":id,"status":"claimed"}]});
+    room.active().unwrap().claim = Some(Claim {
+        id: id.clone(),
+        deadline: None,
+    });
+    assert_eq!(
+        room.delivery_receipt(&snapshot).unwrap(),
+        Some((id.clone(), None))
+    );
+    assert!(room.deadline().unwrap() > Instant::now());
+    room.active().unwrap().claim.as_mut().unwrap().deadline = Some(Instant::now());
+    assert_eq!(
+        room.delivery_receipt(&snapshot).unwrap(),
+        Some((id.clone(), Some("unknown")))
+    );
+    snapshot["commands"][0]["status"] = json!("unknown");
+    assert_eq!(room.delivery_receipt(&snapshot).unwrap(), Some((id, None)));
+    assert!(room.deadline().is_none());
 }
 
 #[cfg(all(test, unix))]

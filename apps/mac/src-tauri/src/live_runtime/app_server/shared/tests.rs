@@ -66,6 +66,7 @@ fn native_input_has_no_queued_identity_even_during_dispatch() {
     event(&mut s, &prompt).unwrap();
     assert_eq!(s.messages, [json!({"role":"user","text":"from original"})]);
     s.pending = Some(Pending {
+        queued: false,
         id: "live".into(),
         text: "expected".into(),
         images: Images::default(),
@@ -159,18 +160,19 @@ fn changes_to_permissions_or_selected_environment_stop_control() {
 
 #[test]
 fn completion_without_an_echo_never_confirms_delivery() {
-    for shared in [false, true] {
+    for (shared, queued) in [(false, false), (true, false), (true, true)] {
         let mut s = joined(Path::new("."));
         s.joined = shared;
         s.turn = Some("current".into());
         s.pending = Some(Pending {
             id: "waiting".into(),
+            queued,
             text: "test".into(),
             images: Images::default(),
         });
         s.complete(false);
         assert!(!s.confirmed("waiting"));
-        assert_eq!(s.pending.is_some(), shared);
+        assert_eq!(s.pending.is_some(), queued);
     }
 }
 

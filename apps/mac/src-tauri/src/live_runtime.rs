@@ -111,6 +111,7 @@ struct Connection {
 
 struct Pending {
     id: String,
+    queued: bool,
     text: String,
     images: Images,
 }
@@ -252,9 +253,9 @@ impl Session {
     }
 
     fn complete(&mut self, failed: bool) {
-        // On a private server the completed turn is the last possible source
-        // of its input echo. A shared queue may still be waiting its turn.
-        if self.protocol == Protocol::Server && !self.joined {
+        // A queued submission can outlive this turn. A steer belongs to
+        // its target turn even when we joined from another window.
+        if self.protocol == Protocol::Server && !self.pending.as_ref().is_some_and(|p| p.queued) {
             self.pending = None;
         }
         self.tools.interrupt();
@@ -455,10 +456,11 @@ impl Runtime {
         images: &Images,
     ) -> Result<()> {
         let mut c = self.submit(text, command_id, expected_turn, images)?;
-        if c.session.pending.is_some() {
-            c.until(|s, _| s.pending.is_none()).map_err(|_| UNKNOWN)?;
-        }
-        if !c.session.confirmed(command_id) {
+        // Direct sends have no room receipt to reconcile a late echo.
+        if (c.session.pending.is_some() && c.until(|s, _| s.pending.is_none()).is_err())
+            || !c.session.confirmed(command_id)
+        {
+            c.disconnect(UNKNOWN);
             return Err(UNKNOWN.into());
         }
         Ok(())
@@ -511,6 +513,7 @@ impl Runtime {
         }
         c.session.pending = Some(Pending {
             id: command_id.into(),
+            queued: c.session.joined && expected_turn.is_none(),
             text: text.into(),
             images: images.clone(),
         });

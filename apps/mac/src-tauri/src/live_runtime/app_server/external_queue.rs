@@ -288,6 +288,7 @@ impl ExternalQueue {
             return Err(STALE.into());
         }
         c.session.pending = Some(crate::live_runtime::Pending {
+            queued: false,
             id: id.into(),
             text: item.text.clone(),
             images: item.images.clone(),

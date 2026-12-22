@@ -92,6 +92,7 @@ fn reports_native_login_without_identity_or_credentials() {
 fn records_only_matching_input_and_visible_messages() {
     let mut s = session(Protocol::Server);
     s.pending = Some(Pending {
+        queued: false,
         id: "expected".into(),
         text: "hello".into(),
         images: Images::default(),
