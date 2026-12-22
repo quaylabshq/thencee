@@ -121,7 +121,27 @@ pub fn parse_decision(text: &str) -> Option<(String, String)> {
     Some((decision, reason))
 }
 
+pub(crate) fn temporary_instruction(project: &Value, resource: &Value) -> bool {
+    let Some(relative) = resource["logicalPath"]
+        .as_str()
+        .filter(|_| resource["kind"] == "memory")
+        .and_then(|p| p.strip_prefix("instructions/"))
+    else {
+        return false;
+    };
+    // The common directory names still identify stale reviews after cleanup.
+    if orka_core::checkout::temporary_tree(Path::new(relative)) {
+        return true;
+    }
+    crate::sources::for_resource(project, resource)
+        .and_then(|source| source["path"].as_str().map(std::path::PathBuf::from))
+        .is_some_and(|root| orka_core::checkout::inside_worktree(&root, relative))
+}
+
 pub fn discoverable(path: &Path) -> bool {
+    if orka_core::checkout::temporary_tree(path) {
+        return false;
+    }
     !path.components().any(|part| {
         matches!(
             part.as_os_str().to_str(),

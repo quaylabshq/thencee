@@ -157,6 +157,9 @@ pub(crate) fn preview_from_local_with_progress(
         return Err("Local resource no longer matches the selected item".into());
     }
     let mut resource = local["resource"].clone();
+    if crate::memory_context::temporary_instruction(project, &resource) {
+        return Err("Instructions in temporary folders stay on this Mac.".into());
+    }
     if resource["oversizedLocalSession"].is_object() {
         return Err(crate::history::SESSION_SIZE_ERROR.into());
     }

@@ -112,6 +112,19 @@ pub fn matching_instruction(
     resource: &Value,
     binding: &Value,
 ) -> Result<Option<Value>> {
+    if crate::memory_context::temporary_instruction(project, resource) {
+        // Only settle the incoming review. This is neither an installation
+        // nor an approval, and local drafts and frozen uploads stay intact.
+        return Ok(matches!(
+            binding["installationState"].as_str(),
+            Some("review_pending" | "update_available")
+        )
+        .then(|| {
+            let mut next = binding.clone();
+            next["installationState"] = json!("excluded");
+            next
+        }));
+    }
     if project["governed"] != true
         || resource["kind"] != "memory"
         || !governance::protected(resource)

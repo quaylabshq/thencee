@@ -262,6 +262,11 @@ pub(crate) async fn upload(db: &Connection, owner: &str, queued: &Value) -> Resu
 }
 
 pub fn require_active_source(project: &Value, draft: &Value) -> Result<()> {
+    if crate::memory_context::temporary_instruction(project, &draft["resource"])
+        || crate::memory_context::temporary_instruction(project, &draft["submission"]["resource"])
+    {
+        return Err("Instructions in temporary folders stay on this Mac.".into());
+    }
     if draft["sourceRemoval"].is_object() || !project["removedAt"].is_null() {
         return Err(
             "Source folder removed. These saved changes remain private on this Mac.".into(),

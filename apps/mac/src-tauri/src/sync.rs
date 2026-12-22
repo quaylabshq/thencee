@@ -1665,7 +1665,10 @@ fn materialize_install(
     }
     crate::sources::validate(project)?;
     let kind = resource["kind"].as_str().unwrap_or("");
-    if !local_sync_kind(kind) || (kind == "plan" && crate::plans::unknown_source(resource)) {
+    if crate::memory_context::temporary_instruction(project, resource)
+        || !local_sync_kind(kind)
+        || (kind == "plan" && crate::plans::unknown_source(resource))
+    {
         return Ok(());
     }
     if resource["access"]["mode"] == "hidden" {
@@ -4110,6 +4113,7 @@ impl<'a> SyncPass<'a> {
         let classify = || {
             resources
                 .iter()
+                .filter(|r| !crate::memory_context::temporary_instruction(p, r))
                 .filter(|r| !apply_state.is_current(p, r))
                 .collect::<Vec<_>>()
         };
@@ -4970,7 +4974,9 @@ impl<'p> ProjectOutbox<'p> {
             .queued(db)?
             .into_iter()
             .filter(|q| {
-                if paused_sources.contains(&q["sourceId"]) {
+                if paused_sources.contains(&q["sourceId"])
+                    || crate::memory_context::temporary_instruction(p, &q["value"]["resource"])
+                {
                     return false;
                 }
                 if q["path"] == crate::selective_sharing::QUEUE_PATH {
@@ -6772,6 +6778,36 @@ mod queue_tests {
             .iter()
             .map(|q| q["sequence"].as_i64().unwrap())
             .collect()
+    }
+
+    #[test]
+    fn temporary_instruction_uploads_stay_frozen_without_blocking_the_next_item() {
+        let (_root, db) = outbox_db(&["a"]);
+        let project = json!({"id":"a","governed":true});
+        for (id, route) in [
+            ("old", "/v2/sync/push"),
+            ("current", crate::context_sharing::QUEUE_PATH),
+        ] {
+            let value = json!({"id":id,"resource":{"resourceId":id,"kind":"memory","logicalPath":"instructions/.worktrees/old/AGENTS.md"}});
+            db.execute(
+                "INSERT INTO outbox VALUES(?1,'a',?2,?3,NULL)",
+                params![id, route, value.to_string()],
+            )
+            .unwrap();
+        }
+        let snapshot = || {
+            db::rows(&db,"SELECT json_array(id,path,value,error) FROM outbox WHERE id IN ('old','current') ORDER BY id",&[]).unwrap()
+        };
+        let before = snapshot();
+        crate::governance::localize_outbox(&db, &project).unwrap();
+        let next = enqueue(&db, "a", "wanted");
+        let queued = ProjectOutbox::open(&db, "a")
+            .unwrap()
+            .eligible(&db, &project)
+            .unwrap();
+        assert_eq!(queued.len(), 1);
+        assert_eq!(queued[0]["sequence"], next);
+        assert_eq!(snapshot(), before);
     }
 
     #[test]

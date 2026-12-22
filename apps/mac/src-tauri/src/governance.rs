@@ -408,7 +408,7 @@ pub fn localize_outbox(db: &Connection, project: &Value) -> Result<()> {
             continue;
         }
         let r = &q["value"]["resource"];
-        if paused_sources.contains(&r["sourceId"]) {
+        if paused_sources.contains(&r["sourceId"]) || memory_context::temporary_instruction(project, r) {
             continue;
         }
         if r["kind"] == "memory" || r["kind"] == "skill" {
@@ -796,7 +796,7 @@ pub(crate) fn retire_shadowed_creates(db: &Connection, project: &Value) -> Resul
     }
     let project_id = project["id"].as_str().ok_or("Missing project")?;
     let selected = crate::selective_sharing::QUEUE_PATH;
-    let shadowed = db::rows(
+    let mut shadowed = db::rows(
         db,
         "WITH team AS (
            SELECT id, json_extract(value,'$.kind') AS kind,
@@ -814,19 +814,22 @@ pub(crate) fn retire_shadowed_creates(db: &Connection, project: &Value) -> Resul
            UNION ALL SELECT value FROM resources WHERE project=?1
              AND coalesce(json_extract(value,'$.revision'),0)=0
          )
-         SELECT DISTINCT json_quote(json_extract(created.resource,'$.resourceId'))
+         SELECT DISTINCT json_object('resourceId',json_extract(created.resource,'$.resourceId'),
+             'kind',team.kind,'logicalPath',team.path,'sourceId',nullif(team.source,''))
          FROM created JOIN team ON team.kind=json_extract(created.resource,'$.kind')
            AND team.path=json_extract(created.resource,'$.logicalPath')
            AND team.source=coalesce(json_extract(created.resource,'$.sourceId'),'')
            AND team.id<>json_extract(created.resource,'$.resourceId')",
         &[&project_id, &selected],
     )?;
+    // An excluded snapshot cannot be recreated by the next scan.
+    shadowed.retain(|r| !memory_context::temporary_instruction(project, r));
     if shadowed.is_empty() {
         return Ok(0);
     }
     let tx = db.unchecked_transaction().map_err(|e| e.to_string())?;
-    for id in &shadowed {
-        let id = id.as_str().ok_or("Missing resource")?;
+    for resource in &shadowed {
+        let id = resource["resourceId"].as_str().ok_or("Missing resource")?;
         tx.execute(
             "DELETE FROM drafts WHERE project=?1 AND json_extract(value,'$.resource.resourceId')=?2
              AND json_extract(value,'$.status')='local'
@@ -1043,7 +1046,7 @@ pub fn install_preview(db: &Connection, id: &str) -> Result<Value> {
     let r = resource(db, id)?;
     let p = project(db, r["projectId"].as_str().ok_or("Missing project")?)?;
     let p = crate::sources::for_resource(&p, &r).ok_or("Connect this resource's repository")?;
-    if !governed(&p) || !protected(&r) {
+    if !governed(&p) || !protected(&r) || memory_context::temporary_instruction(&p, &r) {
         return Err("This resource does not require installation review".into());
     }
     let b = installation_binding(db, &r, &p)?;

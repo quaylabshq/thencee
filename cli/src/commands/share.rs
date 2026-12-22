@@ -1040,7 +1040,10 @@ pub fn classify(root: &Path, path: &Path, folder: bool) -> Result<Local> {
     if let Ok(relative) = path.strip_prefix(root) {
         let relative = files::portable_relative(relative)?;
         let name = relative.rsplit('/').next().unwrap_or_default();
-        if INSTRUCTION_NAMES.contains(&name) && memory::instruction_path(Path::new(&relative)) {
+        if INSTRUCTION_NAMES.contains(&name)
+            && memory::instruction_path(Path::new(&relative))
+            && !orka_core::checkout::inside_worktree(root, &relative)
+        {
             return instruction(root, path, &relative);
         }
         for source in ["codex", "claude"] {
