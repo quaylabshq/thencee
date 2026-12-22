@@ -651,6 +651,7 @@ test("writer attribution and notes stay separate from agent drafts", async ({
     .getByRole("listitem")
     .filter({ hasText: "Pending team sign-off" });
   await expect(note).toBeVisible();
+  await expect(notes.getByRole("textbox", { name: "Note" })).toHaveValue("");
   const message = page.getByRole("textbox", { name: "Message", exact: true });
   await expect(message).toHaveValue("");
   await expect(page.getByLabel("Message queue")).toHaveCount(0);
@@ -661,6 +662,39 @@ test("writer attribution and notes stay separate from agent drafts", async ({
   );
   await expect(notes).toContainText("Sent as prompt by");
   await expect(message).toHaveValue("");
+});
+
+test("retrying a team note after a lost response saves it once without prompt access", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 880, height: 660 });
+  await openLive(page, "note-retry");
+  await page.getByRole("button", { name: /Fix the release checklist/ }).click();
+  await page.getByRole("button", { name: "Notes" }).click();
+  const panel = page.getByRole("complementary", { name: "Notes" });
+  const field = panel.getByRole("textbox", { name: "Note" });
+  const draft = "Check the rollback plan.";
+  await field.fill(draft);
+  await field.press("Enter");
+  await expect(panel.getByRole("button", { name: "Adding…" })).toBeDisabled();
+  await expect(field).toHaveValue(draft);
+  await field.press("Enter");
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("loseNoteResponse")),
+  );
+  await expect(panel.getByRole("alert")).toContainText("Connection lost.");
+  await expect(field).toHaveValue(draft);
+  await expect(field).toBeFocused();
+  await panel.getByRole("button", { name: "Add note" }).click();
+  const note = panel.getByRole("listitem");
+  await expect(note).toHaveCount(1);
+  await expect(note).toContainText(draft);
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+  await expect(field).toHaveValue("");
+  await note.hover();
+  await expect(
+    note.getByRole("button", { name: "Send as prompt" }),
+  ).toHaveCount(0);
 });
 
 test("the owner reviews a specific revision before offering it in a draft", async ({

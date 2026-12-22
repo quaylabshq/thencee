@@ -1274,20 +1274,19 @@ export function Conversation({
           }}
           notes={
             <NotesTab
+              key={notesKey}
               shared={Boolean(roomId) && !archived && !!team.value?.canNote}
+              cursor={cursor ?? 0}
               notes={notes}
               people={people}
               me={me}
               owner={(room?.ownerId ?? scope.accountId) === scope.accountId}
               canPrompt={Boolean(canSend) && !deliveryBlocked}
               busy={busy}
-              write={(text) =>
-                void run("note", {
-                  id: createRequestId(),
-                  position: messages.length,
-                  text,
-                })
-              }
+              write={async (note) => {
+                await live(scope, "note", { roomId, ...note });
+                team.refresh();
+              }}
               send={(note) => void sendNote(note)}
             />
           }

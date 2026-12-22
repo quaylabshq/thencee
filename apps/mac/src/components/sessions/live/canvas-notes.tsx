@@ -7,6 +7,8 @@ import React, {
   useState,
 } from "react";
 import { CheckIcon, Trash2Icon, XIcon } from "lucide-react";
+import { createRequestId } from "../../../lib/request-id.js";
+import { sourceAccessMessage } from "../../../lib/source-access.js";
 import { Button } from "../../ui/button.js";
 import { IconButton } from "../../ui/icon-button.js";
 import { ItemMenuButton } from "../../ui/item-menu.js";
@@ -99,8 +101,11 @@ function NoteText({ text, people }: { text: string; people: Person[] }) {
   );
 }
 
+type NoteRequest = { id: string; position: number; text: string };
+
 export function NotesTab({
   shared,
+  cursor,
   notes,
   people,
   me,
@@ -112,17 +117,20 @@ export function NotesTab({
   remove,
 }: {
   shared: boolean;
+  cursor: number;
   notes: CanvasNote[];
   people: Person[];
   me: Person;
   owner: boolean;
   canPrompt: boolean;
   busy: boolean;
-  write: (text: string) => void;
+  write: (note: NoteRequest) => Promise<void>;
   send: (note: CanvasNote) => void;
   remove?: (note: CanvasNote) => void;
 }) {
   const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<{ note: NoteRequest; error: string }>();
   const [mention, setMention] = useState<{ start: number; query: string }>();
   const [active, setActive] = useState(0);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -172,11 +180,28 @@ export function NotesTab({
     setMention(undefined);
     caret.current = mention.start + first.length + 2;
   }
-  function add() {
-    if (!draft.trim()) return;
-    write(draft.trim());
-    setDraft("");
+  const canAdd = !busy && !saving && cursor > 0 && !!draft.trim();
+  async function add() {
+    if (!canAdd) return;
+    const note = failed?.note ?? {
+      id: createRequestId(),
+      position: cursor - 1,
+      text: draft.trim(),
+    };
+    setSaving(true);
     setMention(undefined);
+    setFailed(undefined);
+    try {
+      await write(note);
+      setDraft("");
+    } catch (e) {
+      setFailed({
+        note,
+        error: sourceAccessMessage(String(e).replace(/^Error: /, "")),
+      });
+    } finally {
+      setSaving(false);
+    }
   }
   return (
     <>
@@ -185,8 +210,9 @@ export function NotesTab({
           <li className="canvas-notes-empty">
             <strong>No notes yet</strong>
             <p>
-              Leave a note for your team. Anyone who can prompt can send it to
-              the agent.
+              {cursor > 0
+                ? "Leave a note for your team. Anyone who can prompt can send it to the agent."
+                : "You can add a note once the first message is saved."}
             </p>
           </li>
         )}
@@ -249,6 +275,11 @@ export function NotesTab({
           );
         })}
       </ol>
+      {failed && (
+        <p className="live-notice" role="alert">
+          Couldn’t add note. {failed.error}
+        </p>
+      )}
       <div className="canvas-note-compose">
         {mention && matches.length > 0 && (
           <div
@@ -281,9 +312,11 @@ export function NotesTab({
           aria-label="Note"
           placeholder="Leave a note for your team"
           value={draft}
+          readOnly={saving}
           rows={2}
           maxLength={2000}
           onChange={(event) => {
+            setFailed(undefined);
             setDraft(event.target.value);
             track(event.target.value, event.target.selectionStart);
           }}
@@ -312,17 +345,17 @@ export function NotesTab({
               !event.nativeEvent.isComposing
             ) {
               event.preventDefault();
-              add();
+              void add();
             }
           }}
         />
         <Button
           size="sm"
           variant="primary"
-          disabled={!draft.trim()}
-          onClick={add}
+          disabled={!canAdd}
+          onClick={() => void add()}
         >
-          Add note
+          {saving ? "Adding…" : "Add note"}
         </Button>
       </div>
     </>

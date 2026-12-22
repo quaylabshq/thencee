@@ -7,6 +7,7 @@ export async function openLive(
     | "team"
     | "owner"
     | "empty"
+    | "note-retry"
     | "restricted-source"
     | "moving"
     | "peer"
@@ -56,7 +57,7 @@ export async function openLive(
         turnId: "active",
         accountMode: "Subscription",
         permissionMode: "Workspace write",
-        canPrompt: true,
+        canPrompt: mode !== "note-retry",
         supportsImages: true,
       };
       const messages = [
@@ -244,7 +245,10 @@ export async function openLive(
             if (mode === "disabled") throw new Error("Unavailable");
             return {
               rooms:
-                mode === "team" || mode === "formatted"
+                mode === "team" ||
+                mode === "formatted" ||
+                mode === "empty" ||
+                mode === "note-retry"
                   ? [
                       room,
                       {
@@ -299,9 +303,30 @@ export async function openLive(
               ],
               errors: ["Archive file unavailable"],
             };
-          case "note":
-            notes.push({ ...input, authorName: "Alex" });
-            return {};
+          case "note": {
+            if (
+              !Number.isInteger(input.position) ||
+              !messages[Number(input.position)]
+            )
+              throw new Error("Select a finalized message");
+            const saved = notes.find((note) => note.id === input.id);
+            if (
+              saved &&
+              (saved.position !== input.position || saved.text !== input.text)
+            )
+              throw new Error("Live annotation ID is already in use");
+            if (!saved) notes.push({ ...input, authorName: "Alex" });
+            if (mode === "note-retry" && !failedOnce) {
+              failedOnce = true;
+              await new Promise<void>((resolve) =>
+                window.addEventListener("loseNoteResponse", () => resolve(), {
+                  once: true,
+                }),
+              );
+              throw new Error("Connection lost.");
+            }
+            return { ok: true };
+          }
           case "preview-evidence":
             return {
               ...input,
