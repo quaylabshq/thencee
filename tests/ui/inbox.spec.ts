@@ -526,6 +526,11 @@ test("keeps the Inbox list usable alongside the reading pane", async ({
   const reader = page.getByRole("region", { name: "Reading pane" });
   const hint = reader.getByText("Read the full thread and reply here.");
   await expect(hint).toBeVisible();
+  await expect(reader).toHaveCSS("border-left-width", "1px");
+  const divider = await reader.evaluate(
+    (pane) => getComputedStyle(pane).borderLeftColor,
+  );
+  expect(divider).not.toBe("rgba(0, 0, 0, 0)");
   const art = reader.locator(".empty-state-art");
   await art.evaluate((image: HTMLImageElement) => image.decode());
   const pane = (await reader.boundingBox())!;
@@ -548,6 +553,7 @@ test("keeps the Inbox list usable alongside the reading pane", async ({
   ).toBeVisible();
   await expect(reader.getByText("Team · Studio")).toBeVisible();
   await expect(reader).toHaveCSS("border-left-width", "1px");
+  await expect(reader).toHaveCSS("border-left-color", divider);
   await expect(page.locator(".workspace-header")).toContainText("New message");
   await expect(
     page

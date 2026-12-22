@@ -192,7 +192,7 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-reader-pane {
-  @apply flex min-h-0 min-w-0 flex-col overflow-hidden border-l border-edge;
+  @apply flex min-h-0 min-w-0 flex-col overflow-hidden border-l border-line;
 }
 
 .inbox-content[data-layout="focused"] .inbox-reader-pane {
