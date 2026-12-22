@@ -649,7 +649,7 @@ pub(crate) fn queue_verified(db: &Connection, project: &Value) -> Result<()> {
             || governance::latest_draft(&tx, project_id, resource_id)?
                 .is_none_or(|latest| latest["id"] != id)
             || crate::attention::blocked(&tx, project_id, resource_id, &binding)?
-            || crate::context_sharing::require_active_source(&active_project, &draft).is_err()
+            || crate::context_sharing::require_active_source(&tx, &active_project, &draft).is_err()
             || verify_candidate(&tx, &active_project, &draft).is_err()
         {
             continue;

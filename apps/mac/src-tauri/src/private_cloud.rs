@@ -206,6 +206,7 @@ fn snapshot(input: &Value, mode: SnapshotMode) -> Result<Value> {
         || resource["access"]["mode"] == "hidden"
         || resource["deleted"] == true
         || crate::memory_context::temporary_instruction(&project, &resource)
+        || crate::memory_context::held_instruction(&db, &project, &resource)?
         || resource["oversizedLocalSession"].is_object()
     {
         return Err("This item can’t be saved as Only me.".into());

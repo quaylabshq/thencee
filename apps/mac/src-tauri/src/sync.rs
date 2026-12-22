@@ -2163,8 +2163,11 @@ impl Summary {
         let projects = db::rows(
             db,
             &format!(
-                "SELECT json_object('pending',(SELECT count(*) FROM outbox WHERE project=p.id),\
-                 'issues',(SELECT count(*) FROM outbox WHERE project=p.id AND error IS NOT NULL AND error<>?1)+(SELECT count(*) FROM conflicts WHERE project=p.id)+(SELECT count(DISTINCT CASE
+                "SELECT json_object('id',p.id,
+                 'uploads',json((SELECT json_group_array(json_object('issue',error IS NOT NULL AND error<>?1,
+                      'resource',json(CASE WHEN json_extract(value,'$.resource.kind')='memory'
+                         THEN json_extract(value,'$.resource') END))) FROM outbox WHERE project=p.id)),
+                 'issues',(SELECT count(*) FROM conflicts WHERE project=p.id)+(SELECT count(DISTINCT CASE
                      WHEN e.error IN (?2,?3,?4) THEN 'folder:' || CASE
                        WHEN e.source GLOB p.id||':source:*' THEN substr(e.source,length(p.id||':source:')+1)
                        WHEN e.source GLOB p.id||':memory-index:*' THEN substr(e.source,length(p.id||':memory-index:')+1)
@@ -2182,14 +2185,17 @@ impl Summary {
                 &indexer::FOLDER_CHANGED,
             ],
         )?;
-        let pending = projects
-            .iter()
-            .filter_map(|project| project["pending"].as_u64())
-            .sum();
-        let project_issues: u64 = projects
-            .iter()
-            .filter_map(|project| project["issues"].as_u64())
-            .sum();
+        let mut pending = 0;
+        let mut project_issues = 0;
+        for project in &projects {
+            project_issues += project["issues"].as_u64().unwrap_or(0);
+            for upload in project["uploads"].as_array().into_iter().flatten() {
+                if !crate::memory_context::held_instruction(db, project, &upload["resource"])? {
+                    pending += 1;
+                    project_issues += upload["issue"].as_u64().unwrap_or(0);
+                }
+            }
+        }
         let account_issues: u64 = db
             .query_row(
                 "SELECT count(*) FROM errors WHERE source LIKE 'history:unattributed:%'",
@@ -4673,13 +4679,19 @@ pub(crate) fn project_failures(db: &rusqlite::Connection, project: &str) -> Resu
         &[&project],
     )?;
     let mut failures = project_errors(db, project)?;
-    failures.extend(refused.iter().filter_map(|upload| {
-        let error = upload["error"].as_str()?;
+    let scope = json!({"id":project});
+    for upload in refused {
+        let Some(error) = upload["error"].as_str() else {
+            continue;
+        };
         let path = upload["path"].as_str().unwrap_or("");
-        (terminal_error(error)
-            && !crate::upload_review::reviewable(path, Some(error), &upload["resource"]))
-        .then(|| error.to_owned())
-    }));
+        if terminal_error(error)
+            && !crate::memory_context::held_instruction(db, &scope, &upload["resource"])?
+            && !crate::upload_review::reviewable(path, Some(error), &upload["resource"])
+        {
+            failures.push(error.to_owned());
+        }
+    }
     Ok(failures)
 }
 
@@ -6830,6 +6842,23 @@ mod queue_tests {
         assert_eq!(queued.len(), 1);
         assert_eq!(queued[0]["sequence"], next);
         assert_eq!(snapshot(), before);
+        db.execute(
+            "UPDATE projects SET value=json_set(value,'$.path','/project')",
+            [],
+        )
+        .unwrap();
+        db.execute("UPDATE outbox SET error='403: refused' WHERE id='old'", [])
+            .unwrap();
+        assert!(project_failures(&db, "a").unwrap().is_empty());
+        let summary = Summary::read(&db, false).unwrap();
+        assert_eq!((summary.pending, summary.issues), (1, 0));
+        db.execute(
+            "UPDATE outbox SET error='403: refused' WHERE rowid=?",
+            [next],
+        )
+        .unwrap();
+        let summary = Summary::read(&db, false).unwrap();
+        assert_eq!((summary.pending, summary.issues), (1, 1));
     }
 
     #[test]

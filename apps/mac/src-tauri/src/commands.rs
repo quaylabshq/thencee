@@ -241,7 +241,7 @@ fn snapshot_uploads(
                  'logicalPath',json_extract(o.value,'$.resource.logicalPath'),
                  'sourceId',json_extract(o.value,'$.resource.sourceId'),
                  'resourceId',json_extract(o.value,'$.resource.resourceId'),
-                 'files',CASE WHEN json_extract(o.value,'$.resource.kind')='memory' THEN json_extract(o.value,'$.resource.files') END,
+                 'files',json(CASE WHEN json_extract(o.value,'$.resource.kind')='memory' THEN json_extract(o.value,'$.resource.files') END),
                  'deleted',json(CASE WHEN json_type(o.value,'$.resource.deleted')='true' THEN 'true' ELSE 'false' END)),
              'queueSource',CASE WHEN o.error IS NOT NULL THEN {source} END)
              FROM outbox o LEFT JOIN resources r ON r.project=o.project
