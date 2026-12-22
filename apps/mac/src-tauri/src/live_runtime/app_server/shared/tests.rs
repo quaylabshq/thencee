@@ -211,6 +211,10 @@ impl crate::live_runtime::Runtime {
                 }
                 if (method === 'thread/queue/list')
                     return emit({id,result:{data:queued ? [{id:'older'},queued] : []}});
+                if (method === 'thread/queue/delete' && queued?.id === params.queuedSubmissionId) {
+                    queued = undefined;
+                    return emit({id,result:{deleted:true}});
+                }
                 if (method === 'remove') {
                     queued = undefined;
                     return emit({id,result:{}});
@@ -230,6 +234,12 @@ impl crate::live_runtime::Runtime {
         )
     }
 
+    pub(crate) fn held_queue(root: &Path) -> (Self, std::fs::File) {
+        let (runtime, writer) = Self::held_input(root);
+        runtime.connection.lock().unwrap().session.joined = true;
+        (runtime, writer)
+    }
+
     pub(crate) async fn release_input(&self) {
         let mut changes = self.changes();
         self.connection
@@ -245,12 +255,15 @@ impl crate::live_runtime::Runtime {
 #[test]
 fn removal_in_the_original_window_releases_only_an_idle_queue() {
     let fixture = crate::tests::Fixture::new();
-    let (runtime, _writer) = crate::live_runtime::Runtime::held_input(&fixture.root);
+    let (runtime, _writer) = crate::live_runtime::Runtime::held_queue(&fixture.root);
     let id = Uuid::new_v4().to_string();
-    runtime.connection.lock().unwrap().session.joined = true;
     runtime
         .submit_claim("test", &id, None, &Images::default())
         .unwrap();
+    let next = Uuid::new_v4().to_string();
+    assert!(runtime
+        .submit_claim("next", &next, None, &Images::default())
+        .is_err());
     assert!(runtime.pending_input().unwrap());
     {
         let mut c = runtime.connection.lock().unwrap();
@@ -259,7 +272,10 @@ fn removal_in_the_original_window_releases_only_an_idle_queue() {
     }
     assert!(runtime.pending_input().unwrap());
     runtime.connection.lock().unwrap().session.complete(false);
-    assert!(!runtime.pending_input().unwrap());
+    assert_eq!(runtime.snapshot()["state"], "idle");
+    runtime
+        .submit_claim("next", &next, None, &Images::default())
+        .unwrap();
     assert!(!runtime.confirmed(&id));
     assert!(runtime.shareable());
 }

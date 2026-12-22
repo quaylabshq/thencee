@@ -279,12 +279,22 @@ impl Session {
         self.error = failed.then_some(FAILED);
     }
 
+    fn queued_input(&self) -> Option<(&str, &app_server::Receipt)> {
+        let pending = self.pending.as_ref()?;
+        match &pending.delivery {
+            Delivery::Queued(receipt) => Some((&pending.id, receipt)),
+            _ => None,
+        }
+    }
+
     fn snapshot(&self) -> Value {
+        // A durable queue entry is not an active turn. After sharing ends,
+        // Send must stay reachable to recheck edits in the original window.
         let state = if self.offline {
             "offline"
         } else if !self.approvals.is_empty() {
             "approval"
-        } else if self.turn.is_some() || self.pending.is_some() {
+        } else if self.turn.is_some() || (self.pending.is_some() && self.queued_input().is_none()) {
             "working"
         } else {
             "idle"
@@ -483,6 +493,20 @@ impl Runtime {
             .map(drop)
     }
 
+    pub(crate) fn recall_claim(&self, command_id: &str) -> Result<()> {
+        let mut c = self.connection.lock().map_err(|_| OFFLINE)?;
+        c.drain()?;
+        let Some((_, receipt)) = c.session.queued_input().filter(|(id, _)| *id == command_id)
+        else {
+            return Ok(());
+        };
+        let receipt = receipt.clone();
+        c.verify_control()?;
+        receipt.cancel(&mut c, command_id)?;
+        c.session.pending = None;
+        Ok(())
+    }
+
     pub(crate) fn pending_input(&self) -> Result<bool> {
         let mut c = self.connection.lock().map_err(|_| OFFLINE)?;
         c.drain()?;
@@ -510,6 +534,9 @@ impl Runtime {
         let mut c = self.connection.lock().map_err(|_| OFFLINE)?;
         c.verify_control()?;
         c.check_queue()?;
+        if c.session.queued_input().is_some() {
+            return Err("Check the previous message in the original queue before sending.".into());
+        }
         if c.session.pending.is_some()
             || !c.session.approvals.is_empty()
             || c.session.turn.as_deref() != expected_turn
@@ -603,18 +630,13 @@ impl Connection {
     // Check only on user action, and never retire it during a turn that
     // could still emit the input. Absence is not proof of delivery.
     fn check_queue(&mut self) -> Result<()> {
-        let Some(Pending {
-            id,
-            delivery: Delivery::Queued(receipt),
-            ..
-        }) = &self.session.pending
-        else {
+        let Some((id, receipt)) = self.session.queued_input() else {
             return Ok(());
         };
         if self.session.turn.is_some() {
             return Ok(());
         }
-        let (id, receipt) = (id.clone(), receipt.clone());
+        let (id, receipt) = (id.to_owned(), receipt.clone());
         if !receipt.pending(self, &id)? {
             self.drain()?;
             if self.session.turn.is_none() {

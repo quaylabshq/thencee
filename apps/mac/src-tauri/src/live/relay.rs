@@ -586,14 +586,6 @@ impl Room {
     }
 
     async fn recall_pending(&self) -> Result<()> {
-        if !self
-            .active()?
-            .mailbox
-            .as_ref()
-            .is_some_and(mailbox::Inbox::pending_queue)
-        {
-            return Ok(());
-        }
         let host = self.host.clone();
         let id = self.id.clone();
         blocking(move || {
@@ -601,6 +593,8 @@ impl Room {
             if state.room.as_ref() == Some(&id) {
                 if let Some(inbox) = state.mailbox.as_mut().filter(|m| m.pending_queue()) {
                     inbox.cancel_pending(Some(&id))?;
+                } else if let (Some(runtime), Some(claim)) = (&state.runtime, &state.claim) {
+                    runtime.recall_claim(&claim.id)?;
                 }
             }
             Ok(())
@@ -1312,6 +1306,37 @@ async fn handover_restarts_a_paused_receipt_deadline() {
     snapshot["commands"][0]["status"] = json!("unknown");
     assert_eq!(room.delivery_receipt(&snapshot).unwrap(), Some((id, None)));
     assert!(room.deadline().is_none());
+}
+
+#[cfg(all(test, unix))]
+#[tokio::test]
+async fn ending_a_room_recalls_only_its_own_queued_input() {
+    let fixture = crate::tests::Fixture::new();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (runtime, _writer) = Runtime::held_queue(&fixture.root);
+    let room = test_room(&fixture, &listener, runtime);
+    let runtime = room.active().unwrap().runtime.clone().unwrap();
+    let id = Uuid::new_v4().to_string();
+    runtime
+        .submit_claim("test", &id, None, &Images::default())
+        .unwrap();
+    room.active().unwrap().claim = Some(Claim::new(Uuid::new_v4().to_string()));
+    room.recall_pending().await.unwrap();
+    assert!(runtime.pending_input().unwrap());
+    room.active().unwrap().claim = Some(Claim::new(id.clone()));
+    room.recall_pending().await.unwrap();
+    room.stop().unwrap();
+    assert!(!runtime.pending_input().unwrap());
+    assert!(!runtime.confirmed(&id));
+    assert_eq!(room.host.view().unwrap()["state"], "idle");
+    runtime
+        .submit_claim(
+            "next",
+            &Uuid::new_v4().to_string(),
+            None,
+            &Images::default(),
+        )
+        .unwrap();
 }
 
 #[cfg(all(test, unix))]
