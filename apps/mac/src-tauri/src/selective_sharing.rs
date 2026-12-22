@@ -157,6 +157,11 @@ pub(crate) fn preview_from_local_with_progress(
         return Err("Local resource no longer matches the selected item".into());
     }
     let mut resource = local["resource"].clone();
+    if crate::memory_context::temporary_instruction(project, &resource)
+        || crate::memory_context::held_instruction(db, project, &resource)?
+    {
+        return Err("Instructions in temporary folders stay on this Mac.".into());
+    }
     if resource["oversizedLocalSession"].is_object() {
         return Err(crate::history::SESSION_SIZE_ERROR.into());
     }
@@ -317,6 +322,11 @@ pub fn queue(db: &Connection, project: &Value, input: &Value) -> Result<Value> {
     }
     if preview["expires"].as_i64().unwrap_or(0) < chrono::Utc::now().timestamp() {
         return Err("Share preview expired; preview this item again".into());
+    }
+    if crate::memory_context::temporary_instruction(project, &preview["change"]["resource"])
+        || crate::memory_context::held_instruction(&tx, project, &preview["change"]["resource"])?
+    {
+        return Err("Instructions in temporary folders stay on this Mac.".into());
     }
     if preview["change"]["resource"]["source"] == "pi"
         && !crate::team_compact_session::compact(&preview["change"]["resource"])

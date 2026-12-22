@@ -261,7 +261,14 @@ pub(crate) async fn upload(db: &Connection, owner: &str, queued: &Value) -> Resu
     .await
 }
 
-pub fn require_active_source(project: &Value, draft: &Value) -> Result<()> {
+pub fn require_active_source(db: &Connection, project: &Value, draft: &Value) -> Result<()> {
+    if crate::memory_context::held_instruction(db, project, &draft["resource"])?
+        || crate::memory_context::held_instruction(db, project, &draft["submission"]["resource"])?
+        || crate::memory_context::temporary_instruction(project, &draft["resource"])
+        || crate::memory_context::temporary_instruction(project, &draft["submission"]["resource"])
+    {
+        return Err("Instructions in temporary folders stay on this Mac.".into());
+    }
     if draft["sourceRemoval"].is_object() || !project["removedAt"].is_null() {
         return Err(
             "Source folder removed. These saved changes remain private on this Mac.".into(),
@@ -400,7 +407,7 @@ pub fn queue_automatic(db: &Connection, project: &Value, draft_id: &str) -> Resu
     .next()
     .ok_or("Draft unavailable")?;
     if preserve_removed_draft(db, project, &mut draft)?
-        || require_active_source(project, &draft).is_err()
+        || require_active_source(db, project, &draft).is_err()
     {
         return Ok(());
     }
@@ -505,7 +512,7 @@ pub(crate) fn pending_publications(
         &[&project_id],
     )? {
         if preserve_removed_draft(db, project, &mut draft)?
-            || require_active_source(project, &draft).is_err()
+            || require_active_source(db, project, &draft).is_err()
             || paused_sources.contains(&draft["resource"]["sourceId"])
         {
             continue;
@@ -559,7 +566,7 @@ pub(crate) fn queue_in(
     .into_iter()
     .next()
     .ok_or("Draft unavailable")?;
-    require_active_source(project, &draft)?;
+    require_active_source(db, project, &draft)?;
     let kind = draft["resource"]["kind"]
         .as_str()
         .ok_or("Missing resource category")?;

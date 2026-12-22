@@ -112,6 +112,21 @@ pub fn matching_instruction(
     resource: &Value,
     binding: &Value,
 ) -> Result<Option<Value>> {
+    if crate::memory_context::temporary_instruction(project, resource)
+        || crate::memory_context::held_instruction(db, project, resource)?
+    {
+        // Settle only the installation prompt. Leave the reviewed revision,
+        // local drafts and frozen uploads intact.
+        return Ok(matches!(
+            binding["installationState"].as_str(),
+            Some("review_pending" | "update_available" | "locally_modified")
+        )
+        .then(|| {
+            let mut next = binding.clone();
+            next["installationState"] = json!("excluded");
+            next
+        }));
+    }
     if project["governed"] != true
         || resource["kind"] != "memory"
         || !governance::protected(resource)

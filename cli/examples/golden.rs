@@ -76,6 +76,9 @@ pub fn resource_id(project: &Value, kind: &str, path: &str) -> Result<String> {
 
 // memory_context::discoverable
 pub fn discoverable(path: &Path) -> bool {
+    if orka_core::checkout::temporary_tree(path) {
+        return false;
+    }
     !path.components().any(|part| {
         matches!(
             part.as_os_str().to_str(),

@@ -408,7 +408,7 @@ pub fn localize_outbox(db: &Connection, project: &Value) -> Result<()> {
             continue;
         }
         let r = &q["value"]["resource"];
-        if paused_sources.contains(&r["sourceId"]) {
+        if paused_sources.contains(&r["sourceId"]) || memory_context::hold_temporary_instruction(db, project, r)? {
             continue;
         }
         if r["kind"] == "memory" || r["kind"] == "skill" {
@@ -429,7 +429,31 @@ pub(crate) fn block_legacy_retry(db: &Connection, project: &Value) -> Result<()>
         return Ok(());
     }
     let id = project["id"].as_str().ok_or("Missing project")?;
-    db.execute("UPDATE outbox SET error='409: Legacy knowledge requires review in the desktop app before publication; original queued bytes and request ID preserved' WHERE project=? AND path NOT IN (?,?,?) AND NOT EXISTS(SELECT 1 FROM meta WHERE key='reviewed-memory-push:'||outbox.id) AND (error IS NULL OR error NOT IN (?,?,?)) AND json_extract(value,'$.resource.kind') IN ('memory','skill')",params![id,crate::global_skills::IMPORT_PATH,crate::selective_sharing::QUEUE_PATH,crate::context_sharing::QUEUE_PATH,crate::memory_upload_review::LOCAL_REVIEW,crate::memory_upload_review::CONTEXT_LIMIT,crate::selective_sharing::OWNER_DECISION_PENDING]).map_err(|e|e.to_string())?;
+    let tx = db.unchecked_transaction().map_err(|e| e.to_string())?;
+    let legacy = db::rows(
+        &tx,
+        "SELECT json_object('id',id,'resource',json_extract(value,'$.resource')) FROM outbox
+         WHERE project=? AND path NOT IN (?,?,?)
+           AND NOT EXISTS(SELECT 1 FROM meta WHERE key='reviewed-memory-push:'||outbox.id)
+           AND (error IS NULL OR error NOT IN (?,?,?))
+           AND json_extract(value,'$.resource.kind') IN ('memory','skill')",
+        &[
+            &id,
+            &crate::global_skills::IMPORT_PATH,
+            &crate::selective_sharing::QUEUE_PATH,
+            &crate::context_sharing::QUEUE_PATH,
+            &crate::memory_upload_review::LOCAL_REVIEW,
+            &crate::memory_upload_review::CONTEXT_LIMIT,
+            &crate::selective_sharing::OWNER_DECISION_PENDING,
+        ],
+    )?;
+    for queued in legacy {
+        if !memory_context::hold_temporary_instruction(&tx, project, &queued["resource"])? {
+            tx.execute("UPDATE outbox SET error='409: Legacy knowledge requires review in the desktop app before publication; original queued bytes and request ID preserved' WHERE project=? AND id=?",
+                params![id, queued["id"].as_str()]).map_err(|e| e.to_string())?;
+        }
+    }
+    tx.commit().map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -656,6 +680,11 @@ fn reset_source(db: &Connection, project_id: &str, events: &Value, p: &Value) ->
         if visible.iter().any(|e| e["resource"]["resourceId"] == id) {
             continue;
         }
+        // A local create has no server event. Keep its original request
+        // across full pulls while processing revocations for shared items.
+        if r["revision"] == 0 && memory_context::hold_temporary_instruction(db, p, &r)? {
+            continue;
+        }
         let b = indexer::binding(db, id)?;
         let private_pi = crate::pi_sessions::is_private_copy(&b);
         if private_pi {
@@ -796,7 +825,7 @@ pub(crate) fn retire_shadowed_creates(db: &Connection, project: &Value) -> Resul
     }
     let project_id = project["id"].as_str().ok_or("Missing project")?;
     let selected = crate::selective_sharing::QUEUE_PATH;
-    let shadowed = db::rows(
+    let candidates = db::rows(
         db,
         "WITH team AS (
            SELECT id, json_extract(value,'$.kind') AS kind,
@@ -814,19 +843,30 @@ pub(crate) fn retire_shadowed_creates(db: &Connection, project: &Value) -> Resul
            UNION ALL SELECT value FROM resources WHERE project=?1
              AND coalesce(json_extract(value,'$.revision'),0)=0
          )
-         SELECT DISTINCT json_quote(json_extract(created.resource,'$.resourceId'))
+         SELECT DISTINCT created.resource
          FROM created JOIN team ON team.kind=json_extract(created.resource,'$.kind')
            AND team.path=json_extract(created.resource,'$.logicalPath')
            AND team.source=coalesce(json_extract(created.resource,'$.sourceId'),'')
            AND team.id<>json_extract(created.resource,'$.resourceId')",
         &[&project_id, &selected],
     )?;
+    // An excluded snapshot cannot be recreated by the next scan.
+    let mut shadowed = std::collections::BTreeSet::new();
+    let mut held = std::collections::BTreeSet::new();
+    for resource in &candidates {
+        let id = resource["resourceId"].as_str().ok_or("Missing resource")?;
+        if memory_context::hold_temporary_instruction(db, project, resource)? {
+            held.insert(id);
+        } else {
+            shadowed.insert(id);
+        }
+    }
+    shadowed.retain(|id| !held.contains(id));
     if shadowed.is_empty() {
         return Ok(0);
     }
     let tx = db.unchecked_transaction().map_err(|e| e.to_string())?;
-    for id in &shadowed {
-        let id = id.as_str().ok_or("Missing resource")?;
+    for &id in &shadowed {
         tx.execute(
             "DELETE FROM drafts WHERE project=?1 AND json_extract(value,'$.resource.resourceId')=?2
              AND json_extract(value,'$.status')='local'
@@ -1043,7 +1083,7 @@ pub fn install_preview(db: &Connection, id: &str) -> Result<Value> {
     let r = resource(db, id)?;
     let p = project(db, r["projectId"].as_str().ok_or("Missing project")?)?;
     let p = crate::sources::for_resource(&p, &r).ok_or("Connect this resource's repository")?;
-    if !governed(&p) || !protected(&r) {
+    if !governed(&p) || !protected(&r) || memory_context::temporary_instruction(&p, &r) {
         return Err("This resource does not require installation review".into());
     }
     let b = installation_binding(db, &r, &p)?;
@@ -1270,11 +1310,11 @@ pub async fn governance_command(action: String, input: Value) -> Result<Value> {
                 let prepared=crate::context_sharing::publication_resource(&db,project_id,&draft["resource"])?;
                 let current=db::rows(&db,"SELECT value FROM resources WHERE id=? AND project=?", &[&prepared["resourceId"].as_str(),&project_id])?.into_iter().next().unwrap_or(Value::Null);
                 let (before,before_manifest)=if current["files"].is_array(){preview_files(&current["files"])?}else{(json!({}),json!([]))};
-                return Ok(json!({"draft":draft,"files":files,"manifest":manifest,"beforeManifest":before_manifest,"sourceUnavailable":crate::context_sharing::require_active_source(&p,&draft).is_err(),"related":related,"canPublish":can_publish,"baseRevision":current["revision"].as_u64().unwrap_or(0),"before":before}));
+                return Ok(json!({"draft":draft,"files":files,"manifest":manifest,"beforeManifest":before_manifest,"sourceUnavailable":crate::context_sharing::require_active_source(&db,&p,&draft).is_err(),"related":related,"canPublish":can_publish,"baseRevision":current["revision"].as_u64().unwrap_or(0),"before":before}));
             }
             if draft["status"] == "held" {return Ok(json!({"status":"held"}));}
             if draft["status"] == "retained" {return Err("This snapshot is retained privately".into());}
-            crate::context_sharing::require_active_source(&p,&draft)?;
+            crate::context_sharing::require_active_source(&db,&p,&draft)?;
             crate::skill_reconciliation::verify_candidate(&db,&p,&draft)?;
             if let Some(files) = input.get("reviewedFiles") {
                 if !files.is_array() || files != &draft["resource"]["files"]

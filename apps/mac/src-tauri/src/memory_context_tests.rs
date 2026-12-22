@@ -1114,3 +1114,124 @@ fn native_pickup_delivers_applicable_durable_decisions_once() {
     }
     assert!(f.outbox().is_empty());
 }
+
+#[test]
+fn temporary_instruction_trees_are_pruned_without_excluding_connected_roots() {
+    let f = Fixture::new();
+    for folder in [
+        ".scratch/cache",
+        "src/.worktrees/topic",
+        ".tools/worktrees/review",
+        ".SCRATCH/fixture",
+        "docs/worktrees",
+        ".scratchpad",
+        "src",
+    ] {
+        fs::create_dir_all(f.root.join(folder)).unwrap();
+        fs::write(f.root.join(folder).join("AGENTS.md"), "Content").unwrap();
+    }
+    let expected = [
+        "instructions/.scratchpad/AGENTS.md",
+        "instructions/docs/worktrees/AGENTS.md",
+        "instructions/src/AGENTS.md",
+    ];
+    assert_eq!(discovered_instruction_paths(&f), expected);
+    instruction_git(&f.root, &["init", "--quiet"]);
+    instruction_git(
+        &f.root,
+        &["add", "src/AGENTS.md", ".scratch/cache/AGENTS.md"],
+    );
+    instruction_git(
+        &f.root,
+        &[
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "--quiet",
+            "-m",
+            "Initial",
+        ],
+    );
+    instruction_git(
+        &f.root,
+        &[
+            "worktree",
+            "add",
+            "--detach",
+            "--quiet",
+            "nested-checkout",
+            "HEAD",
+        ],
+    );
+    assert_eq!(discovered_instruction_paths(&f), expected);
+    let checkout = f.root.join("nested-checkout");
+    let snapshot = memory(
+        &f,
+        "instructions/nested-checkout/src/AGENTS.md",
+        "Nested",
+        "Old",
+    );
+    assert!(memory_context::hold_temporary_instruction(&f.db, &f.project, &snapshot).unwrap());
+    assert_eq!(
+        indexer::instruction_files(&checkout).unwrap(),
+        [PathBuf::from("src/AGENTS.md")].into_iter().collect()
+    );
+    instruction_git(
+        &f.root,
+        &["worktree", "remove", "--force", "nested-checkout"],
+    );
+    assert!(memory_context::hold_temporary_instruction(&f.db, &f.project, &snapshot).unwrap());
+    let mut different = snapshot;
+    different["files"] = json!([]);
+    assert!(!memory_context::hold_temporary_instruction(&f.db, &f.project, &different).unwrap());
+}
+
+#[test]
+fn temporary_instruction_reviews_settle_without_approving_or_writing_files() {
+    let mut f = Fixture::new();
+    f.project["governed"] = json!(true);
+    let project = f.project["id"].as_str().unwrap();
+    let resource = memory(
+        &f,
+        "instructions/.worktrees/old/AGENTS.md",
+        "Temporary",
+        "Uninstalled",
+    );
+    let id = resource["resourceId"].as_str().unwrap();
+    let normal = memory(&f, "instructions/AGENTS.md", "Root", "Real update");
+    for state in ["review_pending", "update_available", "locally_modified"] {
+        let binding =
+            json!({"installationState":state,"availableRevision":1,"guards":["unchanged"]});
+        for r in [&resource, &normal] {
+            db::upsert(
+                &f.db,
+                "bindings",
+                r["resourceId"].as_str().unwrap(),
+                project,
+                &binding,
+            )
+            .unwrap();
+        }
+        let reconcile = |apply| {
+            crate::attention::reconcile_project(&f.db, &f.project, apply).unwrap()
+                ["instructionsReconciled"]
+                .clone()
+        };
+        assert_eq!(reconcile(false), 1);
+        assert_eq!(indexer::binding(&f.db, id).unwrap(), binding);
+        assert_eq!(reconcile(true), 1);
+        assert_eq!(reconcile(true), 0);
+        sync::materialize(&f.db, &f.project, &resource).unwrap();
+        let after = indexer::binding(&f.db, id).unwrap();
+        assert_eq!(after["installationState"], "excluded");
+        assert!(after["reviewedRevision"].is_null());
+        assert_eq!(after["guards"], binding["guards"]);
+        assert_eq!(
+            indexer::binding(&f.db, normal["resourceId"].as_str().unwrap()).unwrap(),
+            binding
+        );
+        assert!(!f.root.join(".worktrees").exists());
+    }
+}
