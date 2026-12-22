@@ -21,6 +21,7 @@ type Fault =
   | "warning"
   | "expired"
   | "expiredPrompt"
+  | "expiredWatchOnly"
   | "receipt"
   | "disconnectDuringSend"
   | "none";
@@ -95,13 +96,15 @@ async function working(
             w.release = resolve;
           });
         const { room, commands } = result as Snapshot;
-        if (w.fault === "expiredPrompt") {
+        const watchOnly = w.fault === "expiredWatchOnly";
+        if (watchOnly) room.canPrompt = false;
+        if (w.fault === "expiredPrompt" || watchOnly) {
           commands.push({
             id: "old-prompt",
             revision: 2,
             status: "expired",
-            authorId: "user",
-            authorName: "Alex",
+            authorId: watchOnly ? "teammate" : "user",
+            authorName: watchOnly ? "Morgan" : "Alex",
             text: "Review the release notes",
           });
         }
@@ -327,6 +330,23 @@ test("the owner can remove an expired prompt without disturbing the queue or dra
   await reopened.input.press("Enter");
   await expect(queue).toContainText("Keep this draft");
   await expect(expired).toHaveCount(0);
+});
+
+test("a watch-only owner can dismiss a teammate’s expired prompt without a composer", async ({
+  page,
+}) => {
+  const { input } = await working(page);
+  await change(page, "expiredWatchOnly");
+  await expect(input).toHaveCount(0);
+  const queue = page.getByLabel("Message queue");
+  await queue.getByRole("button", { name: "Prompt options" }).click();
+  await queue
+    .getByRole("button", { name: "Remove from my view" })
+    .press("Enter");
+  await expect(queue).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: "Review the migration" }),
+  ).toBeFocused();
 });
 
 test("a non-owner can reuse their expired text but cannot remove the row", async ({

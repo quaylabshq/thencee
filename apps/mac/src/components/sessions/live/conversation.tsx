@@ -85,8 +85,7 @@ function usePromptQueue(commands: Command[], key: string | undefined) {
   }, [key, local]);
 
   function dismiss(id: string) {
-    if (!key) return;
-    // Keep only IDs still present in the room's recent outcomes.
+    if (!key) return false;
     const next = commands
       .filter(
         (c) => c.status === "expired" && (c.id === id || ids.includes(c.id)),
@@ -95,8 +94,9 @@ function usePromptQueue(commands: Command[], key: string | undefined) {
     setLocal({ key, ids: next });
     try {
       localStorage.setItem(key, JSON.stringify(next));
+      return true;
     } catch {
-      // Keep the row hidden for this visit when storage is unavailable.
+      return false;
     }
   }
   const queue = commands.filter(
@@ -262,6 +262,7 @@ export function Conversation({
     images: string[];
   }>();
   const notePrompts = useRef(new Map<string, string>());
+  const chat = useRef<HTMLElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const viewportHeight = useRef(0);
@@ -845,7 +846,12 @@ export function Conversation({
   );
   return (
     <div className="canvas-frame" data-panel={side ?? undefined}>
-      <section className="live-chat" aria-label={current.title}>
+      <section
+        ref={chat}
+        tabIndex={-1}
+        className="live-chat"
+        aria-label={current.title}
+      >
         {slots ? (
           <>
             {createPortal(heading, slots.title)}
@@ -1046,7 +1052,9 @@ export function Conversation({
                           owner && c.status === "expired"
                             ? () => {
                                 dismiss(c.id);
-                                field.current?.focus({ preventScroll: true });
+                                (field.current ?? chat.current)?.focus({
+                                  preventScroll: true,
+                                });
                               }
                             : undefined
                         }
