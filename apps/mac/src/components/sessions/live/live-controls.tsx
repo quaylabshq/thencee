@@ -231,6 +231,7 @@ type RowProps = {
   busy: boolean;
   edit?: () => void;
   cancel?: () => void;
+  dismiss?: () => void;
   steer?: () => void;
   steerLabel: string;
   move?: (direction: "up" | "down") => void;
@@ -247,6 +248,7 @@ export function QueueLine({
   busy,
   edit,
   cancel,
+  dismiss,
   steer,
   steerLabel,
   move,
@@ -255,6 +257,7 @@ export function QueueLine({
   children,
 }: RowProps) {
   const [menu, show] = useState(false);
+  const removeLabel = dismiss ? "Remove from my view" : "Cancel";
   const item = useRef<HTMLLIElement>(null);
   useDismiss(item, menu, () => show(false));
   return (
@@ -285,15 +288,15 @@ export function QueueLine({
           {steerLabel}
         </Button>
       )}
-      {cancel && (
+      {(dismiss || cancel) && (
         <IconButton
           icon={Trash2}
           size="sm"
           variant="tertiary"
-          disabled={busy}
-          onClick={cancel}
-          aria-label="Cancel"
-          title="Cancel"
+          disabled={busy && !dismiss}
+          onClick={dismiss ?? cancel}
+          aria-label={removeLabel}
+          title={removeLabel}
         />
       )}
       <IconButton

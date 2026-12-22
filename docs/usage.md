@@ -206,6 +206,10 @@ You can change settings, review requests and send messages in Live. After
 For agents with a text inbox, choose **Move session** to send messages to
 the original window. Review requests and change settings there.
 
+If you own a shared Canvas, click the trash button beside an expired message
+to remove it from your view on this Mac. Teammates still see the message,
+and your current draft stays in place.
+
 ### Preview a reply in Canvas
 
 Select a screenshot in a reply to see it fitted to the window or at **Actual size**.
