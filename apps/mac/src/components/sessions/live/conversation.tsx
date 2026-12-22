@@ -661,8 +661,6 @@ export function Conversation({
   }
   async function sendNote(note: CanvasNote) {
     if (busy || !canSend || deliveryBlocked) return;
-    // A lost acknowledgement leaves the queue entry in doubt. Reuse its
-    // ID on explicit retry, even if the sender tried another note meanwhile.
     const key = `${notesKey}:${note.id}`;
     const id = notePrompts.current.get(key) ?? createRequestId();
     if (!direct) notePrompts.current.set(key, id);
