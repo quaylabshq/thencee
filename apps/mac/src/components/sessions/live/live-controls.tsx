@@ -5,6 +5,7 @@ import {
   useState,
   type KeyboardEvent as ButtonKeyEvent,
   type ReactNode,
+  type Ref,
   type RefObject,
 } from "react";
 import {
@@ -407,6 +408,7 @@ type Props = {
   pendingDelivery?: boolean;
   deliveryBlocked?: boolean;
   connectionStatus?: string;
+  footerRef?: Ref<HTMLDivElement>;
   nativeQueue?: {
     paused: boolean;
     cancel?: () => void;
@@ -450,6 +452,7 @@ export function Composer({
   pendingDelivery,
   deliveryBlocked,
   connectionStatus,
+  footerRef,
   nativeQueue,
   reading,
   readFiles,
@@ -956,7 +959,7 @@ export function Composer({
           </div>
         )}
       </form>
-      <div className="session-foot" role="status">
+      <div ref={footerRef} className="session-foot" role="status">
         {connectionStatus ? (
           connectionStatus
         ) : nativeQueue ? (

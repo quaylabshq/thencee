@@ -79,7 +79,13 @@ export type Snapshot = {
   timeline?: import("./live-controls.js").Timeline;
   participants?: { userId: string; name: string }[];
   canNote?: boolean;
-  notes?: { id: string; position: number; text: string; authorName: string }[];
+  notes?: {
+    id: string;
+    position: number;
+    text: string;
+    authorId?: string;
+    authorName: string;
+  }[];
   evidence?: (Evidence & { id: string })[];
   room: Room;
   messages: Message[];

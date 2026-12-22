@@ -21,6 +21,7 @@ export async function openLive(
     | "questions"
     | "formatted"
     | "shared"
+    | "shared-peer"
     | "approval" = "team",
   first?: { codex?: boolean; claude?: boolean; running?: boolean },
   knowledgeRole?: "contributor" | "consumer",
@@ -136,13 +137,15 @@ export async function openLive(
         local.source = "codex";
         local.permissionMode = "Full access";
       }
-      if (mode === "shared") {
+      const shared = mode === "shared" || mode === "shared-peer";
+      if (shared) {
         local.shareable = true;
         local.control = "redirect";
         local.roomId = "ours";
         local.state = "working";
+        if (mode === "shared-peer") local.connection = "peer";
       }
-      let opened = mode === "shared";
+      let opened = shared;
       let writerAccess = true;
       let watchOnly: string[] = [];
       let prompts: {
@@ -313,7 +316,8 @@ export async function openLive(
               (saved.position !== input.position || saved.text !== input.text)
             )
               throw new Error("Live annotation ID is already in use");
-            if (!saved) notes.push({ ...input, authorName: "Alex" });
+            if (!saved)
+              notes.push({ ...input, authorId: "user", authorName: "Alex" });
             if (mode === "note-retry" && !failedOnce) {
               failedOnce = true;
               await new Promise<void>((resolve) =>

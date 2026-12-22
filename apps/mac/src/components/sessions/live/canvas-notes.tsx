@@ -6,13 +6,19 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { CheckIcon, Trash2Icon, XIcon } from "lucide-react";
+import {
+  ArrowUp,
+  CheckIcon,
+  LoaderCircle,
+  Trash2Icon,
+  XIcon,
+} from "lucide-react";
 import { createRequestId } from "../../../lib/request-id.js";
 import { sourceAccessMessage } from "../../../lib/source-access.js";
 import { Button } from "../../ui/button.js";
 import { IconButton } from "../../ui/icon-button.js";
 import { ItemMenuButton } from "../../ui/item-menu.js";
-import { memberInitials } from "./sender.js";
+import { memberInitials, Sender } from "./sender.js";
 
 export type CanvasNote = {
   id: string;
@@ -229,6 +235,7 @@ export function NotesTab({
     caret.current = mention.start + first.length + 2;
   }
   const canAdd = !busy && composer.canAdd;
+  const addLabel = saving ? "Adding…" : "Add note";
   function add() {
     if (!canAdd) return;
     setMention(undefined);
@@ -261,29 +268,29 @@ export function NotesTab({
                 ]
               : [];
           return (
-            <li key={note.id} className="canvas-note">
-              <span className="canvas-note-avatar" aria-hidden="true">
-                {memberInitials(note.authorName) || "?"}
-              </span>
-              <div className="canvas-note-body">
-                <div className="canvas-note-author">
-                  <strong>{note.authorName}</strong>
-                  {note.at !== undefined && (
-                    <time dateTime={new Date(note.at).toISOString()}>
-                      {time(note.at)}
-                    </time>
-                  )}
-                </div>
-                <p>
-                  <NoteText text={note.text} people={people} />
-                </p>
-                {note.sentBy && (
-                  <span className="canvas-note-sent">
-                    <CheckIcon size={12} aria-hidden="true" />
-                    Sent as prompt by {note.sentBy}
-                  </span>
+            <li
+              key={note.id}
+              className="canvas-note"
+              data-mine={mine || undefined}
+            >
+              <div className="live-author canvas-note-author">
+                <Sender name={note.authorName} memberId={note.authorId} />
+                <span aria-hidden="true">{note.authorName}</span>
+                {note.at !== undefined && (
+                  <time dateTime={new Date(note.at).toISOString()}>
+                    {time(note.at)}
+                  </time>
                 )}
               </div>
+              <p className="canvas-note-text">
+                <NoteText text={note.text} people={people} />
+              </p>
+              {note.sentBy && (
+                <span className="canvas-note-sent">
+                  <CheckIcon size={12} aria-hidden="true" />
+                  Sent as prompt by {note.sentBy}
+                </span>
+              )}
               {(canPrompt || actions.length > 0) && (
                 <div className="canvas-note-actions">
                   {canPrompt && (
@@ -310,77 +317,105 @@ export function NotesTab({
           Couldn’t confirm the save. {error}
         </p>
       )}
-      <div className="canvas-note-compose">
-        {mention && matches.length > 0 && (
-          <div
-            className="canvas-mention-menu"
-            role="listbox"
-            aria-label="People"
-          >
-            {matches.map((person, i) => (
-              <div
-                key={person.userId}
-                role="option"
-                tabIndex={-1}
-                aria-selected={i === active}
-                onMouseDown={(event) => {
+      <div className="canvas-note-dock session-dock">
+        <form
+          className="canvas-note-compose session-editor"
+          onSubmit={(event) => {
+            event.preventDefault();
+            add();
+          }}
+        >
+          {mention && matches.length > 0 && (
+            <div
+              className="canvas-mention-menu"
+              role="listbox"
+              aria-label="People"
+            >
+              {matches.map((person, i) => (
+                <div
+                  key={person.userId}
+                  role="option"
+                  tabIndex={-1}
+                  aria-selected={i === active}
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                    pick(person);
+                  }}
+                  onMouseEnter={() => setActive(i)}
+                >
+                  <span className="canvas-note-avatar" aria-hidden="true">
+                    {memberInitials(person.name)}
+                  </span>
+                  {person.name}
+                </div>
+              ))}
+            </div>
+          )}
+          <textarea
+            ref={field}
+            aria-label="Note"
+            placeholder="Leave a note for your team"
+            value={draft}
+            readOnly={saving}
+            rows={2}
+            maxLength={2000}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              track(event.target.value, event.target.selectionStart);
+            }}
+            onKeyDown={(event) => {
+              if (mention && matches.length) {
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
                   event.preventDefault();
-                  pick(person);
-                }}
-                onMouseEnter={() => setActive(i)}
-              >
-                <span className="canvas-note-avatar" aria-hidden="true">
-                  {memberInitials(person.name)}
-                </span>
-                {person.name}
-              </div>
-            ))}
+                  const step = event.key === "ArrowDown" ? 1 : -1;
+                  setActive(
+                    (n) => (n + step + matches.length) % matches.length,
+                  );
+                  return;
+                }
+                if (event.key === "Enter" || event.key === "Tab") {
+                  event.preventDefault();
+                  pick(matches[active]);
+                  return;
+                }
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  setMention(undefined);
+                  return;
+                }
+              }
+              if (
+                event.key === "Enter" &&
+                !event.shiftKey &&
+                !event.nativeEvent.isComposing
+              ) {
+                event.preventDefault();
+                add();
+              }
+            }}
+          />
+          <div className="session-buttons">
+            <Button
+              className="ui-icon-button session-send"
+              variant="primary"
+              size="sm"
+              type="submit"
+              title={addLabel}
+              aria-label={addLabel}
+              disabled={!canAdd}
+            >
+              {saving ? (
+                <LoaderCircle
+                  className="session-spin"
+                  size={16}
+                  aria-hidden="true"
+                />
+              ) : (
+                <ArrowUp size={20} aria-hidden="true" />
+              )}
+            </Button>
           </div>
-        )}
-        <textarea
-          ref={field}
-          aria-label="Note"
-          placeholder="Leave a note for your team"
-          value={draft}
-          readOnly={saving}
-          rows={2}
-          maxLength={2000}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            track(event.target.value, event.target.selectionStart);
-          }}
-          onKeyDown={(event) => {
-            if (mention && matches.length) {
-              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                event.preventDefault();
-                const step = event.key === "ArrowDown" ? 1 : -1;
-                setActive((n) => (n + step + matches.length) % matches.length);
-                return;
-              }
-              if (event.key === "Enter" || event.key === "Tab") {
-                event.preventDefault();
-                pick(matches[active]);
-                return;
-              }
-              if (event.key === "Escape") {
-                event.preventDefault();
-                setMention(undefined);
-                return;
-              }
-            }
-            if (
-              event.key === "Enter" &&
-              !event.shiftKey &&
-              !event.nativeEvent.isComposing
-            ) {
-              event.preventDefault();
-              add();
-            }
-          }}
-        />
-        <Button size="sm" variant="primary" disabled={!canAdd} onClick={add}>
-          {saving ? "Adding…" : "Add note"}
-        </Button>
+        </form>
       </div>
     </>
   );

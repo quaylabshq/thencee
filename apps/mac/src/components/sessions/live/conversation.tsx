@@ -198,6 +198,8 @@ export function Conversation({
     if (updating === accessVersion) changed(undefined);
   }, [updating, accessVersion]);
   const field = useRef<HTMLTextAreaElement>(null);
+  const canvasFrame = useRef<HTMLDivElement>(null);
+  const messageFooter = useRef<HTMLDivElement>(null);
   const moveButton = useRef<HTMLButtonElement>(null);
   const focusMove = useRef(false);
   const [settings, showSettings] = useState(false);
@@ -233,12 +235,12 @@ export function Conversation({
     () =>
       (team.value?.notes ?? []).map((n) => ({
         id: n.id,
-        authorId: n.authorName === me.name ? me.userId : "",
+        authorId: n.authorId ?? "",
         authorName: n.authorName,
         text: n.text,
         sentBy: sent.find((m) => m.id === n.id)?.sentBy,
       })),
-    [team.value?.notes, sent, me],
+    [team.value?.notes, sent],
   );
   const [seen, setSeen] = useState(() =>
     notesKey ? Number(localStorage.getItem(notesKey + ":seen") ?? 0) : 0,
@@ -403,6 +405,26 @@ export function Conversation({
       (host?.shareable && (!room || room.state === "offline") && !team.error)),
   );
   const showEditor = canSend || keepDraft || localPaused;
+  const alignNoteComposer = Boolean(current && showEditor && side === "notes");
+  useLayoutEffect(() => {
+    const frame = canvasFrame.current;
+    const footer = messageFooter.current;
+    if (!alignNoteComposer || !frame || !footer) return;
+    const property = "--canvas-message-footer-height";
+    const align = () => {
+      frame.style.setProperty(
+        property,
+        `${footer.getBoundingClientRect().height}px`,
+      );
+    };
+    align();
+    const resize = new ResizeObserver(align);
+    resize.observe(footer, { box: "border-box" });
+    return () => {
+      resize.disconnect();
+      frame.style.removeProperty(property);
+    };
+  }, [alignNoteComposer]);
   function connectionStatus() {
     if (host?.state === "offline")
       return "Local session disconnected. You can copy your draft.";
@@ -845,7 +867,11 @@ export function Conversation({
     </strong>
   );
   return (
-    <div className="canvas-frame" data-panel={side ?? undefined}>
+    <div
+      ref={canvasFrame}
+      className="canvas-frame"
+      data-panel={side ?? undefined}
+    >
       <section
         ref={chat}
         tabIndex={-1}
@@ -1121,6 +1147,7 @@ export function Conversation({
             )}
             {showEditor ? (
               <Composer
+                footerRef={messageFooter}
                 connectionStatus={connectionStatus()}
                 field={field}
                 text={text}
