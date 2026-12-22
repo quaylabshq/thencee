@@ -103,34 +103,82 @@ function NoteText({ text, people }: { text: string; people: Person[] }) {
 
 type NoteRequest = { id: string; position: number; text: string };
 
+export function useNoteDraft(
+  key: string | undefined,
+  notes: CanvasNote[],
+  cursor: number | undefined,
+  write: (note: NoteRequest) => Promise<void>,
+) {
+  const [draft, setDraft] = useState<{
+    key: string;
+    text: string;
+    request?: NoteRequest;
+    error?: string;
+  }>();
+  const current = draft?.key === key ? draft : undefined;
+  const saving = !!current?.request && current.error === undefined;
+  const canAdd = !!cursor && !!current && !!current.text.trim() && !saving;
+  useEffect(() => {
+    if (!draft) return;
+    const id = draft.request?.id;
+    if (draft.key !== key || (id && notes.some((note) => note.id === id)))
+      setDraft((value) => (value === draft ? undefined : value));
+  }, [draft, key, notes]);
+
+  async function add() {
+    if (!canAdd) return;
+    const request = current.request ?? {
+      id: createRequestId(),
+      position: cursor - 1,
+      text: current.text.trim(),
+    };
+    const attempt = { key: current.key, text: current.text, request };
+    setDraft(attempt);
+    try {
+      await write(request);
+      setDraft((value) => (value === attempt ? undefined : value));
+    } catch (e) {
+      const error = sourceAccessMessage(String(e).replace(/^Error: /, ""));
+      setDraft((value) => (value === attempt ? { ...attempt, error } : value));
+    }
+  }
+
+  return {
+    text: current?.text ?? "",
+    edit: (text: string) => {
+      if (key) setDraft({ key, text });
+    },
+    error: current?.error,
+    saving,
+    canAdd,
+    add,
+  };
+}
+
 export function NotesTab({
   shared,
-  cursor,
+  composer,
   notes,
   people,
   me,
   owner,
   canPrompt,
   busy,
-  write,
   send,
   remove,
 }: {
   shared: boolean;
-  cursor: number;
+  composer: ReturnType<typeof useNoteDraft>;
   notes: CanvasNote[];
   people: Person[];
   me: Person;
   owner: boolean;
   canPrompt: boolean;
   busy: boolean;
-  write: (note: NoteRequest) => Promise<void>;
   send: (note: CanvasNote) => void;
   remove?: (note: CanvasNote) => void;
 }) {
-  const [draft, setDraft] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState<{ note: NoteRequest; error: string }>();
+  const { text: draft, edit: setDraft, saving, error } = composer;
   const [mention, setMention] = useState<{ start: number; query: string }>();
   const [active, setActive] = useState(0);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -180,28 +228,11 @@ export function NotesTab({
     setMention(undefined);
     caret.current = mention.start + first.length + 2;
   }
-  const canAdd = !busy && !saving && cursor > 0 && !!draft.trim();
-  async function add() {
+  const canAdd = !busy && composer.canAdd;
+  function add() {
     if (!canAdd) return;
-    const note = failed?.note ?? {
-      id: createRequestId(),
-      position: cursor - 1,
-      text: draft.trim(),
-    };
-    setSaving(true);
     setMention(undefined);
-    setFailed(undefined);
-    try {
-      await write(note);
-      setDraft("");
-    } catch (e) {
-      setFailed({
-        note,
-        error: sourceAccessMessage(String(e).replace(/^Error: /, "")),
-      });
-    } finally {
-      setSaving(false);
-    }
+    void composer.add();
   }
   return (
     <>
@@ -210,9 +241,8 @@ export function NotesTab({
           <li className="canvas-notes-empty">
             <strong>No notes yet</strong>
             <p>
-              {cursor > 0
-                ? "Leave a note for your team. Anyone who can prompt can send it to the agent."
-                : "You can add a note once the first message is saved."}
+              Leave a note for your team. Anyone who can prompt can send it to
+              the agent.
             </p>
           </li>
         )}
@@ -275,9 +305,9 @@ export function NotesTab({
           );
         })}
       </ol>
-      {failed && (
+      {error && (
         <p className="live-notice" role="alert">
-          Couldn’t add note. {failed.error}
+          Couldn’t confirm the save. {error}
         </p>
       )}
       <div className="canvas-note-compose">
@@ -316,7 +346,6 @@ export function NotesTab({
           rows={2}
           maxLength={2000}
           onChange={(event) => {
-            setFailed(undefined);
             setDraft(event.target.value);
             track(event.target.value, event.target.selectionStart);
           }}
@@ -345,16 +374,11 @@ export function NotesTab({
               !event.nativeEvent.isComposing
             ) {
               event.preventDefault();
-              void add();
+              add();
             }
           }}
         />
-        <Button
-          size="sm"
-          variant="primary"
-          disabled={!canAdd}
-          onClick={() => void add()}
-        >
+        <Button size="sm" variant="primary" disabled={!canAdd} onClick={add}>
           {saving ? "Adding…" : "Add note"}
         </Button>
       </div>

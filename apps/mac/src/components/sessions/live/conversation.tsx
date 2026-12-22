@@ -9,6 +9,7 @@ import {
   NotesTab,
   mentions,
   useCanvasNotes,
+  useNoteDraft,
   type CanvasNote,
 } from "./canvas-notes.js";
 import { createPortal } from "react-dom";
@@ -226,6 +227,10 @@ export function Conversation({
     initial: number;
   }>();
   const cursor = team.value?.cursor;
+  const noteDraft = useNoteDraft(notesKey, notes, cursor, async (note) => {
+    await live(scope, "note", { roomId, ...note });
+    team.refresh();
+  });
   useEffect(() => {
     if (cursor === undefined || !roomId || behind) return;
     const previous = readPositions.get(seenKey);
@@ -1276,17 +1281,13 @@ export function Conversation({
             <NotesTab
               key={notesKey}
               shared={Boolean(roomId) && !archived && !!team.value?.canNote}
-              cursor={cursor ?? 0}
+              composer={noteDraft}
               notes={notes}
               people={people}
               me={me}
               owner={(room?.ownerId ?? scope.accountId) === scope.accountId}
               canPrompt={Boolean(canSend) && !deliveryBlocked}
               busy={busy}
-              write={async (note) => {
-                await live(scope, "note", { roomId, ...note });
-                team.refresh();
-              }}
               send={(note) => void sendNote(note)}
             />
           }

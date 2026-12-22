@@ -679,12 +679,13 @@ test("retrying a team note after a lost response saves it once without prompt ac
   await expect(panel.getByRole("button", { name: "Adding…" })).toBeDisabled();
   await expect(field).toHaveValue(draft);
   await field.press("Enter");
+  await panel.getByRole("tab", { name: "Sources" }).click();
   await page.evaluate(() =>
     window.dispatchEvent(new Event("loseNoteResponse")),
   );
+  await page.getByRole("tab", { name: "Notes" }).click();
   await expect(panel.getByRole("alert")).toContainText("Connection lost.");
   await expect(field).toHaveValue(draft);
-  await expect(field).toBeFocused();
   await panel.getByRole("button", { name: "Add note" }).click();
   const note = panel.getByRole("listitem");
   await expect(note).toHaveCount(1);
@@ -695,6 +696,32 @@ test("retrying a team note after a lost response saves it once without prompt ac
   await expect(
     note.getByRole("button", { name: "Send as prompt" }),
   ).toHaveCount(0);
+});
+
+test("the shared feed confirms a note even when its response is lost", async ({
+  page,
+}) => {
+  await openLive(page, "note-retry");
+  await page.getByRole("button", { name: /Fix the release checklist/ }).click();
+  await page.getByRole("button", { name: "Notes" }).click();
+  const panel = page.getByRole("complementary", { name: "Notes" });
+  const field = panel.getByRole("textbox", { name: "Note" });
+  await field.fill("Review the checklist.");
+  await field.press("Enter");
+  await expect(panel.getByRole("button", { name: "Adding…" })).toBeDisabled();
+  await page.evaluate(() =>
+    (window as unknown as LibraryWindow).library.emitLiveChange("team"),
+  );
+  await expect(panel.getByRole("listitem")).toContainText(
+    "Review the checklist.",
+  );
+  await expect(field).toHaveValue("");
+  await field.fill("Next note");
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("loseNoteResponse")),
+  );
+  await expect(field).toHaveValue("Next note");
+  await expect(panel.getByRole("alert")).toHaveCount(0);
 });
 
 test("the owner reviews a specific revision before offering it in a draft", async ({

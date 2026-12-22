@@ -79,6 +79,7 @@ export async function openLive(
         },
       ];
       if (mode === "empty") messages.length = 0;
+      if (mode === "note-retry") messages.length = 1;
       if (mode === "private-active") {
         for (let n = 1; n <= 16; n++)
           messages.push({
@@ -245,10 +246,7 @@ export async function openLive(
             if (mode === "disabled") throw new Error("Unavailable");
             return {
               rooms:
-                mode === "team" ||
-                mode === "formatted" ||
-                mode === "empty" ||
-                mode === "note-retry"
+                mode === "team" || mode === "formatted" || mode === "note-retry"
                   ? [
                       room,
                       {
