@@ -403,6 +403,7 @@ type Props = {
   peer?: boolean;
   pendingDelivery?: boolean;
   deliveryBlocked?: boolean;
+  connectionStatus?: string;
   nativeQueue?: {
     paused: boolean;
     cancel?: () => void;
@@ -445,6 +446,7 @@ export function Composer({
   peer,
   pendingDelivery,
   deliveryBlocked,
+  connectionStatus,
   nativeQueue,
   reading,
   readFiles,
@@ -951,35 +953,39 @@ export function Composer({
           </div>
         )}
       </form>
-      {nativeQueue ? (
-        <div className="session-foot" role="status">
-          {nativeQueue.paused
-            ? pendingDelivery
-              ? "Queued. Canvas will continue when the desktop releases control."
-              : "After Stop, Canvas waits for the original app to release control."
-            : pendingDelivery
-              ? "Queued in the original session. Delivery can take a few seconds."
-              : "Review requests and change settings in the original session."}
-          {pendingDelivery && nativeQueue.cancel && (
-            <Button size="sm" disabled={busy} onClick={nativeQueue.cancel}>
-              Cancel message
-            </Button>
-          )}
-        </div>
-      ) : peer ? (
-        <div className="session-foot" role="status">
-          {pendingDelivery
-            ? "Waiting for delivery. Check the original session for a request."
-            : "Text only · Review requests and change settings in the original session."}
-        </div>
-      ) : (
-        folder && (
-          <div className="session-foot">
-            <FolderIcon size={13} />
-            <span>{folder}</span>
-          </div>
-        )
-      )}
+      <div className="session-foot" role="status">
+        {connectionStatus ? (
+          connectionStatus
+        ) : nativeQueue ? (
+          <>
+            {nativeQueue.paused
+              ? pendingDelivery
+                ? "Queued. Canvas will continue when the desktop releases control."
+                : "After Stop, Canvas waits for the original app to release control."
+              : pendingDelivery
+                ? "Queued in the original session. Delivery can take a few seconds."
+                : "Review requests and change settings in the original session."}
+            {pendingDelivery && nativeQueue.cancel && (
+              <Button size="sm" disabled={busy} onClick={nativeQueue.cancel}>
+                Cancel message
+              </Button>
+            )}
+          </>
+        ) : peer ? (
+          pendingDelivery ? (
+            "Waiting for delivery. Check the original session for a request."
+          ) : (
+            "Text only · Review requests and change settings in the original session."
+          )
+        ) : (
+          folder && (
+            <>
+              <FolderIcon size={13} />
+              <span>{folder}</span>
+            </>
+          )
+        )}
+      </div>
     </>
   );
 }

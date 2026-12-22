@@ -188,10 +188,16 @@ pub async fn request(config: &Value, method: &str, path: &str, body: Value) -> R
         .await
         .map_err(|_| SIGN_IN_UNREACHABLE)?;
     let status = response.status();
-    let value: Value = response
-        .json()
-        .await
-        .map_err(|_| "Invalid response from sign-in service")?;
+    if path == REFRESH_PATH && matches!(status.as_u16(), 408 | 429 | 500..=599) {
+        return Err(SERVICE_UNAVAILABLE.into());
+    }
+    let value: Value = response.json().await.map_err(|_| {
+        if path == REFRESH_PATH && status.is_success() {
+            SERVICE_UNAVAILABLE
+        } else {
+            "Invalid response from sign-in service"
+        }
+    })?;
     if !status.is_success() {
         let message = value["msg"]
             .as_str()

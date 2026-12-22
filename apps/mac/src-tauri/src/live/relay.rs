@@ -4,6 +4,23 @@ use chrono::DateTime;
 use live_runtime::images::Images;
 use std::time::{Duration, Instant};
 
+const INTERRUPTED: &str = "Canvas connection interrupted. Check the latest state before retrying.";
+const TIMED_OUT: &str = "Canvas connection timed out. Check the latest state before retrying.";
+
+pub(super) fn connection_failure(message: &str) -> bool {
+    matches!(message, TIMED_OUT | INTERRUPTED)
+}
+
+pub(super) fn command_error(read: bool, message: String) -> Value {
+    if connection_failure(&message) {
+        json!({"kind":"connection","message":message})
+    } else if read && sync::SyncError(&message).status() == Some(409) {
+        json!({"kind":"cursor","message":message})
+    } else {
+        Value::String(message)
+    }
+}
+
 async fn request(scope: &Scope, action: &str, mut body: Value) -> Result<Value> {
     scope.open()?;
     body["projectId"] = json!(scope.project);
@@ -17,9 +34,26 @@ async fn request(scope: &Scope, action: &str, mut body: Value) -> Result<Value> 
             Some(&body),
         ),
     )
-    .await
-    .map_err(|_| "Canvas connection timed out. Check the latest state before retrying.")??;
+    .await;
     scope.open()?;
+    let response = response.map_err(|_| TIMED_OUT)?.map_err(|error| {
+        // A full prompt queue is actionable. Only rate-limited reads and
+        // background updates should wait for the service to recover.
+        let status = sync::SyncError(&error).status();
+        let queue_full =
+            status == Some(429) && !matches!(action, "read" | "list" | "publish" | "lease");
+        let auth_outage = error
+            .strip_prefix("Sync authentication: ")
+            .is_some_and(|cause| crate::auth::problem(cause) == "unreachable");
+        if auth_outage
+            || (sync::temporary_service_failure(&error) && !queue_full)
+            || matches!(status, Some(200..=299))
+        {
+            INTERRUPTED.to_owned()
+        } else {
+            error
+        }
+    })?;
     if action == "read" {
         Images::check_snapshot(&response)?;
     }
@@ -660,8 +694,10 @@ impl Room {
             }
             let expires = last_ack + Duration::from_secs(55);
             if Instant::now() >= expires {
-                self.finish(Some("Lost the Canvas connection.".into()))
-                    .await;
+                self.finish(Some(
+                    "Connection lost. This canvas is still open on this Mac.".into(),
+                ))
+                .await;
                 return;
             }
             if !connected || !dirty || retry.is_some() {
@@ -680,7 +716,7 @@ impl Room {
                         }
                         connected = *remote.borrow_and_update();
                         if !connected {
-                            self.warn("Reconnecting to Live…");
+                            self.warn(INTERRUPTED);
                             if let Ok(mut state)=self.active(){
                                 state.notices.clear();
                                 state.veto=None;
@@ -716,6 +752,9 @@ impl Room {
                 let host = self.host.clone();
                 blocking(move || host.refresh(false)).await?;
                 if let Err(error) = self.resume_released(cursor).await {
+                    if connection_failure(&error) {
+                        return Err(error);
+                    }
                     self.finish(Some(error)).await;
                     return Ok(());
                 }
@@ -1080,4 +1119,119 @@ fn delivery_requires_same_images_on_the_same_turn() {
     claimed["turnId"] = command["turnId"].clone();
     claimed["images"] = json!([]);
     assert!(verify_claim(&command, &claimed, &images).is_err());
+}
+
+#[test]
+fn only_connection_errors_and_read_conflicts_trigger_recovery() {
+    for message in [INTERRUPTED, TIMED_OUT] {
+        assert_eq!(command_error(false, message.into())["kind"], "connection");
+    }
+    let conflict = "409: Refresh the live session";
+    assert_eq!(command_error(true, conflict.into())["kind"], "cursor");
+    assert_eq!(command_error(false, conflict.into()), conflict);
+    for message in [
+        "403: Access changed",
+        "404: Session unavailable",
+        "Account changed.",
+    ] {
+        assert_eq!(command_error(true, message.into()), message);
+    }
+}
+
+#[cfg(all(test, unix))]
+#[tokio::test]
+async fn disconnect_preserves_the_running_turn_and_republishes_current_output() {
+    use crate::test_http::{read_request, respond};
+    use tokio::{
+        io::{AsyncWriteExt, BufReader},
+        net::TcpListener,
+        time::timeout,
+    };
+
+    let fixture = crate::tests::Fixture::new();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let scope = super::tests::signed_in_project_at(&fixture.root, &origin);
+    let (_, project) = scope.open().unwrap();
+    let host = Arc::new(Host::new(
+        scope,
+        project,
+        "agent".into(),
+        "native".into(),
+        "Test".into(),
+        "resource".into(),
+        None,
+        Some(Runtime::running_fixture()),
+    ));
+    let id = Uuid::new_v4().to_string();
+    host.lock().unwrap().room = Some(id.clone());
+    let room = Room {
+        host: host.clone(),
+        id,
+    };
+    let next = |action: &'static str| {
+        let listener = &listener;
+        async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            let mut socket = BufReader::new(socket);
+            let (route, body) = read_request(&mut socket).await;
+            assert_eq!(route, format!("POST /v2/live/{action}"));
+            (socket, body)
+        }
+    };
+    let ready = b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\ndata: ready\n\n";
+    let snapshot = json!({"cursor":0,"commands":[]});
+    timeout(Duration::from_secs(20), async {
+        let task = tokio::spawn(room.run(0, None));
+        let (mut stream, _) = next("events").await;
+        stream.write_all(ready).await.unwrap();
+        let (socket, first) = next("publish").await;
+        assert_eq!(first["turnId"], "active");
+        respond(socket, 200, &snapshot).await;
+        drop(stream);
+        while host.lock().unwrap().warning.is_none() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let runtime = host.lock().unwrap().runtime.clone().unwrap();
+        runtime.emit_text("During disconnect\n").await;
+        let local = host.view().unwrap();
+        assert_eq!(local["partial"], "During disconnect\n");
+        assert_eq!(local["reconnecting"], true);
+        let (mut gateway, _) = next("events").await;
+        gateway
+            .write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 4\r\n\r\nBusy",
+            )
+            .await
+            .unwrap();
+        drop(gateway);
+        let (mut stream, _) = next("events").await;
+        stream.write_all(ready).await.unwrap();
+        let (socket, update) = next("publish").await;
+        assert_eq!(update["partial"], "During disconnect");
+        assert_eq!(update["turnId"], first["turnId"]);
+        respond(socket, 503, &json!({"error":"unavailable"})).await;
+        let (socket, retry) = next("publish").await;
+        assert_eq!(retry, update);
+        respond(socket, 200, &snapshot).await;
+        let (socket, _) = next("publish").await;
+        respond(socket, 200, &snapshot).await;
+        while host.lock().unwrap().warning.is_some() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        // A room that expired during the interruption must stay closed.
+        stream.write_all(b"data: change\n\n").await.unwrap();
+        let (socket, _) = next("publish").await;
+        respond(socket, 409, &json!({"error":"Live session ended"})).await;
+        let (socket, _) = next("end").await;
+        respond(socket, 200, &json!({})).await;
+        task.await.unwrap();
+        runtime.emit_text("Still running").await;
+        let local = host.view().unwrap();
+        assert!(local["roomId"].is_null());
+        assert_eq!(local["turnId"], first["turnId"]);
+        assert_eq!(local["partial"], "During disconnect\nStill running");
+    })
+    .await
+    .unwrap();
 }
