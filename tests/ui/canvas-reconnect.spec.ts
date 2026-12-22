@@ -313,10 +313,16 @@ test("the owner can remove an expired prompt without disturbing the queue or dra
   await input.fill("Another draft");
   await change(page, "expiredPrompt");
   const expired = queue.getByRole("listitem").filter({ hasText: "expired" });
-  await expired.getByRole("button", { name: "Prompt options" }).click();
-  const remove = expired.getByRole("button", { name: "Remove from my view" });
+  const options = expired.getByRole("button", { name: "Prompt options" });
+  const before = await expired.boundingBox();
+  await options.click();
+  const remove = page.getByRole("menuitem", { name: "Remove from my view" });
   await expect(remove).toBeVisible();
-  await remove.press("Enter");
+  expect(await expired.boundingBox()).toEqual(before);
+  await page.keyboard.press("Escape");
+  await expect(options).toBeFocused();
+  await options.click();
+  await remove.click();
   await expect(expired).toHaveCount(0);
   await expect(input).toBeFocused();
   await expect(input).toHaveValue("Another draft");
@@ -339,9 +345,9 @@ test("a watch-only owner can dismiss a teammate’s expired prompt without a com
   await change(page, "expiredWatchOnly");
   await expect(input).toHaveCount(0);
   const queue = page.getByLabel("Message queue");
-  await queue.getByRole("button", { name: "Prompt options" }).click();
-  await queue
-    .getByRole("button", { name: "Remove from my view" })
+  await queue.getByRole("button", { name: "Prompt options" }).press("Enter");
+  await page
+    .getByRole("menuitem", { name: "Remove from my view" })
     .press("Enter");
   await expect(queue).toHaveCount(0);
   await expect(
@@ -358,7 +364,7 @@ test("a non-owner can reuse their expired text but cannot remove the row", async
   const queue = page.getByLabel("Message queue");
   await queue.getByRole("button", { name: "Prompt options" }).click();
   await expect(
-    queue.getByRole("button", { name: "Remove from my view" }),
+    page.getByRole("menuitem", { name: "Remove from my view" }),
   ).toHaveCount(0);
   await queue.getByRole("button", { name: "Use text as draft" }).click();
   await expect(input).toHaveValue("Review the release notes");

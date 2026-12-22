@@ -33,6 +33,7 @@ import {
 import { effortLabel, ModelPicker } from "./model-picker.js";
 import { Button } from "../../ui/button.js";
 import { IconButton } from "../../ui/icon-button.js";
+import { ItemMenuButton } from "../../ui/item-menu.js";
 import { Modal } from "../../ui/modal.js";
 import type { Provider } from "./session.js";
 import { modes, modeDescription } from "./session-settings.js";
@@ -266,6 +267,7 @@ export function QueueLine({
       <button
         className="session-line-text"
         aria-label={(edit ? "Edit " : "View prompt ") + text}
+        aria-expanded={edit ? undefined : menu}
         title={text}
         onClick={edit ?? (() => show(!menu))}
         disabled={!!edit && busy}
@@ -298,23 +300,33 @@ export function QueueLine({
           title="Cancel"
         />
       )}
-      <IconButton
-        icon={Ellipsis}
-        size="sm"
-        variant="tertiary"
-        title="Prompt options"
-        aria-label="Prompt options"
-        aria-expanded={menu}
-        onClick={() => show(!menu)}
-      />
+      {dismiss ? (
+        <ItemMenuButton
+          label="Prompt options"
+          actions={[
+            {
+              id: "dismiss",
+              label: "Remove from my view",
+              icon: X,
+              onSelect: dismiss,
+              restoreFocus: false,
+            },
+          ]}
+        />
+      ) : (
+        <IconButton
+          icon={Ellipsis}
+          size="sm"
+          variant="tertiary"
+          title="Prompt options"
+          aria-label="Prompt options"
+          aria-expanded={menu}
+          onClick={() => show(!menu)}
+        />
+      )}
       {menu && (
         <div className="session-actions">
           <span>{text}</span>
-          {dismiss && (
-            <Button size="sm" variant="tertiary" onClick={dismiss}>
-              Remove from my view
-            </Button>
-          )}
           {edit && (
             <button
               disabled={busy}
