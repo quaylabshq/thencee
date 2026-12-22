@@ -485,6 +485,32 @@ for (const viewport of [
   });
 }
 
+test("shows Open first by default and keeps the selected filter on refresh", async ({
+  page,
+}) => {
+  await inboxFixture(page);
+  await page.getByRole("button", { name: "Inbox", exact: true }).click();
+  const filters = page.getByRole("group", { name: "Message status" });
+  const first = filters.getByRole("button").first();
+  await expect(first).toHaveAccessibleName("Open");
+  await expect(first).toHaveAttribute("aria-pressed", "true");
+  const rows = page
+    .getByRole("list", { name: "Inbox messages" })
+    .getByRole("button");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.getByText("Open", { exact: true })).toHaveCount(2);
+
+  const all = filters.getByRole("button", { name: "All" });
+  await all.click();
+  await expect(rows).toHaveCount(4);
+  await page.evaluate(() => {
+    (window as unknown as InboxFixture).inboxState.items.pop();
+  });
+  await page.getByRole("button", { name: "Refresh Inbox" }).click();
+  await expect(rows).toHaveCount(3);
+  await expect(all).toHaveAttribute("aria-pressed", "true");
+});
+
 test("keeps the Inbox list usable alongside the reading pane", async ({
   page,
 }) => {
@@ -528,7 +554,7 @@ test("keeps the Inbox list usable alongside the reading pane", async ({
       .locator(".inbox-list-pane")
       .getByRole("button", { name: "Refresh Inbox" }),
   ).toBeVisible();
-  await expect(page.locator(".inbox-list-footer")).toHaveText("4 messages");
+  await expect(page.locator(".inbox-list-footer")).toHaveText("2 messages");
   await expect(first.locator("time")).toBeVisible();
   await expect(reader.locator(".inbox-post .inbox-markdown")).toHaveCSS(
     "font-size",
@@ -738,6 +764,7 @@ test("identifies source agents without hiding the author or sender", async ({
     Object.assign(replies[2], { sourceAgent: "future-agent" });
   });
   await page.getByRole("button", { name: "Inbox", exact: true }).click();
+  await page.getByRole("button", { name: "All", exact: true }).click();
   const list = page.getByRole("list", { name: "Inbox messages" });
   const sourcedRow = list.getByRole("button", {
     name: "Grok Bot Review the onboarding copy Team · Studio Open",
@@ -852,6 +879,7 @@ test("assigns a specific agent and shows both parties in All and Assigned", asyn
     });
   });
   await page.getByRole("button", { name: "Inbox", exact: true }).click();
+  await page.getByRole("button", { name: "All", exact: true }).click();
   const list = page.getByRole("list", { name: "Inbox messages" });
   const row = list.getByRole("button", { name: /Review the onboarding copy/ });
   await row.click();
@@ -925,6 +953,7 @@ test("refreshes the agent picker when a selected connection is revoked", async (
     assignableAgents: [{ ...inboxAgents[0], name: "Codex" }, inboxAgents[2]],
   });
   await page.getByRole("button", { name: "Inbox", exact: true }).click();
+  await page.getByRole("button", { name: "All", exact: true }).click();
   const row = page.getByRole("button", { name: /Review the onboarding copy/ });
   await row.click();
   const picker = page.getByRole("button", { name: "Assign to agent" });
@@ -1097,6 +1126,7 @@ test("scrolls a completed long post with the keyboard even when it has no replie
     message.body = "Notes from the onboarding review.\n\n".repeat(45);
   });
   await page.getByRole("button", { name: "Inbox", exact: true }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   await page
     .getByRole("button", { name: /^Review the onboarding copy/ })
     .click();
@@ -1306,7 +1336,7 @@ test("opens the account inbox at compact size and keeps it across projects", asy
   await page.getByRole("combobox", { name: "Select project" }).click();
   await page.getByRole("option", { name: "Research" }).click();
   await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
-  await expect(messages.getByRole("button")).toHaveCount(4);
+  await expect(messages.getByRole("button")).toHaveCount(2);
   expect(
     await page
       .locator(".inbox-content")
@@ -1353,6 +1383,7 @@ test("assigns, unassigns, and completes a message using the latest revision", as
 }) => {
   await inboxFixture(page);
   await page.getByRole("button", { name: "Inbox", exact: true }).click();
+  await page.getByRole("button", { name: "All", exact: true }).click();
   const row = page.getByRole("button", { name: /Review the onboarding copy/ });
   const reader = page.getByRole("region", { name: "Reading pane" });
   await row.click();
@@ -1597,6 +1628,9 @@ test("sends an author and JSON metadata while keeping the signed-in sender visib
   await input.fill(JSON.stringify(metadata));
   await send.click();
   await expect(dialog).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Open", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   const calls = await page.evaluate(() =>
     (window as unknown as InboxFixture).inboxState.calls.filter(
       ({ action }) => action === "send",

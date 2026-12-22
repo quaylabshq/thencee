@@ -67,8 +67,8 @@ const READING_PANE_MIN_WIDTH = 800;
 const THREAD_DETAILS_MIN_WIDTH = 640;
 
 const filterOptions: SegmentedOption<InboxFilter>[] = [
-  { value: "all", label: "All" },
   { value: "open", label: "Open" },
+  { value: "all", label: "All" },
   { value: "claimed", label: "Assigned" },
   { value: "done", label: "Done" },
 ];
@@ -537,7 +537,7 @@ export function Inbox({
   headerActions: HTMLDivElement | null;
 }) {
   const [workspace, width] = useElementWidth<HTMLDivElement>();
-  const [filter, setFilter] = useState<InboxFilter>("all");
+  const [filter, setFilter] = useState<InboxFilter>("open");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [composing, setComposing] = useState(false);
   const returnTo = useRef<string | null>(null);
@@ -743,7 +743,7 @@ export function Inbox({
           onClose={() => setComposing(false)}
           onSent={() => {
             setComposing(false);
-            setFilter("all");
+            if (filter !== "open") setFilter("all");
             notify({ title: "Message sent" });
           }}
         />

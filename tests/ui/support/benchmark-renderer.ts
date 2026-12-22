@@ -190,6 +190,7 @@ async function inboxWorkload(page: Page) {
       });
   });
   await page.getByRole("button", { name: "Inbox", exact: true }).click();
+  await page.getByRole("button", { name: "All", exact: true }).click();
   const rows = page.locator(".inbox-row");
   await rows.nth(103).waitFor({ state: "attached" });
   await rows.first().hover();
