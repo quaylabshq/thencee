@@ -1,12 +1,30 @@
-import { memo, useEffect, useState } from "react";
+import { createContext, useContext, memo, useEffect, useState } from "react";
 import type { ElementContent, Root } from "hast";
-import Markdown, { type Components } from "react-markdown";
-import {
-  MarkdownPre,
-  markdownRemarkPlugins,
-} from "../../reader/markdown-blocks.js";
+import Markdown, { type Components, type Options } from "react-markdown";
+import remarkMath from "remark-math";
+import { markdownRemarkPlugins } from "../../reader/markdown-blocks.js";
 import { markdownComponents } from "../../reader/resource-content.js";
+import { WebLink } from "../../ui/web-link.js";
+import { LiveCode } from "./live-code.js";
+import {
+  ImageTurn,
+  InLink,
+  LiveImage,
+  imageUrlTransform,
+  type LocalTurn,
+} from "./live-image.js";
+import { LiveMath, mathHandlers } from "./live-math.js";
 import "./live-markdown.css";
+
+const Streaming = createContext(false);
+const mathPlugins: Options["remarkPlugins"] = [
+  ...markdownRemarkPlugins,
+  remarkMath,
+];
+
+function Block({ children }: React.ComponentProps<"pre">) {
+  return <LiveCode streaming={useContext(Streaming)}>{children}</LiveCode>;
+}
 
 const components: Components = {
   ...markdownComponents,
@@ -15,7 +33,16 @@ const components: Components = {
   h3: "h5",
   h4: "h6",
   h5: "h6",
-  pre: ({ children }) => <MarkdownPre diagrams={false}>{children}</MarkdownPre>,
+  pre: Block,
+  var: LiveMath,
+  a: ({ href, children }) => (
+    <WebLink href={href}>
+      <InLink value>{children}</InLink>
+    </WebLink>
+  ),
+  img: ({ src, alt }) => (
+    <LiveImage src={typeof src === "string" ? src : undefined} alt={alt} />
+  ),
 };
 
 const formattedLimit = 100_000;
@@ -75,9 +102,11 @@ function usePaced(text: string, streaming: boolean) {
 export const LiveMarkdown = memo(function LiveMarkdown({
   text: full,
   streaming = false,
+  local,
 }: {
   text: string;
   streaming?: boolean;
+  local?: LocalTurn;
 }) {
   const text = usePaced(full, streaming);
   if (!text) return null;
@@ -86,14 +115,27 @@ export const LiveMarkdown = memo(function LiveMarkdown({
       {text.length > formattedLimit ? (
         <div className="live-markdown-plain">{text}</div>
       ) : (
-        <Markdown
-          skipHtml
-          remarkPlugins={markdownRemarkPlugins}
-          rehypePlugins={streaming ? streamingPlugins : undefined}
-          components={components}
-        >
-          {text}
-        </Markdown>
+        <Streaming value={streaming}>
+          <ImageTurn
+            key={local && !streaming ? text : undefined}
+            value={local && !streaming ? { ...local, text } : undefined}
+          >
+            <Markdown
+              skipHtml
+              urlTransform={imageUrlTransform}
+              remarkPlugins={
+                !streaming && text.includes("$")
+                  ? mathPlugins
+                  : markdownRemarkPlugins
+              }
+              remarkRehypeOptions={mathHandlers}
+              rehypePlugins={streaming ? streamingPlugins : undefined}
+              components={components}
+            >
+              {text}
+            </Markdown>
+          </ImageTurn>
+        </Streaming>
       )}
     </div>
   );

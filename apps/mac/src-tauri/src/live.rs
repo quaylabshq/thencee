@@ -5,6 +5,7 @@ mod directory;
 pub(crate) mod events;
 mod evidence;
 mod handover;
+mod images;
 mod inventory;
 pub(crate) use inventory::project_synced;
 mod local_queue;
@@ -687,6 +688,7 @@ pub(crate) async fn live_command(action: String, input: Value) -> Result<Value> 
         "rename" => relay::rename(host, &input).await,
         "share" => relay::share(host, input).await,
         "preview-evidence" => blocking(move || evidence::preview(&host, &input)).await,
+        "preview-image" => blocking(move || images::preview(&host, &input)).await,
         "end" | "configure" | "resolve" | "evidence" | "hide" => {
             relay::manage(host, &action, &input).await
         }

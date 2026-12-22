@@ -211,6 +211,12 @@ export function Conversation({
   const bottom = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const viewportHeight = useRef(0);
+  const pinnedTop = useRef(0);
+  function followLatest(scroll: HTMLElement) {
+    if (!follow.current) return;
+    scroll.scrollTop = scroll.scrollHeight;
+    pinnedTop.current = scroll.scrollTop;
+  }
   const [behind, markBehind] = useState(false);
   const [limit, page] = useState(80);
   const [citation, selectCitation] = useState<number>();
@@ -345,20 +351,23 @@ export function Conversation({
     setError("");
   }
   const ready = Boolean(current);
+  const hasPartial = Boolean(visiblePartial);
   useLayoutEffect(() => {
     const scroll = bottom.current;
     if (!scroll || !ready) return;
     viewportHeight.current = scroll.clientHeight;
     const resize = new ResizeObserver(() => {
       viewportHeight.current = scroll.clientHeight;
-      if (follow.current) scroll.scrollTop = scroll.scrollHeight;
+      followLatest(scroll);
     });
     resize.observe(scroll);
+    // Media can finish loading without a new turn or a viewport resize.
+    for (const row of scroll.children) resize.observe(row);
     return () => resize.disconnect();
-  }, [ready]);
+  }, [ready, messages.length, limit, hasPartial]);
   useLayoutEffect(() => {
     const scroll = bottom.current;
-    if (scroll && follow.current) scroll.scrollTop = scroll.scrollHeight;
+    if (scroll) followLatest(scroll);
   }, [
     messages.length,
     timeline,
@@ -748,6 +757,8 @@ export function Conversation({
           ref={bottom}
           onScroll={({ currentTarget: t }) => {
             if (t.clientHeight !== viewportHeight.current) return;
+            // A delayed scroll event can report the old bottom after an image grows.
+            if (follow.current && t.scrollTop >= pinnedTop.current) return;
             follow.current = t.scrollHeight - t.clientHeight - t.scrollTop < 48;
             markBehind(!follow.current);
           }}
@@ -776,6 +787,8 @@ export function Conversation({
           )}
           <TranscriptHistory
             messages={messages}
+            localId={host?.localId}
+            localMessages={host?.messages}
             limit={limit}
             tools={toolsByPosition}
             notes={notesByPosition}

@@ -681,3 +681,67 @@ export const photo = {
     "base64",
   ),
 };
+
+export async function openReply(
+  page: Page,
+  text: string,
+  {
+    team = false,
+    image,
+    earlier = 0,
+  }: {
+    team?: boolean;
+    image?: (input: Record<string, unknown>) => Promise<string>;
+    earlier?: number;
+  } = {},
+) {
+  await openLive(page, team ? "team" : "queue");
+  if (image) await page.exposeFunction("readProjectImage", image);
+  await page.evaluate(
+    ({ text, earlier }) => {
+      const win = window as unknown as {
+        __TAURI_INTERNALS__: {
+          invoke: (
+            cmd: string,
+            params?: Record<string, unknown>,
+          ) => Promise<unknown>;
+        };
+        readProjectImage: (input: unknown) => Promise<string>;
+      };
+      const bridge = win.__TAURI_INTERNALS__;
+      const invoke = bridge.invoke;
+      const messages = [
+        ...Array.from({ length: earlier }, (_, i) => ({
+          role: "user",
+          text: `Review step ${i + 1}`,
+        })),
+        { role: "assistant", text },
+      ];
+      bridge.invoke = async (cmd, params) => {
+        if (cmd === "live_command" && params?.action === "preview-image")
+          return win.readProjectImage(params.input);
+        const result = await invoke(cmd, params);
+        if (
+          cmd !== "live_command" ||
+          !["open", "local", "read"].includes(String(params?.action))
+        )
+          return result;
+        const cursor =
+          (params?.input as { cursor?: number } | undefined)?.cursor ?? 0;
+        return {
+          ...(result as object),
+          messages: messages.slice(cursor),
+          partial: undefined,
+          cursor: messages.length,
+          timeline: undefined,
+        };
+      };
+    },
+    { text, earlier },
+  );
+  await page
+    .getByRole("button", {
+      name: team ? /Fix the release checklist/ : /Review the migration/,
+    })
+    .click();
+}

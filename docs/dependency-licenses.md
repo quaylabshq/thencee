@@ -169,6 +169,7 @@ Declared licenses are upstream metadata. Preserve the actual license notices and
 | [@types/estree-jsx](https://www.npmjs.com/package/@types/estree-jsx/v/1.0.5) | 1.0.5 | MIT |
 | [@types/geojson](https://www.npmjs.com/package/@types/geojson/v/7946.0.16) | 7946.0.16 | MIT |
 | [@types/hast](https://www.npmjs.com/package/@types/hast/v/3.0.5) | 3.0.5 | MIT |
+| [@types/katex](https://www.npmjs.com/package/@types/katex/v/0.16.8) | 0.16.8 | MIT |
 | [@types/mdast](https://www.npmjs.com/package/@types/mdast/v/4.0.4) | 4.0.4 | MIT |
 | [@types/ms](https://www.npmjs.com/package/@types/ms/v/2.1.0) | 2.1.0 | MIT |
 | [@types/node](https://www.npmjs.com/package/@types/node/v/24.19.2) | 24.19.2 | MIT |
@@ -229,6 +230,7 @@ Declared licenses are upstream metadata. Preserve the actual license notices and
 | [commander](https://www.npmjs.com/package/commander/v/15.0.0) | 15.0.0 | MIT |
 | [commander](https://www.npmjs.com/package/commander/v/4.1.1) | 4.1.1 | MIT |
 | [commander](https://www.npmjs.com/package/commander/v/7.2.0) | 7.2.0 | MIT |
+| [commander](https://www.npmjs.com/package/commander/v/8.3.0) | 8.3.0 | MIT |
 | [cose-base](https://www.npmjs.com/package/cose-base/v/1.0.3) | 1.0.3 | MIT |
 | [cose-base](https://www.npmjs.com/package/cose-base/v/2.2.0) | 2.2.0 | MIT |
 | [css-tree](https://www.npmjs.com/package/css-tree/v/3.2.1) | 3.2.1 | MIT |
@@ -337,6 +339,7 @@ Declared licenses are upstream metadata. Preserve the actual license notices and
 | [jiti](https://www.npmjs.com/package/jiti/v/1.21.7) | 1.21.7 | MIT |
 | [js-tokens](https://www.npmjs.com/package/js-tokens/v/4.0.0) | 4.0.0 | MIT |
 | [jsdom](https://www.npmjs.com/package/jsdom/v/29.1.1) | 29.1.1 | MIT |
+| [katex](https://www.npmjs.com/package/katex/v/0.16.47) | 0.16.47 | MIT |
 | [katex](https://www.npmjs.com/package/katex/v/0.18.10) | 0.18.10 | MIT |
 | [khroma](https://www.npmjs.com/package/khroma/v/2.1.0) | 2.1.0 | UNDECLARED |
 | [layout-base](https://www.npmjs.com/package/layout-base/v/1.0.2) | 1.0.2 | MIT |
@@ -371,6 +374,7 @@ Declared licenses are upstream metadata. Preserve the actual license notices and
 | [mdast-util-gfm-strikethrough](https://www.npmjs.com/package/mdast-util-gfm-strikethrough/v/2.0.1) | 2.0.1 | MIT |
 | [mdast-util-gfm-table](https://www.npmjs.com/package/mdast-util-gfm-table/v/2.0.0) | 2.0.0 | MIT |
 | [mdast-util-gfm-task-list-item](https://www.npmjs.com/package/mdast-util-gfm-task-list-item/v/2.0.0) | 2.0.0 | MIT |
+| [mdast-util-math](https://www.npmjs.com/package/mdast-util-math/v/3.0.0) | 3.0.0 | MIT |
 | [mdast-util-mdx-expression](https://www.npmjs.com/package/mdast-util-mdx-expression/v/2.0.1) | 2.0.1 | MIT |
 | [mdast-util-mdx-jsx](https://www.npmjs.com/package/mdast-util-mdx-jsx/v/3.2.0) | 3.2.0 | MIT |
 | [mdast-util-mdxjs-esm](https://www.npmjs.com/package/mdast-util-mdxjs-esm/v/2.0.1) | 2.0.1 | MIT |
@@ -390,6 +394,7 @@ Declared licenses are upstream metadata. Preserve the actual license notices and
 | [micromark-extension-gfm-table](https://www.npmjs.com/package/micromark-extension-gfm-table/v/2.1.2) | 2.1.2 | MIT |
 | [micromark-extension-gfm-tagfilter](https://www.npmjs.com/package/micromark-extension-gfm-tagfilter/v/2.0.0) | 2.0.0 | MIT |
 | [micromark-extension-gfm-task-list-item](https://www.npmjs.com/package/micromark-extension-gfm-task-list-item/v/2.1.0) | 2.1.0 | MIT |
+| [micromark-extension-math](https://www.npmjs.com/package/micromark-extension-math/v/3.1.0) | 3.1.0 | MIT |
 | [micromark-factory-destination](https://www.npmjs.com/package/micromark-factory-destination/v/2.0.1) | 2.0.1 | MIT |
 | [micromark-factory-label](https://www.npmjs.com/package/micromark-factory-label/v/2.0.1) | 2.0.1 | MIT |
 | [micromark-factory-space](https://www.npmjs.com/package/micromark-factory-space/v/2.1.0) | 2.1.0 | MIT |
@@ -462,6 +467,7 @@ Declared licenses are upstream metadata. Preserve the actual license notices and
 | [regex-recursion](https://www.npmjs.com/package/regex-recursion/v/6.0.2) | 6.0.2 | MIT |
 | [regex-utilities](https://www.npmjs.com/package/regex-utilities/v/2.3.0) | 2.3.0 | MIT |
 | [remark-gfm](https://www.npmjs.com/package/remark-gfm/v/4.0.1) | 4.0.1 | MIT |
+| [remark-math](https://www.npmjs.com/package/remark-math/v/6.0.0) | 6.0.0 | MIT |
 | [remark-parse](https://www.npmjs.com/package/remark-parse/v/11.0.0) | 11.0.0 | MIT |
 | [remark-rehype](https://www.npmjs.com/package/remark-rehype/v/11.1.2) | 11.1.2 | MIT |
 | [remark-stringify](https://www.npmjs.com/package/remark-stringify/v/11.0.0) | 11.0.0 | MIT |
@@ -508,6 +514,7 @@ Declared licenses are upstream metadata. Preserve the actual license notices and
 | [unified](https://www.npmjs.com/package/unified/v/11.0.5) | 11.0.5 | MIT |
 | [unist-util-is](https://www.npmjs.com/package/unist-util-is/v/6.0.1) | 6.0.1 | MIT |
 | [unist-util-position](https://www.npmjs.com/package/unist-util-position/v/5.0.0) | 5.0.0 | MIT |
+| [unist-util-remove-position](https://www.npmjs.com/package/unist-util-remove-position/v/5.0.0) | 5.0.0 | MIT |
 | [unist-util-stringify-position](https://www.npmjs.com/package/unist-util-stringify-position/v/4.0.0) | 4.0.0 | MIT |
 | [unist-util-visit](https://www.npmjs.com/package/unist-util-visit/v/5.1.0) | 5.1.0 | MIT |
 | [unist-util-visit-parents](https://www.npmjs.com/package/unist-util-visit-parents/v/6.0.2) | 6.0.2 | MIT |
@@ -731,6 +738,7 @@ Declared licenses are upstream metadata. Preserve the actual license notices and
 | [idna](https://crates.io/crates/idna/1.1.0) | 1.1.0 | MIT OR Apache-2.0 |
 | [idna_adapter](https://crates.io/crates/idna_adapter/1.2.2) | 1.2.2 | Apache-2.0 OR MIT |
 | [ignore](https://crates.io/crates/ignore/0.4.34) | 0.4.34 | Unlicense OR MIT |
+| [imagesize](https://crates.io/crates/imagesize/0.15.0) | 0.15.0 | MIT |
 | [indexmap](https://crates.io/crates/indexmap/1.9.3) | 1.9.3 | Apache-2.0 OR MIT |
 | [indexmap](https://crates.io/crates/indexmap/2.14.2) | 2.14.2 | Apache-2.0 OR MIT |
 | [infer](https://crates.io/crates/infer/0.22.0) | 0.22.0 | MIT |
@@ -848,6 +856,7 @@ Declared licenses are upstream metadata. Preserve the actual license notices and
 | [proc-macro-error](https://crates.io/crates/proc-macro-error/1.0.4) | 1.0.4 | MIT OR Apache-2.0 |
 | [proc-macro-error-attr](https://crates.io/crates/proc-macro-error-attr/1.0.4) | 1.0.4 | MIT OR Apache-2.0 |
 | [proc-macro2](https://crates.io/crates/proc-macro2/1.0.107) | 1.0.107 | MIT OR Apache-2.0 |
+| [pulldown-cmark](https://crates.io/crates/pulldown-cmark/0.13.6) | 0.13.6 | MIT |
 | [quick-xml](https://crates.io/crates/quick-xml/0.42.0) | 0.42.0 | MIT |
 | [quinn](https://crates.io/crates/quinn/0.11.12) | 0.11.12 | MIT OR Apache-2.0 |
 | [quinn-proto](https://crates.io/crates/quinn-proto/0.11.19) | 0.11.19 | MIT OR Apache-2.0 |
@@ -995,6 +1004,7 @@ Declared licenses are upstream metadata. Preserve the actual license notices and
 | [typeid](https://crates.io/crates/typeid/1.0.3) | 1.0.3 | MIT OR Apache-2.0 |
 | [typenum](https://crates.io/crates/typenum/1.20.1) | 1.20.1 | MIT OR Apache-2.0 |
 | [uds_windows](https://crates.io/crates/uds_windows/1.2.1) | 1.2.1 | MIT |
+| [unicase](https://crates.io/crates/unicase/2.10.0) | 2.10.0 | MIT OR Apache-2.0 |
 | [unicode-ident](https://crates.io/crates/unicode-ident/1.0.26) | 1.0.26 | (MIT OR Apache-2.0) AND Unicode-3.0 |
 | [unicode-segmentation](https://crates.io/crates/unicode-segmentation/1.13.3) | 1.13.3 | MIT OR Apache-2.0 |
 | [untrusted](https://crates.io/crates/untrusted/0.9.0) | 0.9.0 | ISC |
