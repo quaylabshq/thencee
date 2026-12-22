@@ -256,6 +256,38 @@ for (const mode of ["shared", "team"] as const) {
   );
 }
 
+test("the queue tucks behind the composer and stands alone in Watch only", async ({
+  page,
+}) => {
+  const { input } = await working(page, "team");
+  const editor = page.locator(".session-editor");
+  const box = await editor.boundingBox();
+  // Sample the top padding where a translucent editor would show the tray.
+  const fill = () =>
+    page.screenshot({
+      clip: { x: box!.x + box!.width / 2, y: box!.y + 3, width: 8, height: 2 },
+    });
+  const empty = await fill();
+  await input.press("Enter");
+  const queue = page.getByLabel("Message queue");
+  await expect(queue).toContainText("Keep this draft");
+  expect(await editor.boundingBox()).toEqual(box);
+  const tray = page.locator(".session-tray");
+  const attached = await tray.boundingBox();
+  const rows = await queue.boundingBox();
+  expect(attached!.y + attached!.height).toBeGreaterThan(box!.y);
+  expect(rows!.y + rows!.height).toBeLessThanOrEqual(box!.y);
+  expect(await fill()).toEqual(empty);
+
+  await change(page, "revoked");
+  const notice = page.getByText("Watch only", { exact: true });
+  await expect(notice).toBeVisible();
+  await expect(editor).toHaveCount(0);
+  const standalone = await tray.boundingBox();
+  const label = await notice.boundingBox();
+  expect(standalone!.y + standalone!.height).toBeLessThan(label!.y);
+});
+
 test("an old response cannot reenable sends before a fresh permission check", async ({
   page,
 }) => {

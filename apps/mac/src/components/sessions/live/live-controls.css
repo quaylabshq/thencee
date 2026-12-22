@@ -66,6 +66,11 @@
   overflow: auto;
   scrollbar-width: thin;
 }
+.session-dock .session-tray:has(+ .session-editor) {
+  border-radius: var(--radius-overlay) var(--radius-overlay) 0 0;
+  border-bottom: var(--space-2) solid transparent;
+  margin-bottom: calc(-1 * var(--space-2));
+}
 .session-dock .session-tray:last-child {
   margin-bottom: 14px;
 }
@@ -128,6 +133,11 @@
   border-radius: var(--live-editor-radius);
   padding: 13px 10px 9px;
   box-shadow: none;
+}
+.session-tray + .session-editor {
+  background:
+    linear-gradient(var(--bg-tint), var(--bg-tint)), var(--bg-content);
+  border-color: var(--border-subtle);
 }
 .session-input {
   position: relative;
