@@ -148,6 +148,31 @@ test("completed replies render diagrams, highlighted code, math and isolated int
   await expect(frame).toBeVisible();
 });
 
+test("showing a long source keeps its header and first lines in view", async ({
+  page,
+}) => {
+  const lines = Array.from({ length: 100 }, (_, i) => `<p>Row ${i}</p>`);
+  await openReply(page, ["```html", ...lines, "```"].join("\n"), {
+    earlier: 10,
+  });
+  await expect(page.locator('iframe[title="HTML preview"]')).toBeInViewport({
+    ratio: 0.9,
+  });
+  const toggle = page.getByRole("button", { name: "Show code" });
+  await expect(toggle).toBeInViewport();
+  const start = (await toggle.boundingBox())!.y;
+  await toggle.press("Enter");
+  const source = page.locator("code.language-html");
+  await expect(source.locator("span").first()).toBeAttached();
+  const preview = page.getByRole("button", { name: "Preview", exact: true });
+  await expect(preview).toBeFocused();
+  await expect(preview).toBeInViewport();
+  await expect(source.locator("span").first()).toBeInViewport();
+  expect(Math.abs((await preview.boundingBox())!.y - start)).toBeLessThan(4);
+  await preview.click();
+  await expect(toggle).toBeInViewport();
+});
+
 test("loading an image below the viewport does not pull a reader away from earlier turns", async ({
   page,
 }) => {

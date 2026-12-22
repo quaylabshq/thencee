@@ -118,7 +118,6 @@ function MarkupPreview({ source, language, children }: SourceProps) {
     />
   ) : (
     <iframe
-      className="live-code-html"
       loading="lazy"
       sandbox=""
       referrerPolicy="no-referrer"
@@ -149,12 +148,21 @@ export function LiveCode({
   const preview = !streaming && canPreview(language, source);
   const key = `${language}:${source}`;
   function renderPreview(code: ReactNode) {
-    return language === "mermaid" ? (
-      <MermaidDiagram source={source} fallback={code} />
+    let content = code;
+    if (!showCode) {
+      content =
+        language === "mermaid" ? (
+          <MermaidDiagram source={source} fallback={code} />
+        ) : (
+          <MarkupPreview key={key} language={language} source={source}>
+            {code}
+          </MarkupPreview>
+        );
+    }
+    return language === "html" ? (
+      <div className="live-code-html">{content}</div>
     ) : (
-      <MarkupPreview key={key} language={language} source={source}>
-        {code}
-      </MarkupPreview>
+      content
     );
   }
   return (
@@ -177,7 +185,7 @@ export function LiveCode({
           </Button>
         )
       }
-      renderPreview={preview && !showCode ? renderPreview : undefined}
+      renderPreview={preview ? renderPreview : undefined}
     >
       {!streaming &&
       language &&

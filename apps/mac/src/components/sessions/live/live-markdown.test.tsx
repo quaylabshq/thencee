@@ -104,6 +104,19 @@ test("prices and shell variables do not swallow images or later math", async () 
   );
 });
 
+test("paths, command substitutions and escaped dollars stay literal next to a formula", async () => {
+  const shell =
+    "PATH=$HOME/bin:${PATH} and ${HOME}/${PROJECT}/app and $USER/$(pwd)";
+  const { container } = render(
+    message(shell + " and \\$HOME\\$ next to $x^2$."),
+  );
+  await waitFor(() =>
+    expect(container.querySelector("math msup")).toBeTruthy(),
+  );
+  expect(container.querySelectorAll("math")).toHaveLength(1);
+  expect(container.textContent).toContain(shell + " and $HOME$ next to ");
+});
+
 test("math renders on completion and preserves prices, code and invalid expressions", async () => {
   const text = "The range is $5 to $10.\n\n$x^2$ and `$x$` and $\\badCommand$.";
   const { container, rerender } = render(message(text, true));
