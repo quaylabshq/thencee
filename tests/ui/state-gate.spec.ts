@@ -424,6 +424,30 @@ const states: Record<string, State> = {
       dialog.getByRole("button", { name: "Save", exact: true }),
     ).toBeEnabled();
   }),
+  "live: note save failed": {
+    kind: "error",
+    open: async (page) => {
+      await openLive(page, "note-retry");
+      await page
+        .getByRole("button", { name: /Fix the release checklist/ })
+        .click();
+      await page.getByRole("button", { name: "Notes" }).click();
+      const panel = page.getByRole("complementary", { name: "Notes" });
+      const field = panel.getByRole("textbox", { name: "Note" });
+      await field.fill("Keep this draft");
+      await field.press("Enter");
+      await expect(
+        panel.getByRole("button", { name: "Adding…" }),
+      ).toBeDisabled();
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event("loseNoteResponse")),
+      );
+      await expect(panel.getByRole("alert")).toContainText("Connection lost.");
+      await expect(field).toHaveValue("Keep this draft");
+      await expect(field).toBeFocused();
+      return panel.getByRole("alert");
+    },
+  },
   "live: move failed": {
     kind: "error",
     open: async (page) => {
