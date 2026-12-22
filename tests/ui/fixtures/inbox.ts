@@ -77,6 +77,13 @@ export async function inboxFixture(
     assignableAgents?: InboxAssignableAgent[];
   } = {},
 ) {
+  // The development toolbar overlaps the reply button at the bottom right.
+  await page.route("**/src/components/dev/annotation-tools.tsx*", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: "export default () => null;",
+    }),
+  );
   await page.addInitScript(
     ({ options, firstTeam, secondTeam, inboxChart, inboxChartPng }) => {
       const state: Snapshot = {
