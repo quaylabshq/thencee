@@ -4256,7 +4256,7 @@ impl<'a> SyncPass<'a> {
                 .insert(project.to_owned(), (p.clone(), next));
             self.tracked_skills.insert(
                 project.to_owned(),
-                resources
+                included
                     .iter()
                     .filter_map(|resource| {
                         crate::resource_commands::move_to_global::pending(p, resource)
