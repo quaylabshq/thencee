@@ -294,9 +294,7 @@ impl ExternalQueue {
         });
         let request = json!({"threadId":self.thread, "queuedSubmissionId":receipt.submission});
         rpc(&mut c, "thread/queue/start", request).map_err(|_| UNKNOWN)?;
-        if c.session.pending.is_some() {
-            c.until(|s, _| s.pending.is_none()).map_err(|_| UNKNOWN)?;
-        }
+        // The host observes the exact input echo, including a late one.
         Runtime::connected(c)
     }
 

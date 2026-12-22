@@ -65,13 +65,14 @@ fn exercise_shared_thread() {
 
     let queued = Uuid::new_v4().to_string();
     let images = Images::parse(&json!({"images":[crate::live_runtime::images::PIXEL]})).unwrap();
-    live.send_with_images("probe-review", &queued, None, &images)
+    live.submit_claim("probe-review", &queued, None, &images)
         .expect("queue on shared server");
     wait(&mut owner, |s| !s.approvals.is_empty());
     wait(&mut live.connection.lock().unwrap(), |s| {
         !s.approvals.is_empty()
     });
     let pending = live.snapshot();
+    assert!(live.confirmed(&queued));
     assert!(!pending.to_string().contains("data:image/"));
     assert_eq!(pending["turnId"], owner.session.turn.as_deref().unwrap());
     assert!(pending["messages"]

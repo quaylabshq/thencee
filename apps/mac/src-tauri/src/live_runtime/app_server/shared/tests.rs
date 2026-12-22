@@ -156,3 +156,69 @@ fn changes_to_permissions_or_selected_environment_stop_control() {
     update["params"]["threadSettings"]["environments"] = json!([]);
     assert!(event(&mut s, &update).is_err());
 }
+
+#[test]
+fn completion_without_an_echo_never_confirms_delivery() {
+    for shared in [false, true] {
+        let mut s = joined(Path::new("."));
+        s.joined = shared;
+        s.turn = Some("current".into());
+        s.pending = Some(Pending {
+            id: "waiting".into(),
+            text: "test".into(),
+            images: Images::default(),
+        });
+        s.complete(false);
+        assert!(!s.confirmed("waiting"));
+        assert_eq!(s.pending.is_some(), shared);
+    }
+}
+
+#[cfg(unix)]
+impl crate::live_runtime::Runtime {
+    // Hold the input echo until the test releases it, independently of the
+    // successful turn/start reply. A second submission fails the fixture.
+    pub(crate) fn held_input(root: &Path) -> (Self, std::fs::File) {
+        use std::process::{Command, Stdio};
+        let id = Uuid::new_v4().to_string();
+        let locks = native::codex_home().unwrap().join("thread-writer-locks");
+        std::fs::create_dir_all(&locks).unwrap();
+        let writer = std::fs::File::create(locks.join(format!("{id}.lock"))).unwrap();
+        fs2::FileExt::lock_exclusive(&writer).unwrap();
+        let mut session = Session::new(Protocol::Server, root.to_owned(), Some(&id));
+        session.auth = auth_fingerprint(&json!({"requiresOpenaiAuth":false}));
+        let mut cmd = Command::new("node");
+        cmd.stdout(Stdio::piped()).args([
+            "-e",
+            r#"
+            let echo;
+            const emit = event => console.log(JSON.stringify(event));
+            require('readline').createInterface({input:process.stdin}).on('line', line => {
+                const {id,method,params} = JSON.parse(line);
+                if (method === 'account/read') return emit({id,result:{requiresOpenaiAuth:false}});
+                if (method === 'release') return emit(echo);
+                if (method !== 'turn/start' || echo) process.exit(1);
+                const {threadId, clientUserMessageId:clientId, input:content} = params;
+                echo = {method:'item/completed',params:{threadId,turnId:'current',
+                    item:{type:'userMessage',clientId,content}}};
+                emit({id,result:{turn:{id:'current'}}});
+            });
+        "#,
+        ]);
+        let pipe = Pipe::start(&mut cmd).unwrap();
+        (
+            Self::connected(Connection { pipe, session }).unwrap(),
+            writer,
+        )
+    }
+
+    pub(crate) async fn release_input(&self) {
+        let mut changes = self.changes();
+        self.connection
+            .lock()
+            .unwrap()
+            .write(json!({"method":"release"}))
+            .unwrap();
+        changes.changed().await.unwrap();
+    }
+}

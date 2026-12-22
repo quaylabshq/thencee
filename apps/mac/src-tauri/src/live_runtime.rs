@@ -22,7 +22,7 @@ use serde_json::{json, Value};
 use std::{
     collections::VecDeque,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Mutex, MutexGuard},
     time::{Duration, Instant},
 };
 use tokio::sync::watch;
@@ -247,7 +247,16 @@ impl Session {
         }
     }
 
+    fn confirmed(&self, id: &str) -> bool {
+        self.messages.iter().rev().any(|row| row["commandId"] == id)
+    }
+
     fn complete(&mut self, failed: bool) {
+        // On a private server the completed turn is the last possible source
+        // of its input echo. A shared queue may still be waiting its turn.
+        if self.protocol == Protocol::Server && !self.joined {
+            self.pending = None;
+        }
         self.tools.interrupt();
         self.turn = None;
         self.partial.clear();
@@ -445,6 +454,48 @@ impl Runtime {
         expected_turn: Option<&str>,
         images: &Images,
     ) -> Result<()> {
+        let mut c = self.submit(text, command_id, expected_turn, images)?;
+        if c.session.pending.is_some() {
+            c.until(|s, _| s.pending.is_none()).map_err(|_| UNKNOWN)?;
+        }
+        if !c.session.confirmed(command_id) {
+            return Err(UNKNOWN.into());
+        }
+        Ok(())
+    }
+
+    // A room observes the input echo on its existing event stream. Do not
+    // hold the room heartbeat or the host lock while waiting for that echo.
+    pub(crate) fn submit_claim(
+        &self,
+        text: &str,
+        command_id: &str,
+        expected_turn: Option<&str>,
+        images: &Images,
+    ) -> Result<()> {
+        self.submit(text, command_id, expected_turn, images)
+            .map(drop)
+    }
+
+    pub(crate) fn pending_input(&self) -> Result<bool> {
+        let mut c = self.connection.lock().map_err(|_| OFFLINE)?;
+        c.drain()?;
+        Ok(c.session.pending.is_some())
+    }
+
+    pub(crate) fn confirmed(&self, command_id: &str) -> bool {
+        self.connection
+            .lock()
+            .is_ok_and(|c| c.session.confirmed(command_id))
+    }
+
+    fn submit(
+        &self,
+        text: &str,
+        command_id: &str,
+        expected_turn: Option<&str>,
+        images: &Images,
+    ) -> Result<MutexGuard<'_, Connection>> {
         valid_id(command_id)?;
         if text.trim().is_empty() || text.len() > 64 * 1024 || text.contains('\0') {
             return Err("Enter a shorter, non-empty message.".into());
@@ -454,10 +505,7 @@ impl Runtime {
         if c.session.pending.is_some()
             || !c.session.approvals.is_empty()
             || c.session.turn.as_deref() != expected_turn
-            || c.session
-                .messages
-                .iter()
-                .any(|m| m["commandId"] == command_id)
+            || c.session.confirmed(command_id)
         {
             return Err(STALE.into());
         }
@@ -472,14 +520,11 @@ impl Runtime {
                 stream::send(&mut c, text, command_id, expected_turn.is_some(), images)
             }
         };
-        // A write or steer acknowledgement alone does not prove delivery.
-        if dispatched.is_err()
-            || (c.session.pending.is_some() && c.until(|s, _| s.pending.is_none()).is_err())
-        {
+        if dispatched.is_err() {
             c.disconnect(UNKNOWN);
             return Err(UNKNOWN.into());
         }
-        Ok(())
+        Ok(c)
     }
 
     pub(crate) fn interrupt(&self) -> Result<()> {
