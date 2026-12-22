@@ -33,7 +33,6 @@ import {
 import { effortLabel, ModelPicker } from "./model-picker.js";
 import { Button } from "../../ui/button.js";
 import { IconButton } from "../../ui/icon-button.js";
-import { ItemMenuButton } from "../../ui/item-menu.js";
 import { Modal } from "../../ui/modal.js";
 import type { Provider } from "./session.js";
 import { modes, modeDescription } from "./session-settings.js";
@@ -258,9 +257,9 @@ export function QueueLine({
   children,
 }: RowProps) {
   const [menu, show] = useState(false);
-  const [optionsOpen, setOptionsOpen] = useState(false);
+  const removeLabel = dismiss ? "Remove from my view" : "Cancel";
   const item = useRef<HTMLLIElement>(null);
-  useDismiss(item, menu && !optionsOpen, () => show(false));
+  useDismiss(item, menu, () => show(false));
   return (
     <li className="session-line" ref={item}>
       <ListEnd size={15} />
@@ -268,7 +267,6 @@ export function QueueLine({
       <button
         className="session-line-text"
         aria-label={(edit ? "Edit " : "View prompt ") + text}
-        aria-expanded={edit ? undefined : menu}
         title={text}
         onClick={edit ?? (() => show(!menu))}
         disabled={!!edit && busy}
@@ -290,44 +288,26 @@ export function QueueLine({
           {steerLabel}
         </Button>
       )}
-      {cancel && (
+      {(dismiss || cancel) && (
         <IconButton
           icon={Trash2}
           size="sm"
           variant="tertiary"
-          disabled={busy}
-          onClick={cancel}
-          aria-label="Cancel"
-          title="Cancel"
+          disabled={busy && !dismiss}
+          onClick={dismiss ?? cancel}
+          aria-label={removeLabel}
+          title={removeLabel}
         />
       )}
-      {dismiss ? (
-        <ItemMenuButton
-          label="Prompt options"
-          side="top"
-          contentClassName="session-prompt-menu"
-          onOpenChange={setOptionsOpen}
-          actions={[
-            {
-              id: "dismiss",
-              label: "Remove from my view",
-              icon: X,
-              onSelect: dismiss,
-              restoreFocus: false,
-            },
-          ]}
-        />
-      ) : (
-        <IconButton
-          icon={Ellipsis}
-          size="sm"
-          variant="tertiary"
-          title="Prompt options"
-          aria-label="Prompt options"
-          aria-expanded={menu}
-          onClick={() => show(!menu)}
-        />
-      )}
+      <IconButton
+        icon={Ellipsis}
+        size="sm"
+        variant="tertiary"
+        title="Prompt options"
+        aria-label="Prompt options"
+        aria-expanded={menu}
+        onClick={() => show(!menu)}
+      />
       {menu && (
         <div className="session-actions">
           <span>{text}</span>

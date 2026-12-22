@@ -313,18 +313,8 @@ test("the owner can remove an expired prompt without disturbing the queue or dra
   await input.fill("Another draft");
   await change(page, "expiredPrompt");
   const expired = queue.getByRole("listitem").filter({ hasText: "expired" });
-  const options = expired.getByRole("button", { name: "Prompt options" });
-  const before = await expired.boundingBox();
-  await options.click();
-  const remove = page.getByRole("menuitem", { name: "Remove from my view" });
-  await expect(remove).toBeVisible();
-  expect(await expired.boundingBox()).toEqual(before);
-  expect((await remove.boundingBox())!.y).toBeLessThan(before!.y);
-  await page.keyboard.press("Escape");
-  await expect(options).toBeFocused();
-  await expired.getByRole("button", { name: /View prompt/ }).click();
-  await options.click();
-  await remove.click({ delay: 200 });
+  await expect(queue.getByRole("button", { name: "Cancel" })).toHaveCount(1);
+  await expired.getByRole("button", { name: "Remove from my view" }).click();
   await expect(expired).toHaveCount(0);
   await expect(input).toBeFocused();
   await expect(input).toHaveValue("Another draft");
@@ -347,9 +337,8 @@ test("a watch-only owner can dismiss a teammate’s expired prompt without a com
   await change(page, "expiredWatchOnly");
   await expect(input).toHaveCount(0);
   const queue = page.getByLabel("Message queue");
-  await queue.getByRole("button", { name: "Prompt options" }).press("Enter");
-  await page
-    .getByRole("menuitem", { name: "Remove from my view" })
+  await queue
+    .getByRole("button", { name: "Remove from my view" })
     .press("Enter");
   await expect(queue).toHaveCount(0);
   await expect(
@@ -364,9 +353,9 @@ test("a non-owner can reuse their expired text but cannot remove the row", async
   await input.clear();
   await change(page, "expiredPrompt");
   const queue = page.getByLabel("Message queue");
-  await queue.getByRole("button", { name: "Prompt options" }).click();
+  await expect(queue).toContainText("Review the release notes");
   await expect(
-    page.getByRole("menuitem", { name: "Remove from my view" }),
+    queue.getByRole("button", { name: "Remove from my view" }),
   ).toHaveCount(0);
   await queue.getByRole("button", { name: "Use text as draft" }).click();
   await expect(input).toHaveValue("Review the release notes");
