@@ -109,9 +109,15 @@ struct Connection {
     session: Session,
 }
 
+enum Delivery {
+    Turn,
+    Enqueuing,
+    Queued(app_server::Receipt),
+}
+
 struct Pending {
     id: String,
-    queued: bool,
+    delivery: Delivery,
     text: String,
     images: Images,
 }
@@ -255,7 +261,12 @@ impl Session {
     fn complete(&mut self, failed: bool) {
         // A queued submission can outlive this turn. A steer belongs to
         // its target turn even when we joined from another window.
-        if self.protocol == Protocol::Server && !self.pending.as_ref().is_some_and(|p| p.queued) {
+        if self.protocol == Protocol::Server
+            && self
+                .pending
+                .as_ref()
+                .is_some_and(|p| matches!(p.delivery, Delivery::Turn))
+        {
             self.pending = None;
         }
         self.tools.interrupt();
@@ -456,14 +467,7 @@ impl Runtime {
         images: &Images,
     ) -> Result<()> {
         let mut c = self.submit(text, command_id, expected_turn, images)?;
-        // Direct sends have no room receipt to reconcile a late echo.
-        if (c.session.pending.is_some() && c.until(|s, _| s.pending.is_none()).is_err())
-            || !c.session.confirmed(command_id)
-        {
-            c.disconnect(UNKNOWN);
-            return Err(UNKNOWN.into());
-        }
-        Ok(())
+        c.confirm_input(command_id)
     }
 
     // A room observes the input echo on its existing event stream. Do not
@@ -482,6 +486,7 @@ impl Runtime {
     pub(crate) fn pending_input(&self) -> Result<bool> {
         let mut c = self.connection.lock().map_err(|_| OFFLINE)?;
         c.drain()?;
+        c.check_queue()?;
         Ok(c.session.pending.is_some())
     }
 
@@ -504,6 +509,7 @@ impl Runtime {
         }
         let mut c = self.connection.lock().map_err(|_| OFFLINE)?;
         c.verify_control()?;
+        c.check_queue()?;
         if c.session.pending.is_some()
             || !c.session.approvals.is_empty()
             || c.session.turn.as_deref() != expected_turn
@@ -513,7 +519,7 @@ impl Runtime {
         }
         c.session.pending = Some(Pending {
             id: command_id.into(),
-            queued: c.session.joined && expected_turn.is_none(),
+            delivery: Delivery::Turn,
             text: text.into(),
             images: images.clone(),
         });
@@ -582,6 +588,42 @@ impl Runtime {
 }
 
 impl Connection {
+    // Private sends and handovers have no room receipt to reconcile a late echo.
+    fn confirm_input(&mut self, id: &str) -> Result<()> {
+        if (self.session.pending.is_some() && self.until(|s, _| s.pending.is_none()).is_err())
+            || !self.session.confirmed(id)
+        {
+            self.disconnect(UNKNOWN);
+            return Err(UNKNOWN.into());
+        }
+        Ok(())
+    }
+
+    // The original window may have removed or edited our queued submission.
+    // Check only on user action, and never retire it during a turn that
+    // could still emit the input. Absence is not proof of delivery.
+    fn check_queue(&mut self) -> Result<()> {
+        let Some(Pending {
+            id,
+            delivery: Delivery::Queued(receipt),
+            ..
+        }) = &self.session.pending
+        else {
+            return Ok(());
+        };
+        if self.session.turn.is_some() {
+            return Ok(());
+        }
+        let (id, receipt) = (id.clone(), receipt.clone());
+        if !receipt.pending(self, &id)? {
+            self.drain()?;
+            if self.session.turn.is_none() {
+                self.session.pending = None;
+            }
+        }
+        Ok(())
+    }
+
     fn verify_control(&mut self) -> Result<()> {
         self.drain()?;
         let result = match self.session.protocol {

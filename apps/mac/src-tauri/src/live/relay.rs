@@ -873,22 +873,21 @@ pub(super) async fn share(host: Arc<Host>, input: Value) -> Result<Value> {
 
 async fn begin(host: Arc<Host>, request: Option<Value>) -> Result<Value> {
     let worker = host.clone();
-    let supports_catalog = blocking(move || {
-        worker.refresh(true)?;
-        let (db, _) = worker.checked()?;
-        crate::agent_sessions::live_catalog_enabled(
-            &db,
-            &worker.scope.account,
-            &worker.scope.origin,
-        )
-    })
-    .await?;
     let room = Room {
         host,
         id: Uuid::new_v4().to_string(),
     };
-    let input = {
-        let mut state = room.host.lock()?;
+    let room_id = room.id.clone();
+    let input = blocking(move || {
+        worker.refresh(true)?;
+        let (db, _) = worker.checked()?;
+        let supports_catalog = crate::agent_sessions::live_catalog_enabled(
+            &db,
+            &worker.scope.account,
+            &worker.scope.origin,
+        )?;
+        drop(db);
+        let mut state = worker.lock()?;
         if state.transferring || state.waiting.is_some() {
             return Err("Wait for control to move before sharing.".into());
         }
@@ -912,7 +911,7 @@ async fn begin(host: Arc<Host>, request: Option<Value>) -> Result<Value> {
         }
         let input = match request {
             Some(input) => input,
-            None if !state.pending_share => return Ok(Value::Null),
+            None if !state.pending_share => return Ok(None),
             None => {
                 let view = state.preview()?;
                 if view["shareable"] != true || view["messages"][0]["role"] != "user" {
@@ -920,7 +919,7 @@ async fn begin(host: Arc<Host>, request: Option<Value>) -> Result<Value> {
                         "Share this conversation manually when the session is ready.".into(),
                     );
                 }
-                let review = Review::issue(&room.host.id, &state, &view)?;
+                let review = Review::issue(&worker.id, &state, &view)?;
                 let mut input = state.share_choice.take().unwrap_or_else(
                     || json!({"collaborate":true,"blocked":[],"shareCatalog":true}),
                 );
@@ -932,8 +931,12 @@ async fn begin(host: Arc<Host>, request: Option<Value>) -> Result<Value> {
         state.warning = None;
         state.share_details = input["shareDetails"] == true;
         state.share_catalog = supports_catalog && input["shareCatalog"] == true;
-        state.room = Some(room.id.clone());
-        input
+        state.room = Some(room_id);
+        Ok(Some(input))
+    })
+    .await?;
+    let Some(input) = input else {
+        return Ok(Value::Null);
     };
     let result = async {
         let mut frame = room.frame(Some(field(&input, "review")?), 0)?;

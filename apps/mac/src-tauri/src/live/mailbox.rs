@@ -86,7 +86,7 @@ impl Inbox {
         {
             return Err("The session changed while the message was waiting.".into());
         }
-        writer.resume_stopped(id, reviewed)
+        writer.resume_stopped(id, reviewed, room.is_some())
     }
 
     pub(super) fn note_turn(&mut self, records: &[Value]) {

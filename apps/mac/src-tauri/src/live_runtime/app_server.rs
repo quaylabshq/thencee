@@ -7,6 +7,7 @@ use std::{fs::OpenOptions, io::ErrorKind, path::Path};
 
 mod external_queue;
 pub(crate) use external_queue::ExternalQueue;
+pub(super) use external_queue::Receipt;
 mod shared;
 pub(super) use shared::join;
 
@@ -444,7 +445,12 @@ fn enqueue(c: &mut Connection, text: &str, id: &str, images: &Images) -> Result<
 // Stop pauses automatic delivery on the shared server. An explicit new
 // message can resume the queue, but never jump ahead of an older submission.
 fn send_shared(c: &mut Connection, text: &str, id: &str, images: &Images) -> Result<()> {
+    // Another client can start and finish a turn during the enqueue RPC.
+    c.session.pending.as_mut().ok_or(MISMATCH)?.delivery = super::Delivery::Enqueuing;
     let queued = enqueue(c, text, id, images)?;
+    if let Some(pending) = &mut c.session.pending {
+        pending.delivery = super::Delivery::Queued(Receipt::read(&queued)?);
+    }
     if c.session.pending.is_none() || c.session.turn.is_some() {
         return Ok(());
     }
