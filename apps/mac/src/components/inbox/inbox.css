@@ -200,7 +200,7 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-reader-pane > .empty-state {
-  @apply flex-1;
+  margin-block: auto;
 }
 
 .inbox-reader-scroll {

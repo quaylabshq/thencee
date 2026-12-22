@@ -498,7 +498,19 @@ test("keeps the Inbox list usable alongside the reading pane", async ({
     name: /^Pick up the export investigation/,
   });
   const reader = page.getByRole("region", { name: "Reading pane" });
+  const hint = reader.getByText("Read the full thread and reply here.");
+  await expect(hint).toBeVisible();
+  const art = reader.locator(".empty-state-art");
+  await art.evaluate((image: HTMLImageElement) => image.decode());
+  const pane = (await reader.boundingBox())!;
+  const top = (await art.boundingBox())!.y;
+  const bottom = (await hint.boundingBox())!;
+  expect((top + bottom.y + bottom.height) / 2).toBeCloseTo(
+    pane.y + pane.height / 2,
+    0,
+  );
   await first.click();
+  await expect(hint).toBeHidden();
   await expect(first).toHaveAttribute("aria-current", "true");
   await expect(first.locator(".inbox-row-title")).toHaveCSS(
     "-webkit-line-clamp",
@@ -550,6 +562,7 @@ test("keeps the Inbox list usable alongside the reading pane", async ({
     reader.getByRole("heading", { name: "Pick up the export investigation" }),
   ).toBeVisible();
   await reader.getByRole("button", { name: "Back to Inbox" }).click();
+  await expect(hint).toBeVisible();
   await expect(second).not.toHaveAttribute("aria-current", "true");
   await expect(second).toBeFocused();
 });
@@ -1107,6 +1120,11 @@ test("leaves the existing reader available on a service without replies", async 
 }) => {
   await inboxFixture(page, { legacyThreads: true });
   await page.getByRole("button", { name: "Inbox", exact: true }).click();
+  const reader = page.getByRole("region", { name: "Reading pane" });
+  await expect(
+    reader.getByRole("heading", { name: "Select a message" }),
+  ).toBeVisible();
+  await expect(reader).not.toContainText("reply");
   await page
     .getByRole("button", { name: /^Review the onboarding copy/ })
     .click();

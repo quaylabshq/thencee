@@ -721,7 +721,16 @@ export function Inbox({
           />
         ) : !compact && messages.length > 0 && !accessLost ? (
           <section className="inbox-reader-pane" aria-label="Reading pane">
-            <EmptyState title="Select a message" />
+            <EmptyState
+              size="compact"
+              illustration="updates"
+              title="Select a message"
+              description={
+                destinations?.threadsSupported
+                  ? "Read the full thread and reply here."
+                  : undefined
+              }
+            />
           </section>
         ) : null}
       </div>
