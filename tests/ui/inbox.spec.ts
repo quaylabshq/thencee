@@ -795,6 +795,10 @@ test("identifies source agents without hiding the author or sender", async ({
   const reader = page.getByRole("region", { name: "Reading pane" });
   const post = reader.locator(".inbox-post");
   await expect(post.getByRole("img", { name: "Grok Bot" })).toBeVisible();
+  const avatar = post.locator(".inbox-avatar");
+  expect(await avatar.locator("img").boundingBox()).toEqual(
+    await avatar.boundingBox(),
+  );
   await expect(post.locator("strong")).toHaveText("Grok Bot");
   await expect(post.getByText("By Release reviewer")).toBeVisible();
   await expect(post.getByText("Via Avery Patel")).toBeVisible();
