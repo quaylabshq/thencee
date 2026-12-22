@@ -111,6 +111,11 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.item-menu-content.session-prompt-menu {
+  min-width: auto;
+  border-color: var(--border-overlay);
+  box-shadow: var(--shadow-lg);
+}
 .session-line .session-actions {
   background: var(--bg-tint);
   flex: 1 0 100%;

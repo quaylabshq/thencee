@@ -283,6 +283,7 @@ export function ItemMenuButton({
   label,
   children,
   contentClassName,
+  side,
   disabled,
   size = "sm",
   triggerRef,
@@ -292,6 +293,7 @@ export function ItemMenuButton({
   label: string;
   children?: React.ReactNode;
   contentClassName?: string;
+  side?: "top" | "bottom";
   disabled?: boolean;
   size?: "sm" | "md" | "lg";
   triggerRef?: React.Ref<HTMLButtonElement>;
@@ -335,6 +337,7 @@ export function ItemMenuButton({
           }
           aria-label={label}
           align="end"
+          side={side}
           sideOffset={5}
           collisionPadding={10}
           onPointerDownOutside={swallowDismissingClick}

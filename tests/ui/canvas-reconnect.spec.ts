@@ -319,10 +319,12 @@ test("the owner can remove an expired prompt without disturbing the queue or dra
   const remove = page.getByRole("menuitem", { name: "Remove from my view" });
   await expect(remove).toBeVisible();
   expect(await expired.boundingBox()).toEqual(before);
+  expect((await remove.boundingBox())!.y).toBeLessThan(before!.y);
   await page.keyboard.press("Escape");
   await expect(options).toBeFocused();
+  await expired.getByRole("button", { name: /View prompt/ }).click();
   await options.click();
-  await remove.click();
+  await remove.click({ delay: 200 });
   await expect(expired).toHaveCount(0);
   await expect(input).toBeFocused();
   await expect(input).toHaveValue("Another draft");

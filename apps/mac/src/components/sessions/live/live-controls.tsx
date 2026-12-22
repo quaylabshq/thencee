@@ -258,8 +258,9 @@ export function QueueLine({
   children,
 }: RowProps) {
   const [menu, show] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const item = useRef<HTMLLIElement>(null);
-  useDismiss(item, menu, () => show(false));
+  useDismiss(item, menu && !optionsOpen, () => show(false));
   return (
     <li className="session-line" ref={item}>
       <ListEnd size={15} />
@@ -303,6 +304,9 @@ export function QueueLine({
       {dismiss ? (
         <ItemMenuButton
           label="Prompt options"
+          side="top"
+          contentClassName="session-prompt-menu"
+          onOpenChange={setOptionsOpen}
           actions={[
             {
               id: "dismiss",
