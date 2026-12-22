@@ -395,6 +395,14 @@ impl Host {
                 index.include(&mut view, known);
             }
         }
+        if state
+            .warning
+            .as_deref()
+            .is_some_and(relay::connection_failure)
+        {
+            view["reconnecting"] = json!(true);
+            view["warning"] = Value::Null;
+        }
         view["commands"] = json!(state.outbox.rows(&self.scope.account));
         drop(state);
         view["folder"] = self.source["path"].clone();
@@ -600,7 +608,17 @@ pub(crate) fn disconnect() {
 }
 
 #[tauri::command]
-pub(crate) async fn live_command(action: String, input: Value) -> Result<Value> {
+pub(crate) async fn live_command(
+    action: String,
+    input: Value,
+) -> std::result::Result<Value, Value> {
+    let read = action == "read";
+    execute(action, input)
+        .await
+        .map_err(|message| relay::command_error(read, message))
+}
+
+async fn execute(action: String, input: Value) -> Result<Value> {
     if matches!(action.as_str(), "alerts" | "attention") {
         check_access(&db::open()?, &input["accountId"], &input["serviceOrigin"])?;
     }

@@ -203,7 +203,7 @@ mod tests {
         });
         hosts()?.insert(host.id.clone(), host.clone());
         assert_eq!(
-            command(input.clone())?,
+            command(input.clone()).unwrap(),
             format!("data:image/png;base64,{PNG}")
         );
         assert_eq!(host.lock()?.preview()?, before);

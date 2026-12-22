@@ -111,6 +111,28 @@ pub(crate) async fn request_at(
     }
     Ok(request)
 }
+fn http_client(path: &str) -> Result<reqwest::Client> {
+    let builder = || {
+        reqwest::Client::builder()
+            .timeout(Duration::from_secs(30))
+            .redirect(reqwest::redirect::Policy::none())
+    };
+    if path.starts_with("/v2/live/") {
+        // Pool only the transport. Authentication and checkout checks still run
+        // for every request. Leave time for recovery before the 10s room lease.
+        static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+        if let Some(client) = CLIENT.get() {
+            return Ok(client.clone());
+        }
+        let client = builder()
+            .connect_timeout(Duration::from_secs(3))
+            .build()
+            .map_err(|e| e.to_string())?;
+        return Ok(CLIENT.get_or_init(|| client).clone());
+    }
+    builder().build().map_err(|e| e.to_string())
+}
+
 async fn request_with(
     tokens: &dyn TokenSource,
     owner: &str,
@@ -119,11 +141,7 @@ async fn request_with(
     path: &str,
 ) -> Result<reqwest::RequestBuilder> {
     db::validate_url(base)?;
-    Ok(reqwest::Client::builder()
-        .timeout(Duration::from_secs(30))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| e.to_string())?
+    Ok(http_client(path)?
         .request(
             method
                 .parse::<reqwest::Method>()
@@ -5391,6 +5409,48 @@ mod request_tests {
     use super::*;
     use crate::{host::TokenFuture, test_http::read_head};
     use tokio::io::{AsyncWriteExt, BufReader};
+
+    #[tokio::test]
+    async fn canvas_reuses_the_connection_but_rechecks_credentials() {
+        struct Tokens;
+        impl TokenSource for Tokens {
+            fn token<'a>(&'a self, owner: &'a str, _: &'a str) -> TokenFuture<'a> {
+                Box::pin(async { Ok(owner.to_owned()) })
+            }
+            fn fresh_token(&self, _: &str, _: &str) -> Result<Option<String>> {
+                unreachable!()
+            }
+        }
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            let mut socket = BufReader::new(socket);
+            for (action, owner) in [("list", "first"), ("read", "second")] {
+                let (route, headers) = read_head(&mut socket).await;
+                assert_eq!(route, format!("POST /v2/live/{action}"));
+                assert!(headers.contains(&("authorization".into(), format!("Bearer {owner}"))));
+                socket
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
+                    .await
+                    .unwrap();
+            }
+        });
+        tokio::time::timeout(Duration::from_secs(5), async {
+            for (path, owner) in [("/v2/live/list", "first"), ("/v2/live/read", "second")] {
+                let request = request_with(&Tokens, owner, &origin, "POST", path)
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    send_api_request(request, path, None).await.unwrap(),
+                    json!({})
+                );
+            }
+            server.await.unwrap();
+        })
+        .await
+        .unwrap();
+    }
 
     struct StaticToken;
 

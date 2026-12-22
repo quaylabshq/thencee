@@ -810,3 +810,31 @@ fn invalid_or_ambiguous_questions_are_skipped_instead_of_hanging() {
         assert!(s.approvals.is_empty());
     }
 }
+
+#[cfg(unix)]
+impl Runtime {
+    // Feed provider events through a real process without starting a model.
+    pub(crate) fn running_fixture() -> Self {
+        let pipe = Pipe::start(
+            std::process::Command::new("/bin/cat").stdout(std::process::Stdio::piped()),
+        )
+        .unwrap();
+        Self::connected(Connection {
+            pipe,
+            session: session(Protocol::Stream),
+        })
+        .unwrap()
+    }
+
+    pub(crate) async fn emit_text(&self, text: &str) {
+        let mut changes = self.changes();
+        self.connection
+            .lock()
+            .unwrap()
+            .write(json!({
+                "type":"stream_event", "event":{"delta":{"type":"text_delta","text":text}}
+            }))
+            .unwrap();
+        changes.changed().await.unwrap();
+    }
+}

@@ -50,6 +50,7 @@ import {
 import { sourceName } from "../../projects/source-label.js";
 import {
   live,
+  CanvasError,
   readConversation,
   useFeed,
   usesOriginalControls,
@@ -74,8 +75,8 @@ export function Conversation({
   scope,
   selected,
   initial,
-  sharing,
-  canShare = sharing,
+  connection,
+  canShare,
   refresh,
   back,
 }: {
@@ -83,8 +84,8 @@ export function Conversation({
   scope: Scope;
   selected: Selection;
   initial?: Local;
-  sharing: boolean;
-  canShare?: boolean;
+  connection: string;
+  canShare: boolean;
   refresh: () => void;
   back: () => void;
 }) {
@@ -105,7 +106,7 @@ export function Conversation({
     "local",
     selected.localId,
     scope.projectId,
-    initial,
+    { initial },
   );
   const host = local.value;
   const roomId = host?.roomId ?? selected.roomId;
@@ -114,9 +115,23 @@ export function Conversation({
     "team",
     roomId,
     scope.projectId,
+    { offline: Boolean(connection) },
   );
   const room = team.value?.room;
   const current = host ?? room;
+  const [writerRoom, setWriterRoom] = useState<string>();
+  useLayoutEffect(() => {
+    if (room?.state !== "offline" && room?.state !== "ended")
+      setWriterRoom(room?.canPrompt ? room.roomId : undefined);
+  }, [room?.roomId, room?.canPrompt, room?.state]);
+  const recovering = Boolean(
+    roomId &&
+    (connection ||
+      team.reconnecting ||
+      room?.state === "offline" ||
+      host?.reconnecting),
+  );
+  const archived = room?.state === "ended";
   const [panel, show] = useState<Panel>();
   const [preview, freeze] = useState<Local>();
   const [error, setError] = useState("");
@@ -203,12 +218,13 @@ export function Conversation({
   const savedImages = useRef<string[]>([]);
   const saved = useRef("");
   const [text, write] = useState("");
-  const [editing, edit] = useState<Command>();
+  const [editing, edit] = useState<Command & { roomId?: string }>();
   const [intent, setIntent] = useState<{
     id: string;
     text: string;
     images: string[];
   }>();
+  const notePrompts = useRef(new Map<string, string>());
   const bottom = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const viewportHeight = useRef(0);
@@ -234,8 +250,18 @@ export function Conversation({
   }>();
   const cursor = team.value?.cursor;
   const noteDraft = useNoteDraft(notesKey, notes, cursor, async (note) => {
-    await live(scope, "note", { roomId, ...note });
-    team.refresh();
+    try {
+      await live(scope, "note", { roomId, ...note });
+      team.refresh();
+    } catch (error) {
+      if (error instanceof CanvasError && error.kind === "connection") {
+        team.recheck();
+        throw new Error("Check the conversation before retrying.", {
+          cause: error,
+        });
+      }
+      throw error;
+    }
   });
   useEffect(() => {
     if (cursor === undefined || !roomId || behind) return;
@@ -271,9 +297,19 @@ export function Conversation({
   function focusSource(event: Event) {
     if (focusTarget()) event.preventDefault();
   }
-  const messages = team.value?.messages ?? host?.messages ?? noMessages;
+  const published = team.value?.messages;
+  const localMessages = host?.messages;
+  const ahead =
+    localMessages && localMessages.length > (published?.length ?? 0);
+  const messages =
+    published && ahead
+      ? published.concat(localMessages.slice(published.length))
+      : (published ?? localMessages ?? noMessages);
   const timeline = host?.timeline ?? team.value?.timeline;
-  const partial = host?.partial ?? team.value?.partial;
+  const partial =
+    host && (recovering || ahead)
+      ? host.partial
+      : (host?.partial ?? team.value?.partial);
   const deferredPartial = useDeferredValue(partial);
   const visiblePartial =
     partial && deferredPartial && partial.startsWith(deferredPartial)
@@ -308,12 +344,33 @@ export function Conversation({
     host && host.control !== "watch" && (!roomId || !host.shareable),
   );
   const privateDelivery = nativeQueue && !roomId && host.pendingDelivery;
-  const deliveryBlocked = privateDelivery && !editing;
+  const localPaused =
+    direct &&
+    (host?.state === "offline" ||
+      (host?.state === "working" && !host.turnId && !external));
+  const sharedPaused = !direct && (recovering || archived || !room);
+  const editExpired = editing && editing.roomId !== roomId;
+  const deliveryBlocked =
+    localPaused || sharedPaused || editExpired || (privateDelivery && !editing);
   const canSend = direct
     ? host?.state === "idle" ||
       Boolean(host?.turnId) ||
       (external && host?.state === "working")
-    : host?.control !== "watch" && sharing && room?.canPrompt;
+    : host?.control !== "watch" && !sharedPaused && room?.canPrompt;
+  const keepDraft = Boolean(
+    roomId &&
+    host?.control !== "watch" &&
+    ((writerRoom === roomId && (recovering || archived)) ||
+      (host?.shareable && (!room || room.state === "offline") && !team.error)),
+  );
+  const showEditor = canSend || keepDraft || localPaused;
+  function connectionStatus() {
+    if (host?.state === "offline")
+      return "Local session disconnected. You can copy your draft.";
+    if (editExpired || (!direct && archived))
+      return "Sharing ended. You can copy your draft.";
+    if (!direct && recovering) return connection || "Reconnecting…";
+  }
   useLayoutEffect(() => {
     if (!focusMove.current || changing) return;
     const button = moveButton.current;
@@ -401,7 +458,12 @@ export function Conversation({
       team.refresh();
       return true;
     } catch (e) {
-      setError(sourceAccessMessage(String(e)));
+      if (roomId && e instanceof CanvasError && e.kind === "connection") {
+        team.recheck();
+        setError(
+          "Couldn’t confirm the change. Check the conversation before retrying.",
+        );
+      } else setError(sourceAccessMessage(String(e)));
       if (
         [
           "answer",
@@ -533,7 +595,7 @@ export function Conversation({
     saved.current = text;
     savedImages.current = images;
     setImages(c.images ?? []);
-    edit(c);
+    edit({ ...c, roomId });
     write(c.text);
     setIntent(undefined);
     requestAnimationFrame(() => field.current?.focus());
@@ -599,7 +661,11 @@ export function Conversation({
   }
   async function sendNote(note: CanvasNote) {
     if (busy || !canSend || deliveryBlocked) return;
-    const id = createRequestId();
+    // A lost acknowledgement leaves the queue entry in doubt. Reuse its
+    // ID on explicit retry, even if the sender tried another note meanwhile.
+    const key = `${notesKey}:${note.id}`;
+    const id = notePrompts.current.get(key) ?? createRequestId();
+    if (!direct) notePrompts.current.set(key, id);
     const agentBusy =
       current?.state === "working" || current?.state === "approval";
     const ok = !direct
@@ -610,18 +676,22 @@ export function Conversation({
             text: note.text,
             turnId: external ? undefined : host?.turnId,
           });
-    if (ok)
+    if (ok) {
+      notePrompts.current.delete(key);
       markSent((all) => [
         ...all.filter((n) => n.id !== note.id),
         { ...note, sentBy: me.name },
       ]);
+    }
   }
   const failure = local.error ?? team.error;
   const warning = host?.warning || host?.error;
   if (!current)
     return (
       <div className="live-empty">
-        <p role="status">{failure ?? "Opening conversation…"}</p>
+        <p role="status">
+          {failure ?? (recovering ? "Reconnecting…" : "Opening conversation…")}
+        </p>
         {failure && (
           <Button
             onClick={() => {
@@ -652,7 +722,6 @@ export function Conversation({
             )
           ? "Wait for the previous prompt to be delivered before steering."
           : undefined;
-  const archived = room?.state === "ended";
   const controlled = host && host.control !== "watch";
   function readOnlyReason() {
     if (archived)
@@ -660,12 +729,13 @@ export function Conversation({
     if (host?.state === "offline") return "The local session disconnected.";
     if (room?.state === "offline")
       return "Waiting for the host Mac to reconnect.";
+    if (recovering) return connection || "Reconnecting…";
     if (host?.control === "watch" || approval) return null;
     if (room?.state === "approval")
       return `Waiting for ${room.ownerName || "the owner"} to approve`;
     return "Watch only";
   }
-  const notice = canSend ? null : readOnlyReason();
+  const notice = showEditor ? null : readOnlyReason();
   const requestDialog =
     panel !== "approve" ||
     (currentRequest && !currentRequest.questions?.length);
@@ -907,7 +977,7 @@ export function Conversation({
                     const canSteer =
                       editing?.id !== c.id &&
                       manage &&
-                      (direct || (sharing && room?.canPrompt)) &&
+                      (direct || canSend) &&
                       !steerReason &&
                       c.status === "queued";
                     return (
@@ -927,7 +997,7 @@ export function Conversation({
                         }
                         author={c.authorName}
                         status={c.status === "queued" ? null : c.status}
-                        busy={busy}
+                        busy={busy || sharedPaused}
                         steerLabel={steering}
                         first={pendingCommands[0] === c}
                         last={pendingCommands[pendingCommands.length - 1] === c}
@@ -974,7 +1044,7 @@ export function Conversation({
                           <>
                             <Button
                               size="sm"
-                              disabled={busy}
+                              disabled={busy || sharedPaused}
                               onClick={() =>
                                 change("resolve", { status: "sent" })
                               }
@@ -983,7 +1053,7 @@ export function Conversation({
                             </Button>
                             <Button
                               size="sm"
-                              disabled={busy}
+                              disabled={busy || sharedPaused}
                               onClick={() =>
                                 change("resolve", { status: "failed" })
                               }
@@ -998,8 +1068,9 @@ export function Conversation({
                 </ol>
               </div>
             )}
-            {canSend ? (
+            {showEditor ? (
               <Composer
+                connectionStatus={connectionStatus()}
                 field={field}
                 text={text}
                 write={(value) => {
@@ -1301,7 +1372,7 @@ export function Conversation({
               me={me}
               owner={(room?.ownerId ?? scope.accountId) === scope.accountId}
               canPrompt={Boolean(canSend) && !deliveryBlocked}
-              busy={busy}
+              busy={busy || recovering}
               send={(note) => void sendNote(note)}
             />
           }

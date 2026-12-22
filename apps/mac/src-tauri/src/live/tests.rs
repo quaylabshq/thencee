@@ -244,9 +244,12 @@ fn withhold_private_and_incomplete_streams() {
 }
 
 pub(super) fn signed_in_project(cwd: &std::path::Path) -> Scope {
+    signed_in_project_at(cwd, "http://127.0.0.1:1")
+}
+
+pub(super) fn signed_in_project_at(cwd: &std::path::Path, origin: &str) -> Scope {
     let user = Uuid::new_v4().to_string();
     let project = Uuid::new_v4().to_string();
-    let origin = "http://127.0.0.1:1";
     crate::test_support::install_memory_keychain();
     db::set(&db::open().unwrap(), "config", &json!({"apiUrl":origin})).unwrap();
     crate::auth::test_session(&json!({"user":{"id":user},"access_token":"fixture","refresh_token":"unused","expires_at":chrono::Utc::now().timestamp()+3600})).unwrap();
@@ -693,6 +696,90 @@ pub(crate) fn reopen(
         child
     };
     (controlled, continue_running)
+}
+
+#[tokio::test]
+async fn event_stream_retries_outages_but_closes_on_rejected_credentials() {
+    use crate::test_http::{read_request, respond};
+    use std::time::Duration;
+    use tokio::{io::BufReader, net::TcpListener, time::timeout};
+
+    let fixture = crate::tests::Fixture::new();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    for path in ["/v2/live/events", "/auth/token?grant_type=refresh_token"] {
+        let scope = signed_in_project_at(&fixture.root, &origin);
+        if path.starts_with("/auth/") {
+            crate::auth::test_session(&json!({"user":{"id":scope.account},"access_token":"old",
+                "refresh_token":"refresh","expires_at":0}))
+            .unwrap();
+        }
+        let mut feed = events::remote(&scope);
+        for status in [503, 401] {
+            let (stream, _) = timeout(Duration::from_secs(5), listener.accept())
+                .await
+                .unwrap()
+                .unwrap();
+            let mut socket = BufReader::new(stream);
+            assert_eq!(read_request(&mut socket).await.0, format!("POST {path}"));
+            respond(socket, status, &json!({"error":"invalid_grant"})).await;
+            feed.changed().await.unwrap();
+            assert!(!*feed.borrow());
+        }
+        assert!(
+            matches!(
+                timeout(Duration::from_secs(2), feed.changed()).await,
+                Ok(Err(_))
+            ),
+            "The {path} rejection should close the feed and trigger an access check"
+        );
+    }
+}
+
+#[tokio::test]
+async fn refresh_outages_do_not_look_like_lost_canvas_access() {
+    use crate::test_http::{read_request, respond};
+    use tokio::io::{AsyncWriteExt, BufReader};
+
+    let fixture = crate::tests::Fixture::new();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let scope = signed_in_project_at(&fixture.root, &origin);
+    crate::auth::test_session(&json!({"user":{"id":scope.account},"access_token":"old",
+        "refresh_token":"refresh","expires_at":0}))
+    .unwrap();
+    let input = json!({"projectId":scope.project,"accountId":scope.account,"serviceOrigin":origin});
+    for status in [503, 408, 429, 200, 401] {
+        let request = tokio::spawn(live_command("list".into(), input.clone()));
+        let (stream, _) =
+            tokio::time::timeout(std::time::Duration::from_secs(5), listener.accept())
+                .await
+                .unwrap()
+                .unwrap();
+        let mut socket = BufReader::new(stream);
+        assert_eq!(
+            read_request(&mut socket).await.0,
+            "POST /auth/token?grant_type=refresh_token"
+        );
+        if status == 200 {
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n{")
+                .await
+                .unwrap();
+            drop(socket);
+        } else {
+            respond(socket, status, &json!({"error":"invalid_grant"})).await;
+        }
+        let error = request.await.unwrap().unwrap_err();
+        if status == 401 {
+            assert_eq!(error, "Sync authentication: Sign in required");
+        } else {
+            assert_eq!(
+                error["kind"], "connection",
+                "refresh status {status}: {error}"
+            );
+        }
+    }
 }
 
 #[test]

@@ -22,7 +22,7 @@ export interface LibraryState {
   /** IDs of items the account saved as Only me. */
   privateItems: string[];
   privateSaving?: boolean;
-  emitLiveChange: (kind?: "local" | "team") => void;
+  emitLiveChange: (kind?: "local" | "team" | "lost" | "unavailable") => void;
 }
 
 export type LibraryWindow = Window & { library: LibraryState };
@@ -106,7 +106,7 @@ export async function resourceLibraryFixture(
       privateSaving: options.privateSaving,
       emitLiveChange: (kind = "local") => {
         for (const id of liveListeners)
-          callbacks.get(id)?.({ payload: { kind } });
+          callbacks.get(id)?.({ payload: { kind, projectId: "project" } });
       },
     };
     const resource = (

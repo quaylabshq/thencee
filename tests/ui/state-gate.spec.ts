@@ -16,7 +16,10 @@ import {
 } from "./fixtures/metadata-loading.js";
 import { later, longLink } from "./fixtures/onboarding-failures.js";
 import { button, heading, titles } from "./fixtures/onboarding-walk.js";
-import { resourceLibraryFixture } from "./fixtures/resource-library.js";
+import {
+  resourceLibraryFixture,
+  type LibraryWindow,
+} from "./fixtures/resource-library.js";
 import { repositoryConnectionsFixture } from "./fixtures/repository-connections.js";
 import { open as reviewsScene } from "./fixtures/reviews-scene.js";
 import {
@@ -366,6 +369,22 @@ const states: Record<string, State> = {
         .getByRole("button", { name: "Preview image: Release chart" })
         .click();
       return page.getByRole("dialog", { name: "Release chart" });
+    },
+  },
+  "live: reconnecting": {
+    kind: "inline",
+    async open(page) {
+      await openCanvas(page, "shared");
+      const input = page.getByRole("textbox", { name: "Message", exact: true });
+      await input.fill("Keep this draft");
+      await page.evaluate(() =>
+        (window as unknown as LibraryWindow).library.emitLiveChange("lost"),
+      );
+      const status = page
+        .locator(".session-foot")
+        .filter({ hasText: "Reconnecting…" });
+      await expect(input).toBeFocused();
+      return status;
     },
   },
   "live: image preview": {
