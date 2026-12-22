@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.3.65
+
+- Canvas owners can now click the trash button beside an expired message to
+  hide it on this Mac. Drafts, queued messages and teammates’ views stay intact.
+
 ## 0.3.64
 
 - Sync skips instruction files in scratch folders and nested worktrees. Existing
