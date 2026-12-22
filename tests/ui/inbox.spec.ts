@@ -579,8 +579,12 @@ test("keeps the Inbox list usable alongside the reading pane", async ({
   const send = reader.getByRole("button", { name: "Send reply" });
   await expect(draft).toBeInViewport();
   await expect(send).toBeInViewport();
+  await expect(send).toHaveText("");
+  await expect(send.locator("svg")).toBeVisible();
+  await expect(send).toHaveAttribute("title", "Send reply");
   const draftBox = (await draft.boundingBox())!;
   const sendBox = (await send.boundingBox())!;
+  expect(sendBox.width).toEqual(sendBox.height);
   const attachBox = (await reader
     .getByRole("button", { name: "Attach images" })
     .boundingBox())!;
