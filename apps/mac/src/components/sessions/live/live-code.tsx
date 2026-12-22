@@ -38,9 +38,7 @@ function HighlightedCode({ source, language, children }: SourceProps) {
           ]),
         );
       })
-      .catch(() => {
-        // Older WebViews may lack the regular expression features used by a grammar.
-      });
+      .catch(() => undefined);
     return () => {
       active = false;
     };
@@ -52,8 +50,6 @@ function HighlightedCode({ source, language, children }: SourceProps) {
   );
 }
 
-// The sandbox keeps markup out of the app. The document policy also blocks
-// requests from styles, which remain useful for static interface previews.
 const frameHeader = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>:root{color-scheme:light dark;font:menu}</style>`;
 
 async function previewDocument(source: string, language: string) {
@@ -135,7 +131,6 @@ function MarkupPreview({ source, language, children }: SourceProps) {
 function canPreview(language: string, source: string) {
   if (!source.trim() || source.length > 50_000) return false;
   if (language === "html" || language === "svg") return true;
-  // Mermaid can fetch image nodes during layout, before it returns an SVG.
   return (
     language === "mermaid" &&
     !/(?:@\s*\{|%%\s*\{|^\s*---|\/\/|url\s*\(|<\s*img\b)/im.test(source)

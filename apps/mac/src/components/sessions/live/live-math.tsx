@@ -1,7 +1,17 @@
 import { useEffect, useRef } from "react";
 import type { Options } from "react-markdown";
 import type { Element } from "hast";
-import type { Nodes } from "mdast";
+import type { Nodes, Root } from "mdast";
+import { findAndReplace } from "mdast-util-find-and-replace";
+
+export function inlineEquations() {
+  return (tree: Root) => {
+    findAndReplace(tree, [
+      /\$(?![\s$])([^$\r\n]*[^\s$])\$(?![\w$])/g,
+      (_match: string, value: string) => ({ type: "inlineMath", value }),
+    ]);
+  };
+}
 
 function formula(
   _: unknown,
@@ -28,9 +38,7 @@ export function LiveMath({ children, className }: React.ComponentProps<"var">) {
   useEffect(() => {
     const target = output.current!;
     target.textContent = fallback;
-    // Don't reinterpret the text between two prices as an equation.
-    if (source.length > 4096 || (!displayMode && /^\d[\s\S]*\s$/.test(source)))
-      return;
+    if (source.length > 4096) return;
     let active = true;
     void import("katex")
       .then(({ default: katex }) => {

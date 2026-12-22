@@ -3,7 +3,7 @@ import { replaceEqualDeep } from "@tanstack/react-query";
 import { Button } from "../../ui/button.js";
 import { Notes } from "./annotations.js";
 import { PromptImages, ToolRows, type Timeline } from "./live-controls.js";
-import type { LocalTurn } from "./live-image.js";
+import { ImageTurn } from "./live-image.js";
 import { LiveMarkdown } from "./live-markdown.js";
 import { Sender } from "./sender.js";
 import type { Message, Scope, Snapshot } from "./session.js";
@@ -143,16 +143,23 @@ const TranscriptTurn = memo(
         }
       >
         <ToolRows rows={tools} ended={archived} />
-        <Bubble
-          local={
-            localId ? { scope: noteProps.scope, localId, position } : undefined
-          }
-          message={message}
-          position={position}
-          ownerId={ownerId}
-          name={name}
-          mine={mine}
-        />
+        <ImageTurn
+          key={message.text}
+          value={{
+            scope: noteProps.scope,
+            localId,
+            position,
+            text: message.text,
+          }}
+        >
+          <Bubble
+            message={message}
+            position={position}
+            ownerId={ownerId}
+            name={name}
+            mine={mine}
+          />
+        </ImageTurn>
       </Notes>
     );
   },
@@ -160,14 +167,12 @@ const TranscriptTurn = memo(
 );
 
 export function Bubble({
-  local,
   message,
   name,
   position,
   ownerId,
   mine,
 }: {
-  local?: LocalTurn;
   message: Message;
   name: string;
   position?: number;
@@ -190,11 +195,7 @@ export function Bubble({
         </div>
       )}
       <PromptImages images={message.images} />
-      <LiveMarkdown
-        local={local}
-        text={message.text}
-        streaming={position === undefined}
-      />
+      <LiveMarkdown text={message.text} streaming={position === undefined} />
     </article>
   );
 }

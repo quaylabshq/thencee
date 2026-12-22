@@ -3,6 +3,10 @@ import type { MouseEvent, ReactNode } from "react";
 import { invoke } from "../platform/product-command.js";
 import { useToasts } from "./toasts.js";
 
+export function isWebLink(href = "") {
+  return /^https?:\/\//i.test(href);
+}
+
 export function WebLink({
   href,
   children,
@@ -11,8 +15,7 @@ export function WebLink({
   children?: ReactNode;
 }) {
   const { notify } = useToasts();
-  if (!href || !/^https?:\/\//i.test(href))
-    return <span title={href}>{children}</span>;
+  if (!isWebLink(href)) return <span title={href}>{children}</span>;
   const open = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button > 1 || !isTauri()) return;
     event.preventDefault();

@@ -211,11 +211,11 @@ export function Conversation({
   const bottom = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const viewportHeight = useRef(0);
-  const pinnedTop = useRef(0);
+  const lastScrollTop = useRef(0);
   function followLatest(scroll: HTMLElement) {
     if (!follow.current) return;
     scroll.scrollTop = scroll.scrollHeight;
-    pinnedTop.current = scroll.scrollTop;
+    lastScrollTop.current = scroll.scrollTop;
   }
   const [behind, markBehind] = useState(false);
   const [limit, page] = useState(80);
@@ -361,7 +361,6 @@ export function Conversation({
       followLatest(scroll);
     });
     resize.observe(scroll);
-    // Media can finish loading without a new turn or a viewport resize.
     for (const row of scroll.children) resize.observe(row);
     return () => resize.disconnect();
   }, [ready, messages.length, limit, hasPartial]);
@@ -757,9 +756,11 @@ export function Conversation({
           ref={bottom}
           onScroll={({ currentTarget: t }) => {
             if (t.clientHeight !== viewportHeight.current) return;
-            // A delayed scroll event can report the old bottom after an image grows.
-            if (follow.current && t.scrollTop >= pinnedTop.current) return;
-            follow.current = t.scrollHeight - t.clientHeight - t.scrollTop < 48;
+            const movingUp = t.scrollTop < lastScrollTop.current;
+            const nearBottom =
+              t.scrollHeight - t.clientHeight - t.scrollTop < 48;
+            follow.current = nearBottom || (follow.current && !movingUp);
+            lastScrollTop.current = t.scrollTop;
             markBehind(!follow.current);
           }}
         >

@@ -210,7 +210,7 @@ the original window. Review requests and change settings there.
 
 Select a screenshot in a reply to see it fitted to the window or at **Actual size**.
 On the host computer, Canvas can show Markdown images from the connected project
-folder, such as `![Release chart](reports/chart.png)`. Relative paths start at
+folder, such as `reports/chart.png`. Relative paths start at
 the project root. Absolute paths and local file URLs must point inside that
 folder. Canvas checks the current file when loading the preview. It does not
 upload the file to teammates. A web image opens as a link in your browser.
@@ -220,8 +220,9 @@ Project previews support regular PNG, JPEG, GIF and WebP files up to 8 MiB and
 paths and links are excluded. If a file was moved, restore it and select **Retry**.
 
 Completed replies can show equations, highlighted code, Mermaid diagrams and
-static previews of fenced `html` and `svg` blocks. Use **Show code** or **Copy**
-to inspect the source. HTML previews run without scripts or network access.
+static previews of fenced `html` and `svg` blocks. Use `$$` delimiters for equations
+that contain Markdown punctuation. Select **Show code** or **Copy** to inspect
+the source. HTML previews run without scripts or network access.
 Unformatted source remains available when rendering fails or a reply is too large.
 
 ## Sync

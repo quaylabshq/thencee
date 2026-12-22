@@ -614,6 +614,12 @@ pub(crate) async fn live_command(action: String, input: Value) -> Result<Value> 
         return events::unlisten(&input);
     }
     let scope = Scope::from(&input)?;
+    if action == "preview-image" {
+        let src = field(&input, "src")?;
+        if src.starts_with("data:") {
+            return images::inline(src);
+        }
+    }
     match action.as_str() {
         "subscribe" => return events::listen(scope, &input),
         "discover" => return directory::discover(scope, input["refresh"] == true).await,

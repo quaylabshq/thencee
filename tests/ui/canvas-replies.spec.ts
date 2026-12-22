@@ -2,7 +2,7 @@ import { expect, test } from "./support/test.js";
 import { openReply, photo } from "./fixtures/live.js";
 
 const screenshot =
-  "![Dashboard](<file:///workspace/checkout/report chart.png>)";
+  "[![Dashboard](<file:///workspace/checkout/report chart.png>)](report.png)";
 const png = "data:image/png;base64," + photo.buffer.toString("base64");
 
 test("a local screenshot loads on demand, retries and opens with the keyboard", async ({
@@ -71,7 +71,7 @@ test("a teammate's paths never cause project reads and remote images need a clic
     {
       team: true,
       image: async (value) => {
-        reads.push(value);
+        if (value.src !== png || value.localId || value.text) reads.push(value);
         return png;
       },
     },
@@ -168,10 +168,29 @@ test("loading an image below the viewport does not pull a reader away from earli
   await transcript.evaluate((el) => el.scrollTo(0, 0));
   const first = page.getByText("Review step 1", { exact: true });
   await expect(first).toBeInViewport();
-  resolveImage(png);
+  const url = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1200;
+    canvas.height = 800;
+    return canvas.toDataURL();
+  });
+  resolveImage(url);
   await expect(page.getByRole("img", { name: "Dashboard" })).toHaveJSProperty(
     "naturalWidth",
-    1,
+    1200,
   );
   await expect(first).toBeInViewport();
+  await transcript.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  const image = page.getByRole("img", { name: "Dashboard" });
+  await expect(image).toBeInViewport({ ratio: 0.9 });
+  await transcript.evaluate((el) => el.scrollBy(0, -200));
+  await expect(image).not.toBeInViewport({ ratio: 0.9 });
+  await page.setViewportSize({ width: 1160, height: 740 });
+  await expect
+    .poll(() =>
+      transcript.evaluate(
+        (el) => el.scrollHeight - el.clientHeight - el.scrollTop,
+      ),
+    )
+    .toBeGreaterThan(100);
 });

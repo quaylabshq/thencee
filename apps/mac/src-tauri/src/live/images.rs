@@ -7,7 +7,21 @@ use pulldown_cmark::{Event, Options, Parser, Tag};
 use std::{io::Read, path::Path};
 
 const LIMIT: u64 = 8 * 1024 * 1024;
-const UNAVAILABLE: &str = "This project image is unavailable.";
+const UNAVAILABLE: &str = "This image is unavailable.";
+
+// An embedded image needs no host or filesystem access, including for viewers.
+pub(super) fn inline(src: &str) -> Result<Value> {
+    if src.len() > 100_000 {
+        return Err(UNAVAILABLE.into());
+    }
+    let (mime, data) = src
+        .strip_prefix("data:")
+        .and_then(|s| s.split_once(";base64,"))
+        .ok_or(UNAVAILABLE)?;
+    let bytes = STANDARD.decode(data).map_err(|_| UNAVAILABLE)?;
+    validate(&bytes, mime)?;
+    Ok(Value::String(src.into()))
+}
 
 pub(super) fn preview(host: &Host, input: &Value) -> Result<Value> {
     let position = input["position"].as_u64().ok_or(UNAVAILABLE)? as usize;
@@ -33,7 +47,14 @@ pub(super) fn preview(host: &Host, input: &Value) -> Result<Value> {
         | Options::ENABLE_FOOTNOTES
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_MATH;
-    if !Parser::new_ext(text, options).any(|event| {
+    // The renderer reserves double dollars for math. Keep single prices from
+    // swallowing images while preserving literal dollar signs in destinations.
+    let markdown = text
+        .split("$$")
+        .map(|part| part.replace('$', "&#36;"))
+        .collect::<Vec<_>>()
+        .join("$$");
+    if !Parser::new_ext(&markdown, options).any(|event| {
         matches!(event, Event::Start(Tag::Image { dest_url, .. })
             if percent_decode_str(&dest_url).eq(destination.bytes()))
     }) {
@@ -68,11 +89,11 @@ fn read(root: &Path, destination: &str) -> Result<String> {
         .and_then(|s| s.to_str())
         .ok_or(UNAVAILABLE)?
         .to_ascii_lowercase();
-    let (kind, mime) = match ext.as_str() {
-        "png" => (ImageType::Png, "image/png"),
-        "jpg" | "jpeg" => (ImageType::Jpeg, "image/jpeg"),
-        "gif" => (ImageType::Gif, "image/gif"),
-        "webp" => (ImageType::Webp, "image/webp"),
+    let mime = match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
         _ => return Err(UNAVAILABLE.into()),
     };
     let mut bytes = Vec::new();
@@ -81,17 +102,29 @@ fn read(root: &Path, destination: &str) -> Result<String> {
         .take(LIMIT + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| UNAVAILABLE)?;
-    if bytes.len() as u64 > LIMIT || imagesize::image_type(&bytes).ok() != Some(kind) {
+    validate(&bytes, mime)?;
+    Ok(format!("data:{mime};base64,{}", STANDARD.encode(bytes)))
+}
+
+fn validate(bytes: &[u8], mime: &str) -> Result<()> {
+    let kind = match mime {
+        "image/png" => ImageType::Png,
+        "image/jpeg" => ImageType::Jpeg,
+        "image/gif" => ImageType::Gif,
+        "image/webp" => ImageType::Webp,
+        _ => return Err(UNAVAILABLE.into()),
+    };
+    if bytes.len() as u64 > LIMIT || imagesize::image_type(bytes).ok() != Some(kind) {
         return Err(UNAVAILABLE.into());
     }
-    let size = imagesize::blob_size(&bytes).map_err(|_| UNAVAILABLE)?;
+    let size = imagesize::blob_size(bytes).map_err(|_| UNAVAILABLE)?;
     if !(1..=16_384).contains(&size.width)
         || !(1..=16_384).contains(&size.height)
         || size.width * size.height > 32_000_000
     {
         return Err(UNAVAILABLE.into());
     }
-    Ok(format!("data:{mime};base64,{}", STANDARD.encode(bytes)))
+    Ok(())
 }
 
 #[cfg(all(test, unix))]
@@ -101,6 +134,35 @@ mod tests {
 
     const PNG: &str =
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMQMgn7DwAClAGcHVtGXwAAAABJRU5ErkJggg==";
+
+    #[test]
+    fn inline_images_need_current_scope_but_no_local_session() {
+        let f = crate::tests::Fixture::new();
+        let scope = crate::live::tests::signed_in_project(&f.root);
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let command = |input| runtime.block_on(live_command("preview-image".into(), input));
+        let src = format!("data:image/png;base64,{PNG}");
+        let mut input = json!({
+            "projectId":scope.project, "accountId":scope.account,
+            "serviceOrigin":scope.origin, "src":src
+        });
+        assert_eq!(command(input.clone()).unwrap(), src);
+        input["accountId"] = json!("another");
+        assert!(command(input).is_err());
+
+        let mut huge = STANDARD.decode(PNG).unwrap();
+        huge[16..20].copy_from_slice(&u32::MAX.to_be_bytes());
+        for rejected in [
+            format!("data:image/jpeg;base64,{PNG}"),
+            format!("data:image/svg+xml;base64,{PNG}"),
+            format!("data:image/png;base64,{}", STANDARD.encode(huge)),
+            format!("data:image/png;base64,{}", "A".repeat(100_000)),
+            "data:image/png;base64,***".into(),
+            "data:image/png,/local/file.png".into(),
+        ] {
+            assert!(inline(&rejected).is_err());
+        }
+    }
 
     #[test]
     fn preview_is_bound_to_a_finalized_local_image_and_does_not_change_the_room() -> Result<()> {
@@ -120,8 +182,8 @@ mod tests {
         fs::write(f.root.join("shot one.png"), STANDARD.decode(PNG).unwrap()).unwrap();
         fs::write(f.root.join("other.png"), STANDARD.decode(PNG).unwrap()).unwrap();
         let text = concat!(
-            "![Result](<./shot one.png> \"Title\")\n\n",
-            "[Link](other.png)\n\n`![Code](other.png)`\n\n$![Math](other.png)$",
+            "Budget $8 for ![Result](<./shot one.png> \"Title\") and $10.\n\n",
+            "[Link](other.png)\n\n`![Code](other.png)`\n\n$$![Math](other.png)$$",
         );
         {
             let mut state = host.lock()?;
@@ -188,6 +250,8 @@ mod tests {
                 "UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA",
             ),
         ] {
+            let url = format!("data:image/{kind};base64,{content}");
+            assert_eq!(inline(&url).unwrap(), url);
             let path = root.join(file);
             fs::write(&path, STANDARD.decode(content).unwrap()).unwrap();
             for src in [
@@ -195,10 +259,7 @@ mod tests {
                 path.display().to_string(),
                 format!("file://{}", path.display()),
             ] {
-                assert_eq!(
-                    read(&root, &src).unwrap(),
-                    format!("data:image/{kind};base64,{content}")
-                );
+                assert_eq!(read(&root, &src).unwrap(), url);
             }
         }
         let png = STANDARD.decode(PNG).unwrap();

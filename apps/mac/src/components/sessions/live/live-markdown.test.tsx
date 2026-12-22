@@ -74,22 +74,34 @@ test("oversized turns stay readable without parsing or truncating them", () => {
   expect(container.querySelector("strong")).toBeNull();
 });
 
-test("only raster Markdown images embed inline and linked images keep one action", () => {
-  const src = "data:image/png;base64,iVBORw0KGgo=";
+test("linked images keep a single action when the outer link is active", () => {
   const { container } = render(
     message(
-      `![Chart](${src}) [![Details](${src})](https://example.org/) [Image](${src})`,
+      "[![Details](https://example.org/a.png)](https://example.org/) [![Chart](https://example.org/b.png)](chart.png)",
     ),
   );
-  expect(screen.getByRole("img", { name: "Chart" }).getAttribute("src")).toBe(
-    src,
-  );
   expect(
-    screen.getByRole("button", { name: "Preview image: Chart" }),
-  ).toBeTruthy();
-  expect(screen.getAllByRole("link")).toHaveLength(1);
-  expect(screen.getByRole("link", { name: "Details" })).toBeTruthy();
-  expect(container.querySelector("a button")).toBeNull();
+    screen.getByRole("link", { name: "Details" }).getAttribute("href"),
+  ).toBe("https://example.org/");
+  expect(screen.getByRole("link", { name: "Chart" }).getAttribute("href")).toBe(
+    "https://example.org/b.png",
+  );
+  expect(container.querySelector("a a, a button")).toBeNull();
+});
+
+test("prices and shell variables do not swallow images or later math", async () => {
+  const { container } = render(
+    message(
+      "Use $HOME and $PATH. Budget $12–$18. Spend $8 for ![Report](https://example.org/chart.png) and $10 for $x^2$.",
+    ),
+  );
+  expect(container.textContent).toContain(
+    "Use $HOME and $PATH. Budget $12–$18. Spend $8 for",
+  );
+  expect(screen.getByRole("link", { name: "Report" })).toBeTruthy();
+  await waitFor(() =>
+    expect(container.querySelector("math msup")).toBeTruthy(),
+  );
 });
 
 test("math renders on completion and preserves prices, code and invalid expressions", async () => {

@@ -2,11 +2,15 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { defaultUrlTransform, type UrlTransform } from "react-markdown";
 import { Button } from "../../ui/button.js";
 import { ImagePreview } from "../../ui/image-preview.js";
-import { WebLink } from "../../ui/web-link.js";
+import { isWebLink, WebLink } from "../../ui/web-link.js";
 import { live, type Scope } from "./session.js";
 
-export type LocalTurn = { scope: Scope; localId: string; position: number };
-type ImageRequest = LocalTurn & { text: string };
+type ImageRequest = {
+  scope: Scope;
+  localId?: string;
+  position: number;
+  text: string;
+};
 
 export const ImageTurn = createContext<ImageRequest | undefined>(undefined);
 export const InLink = createContext(false);
@@ -28,22 +32,23 @@ export function LiveImage({ src, alt }: { src?: string; alt?: string }) {
   const turn = useContext(ImageTurn);
   const linked = useContext(InLink);
   const label = alt?.trim() || "Image";
-  if (src && /^https?:\/\//i.test(src))
+  if (isWebLink(src))
     return linked ? label : <WebLink href={src}>{label}</WebLink>;
-  if (src && raster.test(src))
-    return <Picture key={src} src={src} label={label} linked={linked} />;
+  const embedded = src && raster.test(src);
   if (
     !turn ||
     !src ||
-    src.startsWith("//") ||
-    (!src.startsWith("file:///") && /^[a-z][a-z\d+.-]*:/i.test(src))
+    (!embedded &&
+      (!turn.localId ||
+        src.startsWith("//") ||
+        (!src.startsWith("file:///") && /^[a-z][a-z\d+.-]*:/i.test(src))))
   )
     return (
       <span className="live-image-status">{label} · Image unavailable</span>
     );
 
   return (
-    <ProjectImage
+    <ReplyImage
       key={JSON.stringify([turn.scope, turn.localId, turn.position, src])}
       turn={turn}
       src={src}
@@ -55,7 +60,7 @@ export function LiveImage({ src, alt }: { src?: string; alt?: string }) {
 
 type PictureProps = { src: string; label: string; linked: boolean };
 
-function ProjectImage({
+function ReplyImage({
   turn: { scope, localId, position, text },
   src,
   label,
@@ -68,12 +73,10 @@ function ProjectImage({
   useEffect(() => {
     let active = true;
     function load() {
-      void live<string>(scope, "preview-image", {
-        localId,
-        position,
-        text,
-        src,
-      }).then(
+      const input = src.startsWith("data:")
+        ? { src }
+        : { localId, position, text, src };
+      void live<string>(scope, "preview-image", input).then(
         (data) => {
           if (active) setResult(raster.test(data) ? data : null);
         },
@@ -135,21 +138,15 @@ function Picture({
   label,
   linked,
   onError,
-}: PictureProps & { onError?: () => void }) {
-  const [failed, setFailed] = useState(false);
+}: PictureProps & { onError: () => void }) {
   const [preview, show] = useState(false);
-  if (failed)
-    return (
-      <span className="live-image-status">{label} · Image unavailable</span>
-    );
   const image = (
     <img
       className="live-image"
       src={src}
       alt={label}
       decoding="async"
-      loading={onError ? "eager" : "lazy"}
-      onError={onError ?? (() => setFailed(true))}
+      onError={onError}
     />
   );
   if (linked) return image;

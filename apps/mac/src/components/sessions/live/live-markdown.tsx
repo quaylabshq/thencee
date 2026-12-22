@@ -4,22 +4,17 @@ import Markdown, { type Components, type Options } from "react-markdown";
 import remarkMath from "remark-math";
 import { markdownRemarkPlugins } from "../../reader/markdown-blocks.js";
 import { markdownComponents } from "../../reader/resource-content.js";
-import { WebLink } from "../../ui/web-link.js";
+import { isWebLink, WebLink } from "../../ui/web-link.js";
 import { LiveCode } from "./live-code.js";
-import {
-  ImageTurn,
-  InLink,
-  LiveImage,
-  imageUrlTransform,
-  type LocalTurn,
-} from "./live-image.js";
-import { LiveMath, mathHandlers } from "./live-math.js";
+import { InLink, LiveImage, imageUrlTransform } from "./live-image.js";
+import { LiveMath, mathHandlers, inlineEquations } from "./live-math.js";
 import "./live-markdown.css";
 
 const Streaming = createContext(false);
 const mathPlugins: Options["remarkPlugins"] = [
   ...markdownRemarkPlugins,
-  remarkMath,
+  [remarkMath, { singleDollarTextMath: false }],
+  inlineEquations,
 ];
 
 function Block({ children }: React.ComponentProps<"pre">) {
@@ -37,7 +32,7 @@ const components: Components = {
   var: LiveMath,
   a: ({ href, children }) => (
     <WebLink href={href}>
-      <InLink value>{children}</InLink>
+      <InLink value={isWebLink(href)}>{children}</InLink>
     </WebLink>
   ),
   img: ({ src, alt }) => (
@@ -102,11 +97,9 @@ function usePaced(text: string, streaming: boolean) {
 export const LiveMarkdown = memo(function LiveMarkdown({
   text: full,
   streaming = false,
-  local,
 }: {
   text: string;
   streaming?: boolean;
-  local?: LocalTurn;
 }) {
   const text = usePaced(full, streaming);
   if (!text) return null;
@@ -116,25 +109,20 @@ export const LiveMarkdown = memo(function LiveMarkdown({
         <div className="live-markdown-plain">{text}</div>
       ) : (
         <Streaming value={streaming}>
-          <ImageTurn
-            key={local && !streaming ? text : undefined}
-            value={local && !streaming ? { ...local, text } : undefined}
+          <Markdown
+            skipHtml
+            urlTransform={imageUrlTransform}
+            remarkPlugins={
+              !streaming && text.includes("$")
+                ? mathPlugins
+                : markdownRemarkPlugins
+            }
+            remarkRehypeOptions={mathHandlers}
+            rehypePlugins={streaming ? streamingPlugins : undefined}
+            components={components}
           >
-            <Markdown
-              skipHtml
-              urlTransform={imageUrlTransform}
-              remarkPlugins={
-                !streaming && text.includes("$")
-                  ? mathPlugins
-                  : markdownRemarkPlugins
-              }
-              remarkRehypeOptions={mathHandlers}
-              rehypePlugins={streaming ? streamingPlugins : undefined}
-              components={components}
-            >
-              {text}
-            </Markdown>
-          </ImageTurn>
+            {text}
+          </Markdown>
         </Streaming>
       )}
     </div>
