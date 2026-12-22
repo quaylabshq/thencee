@@ -134,9 +134,11 @@
   padding: 13px 10px 9px;
   box-shadow: none;
 }
-.session-tray + .session-editor {
+.live-dock-wrap .session-editor {
   background:
     linear-gradient(var(--bg-tint), var(--bg-tint)), var(--bg-content);
+}
+.session-tray + .session-editor {
   border-color: var(--border-subtle);
 }
 .session-input {
