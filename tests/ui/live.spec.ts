@@ -438,6 +438,7 @@ for (const mode of ["paused", "private-active"] as const) {
     const transcript = page.locator(".live-transcript");
     const button = page.getByRole("button", { name: "Continue here" });
     await expect(button).toBeInViewport({ ratio: 1 });
+    await expect(button).toHaveCSS("box-shadow", "none");
     await expect(
       page
         .locator(".live-heading")
