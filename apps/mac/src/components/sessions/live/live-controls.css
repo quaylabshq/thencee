@@ -59,17 +59,15 @@
 .session-dock .session-tray {
   border: 1px solid var(--session-edge);
   background: var(--bg-tint);
-  border-radius: var(--radius-overlay) var(--radius-overlay) 0 0;
-  padding: 1px 8px 18px 11px;
-  margin: 0 13px -17px;
+  border-radius: var(--radius-overlay);
+  padding: var(--space-half) var(--space-2) var(--space-half) var(--space-3);
+  margin: 0 var(--space-3) var(--space-1);
   max-height: min(21vh, 210px);
   overflow: auto;
   scrollbar-width: thin;
 }
 .session-dock .session-tray:last-child {
-  border-radius: var(--radius-overlay);
   margin-bottom: 14px;
-  padding-bottom: 4px;
 }
 .session-tray ol,
 .session-tray li {

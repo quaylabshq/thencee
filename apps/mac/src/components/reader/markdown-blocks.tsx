@@ -102,10 +102,7 @@ function CodeCopyButton({ source }: { source: string }) {
   );
 }
 
-export function MarkdownPre({
-  children,
-  diagrams = true,
-}: React.ComponentProps<"pre"> & { diagrams?: boolean }) {
+export function readMarkdownCode(children: React.ReactNode) {
   const code = React.Children.toArray(children)[0];
   if (
     !React.isValidElement<{ className?: string; children?: React.ReactNode }>(
@@ -113,32 +110,58 @@ export function MarkdownPre({
     ) ||
     code.type !== "code"
   )
-    return <pre>{children}</pre>;
+    return null;
   const text = code.props.children ?? "";
-  if (typeof text !== "string") return <pre>{children}</pre>;
+  if (typeof text !== "string") return null;
   const source = text.replace(/\n$/, "");
   const language = code.props.className
     ?.split(/\s+/)
     .find((name) => name.startsWith("language-"))
     ?.slice("language-".length);
+  return { source, language };
+}
+
+export function MarkdownCodeBlock({
+  source,
+  language,
+  children,
+  action,
+  renderPreview,
+}: {
+  source: string;
+  language?: string;
+  children: React.ReactNode;
+  action?: React.ReactNode;
+  renderPreview?: (code: React.ReactNode) => React.ReactNode;
+}) {
   const label = language ? (languageNames.get(language) ?? language) : "Code";
-  const block = (
+  const code = (
+    <pre
+      role="group"
+      aria-label={language ? `${label} code` : "Code"}
+      tabIndex={0}
+    >
+      {children}
+    </pre>
+  );
+  return (
     <div className="markdown-code-block">
       <div className="markdown-code-header">
         <span>{label}</span>
+        {action}
         <CodeCopyButton source={source} />
       </div>
-      <pre
-        role="group"
-        aria-label={language ? `${label} code` : "Code"}
-        tabIndex={0}
-      >
-        {children}
-      </pre>
+      {renderPreview ? renderPreview(code) : code}
     </div>
   );
-  return diagrams && language === "mermaid" ? (
-    <MermaidDiagram source={source} fallback={block} />
+}
+
+export function MarkdownPre({ children }: React.ComponentProps<"pre">) {
+  const fence = readMarkdownCode(children);
+  if (!fence) return <pre>{children}</pre>;
+  const block = <MarkdownCodeBlock {...fence}>{children}</MarkdownCodeBlock>;
+  return fence.language === "mermaid" ? (
+    <MermaidDiagram source={fence.source} fallback={block} />
   ) : (
     block
   );

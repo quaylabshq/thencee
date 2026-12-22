@@ -65,18 +65,18 @@ async fn connect(scope: Scope, tx: &watch::Sender<bool>) {
         if tx.send_replace(false) {
             backoff = 1;
         }
-        if matches!(result, Err(403 | 404 | 410)) {
+        if matches!(result, Err(401 | 403 | 404 | 410)) {
             break;
         }
         tokio::time::sleep(Duration::from_secs(backoff)).await;
-        backoff = (backoff * 2).min(20);
+        backoff = (backoff * 2).min(8);
     }
 }
 
 async fn stream(scope: &Scope, tx: &watch::Sender<bool>) -> std::result::Result<(), u16> {
     let request = sync::request_at(&scope.account, &scope.origin, "POST", "/v2/live/events")
         .await
-        .map_err(|_| 0u16)?;
+        .map_err(|error| if sync::signed_out(&error) { 401u16 } else { 0 })?;
     let mut response = tokio::time::timeout(
         Duration::from_secs(15),
         request
@@ -96,7 +96,9 @@ async fn stream(scope: &Scope, tx: &watch::Sender<bool>) -> std::result::Result<
         .and_then(|v| v.to_str().ok())
         .is_some_and(|s| s.starts_with("text/event-stream"))
     {
-        return Err(404);
+        // A gateway can return an HTML page during recovery. Only an
+        // actual service refusal should close the subscription.
+        return Err(0);
     }
     let mut line = Vec::new();
     while let Some(bytes) = tokio::time::timeout(Duration::from_secs(35), response.chunk())

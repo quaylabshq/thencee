@@ -95,6 +95,7 @@ pub(super) fn receive(
         .resources
         .into_iter()
         .filter(|resource| matches!(resource["kind"].as_str(), Some("memory" | "skill" | "plan")))
+        .filter(|resource| !memory::temporary_instruction(root, resource))
         .collect();
     let mut plan = layout::plan(root, &resources, &source, snapshot.governed);
 

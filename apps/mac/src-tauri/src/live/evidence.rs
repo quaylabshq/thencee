@@ -29,7 +29,7 @@ fn safe_text(reader: impl Read) -> Result<String> {
     Ok(content)
 }
 
-fn read(root: &Path, path: &str) -> Result<String> {
+pub(super) fn project_file(root: &Path, path: &str, limit: u64) -> Result<std::fs::File> {
     let relative = packages::safe_relative(path)?;
     if path.contains([':', '\\'])
         || path.split('/').any(|part| {
@@ -53,9 +53,9 @@ fn read(root: &Path, path: &str) -> Result<String> {
     }
     let full = root.join(relative);
     packages::check_existing_directory(root, full.parent().ok_or(PRIVATE)?)?;
-    if !full
-        .symlink_metadata()
-        .is_ok_and(|m| m.is_file() && m.len() <= LIMIT)
+    let before = full.symlink_metadata().map_err(|_| PRIVATE)?;
+    if !before.is_file()
+        || before.len() > limit
         || full.canonicalize().map_err(|_| PRIVATE)? != full
     {
         return Err(PRIVATE.into());
@@ -73,7 +73,11 @@ fn read(root: &Path, path: &str) -> Result<String> {
     }
     let file = options.open(&full).map_err(|_| PRIVATE)?;
     let meta = file.metadata().map_err(|_| PRIVATE)?;
-    if !meta.is_file() || meta.len() > LIMIT {
+    if !meta.is_file()
+        || meta.len() > limit
+        || crate::compat::path_identity(&full, &before).map_err(|_| PRIVATE)?
+            != crate::compat::opened_identity(&file, &meta).map_err(|_| PRIVATE)?
+    {
         return Err(PRIVATE.into());
     }
     #[cfg(unix)]
@@ -83,7 +87,25 @@ fn read(root: &Path, path: &str) -> Result<String> {
             return Err(PRIVATE.into());
         }
     }
-    safe_text(file)
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Storage::FileSystem::{
+            GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
+        };
+        let mut info = BY_HANDLE_FILE_INFORMATION::default();
+        // The file stays open throughout this synchronous metadata check.
+        if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0
+            || info.nNumberOfLinks != 1
+        {
+            return Err(PRIVATE.into());
+        }
+    }
+    Ok(file)
+}
+
+fn read(root: &Path, path: &str) -> Result<String> {
+    safe_text(project_file(root, path, LIMIT)?)
 }
 
 // Read a blob directly so repository clean filters, textconv and external

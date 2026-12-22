@@ -651,6 +651,7 @@ test("writer attribution and notes stay separate from agent drafts", async ({
     .getByRole("listitem")
     .filter({ hasText: "Pending team sign-off" });
   await expect(note).toBeVisible();
+  await expect(notes.getByRole("textbox", { name: "Note" })).toHaveValue("");
   const message = page.getByRole("textbox", { name: "Message", exact: true });
   await expect(message).toHaveValue("");
   await expect(page.getByLabel("Message queue")).toHaveCount(0);
@@ -661,6 +662,66 @@ test("writer attribution and notes stay separate from agent drafts", async ({
   );
   await expect(notes).toContainText("Sent as prompt by");
   await expect(message).toHaveValue("");
+});
+
+test("retrying a team note after a lost response saves it once without prompt access", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 880, height: 660 });
+  await openLive(page, "note-retry");
+  await page.getByRole("button", { name: /Fix the release checklist/ }).click();
+  await page.getByRole("button", { name: "Notes" }).click();
+  const panel = page.getByRole("complementary", { name: "Notes" });
+  const field = panel.getByRole("textbox", { name: "Note" });
+  const draft = "Check the rollback plan.";
+  await field.fill(draft);
+  await field.press("Enter");
+  await expect(panel.getByRole("button", { name: "Adding…" })).toBeDisabled();
+  await expect(field).toHaveValue(draft);
+  await field.press("Enter");
+  await panel.getByRole("tab", { name: "Sources" }).click();
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("loseNoteResponse")),
+  );
+  await page.getByRole("tab", { name: "Notes" }).click();
+  await expect(panel.getByRole("alert")).toContainText("Connection lost.");
+  await expect(field).toHaveValue(draft);
+  await panel.getByRole("button", { name: "Add note" }).click();
+  const note = panel.getByRole("listitem");
+  await expect(note).toHaveCount(1);
+  await expect(note).toContainText(draft);
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+  await expect(field).toHaveValue("");
+  await note.hover();
+  await expect(
+    note.getByRole("button", { name: "Send as prompt" }),
+  ).toHaveCount(0);
+});
+
+test("the shared feed confirms a note even when its response is lost", async ({
+  page,
+}) => {
+  await openLive(page, "note-retry");
+  await page.getByRole("button", { name: /Fix the release checklist/ }).click();
+  await page.getByRole("button", { name: "Notes" }).click();
+  const panel = page.getByRole("complementary", { name: "Notes" });
+  const field = panel.getByRole("textbox", { name: "Note" });
+  await field.fill("Review the checklist.");
+  await field.press("Enter");
+  await expect(panel.getByRole("button", { name: "Adding…" })).toBeDisabled();
+  await page.evaluate(() =>
+    (window as unknown as LibraryWindow).library.emitLiveChange("team"),
+  );
+  await expect(panel.getByRole("listitem")).toContainText(
+    "Review the checklist.",
+  );
+  await expect(field).toHaveValue("");
+  await field.fill("Next note");
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("loseNoteResponse")),
+  );
+  await expect(field).toHaveValue("Next note");
+  await expect(panel.getByRole("alert")).toHaveCount(0);
 });
 
 test("the owner reviews a specific revision before offering it in a draft", async ({
@@ -724,6 +785,9 @@ test("live tools, queue order and attached context stay in the conversation", as
   await prompt.press("Enter");
   const queue = page.getByLabel("Message queue");
   await expect(queue).toContainText("@docs/releases.md");
+  const tray = await page.locator(".session-tray").boundingBox();
+  const editor = await page.locator(".session-editor").boundingBox();
+  expect(tray!.y + tray!.height).toBeLessThanOrEqual(editor!.y);
   const dropped = await page.evaluateHandle(() => {
     const transfer = new DataTransfer();
     transfer.items.add(new File(["Dropped draft"], "draft.txt"));

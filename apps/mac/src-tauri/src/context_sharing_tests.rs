@@ -1846,3 +1846,51 @@ fn historical_skill_retry_preserves_requests_and_stops_after_another_refusal() {
             .is_null());
     }
 }
+
+#[test]
+fn temporary_instruction_drafts_and_frozen_uploads_survive_scan_and_shadowing() {
+    let f = fixture("owner");
+    let project = f.project["id"].as_str().unwrap();
+    fs::write(f.root.join("AGENTS.md"), "Original").unwrap();
+    indexer::scan(&f.db, &f.project).unwrap();
+    let path = "instructions/.scratch/check/AGENTS.md";
+    for table in ["drafts", "outbox"] {
+        f.db.execute(
+            &format!("UPDATE {table} SET value=json_set(value,'$.resource.logicalPath',?1)"),
+            [path],
+        )
+        .unwrap();
+    }
+    let frozen = queued(&f);
+    let mut incoming = frozen["value"]["resource"].clone();
+    incoming["resourceId"] = json!("other");
+    incoming["projectId"] = json!(project);
+    incoming["revision"] = json!(4);
+    db::upsert(&f.db, "resources", "other", project, &incoming).unwrap();
+    let snapshot = || {
+        db::rows(&f.db,"SELECT json_array(id,value) FROM outbox UNION ALL SELECT json_array(id,value) FROM drafts ORDER BY 1",&[]).unwrap()
+    };
+    let before = snapshot();
+    fs::remove_file(f.root.join("AGENTS.md")).unwrap();
+    assert_eq!(
+        governance::retire_shadowed_creates(&f.db, &f.project).unwrap(),
+        0
+    );
+    indexer::scan(&f.db, &f.project).unwrap();
+    context_sharing::queue_waiting(&f.db, &f.project).unwrap();
+    assert!(context_sharing::check_upload_eligibility(&f.db, &frozen).is_err());
+    assert_eq!(snapshot(), before);
+    let active = crate::commands::snapshot().unwrap();
+    assert!(active["outbox"].as_array().unwrap().is_empty());
+    assert!(active["drafts"].as_array().unwrap().is_empty());
+    assert_eq!(snapshot(), before);
+    assert_eq!(
+        db::blob_read(
+            frozen["value"]["resource"]["files"][0]["hash"]
+                .as_str()
+                .unwrap()
+        )
+        .unwrap(),
+        b"Original"
+    );
+}

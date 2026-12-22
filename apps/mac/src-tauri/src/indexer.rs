@@ -516,6 +516,9 @@ pub(crate) fn instruction_files(root: &Path) -> Result<BTreeSet<PathBuf>> {
                 .path()
                 .strip_prefix(root)
                 .is_ok_and(memory_context::discoverable)
+                && !(entry.depth() > 0
+                    && entry.file_type().is_dir()
+                    && orka_core::checkout::linked_checkout(entry.path()))
         })
     {
         let entry = entry.map_err(|e| e.to_string())?;
@@ -2299,6 +2302,11 @@ fn scan_source(
         else {
             continue;
         };
+        // The ignored-source path below cancels uploads. Preserve snapshots
+        // queued before temporary checkouts stopped participating in sync.
+        if memory_context::hold_temporary_instruction(db, project, &draft["resource"])? {
+            continue;
+        }
         let allowed = instruction_allowed(&root, Path::new(relative), &instructions)?;
         if !allowed {
             ignored_drafts.push(draft);
@@ -3664,7 +3672,11 @@ fn scan_source(
         let Some(id) = base["resourceId"].as_str() else {
             continue;
         };
-        if seen.contains(id) || base["deleted"] == true || b["needsCopy"] == true {
+        if seen.contains(id)
+            || base["deleted"] == true
+            || b["needsCopy"] == true
+            || memory_context::hold_temporary_instruction(db, project, base)?
+        {
             continue;
         }
         let result = (|| {
@@ -3897,6 +3909,10 @@ fn source_memory_index(db: &rusqlite::Connection, project: &Value) -> Result<()>
         .map(|source| format!("{project_id}:{source}"))
         .unwrap_or(project_id.into());
     let resources=db::rows(db,"SELECT value FROM resources WHERE project=? AND json_extract(value,'$.kind')='memory' AND json_extract(value,'$.deleted')=0 ORDER BY id",&[&project_id])?;
+    let resources: Vec<_> = resources
+        .into_iter()
+        .filter(|r| !memory_context::temporary_instruction(project, r))
+        .collect();
     let error_glob = format!("{memory_id}:memory-index:*");
     let has_errors: bool = db
         .query_row(

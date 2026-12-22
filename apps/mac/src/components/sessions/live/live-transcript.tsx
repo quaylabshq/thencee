@@ -3,6 +3,7 @@ import { replaceEqualDeep } from "@tanstack/react-query";
 import { Button } from "../../ui/button.js";
 import { Notes } from "./annotations.js";
 import { PromptImages, ToolRows, type Timeline } from "./live-controls.js";
+import { ImageTurn } from "./live-image.js";
 import { LiveMarkdown } from "./live-markdown.js";
 import { Sender } from "./sender.js";
 import type { Message, Scope, Snapshot } from "./session.js";
@@ -31,6 +32,8 @@ type TurnActions = {
 
 export const TranscriptHistory = memo(function TranscriptHistory({
   messages,
+  localId,
+  localMessages,
   limit,
   tools,
   notes,
@@ -42,6 +45,8 @@ export const TranscriptHistory = memo(function TranscriptHistory({
   ...actions
 }: TurnActions & {
   newFrom?: number;
+  localId?: string;
+  localMessages?: Message[];
   messages: Message[];
   limit: number;
   tools: Map<number, Tool[]>;
@@ -54,6 +59,7 @@ export const TranscriptHistory = memo(function TranscriptHistory({
   const first = Math.max(0, messages.length - limit);
   return messages.slice(first).map((message, index) => {
     const position = first + index;
+    const local = localMessages?.[position];
     const name =
       message.role === "assistant"
         ? assistantName
@@ -75,6 +81,13 @@ export const TranscriptHistory = memo(function TranscriptHistory({
         )}
         <TranscriptTurn
           {...actions}
+          localId={
+            message.role === "assistant" &&
+            local?.role === "assistant" &&
+            local.text === message.text
+              ? localId
+              : undefined
+          }
           message={message}
           name={name}
           mine={mine}
@@ -99,8 +112,10 @@ const TranscriptTurn = memo(
     tools,
     archived,
     inspectFiles,
+    localId,
     ...noteProps
   }: TurnActions & {
+    localId?: string;
     message: Message;
     name: string;
     mine: boolean;
@@ -128,13 +143,23 @@ const TranscriptTurn = memo(
         }
       >
         <ToolRows rows={tools} ended={archived} />
-        <Bubble
-          message={message}
-          position={position}
-          ownerId={ownerId}
-          name={name}
-          mine={mine}
-        />
+        <ImageTurn
+          key={message.text}
+          value={{
+            scope: noteProps.scope,
+            localId,
+            position,
+            text: message.text,
+          }}
+        >
+          <Bubble
+            message={message}
+            position={position}
+            ownerId={ownerId}
+            name={name}
+            mine={mine}
+          />
+        </ImageTurn>
       </Notes>
     );
   },

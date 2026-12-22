@@ -333,8 +333,7 @@ main[data-inbox] .workspace-header .sync-status-count {
   @apply bg-selected text-foreground;
 }
 
-.inbox-image-thumbnail:focus-visible,
-.inbox-image-preview:focus-visible {
+.inbox-image-thumbnail:focus-visible {
   outline: 2px solid var(--border-focus);
   outline-offset: 2px;
 }
@@ -356,18 +355,6 @@ main[data-inbox] .workspace-header .sync-status-count {
 .inbox-image-placeholder {
   @apply h-20 w-28 max-w-full bg-tint;
   border-radius: var(--radius-detail);
-}
-
-.inbox-image-preview {
-  @apply flex h-[60vh] overflow-auto;
-}
-
-.inbox-image-preview img {
-  @apply m-auto h-auto max-h-full w-auto max-w-full shrink-0;
-}
-
-.inbox-image-preview[data-actual-size] img {
-  @apply max-h-none max-w-none;
 }
 
 .inbox-thread {

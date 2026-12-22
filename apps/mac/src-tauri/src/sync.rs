@@ -111,6 +111,28 @@ pub(crate) async fn request_at(
     }
     Ok(request)
 }
+fn http_client(path: &str) -> Result<reqwest::Client> {
+    let builder = || {
+        reqwest::Client::builder()
+            .timeout(Duration::from_secs(30))
+            .redirect(reqwest::redirect::Policy::none())
+    };
+    if path.starts_with("/v2/live/") {
+        // Pool only the transport. Authentication and checkout checks still run
+        // for every request. Leave time for recovery before the 10s room lease.
+        static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+        if let Some(client) = CLIENT.get() {
+            return Ok(client.clone());
+        }
+        let client = builder()
+            .connect_timeout(Duration::from_secs(3))
+            .build()
+            .map_err(|e| e.to_string())?;
+        return Ok(CLIENT.get_or_init(|| client).clone());
+    }
+    builder().build().map_err(|e| e.to_string())
+}
+
 async fn request_with(
     tokens: &dyn TokenSource,
     owner: &str,
@@ -119,11 +141,7 @@ async fn request_with(
     path: &str,
 ) -> Result<reqwest::RequestBuilder> {
     db::validate_url(base)?;
-    Ok(reqwest::Client::builder()
-        .timeout(Duration::from_secs(30))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| e.to_string())?
+    Ok(http_client(path)?
         .request(
             method
                 .parse::<reqwest::Method>()
@@ -1665,7 +1683,10 @@ fn materialize_install(
     }
     crate::sources::validate(project)?;
     let kind = resource["kind"].as_str().unwrap_or("");
-    if !local_sync_kind(kind) || (kind == "plan" && crate::plans::unknown_source(resource)) {
+    if crate::memory_context::temporary_instruction(project, resource)
+        || !local_sync_kind(kind)
+        || (kind == "plan" && crate::plans::unknown_source(resource))
+    {
         return Ok(());
     }
     if resource["access"]["mode"] == "hidden" {
@@ -2160,8 +2181,11 @@ impl Summary {
         let projects = db::rows(
             db,
             &format!(
-                "SELECT json_object('pending',(SELECT count(*) FROM outbox WHERE project=p.id),\
-                 'issues',(SELECT count(*) FROM outbox WHERE project=p.id AND error IS NOT NULL AND error<>?1)+(SELECT count(*) FROM conflicts WHERE project=p.id)+(SELECT count(DISTINCT CASE
+                "SELECT json_object('id',p.id,
+                 'uploads',json((SELECT json_group_array(json_object('issue',error IS NOT NULL AND error<>?1,
+                      'resource',json(CASE WHEN json_extract(value,'$.resource.kind')='memory'
+                         THEN json_extract(value,'$.resource') END))) FROM outbox WHERE project=p.id)),
+                 'issues',(SELECT count(*) FROM conflicts WHERE project=p.id)+(SELECT count(DISTINCT CASE
                      WHEN e.error IN (?2,?3,?4) THEN 'folder:' || CASE
                        WHEN e.source GLOB p.id||':source:*' THEN substr(e.source,length(p.id||':source:')+1)
                        WHEN e.source GLOB p.id||':memory-index:*' THEN substr(e.source,length(p.id||':memory-index:')+1)
@@ -2179,14 +2203,17 @@ impl Summary {
                 &indexer::FOLDER_CHANGED,
             ],
         )?;
-        let pending = projects
-            .iter()
-            .filter_map(|project| project["pending"].as_u64())
-            .sum();
-        let project_issues: u64 = projects
-            .iter()
-            .filter_map(|project| project["issues"].as_u64())
-            .sum();
+        let mut pending = 0;
+        let mut project_issues = 0;
+        for project in &projects {
+            project_issues += project["issues"].as_u64().unwrap_or(0);
+            for upload in project["uploads"].as_array().into_iter().flatten() {
+                if !crate::memory_context::held_instruction(db, project, &upload["resource"])? {
+                    pending += 1;
+                    project_issues += upload["issue"].as_u64().unwrap_or(0);
+                }
+            }
+        }
         let account_issues: u64 = db
             .query_row(
                 "SELECT count(*) FROM errors WHERE source LIKE 'history:unattributed:%'",
@@ -4107,8 +4134,21 @@ impl<'a> SyncPass<'a> {
             &[&project],
         )?;
         let apply_state = PullApplyState::load(db, p)?;
+        let mut included = Vec::with_capacity(resources.len());
+        for resource in resources {
+            if crate::memory_context::hold_temporary_instruction(db, p, &resource)? {
+                if let Some(id) = resource["resourceId"]
+                    .as_str()
+                    .filter(|id| apply_state.errors.contains(*id))
+                {
+                    record_result(db, id, Ok(()))?;
+                }
+            } else {
+                included.push(resource);
+            }
+        }
         let classify = || {
-            resources
+            included
                 .iter()
                 .filter(|r| !apply_state.is_current(p, r))
                 .collect::<Vec<_>>()
@@ -4240,7 +4280,7 @@ impl<'a> SyncPass<'a> {
                 .insert(project.to_owned(), (p.clone(), next));
             self.tracked_skills.insert(
                 project.to_owned(),
-                resources
+                included
                     .iter()
                     .filter_map(|resource| {
                         crate::resource_commands::move_to_global::pending(p, resource)
@@ -4657,13 +4697,19 @@ pub(crate) fn project_failures(db: &rusqlite::Connection, project: &str) -> Resu
         &[&project],
     )?;
     let mut failures = project_errors(db, project)?;
-    failures.extend(refused.iter().filter_map(|upload| {
-        let error = upload["error"].as_str()?;
+    let scope = json!({"id":project});
+    for upload in refused {
+        let Some(error) = upload["error"].as_str() else {
+            continue;
+        };
         let path = upload["path"].as_str().unwrap_or("");
-        (terminal_error(error)
-            && !crate::upload_review::reviewable(path, Some(error), &upload["resource"]))
-        .then(|| error.to_owned())
-    }));
+        if terminal_error(error)
+            && !crate::memory_context::held_instruction(db, &scope, &upload["resource"])?
+            && !crate::upload_review::reviewable(path, Some(error), &upload["resource"])
+        {
+            failures.push(error.to_owned());
+        }
+    }
     Ok(failures)
 }
 
@@ -4966,24 +5012,31 @@ impl<'p> ProjectOutbox<'p> {
 
     fn eligible(&self, db: &rusqlite::Connection, p: &Value) -> Result<Vec<Value>> {
         let paused_sources = crate::sources::paused_upload_sources(p);
-        Ok(self
-            .queued(db)?
-            .into_iter()
-            .filter(|q| {
-                if paused_sources.contains(&q["sourceId"]) {
-                    return false;
-                }
-                if q["path"] == crate::selective_sharing::QUEUE_PATH {
-                    crate::selective_sharing::authorized_origin(db, q)
-                        .is_ok_and(|origin| origin.is_some())
-                } else {
-                    crate::projects::sharing_allowed(
-                        p,
-                        crate::projects::queued_kind(q["path"].as_str().unwrap_or(""), &q["value"]),
-                    )
-                }
-            })
-            .collect())
+        let mut eligible = Vec::new();
+        for q in self.queued(db)? {
+            if paused_sources.contains(&q["sourceId"])
+                || crate::memory_context::hold_temporary_instruction(
+                    db,
+                    p,
+                    &q["value"]["resource"],
+                )?
+            {
+                continue;
+            }
+            let allowed = if q["path"] == crate::selective_sharing::QUEUE_PATH {
+                crate::selective_sharing::authorized_origin(db, &q)
+                    .is_ok_and(|origin| origin.is_some())
+            } else {
+                crate::projects::sharing_allowed(
+                    p,
+                    crate::projects::queued_kind(q["path"].as_str().unwrap_or(""), &q["value"]),
+                )
+            };
+            if allowed {
+                eligible.push(q);
+            }
+        }
+        Ok(eligible)
     }
 
     /// The uploads of `queued` to send next, leaving out those the pass has
@@ -5356,6 +5409,48 @@ mod request_tests {
     use super::*;
     use crate::{host::TokenFuture, test_http::read_head};
     use tokio::io::{AsyncWriteExt, BufReader};
+
+    #[tokio::test]
+    async fn canvas_reuses_the_connection_but_rechecks_credentials() {
+        struct Tokens;
+        impl TokenSource for Tokens {
+            fn token<'a>(&'a self, owner: &'a str, _: &'a str) -> TokenFuture<'a> {
+                Box::pin(async { Ok(owner.to_owned()) })
+            }
+            fn fresh_token(&self, _: &str, _: &str) -> Result<Option<String>> {
+                unreachable!()
+            }
+        }
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            let mut socket = BufReader::new(socket);
+            for (action, owner) in [("list", "first"), ("read", "second")] {
+                let (route, headers) = read_head(&mut socket).await;
+                assert_eq!(route, format!("POST /v2/live/{action}"));
+                assert!(headers.contains(&("authorization".into(), format!("Bearer {owner}"))));
+                socket
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
+                    .await
+                    .unwrap();
+            }
+        });
+        tokio::time::timeout(Duration::from_secs(5), async {
+            for (path, owner) in [("/v2/live/list", "first"), ("/v2/live/read", "second")] {
+                let request = request_with(&Tokens, owner, &origin, "POST", path)
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    send_api_request(request, path, None).await.unwrap(),
+                    json!({})
+                );
+            }
+            server.await.unwrap();
+        })
+        .await
+        .unwrap();
+    }
 
     struct StaticToken;
 
@@ -6772,6 +6867,58 @@ mod queue_tests {
             .iter()
             .map(|q| q["sequence"].as_i64().unwrap())
             .collect()
+    }
+
+    #[test]
+    fn temporary_instruction_uploads_stay_frozen_without_blocking_the_next_item() {
+        let (_root, db) = outbox_db(&["a"]);
+        let project = json!({"id":"a","governed":true});
+        for (id, route) in [
+            ("old", "/v2/sync/push"),
+            ("current", crate::context_sharing::QUEUE_PATH),
+        ] {
+            let value = json!({"id":id,"resource":{"resourceId":id,"kind":"memory","logicalPath":"instructions/.worktrees/old/AGENTS.md"}});
+            db.execute(
+                "INSERT INTO outbox VALUES(?1,'a',?2,?3,NULL)",
+                params![id, route, value.to_string()],
+            )
+            .unwrap();
+        }
+        let snapshot = || {
+            db::rows(&db,"SELECT json_array(id,path,value,error) FROM outbox WHERE id IN ('old','current') ORDER BY id",&[]).unwrap()
+        };
+        let before = snapshot();
+        let pending = json!({"resourceId":"old","projectId":"a","kind":"memory","revision":0,
+            "logicalPath":"instructions/.worktrees/old/AGENTS.md"});
+        db::upsert(&db, "resources", "old", "a", &pending).unwrap();
+        crate::governance::block_legacy_retry(&db, &project).unwrap();
+        crate::governance::localize_outbox(&db, &project).unwrap();
+        crate::governance::reset(&db, "a", &json!([])).unwrap();
+        let next = enqueue(&db, "a", "wanted");
+        let queued = ProjectOutbox::open(&db, "a")
+            .unwrap()
+            .eligible(&db, &project)
+            .unwrap();
+        assert_eq!(queued.len(), 1);
+        assert_eq!(queued[0]["sequence"], next);
+        assert_eq!(snapshot(), before);
+        db.execute(
+            "UPDATE projects SET value=json_set(value,'$.path','/project')",
+            [],
+        )
+        .unwrap();
+        db.execute("UPDATE outbox SET error='403: refused' WHERE id='old'", [])
+            .unwrap();
+        assert!(project_failures(&db, "a").unwrap().is_empty());
+        let summary = Summary::read(&db, false).unwrap();
+        assert_eq!((summary.pending, summary.issues), (1, 0));
+        db.execute(
+            "UPDATE outbox SET error='403: refused' WHERE rowid=?",
+            [next],
+        )
+        .unwrap();
+        let summary = Summary::read(&db, false).unwrap();
+        assert_eq!((summary.pending, summary.issues), (1, 1));
     }
 
     #[test]

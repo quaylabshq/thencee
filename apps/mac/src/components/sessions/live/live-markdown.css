@@ -121,3 +121,49 @@
     animation: none;
   }
 }
+
+.live-project-image,
+.live-image-status {
+  display: block;
+  max-width: 100%;
+}
+
+.live-image-status {
+  color: var(--text-secondary);
+  font-size: var(--body-sm-font-size);
+  overflow-wrap: anywhere;
+}
+
+.live-image-status .ui-button {
+  margin-inline-start: var(--space-2);
+}
+
+.live-image-button.ui-button {
+  display: block;
+  min-width: var(--control-height);
+  max-width: 100%;
+  padding: 0;
+  border-radius: var(--radius-md);
+  cursor: zoom-in;
+}
+
+.live-image {
+  max-width: 100%;
+  max-height: 50vh;
+  width: auto;
+  height: auto;
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-md);
+  object-fit: contain;
+}
+
+.live-image-button:hover .live-image {
+  border-color: var(--border-focus);
+}
+
+.live-equation {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  margin-block: var(--space-3);
+}

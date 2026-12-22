@@ -1,6 +1,6 @@
 [package]
 name = "portable-workspace-mac"
-version = "0.3.63"
+version = "0.3.64"
 edition = "2021"
 license = "GPL-3.0-only"
 repository = "https://github.com/whysosaket/orka"
@@ -19,6 +19,9 @@ desktop = [
   "dep:core-foundation",
   "dep:gtk",
   "dep:futures-util",
+  "dep:imagesize",
+  "dep:percent-encoding",
+  "dep:pulldown-cmark",
   "dep:tokio-tungstenite",
   "dep:keyring",
   "dep:rand",
@@ -57,6 +60,9 @@ tempfile = "3"
 libc = "0.2"
 rand = { version = "0.10", optional = true }
 base64 = "0.23"
+imagesize = { version = "0.15", default-features = false, features = ["png", "jpeg", "webp", "gif"], optional = true }
+percent-encoding = { version = "2", optional = true }
+pulldown-cmark = { version = "0.13", default-features = false, optional = true }
 # zip selects zlib-rs in the app. The engine has no zip, so this keeps the
 # compact sessions it gzips identical to the app's.
 flate2 = { version = "1", features = ["zlib-rs"] }

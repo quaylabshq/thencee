@@ -1,4 +1,4 @@
-import { openLive, photo } from "./fixtures/live.js";
+import { openLive, openReply, photo } from "./fixtures/live.js";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test, expect, type Locator, type Page } from "./support/test.js";
 import { settled } from "./fixtures/design-measure.js";
@@ -16,7 +16,10 @@ import {
 } from "./fixtures/metadata-loading.js";
 import { later, longLink } from "./fixtures/onboarding-failures.js";
 import { button, heading, titles } from "./fixtures/onboarding-walk.js";
-import { resourceLibraryFixture } from "./fixtures/resource-library.js";
+import {
+  resourceLibraryFixture,
+  type LibraryWindow,
+} from "./fixtures/resource-library.js";
 import { repositoryConnectionsFixture } from "./fixtures/repository-connections.js";
 import { open as reviewsScene } from "./fixtures/reviews-scene.js";
 import {
@@ -352,6 +355,38 @@ function liveRequest(mode: "questions" | "approval", name: string): State {
 }
 
 const states: Record<string, State> = {
+  "live: reply image preview": {
+    kind: "dialog",
+    trapFocus: true,
+    opener: (page) =>
+      page.getByRole("button", { name: "Preview image: Release chart" }),
+    open: async (page) => {
+      await openReply(page, "![Release chart](chart.png)", {
+        image: async () =>
+          "data:image/png;base64," + photo.buffer.toString("base64"),
+      });
+      await page
+        .getByRole("button", { name: "Preview image: Release chart" })
+        .click();
+      return page.getByRole("dialog", { name: "Release chart" });
+    },
+  },
+  "live: reconnecting": {
+    kind: "inline",
+    async open(page) {
+      await openCanvas(page, "shared");
+      const input = page.getByRole("textbox", { name: "Message", exact: true });
+      await input.fill("Keep this draft");
+      await page.evaluate(() =>
+        (window as unknown as LibraryWindow).library.emitLiveChange("lost"),
+      );
+      const status = page
+        .locator(".session-foot")
+        .filter({ hasText: "Reconnecting…" });
+      await expect(input).toBeFocused();
+      return status;
+    },
+  },
   "live: image preview": {
     kind: "dialog",
     trapFocus: true,
@@ -408,6 +443,30 @@ const states: Record<string, State> = {
       dialog.getByRole("button", { name: "Save", exact: true }),
     ).toBeEnabled();
   }),
+  "live: note save failed": {
+    kind: "error",
+    open: async (page) => {
+      await openLive(page, "note-retry");
+      await page
+        .getByRole("button", { name: /Fix the release checklist/ })
+        .click();
+      await page.getByRole("button", { name: "Notes" }).click();
+      const panel = page.getByRole("complementary", { name: "Notes" });
+      const field = panel.getByRole("textbox", { name: "Note" });
+      await field.fill("Keep this draft");
+      await field.press("Enter");
+      await expect(
+        panel.getByRole("button", { name: "Adding…" }),
+      ).toBeDisabled();
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event("loseNoteResponse")),
+      );
+      await expect(panel.getByRole("alert")).toContainText("Connection lost.");
+      await expect(field).toHaveValue("Keep this draft");
+      await expect(field).toBeFocused();
+      return panel.getByRole("alert");
+    },
+  },
   "live: move failed": {
     kind: "error",
     open: async (page) => {

@@ -5,6 +5,7 @@ mod directory;
 pub(crate) mod events;
 mod evidence;
 mod handover;
+mod images;
 mod inventory;
 pub(crate) use inventory::project_synced;
 mod local_queue;
@@ -394,6 +395,14 @@ impl Host {
                 index.include(&mut view, known);
             }
         }
+        if state
+            .warning
+            .as_deref()
+            .is_some_and(relay::connection_failure)
+        {
+            view["reconnecting"] = json!(true);
+            view["warning"] = Value::Null;
+        }
         view["commands"] = json!(state.outbox.rows(&self.scope.account));
         drop(state);
         view["folder"] = self.source["path"].clone();
@@ -599,7 +608,17 @@ pub(crate) fn disconnect() {
 }
 
 #[tauri::command]
-pub(crate) async fn live_command(action: String, input: Value) -> Result<Value> {
+pub(crate) async fn live_command(
+    action: String,
+    input: Value,
+) -> std::result::Result<Value, Value> {
+    let read = action == "read";
+    execute(action, input)
+        .await
+        .map_err(|message| relay::command_error(read, message))
+}
+
+async fn execute(action: String, input: Value) -> Result<Value> {
     if matches!(action.as_str(), "alerts" | "attention") {
         check_access(&db::open()?, &input["accountId"], &input["serviceOrigin"])?;
     }
@@ -613,6 +632,12 @@ pub(crate) async fn live_command(action: String, input: Value) -> Result<Value> 
         return events::unlisten(&input);
     }
     let scope = Scope::from(&input)?;
+    if action == "preview-image" {
+        let src = field(&input, "src")?;
+        if src.starts_with("data:") {
+            return images::inline(src);
+        }
+    }
     match action.as_str() {
         "subscribe" => return events::listen(scope, &input),
         "discover" => return directory::discover(scope, input["refresh"] == true).await,
@@ -687,6 +712,7 @@ pub(crate) async fn live_command(action: String, input: Value) -> Result<Value> 
         "rename" => relay::rename(host, &input).await,
         "share" => relay::share(host, input).await,
         "preview-evidence" => blocking(move || evidence::preview(&host, &input)).await,
+        "preview-image" => blocking(move || images::preview(&host, &input)).await,
         "end" | "configure" | "resolve" | "evidence" | "hide" => {
             relay::manage(host, &action, &input).await
         }

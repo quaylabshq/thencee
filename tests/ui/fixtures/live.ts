@@ -7,6 +7,7 @@ export async function openLive(
     | "team"
     | "owner"
     | "empty"
+    | "note-retry"
     | "restricted-source"
     | "moving"
     | "peer"
@@ -56,7 +57,7 @@ export async function openLive(
         turnId: "active",
         accountMode: "Subscription",
         permissionMode: "Workspace write",
-        canPrompt: true,
+        canPrompt: mode !== "note-retry",
         supportsImages: true,
       };
       const messages = [
@@ -78,6 +79,7 @@ export async function openLive(
         },
       ];
       if (mode === "empty") messages.length = 0;
+      if (mode === "note-retry") messages.length = 1;
       if (mode === "private-active") {
         for (let n = 1; n <= 16; n++)
           messages.push({
@@ -244,7 +246,7 @@ export async function openLive(
             if (mode === "disabled") throw new Error("Unavailable");
             return {
               rooms:
-                mode === "team" || mode === "formatted"
+                mode === "team" || mode === "formatted" || mode === "note-retry"
                   ? [
                       room,
                       {
@@ -299,9 +301,30 @@ export async function openLive(
               ],
               errors: ["Archive file unavailable"],
             };
-          case "note":
-            notes.push({ ...input, authorName: "Alex" });
-            return {};
+          case "note": {
+            if (
+              !Number.isInteger(input.position) ||
+              !messages[Number(input.position)]
+            )
+              throw new Error("Select a finalized message");
+            const saved = notes.find((note) => note.id === input.id);
+            if (
+              saved &&
+              (saved.position !== input.position || saved.text !== input.text)
+            )
+              throw new Error("Live annotation ID is already in use");
+            if (!saved) notes.push({ ...input, authorName: "Alex" });
+            if (mode === "note-retry" && !failedOnce) {
+              failedOnce = true;
+              await new Promise<void>((resolve) =>
+                window.addEventListener("loseNoteResponse", () => resolve(), {
+                  once: true,
+                }),
+              );
+              throw new Error("Connection lost.");
+            }
+            return { ok: true };
+          }
           case "preview-evidence":
             return {
               ...input,
@@ -681,3 +704,67 @@ export const photo = {
     "base64",
   ),
 };
+
+export async function openReply(
+  page: Page,
+  text: string,
+  {
+    team = false,
+    image,
+    earlier = 0,
+  }: {
+    team?: boolean;
+    image?: (input: Record<string, unknown>) => Promise<string>;
+    earlier?: number;
+  } = {},
+) {
+  await openLive(page, team ? "team" : "queue");
+  if (image) await page.exposeFunction("readProjectImage", image);
+  await page.evaluate(
+    ({ text, earlier }) => {
+      const win = window as unknown as {
+        __TAURI_INTERNALS__: {
+          invoke: (
+            cmd: string,
+            params?: Record<string, unknown>,
+          ) => Promise<unknown>;
+        };
+        readProjectImage: (input: unknown) => Promise<string>;
+      };
+      const bridge = win.__TAURI_INTERNALS__;
+      const invoke = bridge.invoke;
+      const messages = [
+        ...Array.from({ length: earlier }, (_, i) => ({
+          role: "user",
+          text: `Review step ${i + 1}`,
+        })),
+        { role: "assistant", text },
+      ];
+      bridge.invoke = async (cmd, params) => {
+        if (cmd === "live_command" && params?.action === "preview-image")
+          return win.readProjectImage(params.input);
+        const result = await invoke(cmd, params);
+        if (
+          cmd !== "live_command" ||
+          !["open", "local", "read"].includes(String(params?.action))
+        )
+          return result;
+        const cursor =
+          (params?.input as { cursor?: number } | undefined)?.cursor ?? 0;
+        return {
+          ...(result as object),
+          messages: messages.slice(cursor),
+          partial: undefined,
+          cursor: messages.length,
+          timeline: undefined,
+        };
+      };
+    },
+    { text, earlier },
+  );
+  await page
+    .getByRole("button", {
+      name: team ? /Fix the release checklist/ : /Review the migration/,
+    })
+    .click();
+}

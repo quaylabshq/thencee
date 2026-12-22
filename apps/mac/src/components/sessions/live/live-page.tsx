@@ -1,4 +1,10 @@
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   UsersIcon,
   LaptopIcon,
@@ -461,7 +467,7 @@ export function LivePage({
     return () => resize.disconnect();
   }, []);
   const hasSelection = Boolean(selected);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (compact && hasSelection) onCompactOpen?.();
   }, [compact, hasSelection, onCompactOpen]);
   function select(target?: Selection, initial?: Local) {
@@ -502,7 +508,11 @@ export function LivePage({
     scope.projectId,
     scope.projectId,
   );
-  const canShare = Boolean(shared.value) && !connection && !isConsumer(project);
+  const canShare =
+    Boolean(shared.value) &&
+    !shared.reconnecting &&
+    !connection &&
+    !isConsumer(project);
   function refresh() {
     local.refresh();
     shared.refresh();
@@ -626,7 +636,7 @@ export function LivePage({
       className="live-page"
       aria-label="Canvases"
       data-selected={Boolean(selected)}
-      data-directory={directory}
+      data-directory={compact && directory}
     >
       <CanvasList
         hidden={!directory}
@@ -656,7 +666,10 @@ export function LivePage({
             shared.error && {
               text: "Team sharing is unavailable. You can still work locally.",
             },
-            connection && { text: connection },
+            !selected &&
+              (connection || shared.reconnecting) && {
+                text: connection || "Reconnecting…",
+              },
             ((connected &&
               (!local.value || (!groups.size && local.value.refreshPending)) &&
               !local.error) ||
@@ -681,7 +694,7 @@ export function LivePage({
               userId: m.id,
               name: m.displayName || m.name || "Team member",
             }))}
-          sharing={Boolean(shared.value) && !connection}
+          connection={connection}
           canShare={canShare}
           refresh={refresh}
           back={() => {

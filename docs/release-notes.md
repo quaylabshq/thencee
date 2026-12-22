@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.3.64
+
+- Sync skips instruction files in scratch folders and nested worktrees. Existing
+  review prompts for those copies clear on the next sync. Queued edits stay on
+  this Mac, and worktrees connected as project folders still sync normally.
+
 ## 0.3.63
 
 - Live is now Canvas. A first visit checks your project folder and finds Codex

@@ -7,6 +7,8 @@ import React, {
   useState,
 } from "react";
 import { CheckIcon, Trash2Icon, XIcon } from "lucide-react";
+import { createRequestId } from "../../../lib/request-id.js";
+import { sourceAccessMessage } from "../../../lib/source-access.js";
 import { Button } from "../../ui/button.js";
 import { IconButton } from "../../ui/icon-button.js";
 import { ItemMenuButton } from "../../ui/item-menu.js";
@@ -99,30 +101,84 @@ function NoteText({ text, people }: { text: string; people: Person[] }) {
   );
 }
 
+type NoteRequest = { id: string; position: number; text: string };
+
+export function useNoteDraft(
+  key: string | undefined,
+  notes: CanvasNote[],
+  cursor: number | undefined,
+  write: (note: NoteRequest) => Promise<void>,
+) {
+  const [draft, setDraft] = useState<{
+    key: string;
+    text: string;
+    request?: NoteRequest;
+    error?: string;
+  }>();
+  const current = draft?.key === key ? draft : undefined;
+  const saving = !!current?.request && current.error === undefined;
+  const canAdd = !!cursor && !!current && !!current.text.trim() && !saving;
+  useEffect(() => {
+    if (!draft) return;
+    const id = draft.request?.id;
+    if (draft.key !== key || (id && notes.some((note) => note.id === id)))
+      setDraft((value) => (value === draft ? undefined : value));
+  }, [draft, key, notes]);
+
+  async function add() {
+    if (!canAdd) return;
+    const request = current.request ?? {
+      id: createRequestId(),
+      position: cursor - 1,
+      text: current.text.trim(),
+    };
+    const attempt = { key: current.key, text: current.text, request };
+    setDraft(attempt);
+    try {
+      await write(request);
+      setDraft((value) => (value === attempt ? undefined : value));
+    } catch (e) {
+      const error = sourceAccessMessage(String(e).replace(/^Error: /, ""));
+      setDraft((value) => (value === attempt ? { ...attempt, error } : value));
+    }
+  }
+
+  return {
+    text: current?.text ?? "",
+    edit: (text: string) => {
+      if (key) setDraft({ key, text });
+    },
+    error: current?.error,
+    saving,
+    canAdd,
+    add,
+  };
+}
+
 export function NotesTab({
   shared,
+  composer,
   notes,
   people,
   me,
   owner,
   canPrompt,
   busy,
-  write,
   send,
   remove,
 }: {
   shared: boolean;
+  composer: ReturnType<typeof useNoteDraft>;
   notes: CanvasNote[];
   people: Person[];
   me: Person;
   owner: boolean;
   canPrompt: boolean;
   busy: boolean;
-  write: (text: string) => void;
   send: (note: CanvasNote) => void;
   remove?: (note: CanvasNote) => void;
 }) {
-  const [draft, setDraft] = useState("");
+  const { text: draft, edit: setDraft, saving, error } = composer;
   const [mention, setMention] = useState<{ start: number; query: string }>();
   const [active, setActive] = useState(0);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -172,11 +228,11 @@ export function NotesTab({
     setMention(undefined);
     caret.current = mention.start + first.length + 2;
   }
+  const canAdd = !busy && composer.canAdd;
   function add() {
-    if (!draft.trim()) return;
-    write(draft.trim());
-    setDraft("");
+    if (!canAdd) return;
     setMention(undefined);
+    void composer.add();
   }
   return (
     <>
@@ -249,6 +305,11 @@ export function NotesTab({
           );
         })}
       </ol>
+      {error && (
+        <p className="live-notice" role="alert">
+          Couldn’t confirm the save. {error}
+        </p>
+      )}
       <div className="canvas-note-compose">
         {mention && matches.length > 0 && (
           <div
@@ -281,6 +342,7 @@ export function NotesTab({
           aria-label="Note"
           placeholder="Leave a note for your team"
           value={draft}
+          readOnly={saving}
           rows={2}
           maxLength={2000}
           onChange={(event) => {
@@ -316,13 +378,8 @@ export function NotesTab({
             }
           }}
         />
-        <Button
-          size="sm"
-          variant="primary"
-          disabled={!draft.trim()}
-          onClick={add}
-        >
-          Add note
+        <Button size="sm" variant="primary" disabled={!canAdd} onClick={add}>
+          {saving ? "Adding…" : "Add note"}
         </Button>
       </div>
     </>
