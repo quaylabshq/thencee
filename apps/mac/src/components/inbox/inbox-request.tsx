@@ -132,7 +132,11 @@ export function RequestList({
               {item.workerName} · {requestTime(item.updatedAt)}
             </small>
             <span>
-              {item.question || item.summary || item.result || item.goal}
+              {(item.status === "waiting" && item.question) ||
+                item.result ||
+                item.error ||
+                item.summary ||
+                item.goal}
             </span>
           </span>
           {item.brief?.total != null && (
@@ -336,11 +340,7 @@ export function InboxRequest(props: RequestProps) {
   return (
     <RequestView
       {...props}
-      key={JSON.stringify([
-        message.revision,
-        state.work?.id,
-        state.work?.version,
-      ])}
+      key={JSON.stringify([message.id, message.revision, state.work?.id])}
       agent={agent}
       setAgent={setAgent}
       collapsed={collapsed}
@@ -372,6 +372,13 @@ function RequestView({
   const { work } = state;
   const brief = work?.brief ?? {};
   const [panel, setPanel] = useState<Panel>();
+  const [openedAt, setOpenedAt] = useState<number>();
+  const staleEditor =
+    openedAt !== work?.version &&
+    (typeof panel === "object" ||
+      panel === "Edit brief" ||
+      panel === "Cancel work" ||
+      panel === "Assign agent");
   const [note, setNote] = useState("");
   const backButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
@@ -381,29 +388,32 @@ function RequestView({
   const open = (next: Panel) => {
     if (mutation.isPending) return;
     mutation.reset();
+    setOpenedAt(work?.version);
     setPanel(next);
   };
   const busy = mutation.isPending || refreshFailed;
   const send = (change: Change) => {
-    if (busy || agent) return;
+    if (busy || agent || staleEditor) return;
     const body =
       change.action === "start"
         ? { ...change, expectedRevision: message.revision }
         : { ...change, workId: work?.id, version: work?.version };
     submit(body, () => {
       setPanel(undefined);
-      setNote("");
+      if (change.action === "edit" && change.note) setNote("");
     });
   };
-  const error = refreshFailed
-    ? "Couldn’t refresh private work."
-    : mutation.isError
-      ? inboxFailure(mutation.error, "conflict")
-        ? "This request changed. Review the latest version."
-        : inboxFailure(mutation.error, "invalid_submission")
-          ? "Check the request details and try again."
-          : "Couldn’t update private work. Try again."
-      : undefined;
+  const error = staleEditor
+    ? "The request changed. Copy your draft, then reopen it to review the latest version."
+    : refreshFailed
+      ? "Couldn’t refresh private work."
+      : mutation.isError
+        ? inboxFailure(mutation.error, "conflict")
+          ? "This request changed. Review the latest version."
+          : inboxFailure(mutation.error, "invalid_submission")
+            ? "Check the request details and try again."
+            : "Couldn’t update private work. Try again."
+        : undefined;
   const activeWorkers = state.workers.filter(
     (item) => item.status === "verified",
   );
@@ -416,10 +426,13 @@ function RequestView({
   );
   const finished = work?.status === "finished";
   const terminal = finished || work?.status === "cancelled";
+  const prompt =
+    work?.status === "waiting" || work?.status === "blocked"
+      ? brief.prompt
+      : undefined;
   const waiting =
     work?.status === "waiting" ||
-    (work?.status === "blocked" && !!brief.prompt);
-  const prompt = waiting ? brief.prompt : undefined;
+    (work?.status === "blocked" && !!prompt && prompt.kind !== "event");
   const options = prompt?.options ?? [];
   const target = brief.target || message.projectName || "Request brief";
   const suggested = activeWorkers.length === 1 ? activeWorkers[0] : undefined;
@@ -448,7 +461,7 @@ function RequestView({
           : work.workerName;
   const title = !work
     ? message.title
-    : waiting
+    : waiting || prompt?.kind === "event"
       ? prompt?.title || work.question || "Your answer is needed"
       : finished
         ? "Review complete"
@@ -458,7 +471,7 @@ function RequestView({
             status;
   const description = !work
     ? message.body
-    : waiting
+    : waiting || prompt?.kind === "event"
       ? (agent ? prompt?.reason : prompt?.detail) ||
         prompt?.detail ||
         work.summary ||
@@ -788,7 +801,8 @@ function RequestView({
           state={state}
           message={message}
           messages={messages}
-          busy={busy}
+          busy={busy || staleEditor}
+          staleEditor={staleEditor}
           writable={writable}
           agent={agent}
           error={error}

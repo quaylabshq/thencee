@@ -121,6 +121,7 @@ interface Props {
   writable: boolean;
   agent: boolean;
   error?: string;
+  staleEditor: boolean;
   refreshFailed: boolean;
   refresh: () => void;
   open: (panel: Panel) => void;
@@ -142,13 +143,14 @@ function BriefEditor({ state, message, panel, send, busy }: Props) {
   const [checklist, setChecklist] = useState(
     brief?.steps?.map((step) => step.label).join("\n") ?? "",
   );
-  const [fields, setFields] = useState({
+  const initial = {
     target: brief?.target ?? "",
     revision: brief?.revision ?? "",
     deliverable: brief?.deliverable ?? "",
     limits: brief?.limits ?? "",
     hold: brief?.hold ?? "",
-  });
+  };
+  const [fields, setFields] = useState(initial);
   const labels = checklist
     .split("\n")
     .map((line) => line.trim())
@@ -158,11 +160,18 @@ function BriefEditor({ state, message, panel, send, busy }: Props) {
     labels.some((label) => label.length > 200) ||
     new Set(labels).size !== labels.length ||
     (!start && labels.length === 0);
+  const changedLabels =
+    labels.join("\n") !==
+    (brief?.steps?.map((step) => step.label).join("\n") ?? "");
+  const changes = {
+    ...Object.fromEntries(
+      Object.entries(fields).filter(
+        ([key, value]) => value !== initial[key as keyof typeof initial],
+      ),
+    ),
+    ...(changedLabels ? { checklist: labels } : {}),
+  };
   const apply = () => {
-    const changes = {
-      ...fields,
-      ...(labels.length ? { checklist: labels } : {}),
-    };
     if (start && selected)
       send({
         action: "start",
@@ -249,7 +258,12 @@ function BriefEditor({ state, message, panel, send, busy }: Props) {
       <Button
         variant="primary"
         onClick={apply}
-        disabled={busy || invalid || (start && (!selected || !goal.trim()))}
+        disabled={
+          busy ||
+          invalid ||
+          (!start && !Object.keys(changes).length) ||
+          (start && (!selected || !goal.trim()))
+        }
       >
         {start ? "Send to agent" : "Save brief"}
       </Button>
@@ -283,25 +297,30 @@ function Answer({
   send: Props["send"];
 }) {
   const { replace, choice } = panel;
-  const prompt = work.brief?.prompt;
+  const prompt = replace ? replace.prompt : work.brief?.prompt;
   const [answer, setAnswer] = useState(choice ?? "");
   const [detail, setDetail] = useState("");
   const [hold, setHold] = useState(work.brief?.hold ?? "");
-  const url = !replace && prompt?.kind === "url";
+  const url = prompt?.kind === "url";
+  const question = replace?.question ?? work.question;
+  const draft = replace ? replace.draft : work.brief?.draft;
   const validLink = !url || validIssueLink(answer);
   const previous =
     replace ??
     work.brief?.decisions?.find((item) => item.id === prompt?.supersedes);
   return (
     <>
-      <b>{replace?.question ?? prompt?.title ?? work.question}</b>
+      <b>{prompt?.title ?? question}</b>
+      {question && prompt?.title && question !== prompt.title && (
+        <p>{question}</p>
+      )}
       {previous && <Fact label="Replaces">{previous.answer}</Fact>}
       {!replace && prompt?.detail && <p>{prompt.detail}</p>}
       {!replace && prompt?.recommended && (
         <Fact label="Suggested">{prompt.recommended}</Fact>
       )}
       {!replace && prompt?.reason && <p>{prompt.reason}</p>}
-      {!replace && work.brief?.draft && <pre>{work.brief.draft}</pre>}
+      {draft && <pre>{draft}</pre>}
       <Textarea
         label={url ? "Issue link" : "Private answer"}
         rows={2}
@@ -620,7 +639,7 @@ export function RequestPanel(props: Props) {
             : "Your decision"
       }
       size="wide"
-      closeDisabled={busy && !props.refreshFailed}
+      closeDisabled={busy && !props.refreshFailed && !props.staleEditor}
       onClose={close}
       error={props.error}
       footer={

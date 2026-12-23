@@ -123,3 +123,65 @@ test("request filters, collapsible details and private notes", async ({
     }),
   ]);
 });
+
+test("an event releases the worker without asking for an owner decision", async ({
+  page,
+}) => {
+  await open(page, {
+    ...requestWork,
+    status: "blocked",
+    brief: {
+      ...brief,
+      prompt: { kind: "event", title: "Wait for release" },
+      operation: "wait_for_event",
+      nextOwner: requestWork.workerName,
+    },
+  });
+  await expect(
+    page.getByText("Wait for release", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Answer privately" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "See agent’s next step" }).click();
+  await expect(page.getByText("wait_for_event")).toBeVisible();
+  await expect(page.getByText("Waiting on you")).toHaveCount(0);
+});
+test("editing limits does not replace the existing checklist", async ({
+  page,
+}) => {
+  await open(page);
+  await page.locator(".request-meta").getByTitle("Request brief").click();
+  await page.getByRole("button", { name: "Edit brief" }).click();
+  await page.getByLabel("Limits", { exact: true }).fill("Check public links");
+  await page.getByRole("button", { name: "Save brief" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const [edit] = await changes(page);
+  expect(edit).toMatchObject({ action: "edit", limits: "Check public links" });
+  expect(edit).not.toHaveProperty("checklist");
+});
+test("notes and confirmations survive a newer checkpoint without authorizing it", async ({
+  page,
+}) => {
+  await open(page, { ...requestWork, question: "Confirm both scopes?" });
+  const draft = page.getByRole("textbox", { name: "Private note" });
+  await draft.fill("My draft");
+  await page.getByRole("button", { name: "Allow within limits" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Confirm both scopes?");
+  await page.getByLabel("Private answer").fill("My limits");
+  await page.evaluate(() => {
+    const data = (window as unknown as InboxFixture).inboxState.workers!;
+    data.work!.version = 4;
+    window.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(dialog).toContainText("The request changed", { timeout: 12000 });
+  await expect(page.getByLabel("Private answer")).toHaveValue("My limits");
+  await expect(
+    page.getByRole("button", { name: "Send answer" }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(draft).toHaveValue("My draft");
+  expect(await changes(page)).toEqual([]);
+});

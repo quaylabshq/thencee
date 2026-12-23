@@ -44,6 +44,8 @@ export interface Decision {
   createdAt: string;
   supersedes?: string;
   replacedBy?: string;
+  prompt?: Brief["prompt"];
+  draft?: string;
 }
 export interface Brief {
   target?: string;
@@ -222,8 +224,12 @@ export function useWorkMutation(account: InboxAccount, message: InboxMessage) {
     gcTime: 0,
     mutationFn: (input: object) =>
       inboxRequest(account, "work", { ...input, messageId: message.id }),
-    onSuccess: () =>
-      client.invalidateQueries({ queryKey: ["inbox", scope, "workers"] }),
+    onSuccess: () => {
+      previous.current = null;
+      return client.invalidateQueries({
+        queryKey: ["inbox", scope, "workers"],
+      });
+    },
     onError: async (error) => {
       if (inboxAccessLost(error)) {
         const workers = { queryKey: ["inbox", scope, "workers"] };
