@@ -1,4 +1,5 @@
 import {
+  ArrowLeftIcon,
   ArrowRightIcon,
   ArrowUpIcon,
   BoxIcon,
@@ -531,15 +532,21 @@ function RequestView({
     >
       {headerActions ? createPortal(header, headerActions) : header}
       <nav className="request-navigation" aria-label="Request navigation">
-        <Button
-          ref={backButton}
-          className="request-back"
-          variant="tertiary"
-          size="sm"
-          onClick={back}
-        >
-          Back to Inbox
-        </Button>
+        <div className="request-breadcrumb">
+          <Button
+            ref={backButton}
+            aria-label="Back to Inbox"
+            size="sm"
+            onClick={back}
+          >
+            <Icon icon={ArrowLeftIcon} size="sm" />
+            Inbox
+          </Button>
+          <Icon icon={ChevronRightIcon} size="sm" />
+          <span aria-current="page" title={message.title} dir="auto">
+            {message.title}
+          </span>
+        </div>
         <div className="request-perspective">
           <time dateTime={work?.updatedAt || message.createdAt}>
             {requestTime(work?.updatedAt || message.createdAt)}

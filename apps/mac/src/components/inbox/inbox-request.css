@@ -22,6 +22,7 @@
 }
 .request-controls,
 .request-navigation,
+.request-breadcrumb,
 .request-perspective,
 .request-meta,
 .request-kicker,
@@ -52,7 +53,8 @@
 }
 .request-navigation {
   justify-self: center;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  min-width: 0;
   width: 100%;
   max-width: calc(
     var(--request-measure) + var(--request-gap) + var(--request-rail) + 2 *
@@ -60,15 +62,29 @@
   );
   padding: var(--space-2) var(--request-inner) 0;
 }
-.request-back.ui-button {
+.request-breadcrumb {
+  flex: 1 1 200px;
+  min-width: 0;
+  gap: var(--space-1);
+  font: var(--text-small);
+  color: var(--fg-muted);
+}
+.request-breadcrumb .ui-button,
+.request-breadcrumb > .ui-icon {
   flex: none;
-  margin-inline-start: calc(-1 * var(--space-2));
-  padding-inline: var(--space-2);
+}
+.request-breadcrumb [aria-current] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .request-perspective {
+  flex: none;
+  max-width: 100%;
+  margin-inline-start: auto;
+  flex-wrap: wrap;
   justify-content: flex-end;
-  flex-wrap: wrap-reverse;
-  gap: var(--space-1) var(--space-4);
+  gap: var(--space-4);
   white-space: nowrap;
 }
 .request-body {
