@@ -1,5 +1,14 @@
 # Release notes
 
+## 0.3.66
+
+- Shared Canvas sessions stay connected when the agent takes longer than
+  ten seconds to confirm a prompt. You don’t need to send it again.
+- The Notes field stays aligned with the Canvas message box even when a
+  status message wraps onto another line.
+- Inbox opens on the Open tab and stays there after you send a message.
+  The reply button shows when a reply is sending or needs a retry.
+
 ## 0.3.65
 
 - Canvas owners can now click the trash button beside an expired message to

@@ -294,7 +294,7 @@ Declared licenses are upstream metadata. Preserve the actual license notices and
 | [elkjs](https://www.npmjs.com/package/elkjs/v/0.9.3) | 0.9.3 | EPL-2.0 |
 | [entities](https://www.npmjs.com/package/entities/v/9.0.0) | 9.0.0 | BSD-2-Clause |
 | [es-errors](https://www.npmjs.com/package/es-errors/v/1.3.0) | 1.3.0 | MIT |
-| [es-toolkit](https://www.npmjs.com/package/es-toolkit/v/1.52.0) | 1.52.0 | MIT |
+| [es-toolkit](https://www.npmjs.com/package/es-toolkit/v/1.53.1) | 1.53.1 | MIT |
 | [escalade](https://www.npmjs.com/package/escalade/v/3.2.0) | 3.2.0 | MIT |
 | [escape-string-regexp](https://www.npmjs.com/package/escape-string-regexp/v/5.0.0) | 5.0.0 | MIT |
 | [estree-util-is-identifier-name](https://www.npmjs.com/package/estree-util-is-identifier-name/v/3.0.0) | 3.0.0 | MIT |
