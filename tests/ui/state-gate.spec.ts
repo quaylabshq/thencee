@@ -1951,6 +1951,16 @@ const permissionsPage = async (
   return settings;
 };
 
+const reviewSession = (page: Page) =>
+  page.getByRole("button", { name: "Session setup", exact: true });
+async function openSessionReview(page: Page, empty: boolean) {
+  const { sessionReview, open } = await import("./fixtures/reviews-scene.js");
+  await open(page, sessionReview(empty ? "empty" : null));
+  await page.getByRole("button", { name: "Reviews", exact: true }).click();
+  await reviewSession(page).click();
+  return page.getByRole("dialog", { name: "Review changes", exact: true });
+}
+
 const reviewSavedLearning = (page: Page) =>
   page.getByRole("button", { name: "Saved learning", exact: true });
 async function openSavedLearningReview(page: Page, canPublish = false) {
@@ -2452,6 +2462,16 @@ const referencedStates: [string, (page: Page) => Promise<Locator>, State][] = [
       trapFocus: true,
       opener: reviewLocalEdits,
       open: refusedSkillReview,
+    },
+  ],
+  [
+    "reviews: session without conversation messages",
+    (page) => openSessionReview(page, false),
+    {
+      kind: "dialog",
+      trapFocus: true,
+      opener: reviewSession,
+      open: (page) => openSessionReview(page, true),
     },
   ],
   [

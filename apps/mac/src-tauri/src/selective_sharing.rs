@@ -852,7 +852,15 @@ pub fn complete(db: &Connection, queued: &Value, result: &Value) -> Result<bool>
                     binding["base"] = actual.clone();
                     binding["paths"] = receipt["paths"].clone();
                     binding["nativeId"] = receipt["nativeId"].clone();
-                    binding["lastSeenHash"] = json!(hash);
+                    // Compare future edits to the native capture, even when the
+                    // published transcript has a different compact manifest.
+                    binding["lastSeenHash"] = if crate::team_compact_session::compact(actual)
+                        && receipt["nativeManifest"].is_string()
+                    {
+                        receipt["nativeManifest"].clone()
+                    } else {
+                        json!(hash)
+                    };
                     binding["writeGuard"] = json!(hash);
                     binding["guards"] = json!(vec![
                         hash;

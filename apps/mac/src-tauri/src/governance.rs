@@ -730,6 +730,29 @@ fn reset_source(db: &Connection, project_id: &str, events: &Value, p: &Value) ->
                 if !path.exists() {
                     continue;
                 }
+                if r["kind"] == "session" {
+                    // Use the same checkout, identity and history checks as a selected share.
+                    // A missing parent or an unreadable file must not block revocation.
+                    // Leave native history in place even when no snapshot can be made.
+                    let entry = json!({"resource":r, "paths":[path], "nativeId":b["nativeId"],
+                        "path":p["path"],"folderIdentity":p["folderIdentity"]});
+                    let Ok(snapshot) = crate::local_resources::live_session(db, p, &entry) else {
+                        continue;
+                    };
+                    let hash = indexer::manifest_hash(&json!(snapshot.content.manifest()));
+                    let base = &b["base"];
+                    if hash == indexer::manifest_hash(&base["files"])
+                        || (crate::team_compact_session::compact(base) && b["lastSeenHash"] == hash)
+                    {
+                        continue;
+                    }
+                    let mut draft = r.clone();
+                    draft.as_object_mut().unwrap().remove("sessionFormat");
+                    draft["deleted"] = json!(false);
+                    draft["files"] = json!(snapshot.content.persist()?);
+                    capture(db, p, &draft, &json!([path]))?;
+                    continue;
+                }
                 let files = if r["kind"] == "skill" {
                     packages::directory(path)?
                 } else {
@@ -977,15 +1000,54 @@ fn texts(files: &Value) -> Result<Value> {
     Ok(preview_files(files)?.0)
 }
 pub(crate) fn preview_files(files: &Value) -> Result<(Value, Value)> {
+    local_preview(files, &Value::Null)
+}
+
+fn local_preview(files: &Value, resource: &Value) -> Result<(Value, Value)> {
     let mut result = serde_json::Map::new();
     let mut manifest = Vec::new();
     for f in files.as_array().ok_or("Missing files")? {
         let bytes = db::blob_read(f["hash"].as_str().ok_or("Missing hash")?)?;
-        let (path, content, entry) = preview_file(f, String::from_utf8(bytes).ok())?;
+        let (path, content, entry) = review_file(resource, f, bytes.into())?;
         result.insert(path, content);
         manifest.push(entry);
     }
     Ok((Value::Object(result), json!(manifest)))
+}
+
+fn review_file(
+    resource: &Value,
+    file: &Value,
+    bytes: std::borrow::Cow<'_, [u8]>,
+) -> Result<(String, Value, Value)> {
+    if !crate::team_compact_session::compact(resource)
+        || file["path"] != orka_sync::compact_session::PATH
+    {
+        return preview_file(file, String::from_utf8(bytes.into_owned()).ok());
+    }
+    let transcript = orka_sync::compact_session::decode(&bytes, &resource["source"])?;
+    let text = if transcript["includeToolCalls"] == true || transcript.get("files").is_some() {
+        serde_json::to_string_pretty(&transcript).map_err(|e| e.to_string())?
+    } else {
+        transcript["turns"]
+            .as_array()
+            .ok_or("Missing conversation")?
+            .iter()
+            .map(|turn| {
+                format!(
+                    "{}\n\n{}\n",
+                    if turn["role"] == "user" {
+                        "User"
+                    } else {
+                        "Assistant"
+                    },
+                    turn["text"].as_str().unwrap_or_default()
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    preview_file(file, Some(text))
 }
 
 fn preview_file(file: &Value, content: Option<String>) -> Result<(String, Value, Value)> {
@@ -1000,15 +1062,15 @@ async fn remote_preview_files(
     owner: &str,
     origin: &str,
     project: &str,
-    files: &Value,
+    resource: &Value,
     cached: &impl Fn(&str) -> Result<Vec<u8>>,
 ) -> Result<(Value, Value)> {
     let mut result = serde_json::Map::new();
     let mut manifest = Vec::new();
-    for file in files.as_array().ok_or("Missing files")? {
+    for file in resource["files"].as_array().ok_or("Missing files")? {
         let (path, content, entry) =
             sync::read_preview_blob(owner, origin, project, file, cached, |bytes| {
-                preview_file(file, std::str::from_utf8(bytes).ok().map(str::to_owned))
+                review_file(resource, file, bytes.into())
             })
             .await?;
         result.insert(path, content);
@@ -1182,6 +1244,268 @@ async fn submit_memory_suggestion(
     tx.commit().map_err(|e| e.to_string())?;
     Ok(accepted)
 }
+
+fn draft_resource_input(resource: &Value) -> Value {
+    let mut input = json!({});
+    for key in [
+        "resourceId",
+        "sourceId",
+        "kind",
+        "source",
+        "logicalPath",
+        "title",
+        "files",
+        "deleted",
+        "sessionFormat",
+        "memory",
+        "contextSources",
+    ] {
+        if !resource[key].is_null() {
+            input[key] = resource[key].clone();
+        }
+    }
+    input
+}
+
+// Older permission refreshes captured a native transcript as a Markdown file.
+// The service cannot have accepted that manifest, so a new review may replace it.
+// Keep all valid, possibly unacknowledged submissions immutable.
+fn invalid_session_manifest(resource: &Value) -> bool {
+    resource["kind"] == "session"
+        && resource["files"]
+            .as_array()
+            .is_some_and(|files| files.len() == 1)
+        && (resource["files"][0]["path"] == "content.md"
+            || (resource["files"][0]["path"] == orka_sync::compact_session::PATH
+                && !crate::team_compact_session::compact(resource)))
+}
+
+fn session_for_review(db: &Connection, project: &Value, draft: &Value) -> Result<Value> {
+    let frozen = &draft["submission"]["resource"];
+    if frozen.is_object() && !invalid_session_manifest(frozen) {
+        // A native request saved before conversation checks may contain only setup records.
+        if !crate::team_compact_session::compact(frozen) {
+            let records = crate::history::resource_records(frozen)?;
+            if crate::session_presentation::conversation_messages(&records).is_empty() {
+                return Err(crate::private_cloud::NO_CONVERSATION.into());
+            }
+        }
+        return Ok(frozen.clone());
+    }
+    let mut resource = draft["resource"].clone();
+    if invalid_session_manifest(&resource) {
+        if resource["files"][0]["path"] == "content.md" {
+            let file = &mut resource["files"][0];
+            let bytes = db::blob_read(file["hash"].as_str().ok_or("Missing session hash")?)?;
+            if bytes.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]) {
+                // The old capture saved raw file bytes, including compressed history.
+                use std::io::Read;
+                let mut decoded = Vec::new();
+                crate::history::decoded_reader(Path::new("session.jsonl.zst"), bytes.as_slice())?
+                    .take(crate::history::MAX_FILE + 1)
+                    .read_to_end(&mut decoded)
+                    .map_err(crate::history::native_read_error)?;
+                if decoded.len() as u64 > crate::history::MAX_FILE {
+                    return Err(crate::history::SESSION_SIZE_ERROR.into());
+                }
+                file["hash"] = json!(db::blob(&decoded)?);
+                file["size"] = json!(decoded.len());
+            }
+            file["path"] = json!("session.jsonl");
+            resource.as_object_mut().unwrap().remove("sessionFormat");
+        } else {
+            resource["sessionFormat"] = json!(orka_sync::compact_session::FORMAT);
+        }
+    }
+    if crate::team_compact_session::compact(&resource) {
+        return Ok(resource);
+    }
+
+    // Only use the saved blobs. The live session may already contain later turns.
+    sync::redact_session_snapshot(&mut resource)?;
+    let records = crate::history::resource_records(&resource)?;
+    if let Some(source) = crate::sources::for_resource(project, &resource) {
+        crate::session_forks::inherit_handoff_sources(db, &source, &mut resource, &records)?;
+        let original = &draft["resource"];
+        if let Some(refs) = resource["contextSources"].as_array_mut() {
+            crate::session_forks::resolve_publication_sources(
+                db,
+                &source,
+                original["source"].as_str().ok_or("Missing provider")?,
+                original["resourceId"].as_str().ok_or("Missing resource")?,
+                refs,
+            )?;
+        }
+    }
+    if crate::agent_sessions::compact_team_sessions(db)? {
+        // The draft dialog has no opt-in for tool details or file lists.
+        crate::team_compact_session::prepare(&mut resource, &records, false, None)?;
+    } else if crate::session_presentation::conversation_messages(&records).is_empty() {
+        return Err(crate::private_cloud::NO_CONVERSATION.into());
+    }
+    Ok(resource)
+}
+
+// Both submit and reconciliation can return an existing, already decided review.
+fn record_session_review(
+    db: &Connection,
+    owner: &str,
+    change: &Value,
+    request: &Value,
+) -> Result<Value> {
+    let project = change["projectId"].as_str().ok_or("Missing project")?;
+    if request["id"] != change["id"]
+        || request["projectId"] != project
+        || request["resourceId"] != change["resource"]["resourceId"]
+        || request["author"] != owner
+        || !matches!(
+            request["status"].as_str(),
+            Some("pending" | "approved" | "rejected" | "stale")
+        )
+    {
+        return Err("The review receipt does not match this session.".into());
+    }
+    reconcile_requests(db, project, &json!([request]))?;
+    if request["status"] == "pending" {
+        return Ok(request.clone());
+    }
+    Err("This review has closed. Reopen Reviews to see the decision.".into())
+}
+
+// A previous submit may have succeeded even when this Mac saw a connection
+// error. Only retire the request after the service rules out a late acceptance.
+async fn reconcile_session_review(
+    db: Connection,
+    owner: &str,
+    origin: &str,
+    draft: &mut Value,
+) -> Result<Value> {
+    let change = &draft["submission"];
+    let project = change["projectId"].as_str().ok_or("Missing project")?;
+    let id = draft["id"].as_str().ok_or("Missing draft")?.to_owned();
+    let mut review = json!({"projectId":project,"change":change});
+    review.sort_all_objects();
+    let result = sync::api_at(
+        owner,
+        origin,
+        "POST",
+        "/v2/sharing/selected/reconcile",
+        Some(&json!({
+            "projectId":project,"deviceId":change["deviceId"],"id":change["id"],
+            "resourceId":change["resource"]["resourceId"],
+            "changeHash":db::digest(review["change"].to_string().as_bytes()),
+            "reviewHash":db::digest(review.to_string().as_bytes())
+        })),
+    )
+    .await?;
+    match result["status"].as_str() {
+        Some("cancelled") => {
+            let project = project.to_owned();
+            draft["requestId"] = Value::Null;
+            draft["submission"] = Value::Null;
+            db::upsert(&db, "drafts", &id, &project, draft)?;
+            Err(
+                "The previous request was not submitted. Reopen this session to review it again."
+                    .into(),
+            )
+        }
+        Some("approval_required" | "review_closed") => {
+            record_session_review(&db, owner, change, &result["request"])
+        }
+        _ => Err("Could not confirm the previous session review.".into()),
+    }
+}
+
+async fn submit_session_draft(
+    db: Connection,
+    project: &Value,
+    mut draft: Value,
+    input: &Value,
+) -> Result<Value> {
+    const CHANGED: &str = "Local or shared files changed. Review the session again.";
+    let project_id = project["id"].as_str().ok_or("Missing project")?;
+    let id = input["id"].as_str().ok_or("Missing draft")?;
+    projects::require_sharing(&db, project_id, "session")?;
+    let revision = input["reviewedRevision"].as_u64().ok_or(CHANGED)?;
+    let resource = session_for_review(&db, project, &draft)?;
+    let resource_id = resource["resourceId"].as_str().ok_or("Missing session")?;
+    let frozen = draft["submission"].is_object()
+        && !invalid_session_manifest(&draft["submission"]["resource"]);
+    if draft["status"] != "local" || input["reviewedFiles"] != resource["files"] {
+        return Err(CHANGED.into());
+    }
+    let account = db::get(&db, "user")?;
+    let owner = account.as_str().ok_or("Sign in required")?;
+    let config = db::get(&db, "config")?;
+    let origin = config["apiUrl"].as_str().ok_or("Configure the service")?;
+    let caps = sync::api_at(owner, origin, "GET", "/v2/projects/capabilities", None).await?;
+    let compact = crate::team_compact_session::compact(&resource);
+    let format_changed = compact != (caps["teamCompactSessions"] == 1);
+    if format_changed {
+        crate::agent_sessions::remember_service(&db, origin, &caps)?;
+    }
+    if frozen && (format_changed || draft["submission"]["baseRevision"] != revision) {
+        if caps["selectedSessionReconcile"] == 1 {
+            return reconcile_session_review(db, owner, origin, &mut draft).await;
+        }
+        return Err("Sync to confirm the previous session review before trying again.".into());
+    }
+    if format_changed || !crate::agent_sessions::accepted(&resource, &caps) {
+        return Err("Session sharing support changed. Sync and review the session again.".into());
+    }
+
+    // Save the exact request before staging. Keep the native draft intact so it
+    // can be inspected privately or reviewed again against a newer shared base.
+    {
+        let tx =
+            rusqlite::Transaction::new_unchecked(&db, rusqlite::TransactionBehavior::Immediate)
+                .map_err(|e| e.to_string())?;
+        let latest = db::rows(
+            &tx,
+            "SELECT value FROM drafts WHERE id=? AND project=?",
+            &[&id, &project_id],
+        )?;
+        let current = db::rows(
+            &tx,
+            "SELECT value FROM resources WHERE id=? AND project=?",
+            &[&resource_id, &project_id],
+        )?;
+        let base = current
+            .first()
+            .and_then(|r| r["revision"].as_u64())
+            .unwrap_or(0);
+        if latest.first() != Some(&draft) || revision != base {
+            return Err(CHANGED.into());
+        }
+        if !frozen {
+            draft["requestId"] = json!(Uuid::new_v4().to_string());
+            draft["baseRevision"] = json!(base);
+            draft["conflictReview"] = json!(false);
+            draft["submission"] = json!({
+                "version":2,"id":draft["requestId"],"projectId":project_id,"deviceId":db::device(&tx)?,
+                "baseRevision":base,"resource":draft_resource_input(&resource)
+            });
+            db::upsert(&tx, "drafts", id, project_id, &draft)?;
+        }
+        tx.commit().map_err(|e| e.to_string())?;
+    }
+    let request = &draft["submission"];
+    if compact {
+        crate::team_compact_session::stage(owner, origin, request, false).await?;
+    } else {
+        sync::upload(owner, project_id, &request["resource"]).await?;
+    }
+    let accepted = sync::api_at(
+        owner,
+        origin,
+        "POST",
+        "/v2/governance/action",
+        Some(&json!({"action":"submit","input":{"projectId":project_id,"change":request}})),
+    )
+    .await?;
+    record_session_review(&db, owner, request, &accepted)
+}
+
 pub async fn governance_command(action: String, input: Value) -> Result<Value> {
     if !input["class"].is_null()
         && !matches!(
@@ -1303,19 +1627,43 @@ pub async fn governance_command(action: String, input: Value) -> Result<Value> {
         "draft"|"submit-draft"=>{
             let id=input["id"].as_str().ok_or("Choose a draft")?;
             let mut draft=db::rows(&db,"SELECT value FROM drafts WHERE id=? AND project=?",&[&id,&project_id])?.into_iter().next().ok_or("Draft unavailable")?;
+            let session = draft["resource"]["kind"] == "session" && draft["resource"]["deleted"] != true;
             if action=="draft" {
-                let related=related_knowledge(&db,project_id,&draft)?;
-                let (files,manifest)=preview_files(&draft["resource"]["files"])?;
+                let source_unavailable = crate::context_sharing::require_active_source(&db,&p,&draft).is_err();
+                let mut session_review_issue = None;
+                // Stale reviews use the submitted snapshot too. A removed source
+                // can also hold an unsent archive with no reviewable transcript.
+                if session && (!source_unavailable || draft["submission"]["resource"].is_object()) {
+                    match session_for_review(&db, &p, &draft) {
+                        Ok(resource) => draft["resource"] = resource,
+                        Err(error) if error == crate::private_cloud::NO_CONVERSATION => session_review_issue = Some("empty"),
+                        Err(error) if error == crate::history::ANCESTOR_MISSING => session_review_issue = Some("incomplete"),
+                        Err(error) => return Err(error),
+                    }
+                }
+                let related=if session { Vec::new() } else { related_knowledge(&db,project_id,&draft)? };
+                // Never fall back to the unredacted setup or partial history.
+                let (files, manifest) = if session_review_issue.is_some() {
+                    if let Some(title) = draft["resource"]["title"].as_str() {
+                        draft["resource"]["title"] = json!(crate::session_redaction::SessionRedactor::text(title));
+                    }
+                    (json!({}), json!([]))
+                } else {
+                    local_preview(&draft["resource"]["files"], &draft["resource"])?
+                };
                 let can_publish = matches!(draft["resource"]["kind"].as_str(), Some("memory" | "skill")) && crate::context_sharing::publication_mode(&db,project_id,&draft["resource"])? == "publish";
                 let prepared=crate::context_sharing::publication_resource(&db,project_id,&draft["resource"])?;
                 let current=db::rows(&db,"SELECT value FROM resources WHERE id=? AND project=?", &[&prepared["resourceId"].as_str(),&project_id])?.into_iter().next().unwrap_or(Value::Null);
-                let (before,before_manifest)=if current["files"].is_array(){preview_files(&current["files"])?}else{(json!({}),json!([]))};
-                return Ok(json!({"draft":draft,"files":files,"manifest":manifest,"beforeManifest":before_manifest,"sourceUnavailable":crate::context_sharing::require_active_source(&db,&p,&draft).is_err(),"related":related,"canPublish":can_publish,"baseRevision":current["revision"].as_u64().unwrap_or(0),"before":before}));
+                let (before,before_manifest)=if session_review_issue.is_none() && current["files"].is_array(){local_preview(&current["files"],&current)?}else{(json!({}),json!([]))};
+                return Ok(json!({"draft":draft,"files":files,"manifest":manifest,"beforeManifest":before_manifest,"sessionReviewIssue":session_review_issue,"sourceUnavailable":source_unavailable,"related":related,"canPublish":can_publish,"baseRevision":current["revision"].as_u64().unwrap_or(0),"before":before}));
             }
             if draft["status"] == "held" {return Ok(json!({"status":"held"}));}
             if draft["status"] == "retained" {return Err("This snapshot is retained privately".into());}
             crate::context_sharing::require_active_source(&db,&p,&draft)?;
             crate::skill_reconciliation::verify_candidate(&db,&p,&draft)?;
+            if session {
+                return submit_session_draft(db, &p, draft, &input).await;
+            }
             if let Some(files) = input.get("reviewedFiles") {
                 if !files.is_array() || files != &draft["resource"]["files"]
                     || (!draft["submission"].is_null() && files != &draft["submission"]["resource"]["files"]) {
@@ -1375,8 +1723,7 @@ pub async fn governance_command(action: String, input: Value) -> Result<Value> {
             if r["kind"]=="memory" && r["source"]!="shared" && !managed {
                 r=crate::context_sharing::publication_resource(&db,project_id,&r)?;
             }
-            let mut clean=json!({});
-            for key in ["resourceId","sourceId","kind","source","logicalPath","title","files","deleted","memory","contextSources"] {if !r[key].is_null(){clean[key]=r[key].clone();}}
+            let clean = draft_resource_input(&r);
             let base=db::rows(&db,"SELECT value FROM resources WHERE id=? AND project=?",&[&clean["resourceId"].as_str().ok_or("Missing resource")?,&project_id])?.first().map(|v|v["revision"].clone()).unwrap_or(json!(0));
             if draft["requestId"].is_null() {draft["requestId"]=json!(Uuid::new_v4().to_string());db::upsert(&db,"drafts",id,project_id,&draft)?;}
             if draft["submission"].is_null() {draft["submission"]=json!({"version":2,"id":draft["requestId"],"projectId":project_id,"deviceId":db::device(&db)?,"baseRevision":base,"resource":clean});db::upsert(&db,"drafts",id,project_id,&draft)?;}
@@ -1493,14 +1840,14 @@ pub async fn governance_command(action: String, input: Value) -> Result<Value> {
             let cache = db::CacheScope::current()?;
             let cached = cache.blob_reader();
             let (files, manifest) =
-                remote_preview_files(owner, origin, project_id, &r["files"], &cached).await?;
+                remote_preview_files(owner, origin, project_id, r, &cached).await?;
             let (before, before_manifest) = if result["base"]["files"].is_array() {
                 let base = &result["base"];
                 let project = base["projectId"].as_str().ok_or("Missing project")?;
                 if base["kind"] == "skill" {
                     packages::reject_env_files(base["files"].as_array().ok_or("Missing files")?)?;
                 }
-                remote_preview_files(owner, origin, project, &base["files"], &cached).await?
+                remote_preview_files(owner, origin, project, base, &cached).await?
             } else {
                 (json!({}), json!([]))
             };

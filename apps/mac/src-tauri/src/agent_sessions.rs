@@ -194,6 +194,12 @@ pub(crate) fn live_rename_enabled(
     live_feature(db, user, origin, "liveSessionRename")
 }
 
+pub(crate) fn compact_team_sessions(db: &rusqlite::Connection) -> Result<bool> {
+    let service = db::get(db, SERVICE)?;
+    Ok(service["origin"] == db::get(db, "config")?["apiUrl"]
+        && service["capabilities"]["teamCompactSessions"] == 1)
+}
+
 /// Whether automatic sharing includes this agent's sessions: only while the
 /// configured service was last seen storing them. Until then they stay
 /// private and unqueued.
