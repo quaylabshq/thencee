@@ -3,6 +3,7 @@ import {
   history,
   onboardingCalls,
   onboardingCopied,
+  release,
   setOnboarding,
   signedOut,
   type SignedOutOptions,
@@ -274,6 +275,136 @@ test("the project selector offers all projects first, then each one, and picks o
   await selector(page, "design-system").click();
   await expect(items.nth(2)).toHaveAttribute("aria-checked", "true");
   await expect(items.first()).toHaveAttribute("aria-checked", "false");
+});
+
+test("the project menu opens on the chosen project, moves with the arrow keys and gives focus back", async ({
+  page,
+}) => {
+  await open(page);
+  await selector(page).focus();
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("menu", { name: "Invite to" });
+  const items = menu.getByRole("menuitemradio");
+  await expect(items.first()).toBeFocused();
+  await expect(selector(page)).toHaveAttribute(
+    "aria-controls",
+    (await menu.getAttribute("id")) ?? "",
+  );
+  await page.keyboard.press("ArrowUp");
+  await expect(items.last()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(items.first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(selector(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(menu).toHaveCount(0);
+  await expect(selector(page, "design-system")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(items.nth(2)).toBeFocused();
+});
+
+test("Tab closes the project menu and moves on to the next control", async ({
+  page,
+  browserName,
+}) => {
+  await open(page);
+  await selector(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitemradio").first()).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  // WebKit skips buttons when macOS full keyboard access is off.
+  if (browserName === "webkit") return;
+  await expect(page.getByRole("button", { name: "Copy link" })).toBeFocused();
+});
+
+test("Escape closes the project menu when focus has left it", async ({
+  page,
+}) => {
+  await open(page, { team: { batch: false }, hold: ["invites"] });
+  const items = page.getByRole("menuitemradio");
+  await selector(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(items.first()).toBeFocused();
+  await release(page);
+  await expect(items).toHaveText(names);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(selector(page, "acme-web")).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await expect(items.first()).toBeFocused();
+  await selector(page, "acme-web").hover();
+  await page.mouse.down();
+  await page.mouse.move(600, 600);
+  await page.mouse.up();
+  await expect(items).toHaveText(names);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(selector(page, "acme-web")).toBeFocused();
+});
+
+test("the arrow keys still work when the project list changes while the menu is open", async ({
+  page,
+}) => {
+  await open(page, { team: { batch: false }, hold: ["invites"] });
+  const items = page.getByRole("menuitemradio");
+  await selector(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(items.first()).toBeFocused();
+  await release(page);
+  await expect(items).toHaveText(names);
+  await expect(items.first()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(items.nth(1)).toBeFocused();
+});
+
+test("a project chosen as the list changes gives focus back to the button", async ({
+  page,
+}) => {
+  await open(page, { team: { batch: false }, hold: ["invites"] });
+  await selector(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitemradio").first()).toBeFocused();
+  await page.evaluate(() => {
+    const menu = document.querySelector('[role="menu"]')!;
+    const observer = new MutationObserver(() => {
+      observer.disconnect();
+      menu
+        .querySelector<HTMLElement>('li:nth-child(2) [role="menuitemradio"]')
+        ?.click();
+    });
+    observer.observe(menu, { childList: true, subtree: true });
+  });
+  await release(page);
+  await expect(selector(page, "design-system")).toBeFocused();
+});
+
+test("a long project menu opens with the chosen project in view", async ({
+  page,
+}) => {
+  const many = Array.from({ length: 14 }, (_, index) => ({
+    ...chosen[0],
+    path: `${chosen[0].path}-${index}`,
+    name: `project-${index}`,
+    projectId: `project-${index}`,
+  }));
+  await open(page, {
+    draft: { projects: many, selected: many.map(({ path }) => path) },
+  });
+  const items = page.getByRole("menuitemradio");
+  await selector(page).click();
+  await items.last().click();
+  await page.keyboard.press("Enter");
+  await expect(items.last()).toBeFocused();
+  await expect(items.last()).toBeInViewport({ ratio: 1 });
+  await page.getByRole("menu").click({ position: { x: 3, y: 120 } });
+  await page.keyboard.press("ArrowUp");
+  await expect(items.last()).toBeFocused();
 });
 
 test("Copy link copies a link for the current project choice and says so for a moment", async ({

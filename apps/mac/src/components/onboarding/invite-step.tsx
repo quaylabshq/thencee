@@ -7,7 +7,7 @@ import {
   UserIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   countBucket,
   onboardingEvents,
@@ -163,6 +163,8 @@ export function InviteStep({
   const area = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const picker = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useId();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const currentDestination = useRef(destination);
   const [chips, setChips] = useState<Chip[]>([]);
@@ -194,21 +196,46 @@ export function InviteStep({
   }, [destination, toast]);
   useEffect(() => {
     if (!open) return;
-    const close = (event: Event) => {
-      if (
-        event instanceof KeyboardEvent
-          ? event.key === "Escape"
-          : !picker.current?.contains(event.target as Node)
-      )
-        setOpen(false);
+    const close = (event: PointerEvent) => {
+      if (!picker.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      trigger.current?.focus();
     };
     document.addEventListener("pointerdown", close);
-    document.addEventListener("keydown", close);
+    document.addEventListener("keydown", escape);
     return () => {
       document.removeEventListener("pointerdown", close);
-      document.removeEventListener("keydown", close);
+      document.removeEventListener("keydown", escape);
     };
   }, [open]);
+  useLayoutEffect(() => {
+    const items = open && picker.current?.querySelector('[role="menu"]');
+    if (!items || items.contains(document.activeElement)) return;
+    (
+      items.querySelector<HTMLElement>('[aria-checked="true"]') ??
+      items.querySelector<HTMLElement>("button")
+    )?.focus();
+  }, [open, all, choice, projects]);
+  const move = (event: React.KeyboardEvent<HTMLUListElement>) => {
+    if (event.key === "Tab") {
+      setOpen(false);
+      trigger.current?.focus();
+      return;
+    }
+    const step =
+      event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const options = [
+      ...event.currentTarget.querySelectorAll<HTMLElement>("button"),
+    ];
+    const at = options.indexOf(document.activeElement as HTMLElement);
+    const from = at < 0 && step < 0 ? 0 : at;
+    options[(from + step + options.length) % options.length]?.focus();
+  };
 
   const check = (email: string, projectId: string | null): Chip => ({
     email,
@@ -333,6 +360,7 @@ export function InviteStep({
   const choose = (id: string | null) => {
     onboardingEvents.control("invite", "invite_project", id ? "one" : "all");
     setOpen(false);
+    trigger.current?.focus();
     update(chips.map((chip) => check(chip.email, id)));
     onChoose(id);
   };
@@ -461,9 +489,11 @@ export function InviteStep({
               ) : (
                 <button
                   type="button"
+                  ref={trigger}
                   className="ob-invite__project"
                   aria-haspopup="menu"
                   aria-expanded={open}
+                  aria-controls={open ? menu : undefined}
                   aria-label={`Invite to ${chosen?.name ?? "all projects"}`}
                   disabled={sending}
                   onClick={() => setOpen((shown) => !shown)}
@@ -474,7 +504,14 @@ export function InviteStep({
                 </button>
               )}
               {!single && open && (
-                <ul className="ob-invite__menu" role="menu">
+                <ul
+                  className="ob-invite__menu"
+                  id={menu}
+                  role="menu"
+                  tabIndex={-1}
+                  aria-label="Invite to"
+                  onKeyDown={move}
+                >
                   {[...(all ? [null] : []), ...projects].map((project) => (
                     <li key={project?.id ?? ""} role="none">
                       <button
