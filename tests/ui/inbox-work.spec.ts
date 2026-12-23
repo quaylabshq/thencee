@@ -175,7 +175,8 @@ test("retry blocked work and hide it when access changes", async ({ page }) => {
   await panel.getByRole("button", { name: "Retry work" }).click();
   await expect(panel.getByRole("status")).toHaveText("Queued");
   await page.evaluate(() => {
-    delete (window as unknown as InboxFixture).inboxState.workers;
+    (window as unknown as InboxFixture).inboxState.workers!.loadFailure =
+      "unavailable";
   });
   await page.getByRole("button", { name: "Refresh Inbox" }).click();
   await expect(panel).toHaveCount(0);
@@ -183,6 +184,18 @@ test("retry blocked work and hide it when access changes", async ({ page }) => {
     0,
   );
   await expect(page.locator(".inbox-post")).toBeVisible();
+  await page.evaluate(() => {
+    (window as unknown as InboxFixture).inboxState.workers!.loadFailure =
+      "request_failed";
+  });
+  await page.getByRole("button", { name: "Refresh Inbox" }).click();
+  await expect(
+    page.getByRole("button", { name: "Refresh Inbox" }),
+  ).toBeEnabled();
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Manage agents" })).toHaveCount(
+    0,
+  );
 });
 
 test("a brief refresh failure preserves the private draft", async ({

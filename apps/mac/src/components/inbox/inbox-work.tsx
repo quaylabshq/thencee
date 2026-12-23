@@ -63,21 +63,26 @@ export function useInboxWorkers(
     queryKey: ["inbox", scope, "workers", messageId],
     enabled,
     queryFn: async () => {
-      const data = await inboxRequest<Workers | null>(
-        account,
-        "workers",
-        messageId ? { messageId } : {},
-      );
-      return data?.experimental === true && Array.isArray(data.workers)
-        ? data
-        : null;
+      try {
+        const data = await inboxRequest<Workers | null>(
+          account,
+          "workers",
+          messageId ? { messageId } : {},
+        );
+        return data?.experimental === true && Array.isArray(data.workers)
+          ? data
+          : null;
+      } catch (error) {
+        if (inboxAccessLost(error)) return null;
+        throw error;
+      }
     },
     retry: false,
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: true,
     refetchInterval: ({ state }) => {
-      if (!state.data || inboxAccessLost(state.error)) return false;
+      if (!state.data) return false;
       const status = state.data.work?.status;
       if (status === "queued" || status === "delivered" || status === "running")
         return 4_000;
@@ -113,8 +118,7 @@ interface WorkProps {
 
 export function InboxWork({ account, message }: WorkProps) {
   const query = useInboxWorkers(account, true, message.id);
-  if (inboxAccessLost(query.error)) return null;
-  if (query.isError && !query.data)
+  if (query.isError && query.data === undefined)
     return (
       <p role="alert" className="inbox-action-error">
         Couldn’t load private work.{" "}
