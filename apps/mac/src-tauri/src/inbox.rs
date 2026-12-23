@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 const PATH: &str = "/v2/inbox";
+const WORKERS_PATH: &str = "/v2/inbox-workers";
 const DETAILS_QUERY: &str = "details=1&threads=1&agent=1&agentIdentity=1&images=1";
 const ASSIGNMENT_DETAILS_QUERY: &str =
     "details=1&threads=1&agent=1&agentIdentity=1&agentAssignment=1&images=1";
@@ -62,6 +63,10 @@ pub(crate) enum InboxClient<'a> {
 }
 
 impl InboxClient<'_> {
+    fn allows_workers(&self, experimental: Option<&str>) -> bool {
+        matches!(self, Self::Desktop) && experimental == Some("true")
+    }
+
     fn details_query(&self, action: &str, input: &Value) -> &'static str {
         // Assignment-aware writes can manage another connection's assignment on behalf
         // of the account. For the local connector, opt in only to creating assignments.
@@ -76,6 +81,32 @@ impl InboxClient<'_> {
     }
 }
 
+// Only the signed-in desktop can work with private steps. Connection setup,
+// credentials and tests stay on the authenticated Dashboard.
+fn work_action(input: &Value) -> Result<Value> {
+    let mut body = json!({
+        "action": input["action"],
+        "messageId": message_id(input, "messageId")?,
+        "requestId": message_id(input, "requestId")?,
+    });
+    match input["action"].as_str() {
+        Some("start") => {
+            body["workerId"] = json!(message_id(input, "workerId")?);
+            body["expectedRevision"] = input["expectedRevision"].clone();
+            body["goal"] = input["goal"].clone();
+        }
+        Some("answer" | "cancel" | "retry") => {
+            body["workId"] = json!(message_id(input, "workId")?);
+            body["version"] = input["version"].clone();
+            if input["action"] == "answer" {
+                body["answer"] = input["answer"].clone();
+            }
+        }
+        _ => return Err("Unknown Inbox work action".into()),
+    }
+    Ok(body)
+}
+
 pub(crate) async fn run(
     action: &str,
     account_id: &str,
@@ -83,6 +114,11 @@ pub(crate) async fn run(
     input: &Value,
     client: InboxClient<'_>,
 ) -> Result<Value> {
+    if matches!(action, "workers" | "work")
+        && !client.allows_workers(std::env::var("THENCEE_EXPERIMENTAL").ok().as_deref())
+    {
+        return Err("404: Inbox workers unavailable".into());
+    }
     check_context(account_id, service_origin)?;
     if action == "image" {
         let path = format!(
@@ -100,6 +136,18 @@ pub(crate) async fn run(
         InboxClient::Connector(source_agent) => source_agent,
     };
     let (method, path, body) = match action {
+        "workers" => {
+            let path = if input.get("messageId").is_some() {
+                format!(
+                    "{WORKERS_PATH}?messageId={}",
+                    message_id(input, "messageId")?
+                )
+            } else {
+                WORKERS_PATH.into()
+            };
+            ("GET", path, None)
+        }
+        "work" => ("POST", WORKERS_PATH.into(), Some(work_action(input)?)),
         "list" => (
             "GET",
             list_path(PATH, Some(details_query), input, &["status", "cursor"])?,
@@ -167,7 +215,17 @@ pub(crate) async fn run(
     )
     .await;
     check_context(account_id, service_origin)?;
-    response
+    let data = response?;
+    if action == "workers" {
+        let valid_page = data["manageUrl"]
+            .as_str()
+            .and_then(|url| db::validate_url(url).ok())
+            .is_some_and(|url| url.path() == "/connections");
+        if data["experimental"] != true || !valid_page || !data["workers"].is_array() {
+            return Err("404: Inbox workers unavailable".into());
+        }
+    }
+    Ok(data)
 }
 
 async fn read_image(account_id: &str, service_origin: &str, path: &str) -> Result<String> {
@@ -222,6 +280,7 @@ fn error_code(action: &str, error: &str) -> &'static str {
         (_, Some("401" | "403" | "404")) => "unavailable",
         (_, Some("409")) => "conflict",
         ("send" | "reply", Some("413")) => "images_too_large",
+        ("work", Some("400")) => "invalid_submission",
         _ => match error {
             SCOPE_CHANGED
             | "Sync authentication: Account or service changed; sync will restart with its own cache"
@@ -255,6 +314,43 @@ pub async fn inbox_command(
             _ => error_code(&action, &error),
         },
     })
+}
+
+#[cfg(test)]
+#[test]
+fn workers_require_explicit_desktop_opt_in() {
+    for value in [None, Some(""), Some("1"), Some("TRUE"), Some("false")] {
+        assert!(!InboxClient::Desktop.allows_workers(value));
+    }
+    assert!(InboxClient::Desktop.allows_workers(Some("true")));
+    assert!(!InboxClient::Connector(None).allows_workers(Some("true")));
+    assert_eq!(error_code("workers", "404: Not found"), "unavailable");
+}
+
+#[cfg(test)]
+#[test]
+fn private_work_only_accepts_message_actions() {
+    let mut input = json!({
+        "messageId": Uuid::new_v4(), "requestId": Uuid::new_v4(),
+        "workId": Uuid::new_v4(), "version": 1, "answer": "yes",
+        "action": "answer"
+    });
+    assert_eq!(work_action(&input).unwrap(), input);
+    input["action"] = json!("start");
+    input["workerId"] = json!(Uuid::new_v4());
+    input["expectedRevision"] = json!(2);
+    input["goal"] = json!("Check the issue");
+    let start = work_action(&input).unwrap();
+    assert_eq!(start["goal"], input["goal"]);
+    assert!(start.get("answer").is_none());
+    for action in ["cancel", "retry"] {
+        input["action"] = json!(action);
+        assert_eq!(work_action(&input).unwrap()["version"], 1);
+    }
+    for action in ["test", "create", "pause", "remove"] {
+        input["action"] = json!(action);
+        assert!(work_action(&input).is_err());
+    }
 }
 
 #[cfg(test)]

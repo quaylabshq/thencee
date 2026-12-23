@@ -28,6 +28,7 @@ import {
 import { useToasts } from "../ui/toasts.js";
 import { UpdatedTime } from "../ui/updated-time.js";
 import { InboxAgentMenu } from "./inbox-agent-menu.js";
+import { InboxWork, WorkerSetup, useInboxWorkers } from "./inbox-work.js";
 import { InboxComposer } from "./inbox-composer.js";
 import { useFeatureFlags, useFlagExposure } from "../platform/feature-flags.js";
 import { InboxEntryContent } from "./inbox-entry-content.js";
@@ -206,6 +207,7 @@ function InboxLoading({ title, id }: { title: string; id: string }) {
 function MessageReader({
   account,
   id,
+  workersEnabled,
   focused,
   showDetails,
   refreshing,
@@ -215,6 +217,7 @@ function MessageReader({
 }: {
   account: InboxAccount;
   id: string;
+  workersEnabled: boolean;
   focused: boolean;
   showDetails: boolean;
   refreshing: boolean;
@@ -423,6 +426,9 @@ function MessageReader({
             aria-labelledby={subject}
             data-details={showDetails || undefined}
           >
+            {workersEnabled && (
+              <InboxWork account={account} message={message} />
+            )}
             <div className="inbox-post">
               <InboxAvatar
                 name={message.author || message.authorName}
@@ -565,6 +571,9 @@ export function Inbox({
   const pending = query.isFetching && !query.isFetchedAfterMount;
   const unavailable = inboxFailure(query.error, "unsupported");
   const accessLost = inboxAccessLost(query.error);
+  const canRead = !accessLost && !unavailable && !!destinations;
+  const agents = useInboxWorkers(account, canRead);
+  const workers = canRead && !inboxAccessLost(agents.error) && agents.data;
   const showMessages =
     messages.length > 0 && !pending && !unavailable && !accessLost;
   const compact = width > 0 && width < READING_PANE_MIN_WIDTH;
@@ -587,22 +596,25 @@ export function Inbox({
     >
       {headerActions &&
         createPortal(
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={
-              pending ||
-              query.isError ||
-              !destinations ||
-              !(destinations.privateAvailable || destinations.projects.length)
-            }
-            onClick={(event) => {
-              event.currentTarget.focus({ preventScroll: true });
-              setComposing(true);
-            }}
-          >
-            <Icon icon={InboxComposeIcon} /> New message
-          </Button>,
+          <div className="inbox-reader-actions">
+            {workers && <WorkerSetup state={workers} />}
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={
+                pending ||
+                query.isError ||
+                !destinations ||
+                !(destinations.privateAvailable || destinations.projects.length)
+              }
+              onClick={(event) => {
+                event.currentTarget.focus({ preventScroll: true });
+                setComposing(true);
+              }}
+            >
+              <Icon icon={InboxComposeIcon} /> New message
+            </Button>
+          </div>,
           headerActions,
         )}
       <div ref={workspace} className="inbox-workspace">
@@ -714,6 +726,7 @@ export function Inbox({
             key={selectedId}
             account={account}
             id={selectedId}
+            workersEnabled={!!workers}
             focused={focused}
             showDetails={showDetails}
             refreshing={query.isFetching}

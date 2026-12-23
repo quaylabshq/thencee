@@ -8,6 +8,17 @@ Use the [desktop quickstart](../README.md#develop). Run `bun run dev:profile` fr
 
 The native launcher uses an isolated worktree profile, frontend port, and target directory. Use `bun run dev:profile -- --dry-run` to see the selected values or `bun run dev:profile -- --profile alice` to choose a named test profile. The `default` profile keeps its existing storage, Keychain and background-service identity.
 
+To try experimental Inbox workers, set `THENCEE_EXPERIMENTAL=true` in the
+worktree root’s ignored `.env.local` and run `bun run dev:profile`. For one
+launch, use `THENCEE_EXPERIMENTAL=true bun run dev:profile` instead. The
+value must be exactly `true`, and the signed-in Cloud account must also be
+eligible. In Inbox, choose **Connect agent** to configure and test the
+routine in the Dashboard.
+Once verified, open a message and choose **Start work**. Use **Send answer**
+in the private agent section to resume a waiting request. Ordinary thread
+replies stay separate. Restart without the variable to hide the desktop
+controls. Pause the routine separately to stop background pickup.
+
 Profiles isolate local app state. For account, native session, filesystem, or remote service tests, also use disposable accounts, tool homes, and distinct physical project folders. Disable a worktree profile's background sync before removing the worktree.
 
 ## Tests

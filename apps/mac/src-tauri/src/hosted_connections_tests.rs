@@ -74,6 +74,70 @@ async fn finished(server: tokio::task::JoinHandle<()>) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn inbox_workers_require_the_current_account_and_an_eligible_service() {
+    use crate::inbox::{run, InboxClient};
+
+    let f = Fixture::new();
+    let listener = loopback(&f).await;
+    let account = context(&f);
+    let owner = account["user"].as_str().unwrap();
+    let origin = account["service"].as_str().unwrap();
+    let input = json!({"messageId": "f0000000-0000-4000-8000-000000000001"});
+    let answer = json!({
+        "action":"answer", "messageId":input["messageId"], "answer":"Yes", "version":3,
+        "requestId":uuid::Uuid::new_v4(), "workId":uuid::Uuid::new_v4(),
+    });
+    let page = json!({
+        "experimental":true, "manageUrl":"https://dashboard.example.test/connections",
+        "workers":[],
+    });
+    let route = "GET /v2/inbox-workers";
+    let server = tokio::spawn(serve(
+        listener,
+        vec![
+            (
+                "GET /v2/inbox-workers?messageId=f0000000-0000-4000-8000-000000000001",
+                Value::Null,
+                200,
+                page.clone(),
+            ),
+            (
+                "POST /v2/inbox-workers",
+                answer.clone(),
+                200,
+                json!({"ok":true}),
+            ),
+            (route, Value::Null, 404, json!({"error":"Not found"})),
+            (
+                route,
+                Value::Null,
+                200,
+                json!({"experimental":true,"manageUrl":"http://example.test/connections","workers":[]}),
+            ),
+        ],
+    ));
+
+    let flag = "THENCEE_EXPERIMENTAL";
+    let previous = std::env::var_os(flag);
+    std::env::set_var(flag, "true");
+    let stale = run("workers", "other", origin, &input, InboxClient::Desktop).await;
+    let opened = run("workers", owner, origin, &input, InboxClient::Desktop).await;
+    let sent = run("work", owner, origin, &answer, InboxClient::Desktop).await;
+    let absent = run("workers", owner, origin, &json!({}), InboxClient::Desktop).await;
+    let invalid = run("workers", owner, origin, &json!({}), InboxClient::Desktop).await;
+    match previous {
+        Some(value) => std::env::set_var(flag, value),
+        None => std::env::remove_var(flag),
+    }
+    assert!(stale.unwrap_err().contains("Account or service changed"));
+    assert_eq!(opened.unwrap(), page);
+    assert_eq!(sent.unwrap()["ok"], true);
+    assert!(absent.unwrap_err().starts_with("404:"));
+    assert!(invalid.unwrap_err().starts_with("404:"));
+    finished(server).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn settings_lists_hosted_connections_with_only_what_it_shows() {
     let f = Fixture::new();
     let listener = loopback(&f).await;

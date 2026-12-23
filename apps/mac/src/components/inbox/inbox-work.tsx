@@ -1,0 +1,352 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useId, useRef, useState } from "react";
+import { createRequestId } from "../../lib/request-id.js";
+import { invoke } from "../platform/product-command.js";
+import { useWorkspaceScope } from "../platform/workspace-cache.js";
+import { Button } from "../ui/button.js";
+import { Field } from "../ui/field.js";
+import { Icon } from "../ui/icon.js";
+import { Textarea } from "../ui/textarea.js";
+import { useToasts } from "../ui/toasts.js";
+import { InboxDestinationIcon, InboxPrivateIcon } from "./inbox-icons.js";
+import {
+  inboxAccessLost,
+  inboxFailure,
+  inboxRequest,
+  type InboxAccount,
+  type InboxMessage,
+} from "./use-inbox.js";
+
+const statusLabels = {
+  queued: "Queued",
+  delivered: "Delivered",
+  running: "Working",
+  waiting: "Needs your answer",
+  blocked: "Blocked",
+  attention: "Needs attention",
+  finished: "Finished",
+  cancelled: "Cancelled",
+};
+
+interface Workers {
+  experimental: boolean;
+  manageUrl: string;
+  workers: {
+    id: string;
+    name: string;
+    status: "pending" | "verified" | "paused" | "attention";
+    mode: "webhook" | "scheduled";
+  }[];
+  work?: {
+    id: string;
+    version: number;
+    status: keyof typeof statusLabels;
+    workerId: string;
+    workerName: string;
+    goal: string;
+    summary?: string | null;
+    question?: string | null;
+    answer?: string | null;
+    result?: string | null;
+    evidence?: string | null;
+    error?: string | null;
+  };
+}
+
+export function useInboxWorkers(
+  account: InboxAccount,
+  enabled: boolean,
+  messageId?: string,
+) {
+  const scope = useWorkspaceScope();
+  return useQuery({
+    queryKey: ["inbox", scope, "workers", messageId],
+    enabled,
+    queryFn: async () => {
+      const data = await inboxRequest<Workers | null>(
+        account,
+        "workers",
+        messageId ? { messageId } : {},
+      );
+      return data?.experimental === true && Array.isArray(data.workers)
+        ? data
+        : null;
+    },
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: true,
+    refetchInterval: ({ state }) => {
+      if (!state.data || inboxAccessLost(state.error)) return false;
+      const status = state.data.work?.status;
+      if (status === "queued" || status === "delivered" || status === "running")
+        return 4_000;
+      return 30_000;
+    },
+  });
+}
+
+export function WorkerSetup({ state }: { state: Workers }) {
+  const { notify } = useToasts();
+  const [opening, setOpening] = useState(false);
+  const open = async () => {
+    setOpening(true);
+    try {
+      await invoke("open_web_link", { url: state.manageUrl });
+    } catch {
+      notify({ kind: "error", title: "Couldn’t open Cloud connections." });
+    } finally {
+      setOpening(false);
+    }
+  };
+  return (
+    <Button size="sm" onClick={() => void open()} disabled={opening}>
+      {state.workers.length ? "Manage agents" : "Connect agent"}
+    </Button>
+  );
+}
+
+interface WorkProps {
+  account: InboxAccount;
+  message: InboxMessage;
+}
+
+export function InboxWork({ account, message }: WorkProps) {
+  const query = useInboxWorkers(account, true, message.id);
+  if (inboxAccessLost(query.error)) return null;
+  if (query.isError && !query.data)
+    return (
+      <p role="alert" className="inbox-action-error">
+        Couldn’t load private work.{" "}
+        <Button size="sm" onClick={() => void query.refetch()}>
+          Try again
+        </Button>
+      </p>
+    );
+  if (!query.data) return null;
+  const work = query.data.work;
+  return (
+    <PrivateWork
+      key={JSON.stringify([
+        message.id,
+        message.revision,
+        work?.id,
+        work?.version,
+      ])}
+      account={account}
+      message={message}
+      state={query.data}
+      refreshFailed={query.isError}
+      refresh={query.refetch}
+    />
+  );
+}
+
+function PrivateWork({
+  account,
+  message,
+  state,
+  refreshFailed,
+  refresh,
+}: WorkProps & {
+  state: Workers;
+  refreshFailed: boolean;
+  refresh: () => Promise<unknown>;
+}) {
+  const scope = useWorkspaceScope();
+  const client = useQueryClient();
+  const selection = useId();
+  const [workerId, setWorkerId] = useState("");
+  const [draft, setDraft] = useState("");
+  const [starting, setStarting] = useState(false);
+  const select = useRef<HTMLSelectElement>(null);
+  const goal = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (starting) (select.current?.value ? goal : select).current?.focus();
+  }, [starting]);
+  const previous = useRef<{ key: string; requestId: string } | null>(null);
+  const mutation = useMutation({
+    gcTime: 0,
+    mutationFn: (input: object) =>
+      inboxRequest(account, "work", { ...input, messageId: message.id }),
+    onSuccess: refresh,
+    onError: (error) => {
+      if (inboxAccessLost(error) || inboxFailure(error, "conflict"))
+        return client.invalidateQueries({ queryKey: ["inbox", scope] });
+    },
+  });
+  const { work } = state;
+  const workers = state.workers.filter(
+    (worker) => worker.status === "verified",
+  );
+  const terminal =
+    !work || work.status === "finished" || work.status === "cancelled";
+  const available =
+    message.status === "open" ||
+    (message.status === "claimed" && message.claimedByYou);
+  const canStart = terminal && available;
+  if (!work && (!canStart || !state.workers.length)) return null;
+  const worker = workers.find(
+    (item) =>
+      item.id ===
+      (terminal
+        ? workerId || (workers.length === 1 ? workers[0].id : "")
+        : work.workerId),
+  );
+  const waiting = work?.status === "waiting";
+  const scheduled = worker?.mode === "scheduled";
+  const busy = mutation.isPending || refreshFailed;
+  const submit = (action: "start" | "answer" | "cancel" | "retry") => {
+    if (busy || (action === "start" ? !worker : !work)) return;
+    const body =
+      action === "start"
+        ? {
+            action,
+            workerId: worker?.id,
+            goal: draft.trim(),
+            expectedRevision: message.revision,
+          }
+        : {
+            action,
+            workId: work?.id,
+            version: work?.version,
+            ...(action === "answer" ? { answer: draft.trim() } : {}),
+          };
+    const key = JSON.stringify(body);
+    if (previous.current?.key !== key)
+      previous.current = { key, requestId: createRequestId() };
+    mutation.mutate({ ...body, requestId: previous.current.requestId });
+  };
+  return (
+    <section aria-label="Private agent work" className="inbox-work">
+      <div className="inbox-work-heading">
+        <Icon icon={InboxPrivateIcon} size="sm" />
+        <span>Private</span>
+        <strong>
+          <bdi>{work?.workerName || "Agent work"}</bdi>
+        </strong>
+        {work && (
+          <span role="status">
+            {scheduled && work.status === "queued"
+              ? "Queued · Checks every 5 minutes"
+              : statusLabels[work.status]}
+          </span>
+        )}
+        {canStart && !starting && workers.length > 0 && (
+          <Button size="sm" onClick={() => setStarting(true)} disabled={busy}>
+            Start work
+          </Button>
+        )}
+      </div>
+      {work && (
+        <>
+          <p>{work.goal}</p>
+          {work.summary && <p>{work.summary}</p>}
+          {work.question && (
+            <p>{waiting ? <strong>{work.question}</strong> : work.question}</p>
+          )}
+          {work.answer && <p>Your answer · {work.answer}</p>}
+          {work.result && (
+            <p>
+              <strong>Result</strong> · {work.result}
+            </p>
+          )}
+          {work.evidence && <p>Evidence · {work.evidence}</p>}
+          {work.error && <p role="alert">{work.error}</p>}
+        </>
+      )}
+      {available && (terminal ? !workers.length : !worker) && (
+        <p>Open Manage agents to verify access to this Inbox.</p>
+      )}
+      {(starting || waiting) && (
+        <>
+          {starting && (
+            <Field id={selection} label="Agent" size="sm" disabled={busy}>
+              <select
+                id={selection}
+                ref={select}
+                className="ui-field__input inbox-destination"
+                disabled={busy}
+                value={worker?.id || ""}
+                onChange={(event) => setWorkerId(event.target.value)}
+              >
+                <option value="" disabled>
+                  Choose an agent
+                </option>
+                {workers.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name} ·{" "}
+                    {item.mode === "scheduled" ? "Every 5 minutes" : "Instant"}
+                  </option>
+                ))}
+              </select>
+              <Icon
+                icon={InboxDestinationIcon}
+                size="sm"
+                className="inbox-destination-chevron"
+              />
+            </Field>
+          )}
+          <Textarea
+            label={waiting ? "Private answer" : "What should the agent do?"}
+            ref={goal}
+            rows={2}
+            maxLength={4000}
+            value={draft}
+            disabled={busy || (waiting && (!worker || !available))}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+        </>
+      )}
+      {(!terminal || starting) && (
+        <div className="inbox-reader-actions">
+          {(starting || waiting) && (
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={busy || !draft.trim() || !worker || !available}
+              onClick={() => submit(waiting ? "answer" : "start")}
+            >
+              {waiting ? "Send answer" : "Send to agent"}
+            </Button>
+          )}
+          {(work?.status === "attention" || work?.status === "blocked") && (
+            <Button
+              size="sm"
+              disabled={busy || !worker || !available}
+              onClick={() => submit("retry")}
+            >
+              Retry work
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="tertiary"
+            disabled={busy}
+            onClick={() => (starting ? setStarting(false) : submit("cancel"))}
+          >
+            {starting ? "Back" : "Cancel work"}
+          </Button>
+        </div>
+      )}
+      {refreshFailed ? (
+        <p role="alert">
+          Couldn’t refresh private work.{" "}
+          <Button size="sm" onClick={() => void refresh()}>
+            Try again
+          </Button>
+        </p>
+      ) : (
+        mutation.isError && (
+          <p role="alert">
+            {inboxFailure(mutation.error, "conflict")
+              ? "This request changed. Check its latest status."
+              : inboxAccessLost(mutation.error)
+                ? "This agent is no longer available."
+                : "Couldn’t update private work. Try again."}
+          </p>
+        )
+      )}
+    </section>
+  );
+}

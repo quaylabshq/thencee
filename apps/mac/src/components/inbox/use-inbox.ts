@@ -130,9 +130,18 @@ export function inboxAccessLost(failure: unknown) {
   );
 }
 
-function inboxRequest<T>(
+export function inboxRequest<T>(
   account: InboxAccount,
-  action: "list" | "read" | "send" | "update" | "replies" | "reply" | "image",
+  action:
+    | "list"
+    | "read"
+    | "send"
+    | "update"
+    | "replies"
+    | "reply"
+    | "image"
+    | "workers"
+    | "work",
   input: object,
 ) {
   return invoke<T>("inbox_command", { ...account, action, input });
@@ -306,6 +315,9 @@ export function useUpdateInboxMessage(account: InboxAccount, id: string) {
       await client.cancelQueries({ queryKey: detailKey, exact: true });
       client.setQueryData(detailKey, message);
       void invalidateInbox(client, scope, "list");
+      void client.invalidateQueries({
+        queryKey: ["inbox", scope, "workers", id],
+      });
       if (action === "release")
         void client.invalidateQueries({ queryKey: detailKey, exact: true });
     },
