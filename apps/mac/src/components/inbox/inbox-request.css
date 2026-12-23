@@ -31,15 +31,12 @@
   align-items: center;
   gap: var(--space-2);
 }
-.request-controls small,
+.request-perspective time,
 .inbox-request small,
 .request-panel small,
 .request-list small {
   font: var(--text-small);
   color: var(--fg-muted);
-}
-.request-controls small {
-  white-space: nowrap;
 }
 .request-body,
 .request-footer {
@@ -51,7 +48,15 @@
   min-width: 0;
   padding-inline: var(--request-inner);
 }
+.request-back.ui-button {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin: 0 0 var(--space-2) calc(-1 * var(--space-2));
+  padding-inline: var(--space-2);
+  color: var(--fg-muted);
+}
 .request-body {
+  align-content: start;
   overflow: auto;
   overscroll-behavior: contain;
   padding-block: var(--request-medium) var(--space-5);
@@ -316,7 +321,15 @@
   font: var(--text-caption);
   line-height: var(--body-xs-line-height);
 }
+.request-perspective {
+  display: grid;
+  justify-self: end;
+  justify-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
 .request-footer {
+  align-items: center;
   padding-block: var(--request-medium) var(--space-5);
 }
 .request-note {
@@ -349,7 +362,13 @@
   font: var(--text-small);
   color: var(--fg-muted);
 }
+.request-scope span[title] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .request-scope button {
+  flex: none;
   margin-left: auto;
 }
 .request-panel,
@@ -446,11 +465,11 @@
     --request-inner: var(--space-6);
     --request-gap: var(--space-6);
   }
-  .request-controls small {
-    display: none;
+  .request-perspective .segmented-control-option {
+    padding-inline: var(--space-2);
   }
 }
-.inbox-request[data-collapsed="true"] {
+.inbox-request[data-collapsed="true"] .request-body {
   --request-rail: 0px;
   --request-gap: 0px;
 }
@@ -470,7 +489,11 @@
   .request-controls {
     gap: var(--space-half);
   }
-  .request-controls .segmented-control .ui-icon {
+  .request-footer {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-4);
+  }
+  .request-perspective .ui-icon {
     display: none;
   }
   .request-action {
@@ -494,5 +517,19 @@
     width: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+}
+
+@container inbox-window (max-width:480px) {
+  .request-footer {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+  .request-perspective {
+    display: flex;
+    flex-wrap: wrap-reverse;
+    flex-direction: row-reverse;
+    align-items: center;
+    column-gap: var(--space-3);
   }
 }

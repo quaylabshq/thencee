@@ -23,6 +23,43 @@ async function changes(page: Page) {
       .map((entry) => entry.input),
   );
 }
+test("request navigation stays in the canvas and both views stay in the footer", async ({
+  page,
+}) => {
+  await open(page);
+  const canvas = page.locator(".request-body");
+  const back = canvas.getByRole("button", { name: "Back to Inbox" });
+  const footer = page.locator(".request-footer");
+  const views = footer.getByRole("group", { name: "Request perspective" });
+  await expect(back).toBeVisible();
+  await expect(footer.locator("time")).toContainText("UTC");
+  for (const width of [1280, 1160, 840]) {
+    await page.setViewportSize({ width, height: 610 });
+    for (const name of ["Agent view", "Your view"]) {
+      await views.getByRole("button", { name }).click();
+      await canvas.evaluate((el) => (el.scrollTop = el.scrollHeight));
+      await expect(views).toBeInViewport({ ratio: 1 });
+      await expect(footer.locator("time")).toBeInViewport({ ratio: 1 });
+      expect(
+        await footer.evaluate((el) => {
+          const [action, perspective] = el.children;
+          return (
+            action.getBoundingClientRect().right <=
+              perspective.getBoundingClientRect().left &&
+            el.scrollWidth <= el.clientWidth
+          );
+        }),
+      ).toBe(true);
+    }
+    await page.getByRole("button", { name: "Request details" }).click();
+  }
+  await back.click();
+  await expect(views).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /^Try a teammate/ }),
+  ).toBeVisible();
+});
+
 test("one request exposes matching owner and agent checkpoints, with private decisions", async ({
   page,
 }) => {

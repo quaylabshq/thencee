@@ -498,35 +498,6 @@ function RequestView({
       : work.result || work.summary || work.goal;
   const header = (
     <div className="request-controls">
-      <Button ref={backButton} variant="tertiary" size="sm" onClick={back}>
-        Back to Inbox
-      </Button>
-      <SegmentedControl
-        label="Request perspective"
-        value={agent ? "agent" : "owner"}
-        options={[
-          {
-            value: "owner",
-            label: (
-              <>
-                <Icon icon={UserIcon} size="sm" />
-                Your view
-              </>
-            ),
-          },
-          {
-            value: "agent",
-            label: (
-              <>
-                <Icon icon={CodeXmlIcon} size="sm" />
-                Agent view
-              </>
-            ),
-          },
-        ]}
-        onChange={(value) => setAgent(value === "agent")}
-      />
-      <small>{requestTime(work?.updatedAt || message.createdAt)}</small>
       <Button
         size="sm"
         className="request-history"
@@ -560,6 +531,15 @@ function RequestView({
     >
       {headerActions ? createPortal(header, headerActions) : header}
       <div className="request-body">
+        <Button
+          ref={backButton}
+          className="request-back"
+          variant="tertiary"
+          size="sm"
+          onClick={back}
+        >
+          Back to Inbox
+        </Button>
         <article className="request-main">
           <header className="request-heading">
             <div className="request-meta">
@@ -773,7 +753,7 @@ function RequestView({
         {agent ? (
           <div className="request-scope">
             <Icon icon={ShieldCheckIcon} />
-            Read only · Scoped to {target}
+            <span title={target}>Read only · Scoped to {target}</span>
             <Button
               variant="tertiary"
               size="sm"
@@ -812,6 +792,36 @@ function RequestView({
         ) : (
           <Button onClick={() => source(message.id)}>Open source thread</Button>
         )}
+        <div className="request-perspective">
+          <SegmentedControl
+            label="Request perspective"
+            value={agent ? "agent" : "owner"}
+            options={[
+              {
+                value: "owner",
+                label: (
+                  <>
+                    <Icon icon={UserIcon} size="sm" />
+                    Your view
+                  </>
+                ),
+              },
+              {
+                value: "agent",
+                label: (
+                  <>
+                    <Icon icon={CodeXmlIcon} size="sm" />
+                    Agent view
+                  </>
+                ),
+              },
+            ]}
+            onChange={(value) => setAgent(value === "agent")}
+          />
+          <time dateTime={work?.updatedAt || message.createdAt}>
+            {requestTime(work?.updatedAt || message.createdAt)}
+          </time>
+        </div>
       </footer>
       {panel && (
         <RequestPanel
