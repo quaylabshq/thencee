@@ -57,6 +57,10 @@ fn credential(name: &str) -> Result<keyring::Entry> {
     #[cfg(windows)]
     {
         let service = crate::profiles::credential_service()?;
+        #[cfg(test)]
+        if let Some(entry) = crate::test_support::memory_credential(&service, name) {
+            return Ok(entry);
+        }
         Ok(credentials::credential(&service, name))
     }
     #[cfg(not(windows))]

@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_home::TestHome;
 
 #[test]
 fn only_a_running_native_turn_can_be_targeted_during_a_move() {
@@ -704,11 +705,12 @@ async fn event_stream_retries_outages_but_closes_on_rejected_credentials() {
     use std::time::Duration;
     use tokio::{io::BufReader, net::TcpListener, time::timeout};
 
-    let fixture = crate::tests::Fixture::new();
+    let home = TestHome::new(tempfile::tempdir().unwrap());
+    let project = home.create_project();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let origin = format!("http://{}", listener.local_addr().unwrap());
     for path in ["/v2/live/events", "/auth/token?grant_type=refresh_token"] {
-        let scope = signed_in_project_at(&fixture.root, &origin);
+        let scope = signed_in_project_at(&project, &origin);
         if path.starts_with("/auth/") {
             crate::auth::test_session(&json!({"user":{"id":scope.account},"access_token":"old",
                 "refresh_token":"refresh","expires_at":0}))
@@ -741,10 +743,11 @@ async fn refresh_outages_do_not_look_like_lost_canvas_access() {
     use crate::test_http::{read_request, respond};
     use tokio::io::{AsyncWriteExt, BufReader};
 
-    let fixture = crate::tests::Fixture::new();
+    let home = TestHome::new(tempfile::tempdir().unwrap());
+    let project = home.create_project();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let origin = format!("http://{}", listener.local_addr().unwrap());
-    let scope = signed_in_project_at(&fixture.root, &origin);
+    let scope = signed_in_project_at(&project, &origin);
     crate::auth::test_session(&json!({"user":{"id":scope.account},"access_token":"old",
         "refresh_token":"refresh","expires_at":0}))
     .unwrap();
