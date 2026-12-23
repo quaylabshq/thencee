@@ -1889,10 +1889,12 @@ fn refresh_catalog(
         match scan {
             Ok(coverage) => {
                 if can_prune {
+                    // Only the project's own plan directories are walked
+                    // independently of session references and worktrees.
                     tx.execute(
                         "DELETE FROM local_resources WHERE project=? AND json_extract(value,'$.resource.kind')=? AND coalesce(json_extract(value,'$.resource.sourceId'),'')=? AND coalesce(json_extract(value,'$.generation'),'')!=? AND coalesce(json_extract(value,'$.resource.source'),'') NOT IN (SELECT value FROM json_each(?))
-                         AND (NOT ? OR (json_extract(value,'$.resource.logicalPath') NOT GLOB '*/sessions/*'
-                                   AND json_extract(value,'$.resource.logicalPath') NOT GLOB '*/native/*'))",
+                         AND (NOT ? OR json_extract(value,'$.resource.logicalPath') GLOB 'codex/files/*'
+                                    OR json_extract(value,'$.resource.logicalPath') GLOB 'claude/files/*')",
                         params![id, kind, source_id, generation, json!(unavailable_snapshots).to_string(), coverage.incomplete_plan_history],
                     ).map_err(|e| e.to_string())?;
                 }

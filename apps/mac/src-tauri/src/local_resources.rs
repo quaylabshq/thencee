@@ -298,17 +298,16 @@ fn read_catalog(
                         native_forks.push((id.to_owned(), (scope, parent.to_owned())));
                     }
                 }
+                // The manifest is empty. Include the original path and
+                // stamp as well as the copy hash, since compression or
+                // tool-only appends can change what the reader can show.
+                if resource["oversizedLocalSession"].is_object() {
+                    let key = json!([id, entry["paths"], entry["oversizedSessionSource"]]);
+                    resource["localTranscriptRevision"] =
+                        json!(db::digest(key.to_string().as_bytes()));
+                }
                 if !fork.is_null() {
                     resource["fork"] = fork;
-                }
-                // The native manifest is empty for these rows. Give the
-                // desktop reader a refresh key scoped to this resource.
-                if resource["oversizedLocalSession"].is_object() {
-                    if let Some(hash) = entry["oversizedSessionSource"]["copyHash"].as_str() {
-                        let id = resource["resourceId"].as_str().ok_or("Missing session")?;
-                        resource["localTranscriptRevision"] =
-                            json!(db::digest(format!("{id}/{hash}").as_bytes()));
-                    }
                 }
             }
             if let Some(object) = resource.as_object_mut() {

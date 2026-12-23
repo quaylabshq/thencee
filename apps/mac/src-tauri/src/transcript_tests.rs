@@ -1111,6 +1111,19 @@ fn compact_local_copy_keeps_late_dialogue_and_omits_partial_and_private_records(
     );
     let complete = copy();
     assert!(complete.contains("still writing"));
+    // A streamed original can change even when its compact text does not.
+    file.write_all(&native::encode(&[
+        json!({"type":"response_item","payload":{
+            "type":"function_call_output","output":"tool output only"
+        }}),
+    ]))
+    .unwrap();
+    let tool_update = catalog();
+    assert_eq!(copy(), complete);
+    assert_ne!(
+        tool_update["resources"][0]["localTranscriptRevision"],
+        updated["resources"][0]["localTranscriptRevision"]
+    );
     f.db.execute(
         "UPDATE local_transcripts SET content=x'00' WHERE id=?",
         [id],
