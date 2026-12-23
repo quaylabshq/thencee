@@ -69,6 +69,15 @@ pub(crate) fn install_memory_keychain() {
     )))));
 }
 
+#[cfg(all(test, windows))]
+pub(crate) fn memory_credential(service: &str, name: &str) -> Option<keyring::Entry> {
+    let entry = keyring::Entry::new(service, name).ok()?;
+    entry
+        .get_credential()
+        .is::<MemoryCredential>()
+        .then_some(entry)
+}
+
 #[cfg(debug_assertions)]
 fn field<'a>(value: &'a Value, name: &str) -> crate::db::Result<&'a str> {
     value[name]

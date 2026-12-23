@@ -1,14 +1,14 @@
+pub(crate) use crate::test_home::SERIAL;
 use crate::{
     bundles, db, history::History, indexer, native, packages, projects::ProjectLifecycle, sync,
+    test_home::TestHome,
 };
 use serde_json::{json, Value};
 use std::{
     fs,
     io::Read,
     path::{Path, PathBuf},
-    sync::{Mutex, MutexGuard},
 };
-pub(crate) static SERIAL: Mutex<()> = Mutex::new(());
 #[path = "agent_session_sharing_tests.rs"]
 mod agent_session_sharing_tests;
 #[path = "attention_tests.rs"]
@@ -1565,11 +1565,10 @@ fn forwarded_webview_events_do_not_repeat_native_sign_in_delivery() {
 }
 
 pub(crate) struct Fixture {
-    _lock: MutexGuard<'static, ()>,
-    _home: tempfile::TempDir,
     pub(crate) root: PathBuf,
     pub(crate) db: rusqlite::Connection,
     pub(crate) project: Value,
+    _home: TestHome,
 }
 impl Fixture {
     pub(crate) fn new() -> Self {
@@ -1577,13 +1576,8 @@ impl Fixture {
     }
 
     fn with_home(home: tempfile::TempDir) -> Self {
-        let lock = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        std::env::set_var("ORKA_TEST_HOME", home.path());
-        std::env::set_var("CODEX_HOME", home.path().join(".codex"));
-        std::env::set_var("CLAUDE_CONFIG_DIR", home.path().join(".claude"));
-        let root = home.path().join("project");
-        fs::create_dir(&root).unwrap();
-        let root = root.canonicalize().unwrap();
+        let home = TestHome::new(home);
+        let root = home.create_project();
         let db = db::open().unwrap();
         db::set(&db, "user", &json!(uuid::Uuid::new_v4().to_string())).unwrap();
         let project = json!({"id":uuid::Uuid::new_v4().to_string(),"name":"test","path":root});
@@ -1596,11 +1590,10 @@ impl Fixture {
         )
         .unwrap();
         Self {
-            _lock: lock,
-            _home: home,
             root,
             db,
             project,
+            _home: home,
         }
     }
     fn mock_claude(&self) {
