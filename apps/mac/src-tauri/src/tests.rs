@@ -8,6 +8,7 @@ use std::{
     fs,
     io::Read,
     path::{Path, PathBuf},
+    sync::Mutex,
 };
 #[path = "agent_session_sharing_tests.rs"]
 mod agent_session_sharing_tests;
