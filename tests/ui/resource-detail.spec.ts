@@ -6,6 +6,7 @@ import { expectCollection, openLibrary } from "./support/library.js";
 type Options = {
   browserHandoffs?: "conflict" | "live";
   oversizedSessions?: boolean;
+  compactCopy?: boolean;
   oversizedReaderIssue?:
     "oversized_transcript_compressed" | "oversized_transcript_inherited";
   holdIncomingConversation?: boolean;
@@ -198,6 +199,7 @@ async function detailFixture(page: Page, options: Options = {}) {
     if ((options.forks ?? 0) > 1) addFork("fork-1");
     const calls: { name: string; args?: Record<string, unknown> }[] = [];
     let snapshots = 0;
+    let copyRevision = 0;
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
       value: {
@@ -277,10 +279,17 @@ async function detailFixture(page: Page, options: Options = {}) {
           if (name === "create_handoff")
             throw new Error("Test stopped after recording the request.");
           if (name === "local_resource_catalog" && options.oversizedSessions) {
+            if (options.compactCopy && args?.kind === "session" && args.refresh)
+              copyRevision++;
             return {
               resources:
                 args?.kind === "session" && args.projectId === "one"
-                  ? oversizedCatalog
+                  ? oversizedCatalog.map((resource) => ({
+                      ...resource,
+                      localTranscriptRevision: options.compactCopy
+                        ? String(copyRevision)
+                        : undefined,
+                    }))
                   : [],
               errors: [],
             };
@@ -579,6 +588,11 @@ async function detailFixture(page: Page, options: Options = {}) {
           ) {
             if (options.oversizedReaderIssue)
               throw options.oversizedReaderIssue;
+            if (options.compactCopy)
+              return {
+                readerId: `copy-${copyRevision}`,
+                sessionSnapshot: null,
+              };
             return {
               readerId: `oversized-transcript-${String(args?.id)}`,
               sessionSnapshot: null,
@@ -596,6 +610,10 @@ async function detailFixture(page: Page, options: Options = {}) {
                   : "shared-snapshot",
               },
             };
+          if (name === "read_transcript" && options.compactCopy) {
+            const text = `Compact local copy. Tool activity is omitted.\n\n## assistant\n\nReply from ${String(args?.readerId)}\n`;
+            return { offset: 0, nextOffset: text.length, text, eof: true };
+          }
           if (
             name === "read_transcript" &&
             String(args?.readerId).startsWith("oversized-transcript-")
@@ -2155,6 +2173,27 @@ test("an oversized session can switch between the original, shared, and incoming
     { id: "session-c", conflictId: "conflict-1" },
     { id: "session-c", conflictId: null, localOriginal: true },
   ]);
+});
+
+test("an open compact copy follows refresh without offering a handoff", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await detailFixture(page, {
+    browserHandoffs: "live",
+    oversizedSessions: true,
+    compactCopy: true,
+  });
+  await openSession(page, "Local release investigation");
+  const view = page.getByRole("region", { name: "Session details" });
+  const reader = view.getByRole("region", { name: "Transcript text" });
+  await expect(reader).toContainText("Reply from copy-1");
+  await page.clock.fastForward(15 * 60_000 + 1000);
+  await expect(reader).toContainText("Reply from copy-2");
+  await expect(reader).not.toContainText("Reply from copy-1");
+  await expect(
+    view.getByRole("button", { name: /Share handoff link|Download session/ }),
+  ).toHaveCount(0);
 });
 
 test("an oversized compressed transcript explains how to read the original", async ({

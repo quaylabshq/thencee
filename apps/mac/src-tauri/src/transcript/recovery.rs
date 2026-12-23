@@ -233,6 +233,29 @@ pub(crate) fn save(
     Ok(hash)
 }
 
+pub(crate) fn has_copy(
+    db: &Connection,
+    project: &Value,
+    tool: &str,
+    path: &Path,
+    stamp: &FileStamp,
+) -> Result<bool> {
+    let rows = db::rows(
+        db,
+        "SELECT r.value FROM local_resources r JOIN local_transcripts t ON r.id=t.id
+         WHERE r.project=? AND json_extract(r.value,'$.paths[0]')=?
+         AND json_extract(r.value,'$.oversizedSessionSource.copyHash')=t.hash",
+        &[&project["id"].as_str(), &path.to_str()],
+    )?;
+    Ok(rows.iter().any(|entry| {
+        entry["resource"]["source"] == tool
+            && entry["resource"]["sourceId"] == project["sourceId"]
+            && entry["path"] == project["path"]
+            && entry["folderIdentity"] == project["folderIdentity"]
+            && entry["oversizedSessionSource"]["stamp"] == serde_json::json!(stamp)
+    }))
+}
+
 fn load(db: &Connection, id: &str, hash: &str) -> Result<Option<Vec<u8>>> {
     db.query_row(
         "SELECT content FROM local_transcripts WHERE id=? AND hash=?",

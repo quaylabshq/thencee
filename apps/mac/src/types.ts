@@ -23,8 +23,9 @@ export type ProjectResource = WorkspaceResource & {
   repositorySourceId?: string;
   local?: true;
   localChanges?: boolean;
-  /** A native transcript that can be read here and exceeds the sharing limit. */
+  /** A local transcript with no complete native snapshot for sharing. */
   oversizedLocalSession?: { sizeBytes: number };
+  localTranscriptRevision?: string;
   sharedRevision?: number;
   global?: boolean;
   canMoveToGlobal?: boolean;

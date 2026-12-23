@@ -852,6 +852,18 @@ fn explicitly_selected_oversized_original_keeps_conflict_versions_pinned() {
     }
 }
 
+fn verify_recovered_plan_scan(f: &Fixture) {
+    let plans = crate::local_resources::catalog(&f.db, &f.project, "plan").unwrap();
+    assert_eq!(plans["errors"], json!([]));
+    let mut project = f.project.clone();
+    project["sharing"] = json!({"session":false,"plan":true,"memory":false,"skill":false});
+    indexer::scan(&f.db, &project).unwrap();
+    assert!(db::rows(&f.db, "SELECT json_quote(error) FROM errors", &[])
+        .unwrap()
+        .is_empty());
+    assert!(f.outbox().is_empty());
+}
+
 #[test]
 fn compact_local_copy_recovers_a_missing_boundary_and_retires_after_repair() {
     use crate::local_resources;
@@ -905,6 +917,12 @@ fn compact_local_copy_recovers_a_missing_boundary_and_retires_after_repair() {
     let refreshed = catalog();
     assert_eq!(refreshed["errors"], json!([]));
     assert_eq!(refreshed["resources"][0]["resourceId"], id);
+    assert!(row["localTranscriptRevision"].is_string());
+    assert_eq!(
+        refreshed["resources"][0]["localTranscriptRevision"],
+        row["localTranscriptRevision"]
+    );
+    verify_recovered_plan_scan(&f);
     assert_eq!(page(reader_id, Some(0), 4096, false), result);
 
     // A real parent with a mismatched byte boundary must not be spliced in.
@@ -977,6 +995,14 @@ fn compact_local_copy_of_a_compressed_segment_preserves_the_shared_history() {
     published["resourceId"] = json!(id);
     published["logicalPath"] = leaf["logicalPath"].clone();
     store_resource(&f, &published);
+    let queued = json!({"id":"pending","resource":published,"baseRevision":1});
+    indexer::queue(
+        &f.db,
+        f.project["id"].as_str().unwrap(),
+        "/v2/sync/push",
+        &queued,
+    )
+    .unwrap();
     let bytes = fs::read(&paths[2]).unwrap();
     let compressed = paths[2].with_extension("jsonl.zst");
     fs::write(&compressed, zstd::bulk::compress(&bytes, 1).unwrap()).unwrap();
@@ -995,7 +1021,7 @@ fn compact_local_copy_of_a_compressed_segment_preserves_the_shared_history() {
     );
     assert_eq!(row["sharedRevision"], published["revision"]);
     assert_eq!(row["files"], json!([]));
-    assert!(f.outbox().is_empty());
+    assert_eq!(f.outbox(), vec![queued]);
     assert_eq!(f.resources(), vec![published.clone()]);
     let local =
         tauri::async_runtime::block_on(open_transcript(id.into(), None, Some(true))).unwrap();
@@ -1027,6 +1053,9 @@ fn compact_local_copy_keeps_late_dialogue_and_omits_partial_and_private_records(
     let id = initial["resources"][0]["resourceId"].as_str().unwrap();
     let entry = local_resources::resource(&f.db, id).unwrap();
     let path = Path::new(entry["paths"][0].as_str().unwrap());
+    let plans = local_resources::catalog(&f.db, &f.project, "plan").unwrap();
+    assert_eq!(plans["resources"].as_array().unwrap().len(), 2);
+    fs::remove_file(f.root.join(".codex/plans/feature.md")).unwrap();
     let secret = format!("sk-{}", "x".repeat(36));
     let mut file = fs::OpenOptions::new().append(true).open(path).unwrap();
     file.write_all(
@@ -1047,6 +1076,10 @@ fn compact_local_copy_keeps_late_dialogue_and_omits_partial_and_private_records(
     let large = catalog();
     assert_eq!(large["errors"], json!([]));
     assert_eq!(large["resources"][0]["resourceId"], id);
+    verify_recovered_plan_scan(&f);
+    let kept = local_resources::cached_catalog(&f.db, &f.project, "plan").unwrap();
+    assert_eq!(kept["resources"].as_array().unwrap().len(), 1);
+    assert_eq!(kept["resources"][0]["title"], "Session plan");
     let copy = || {
         let bytes: Vec<u8> =
             f.db.query_row(
@@ -1070,7 +1103,12 @@ fn compact_local_copy_keeps_late_dialogue_and_omits_partial_and_private_records(
     );
     assert_eq!(crate::scan_cache::FileStamp::of(path), before);
     file.write_all(b"\n").unwrap();
-    assert_eq!(catalog()["errors"], json!([]));
+    let updated = catalog();
+    assert_eq!(updated["errors"], json!([]));
+    assert_ne!(
+        updated["resources"][0]["localTranscriptRevision"],
+        large["resources"][0]["localTranscriptRevision"]
+    );
     let complete = copy();
     assert!(complete.contains("still writing"));
     f.db.execute(

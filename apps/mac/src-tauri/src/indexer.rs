@@ -1887,11 +1887,13 @@ fn refresh_catalog(
             }
         }
         match scan {
-            Ok(()) => {
+            Ok(coverage) => {
                 if can_prune {
                     tx.execute(
-                        "DELETE FROM local_resources WHERE project=? AND json_extract(value,'$.resource.kind')=? AND coalesce(json_extract(value,'$.resource.sourceId'),'')=? AND coalesce(json_extract(value,'$.generation'),'')!=? AND coalesce(json_extract(value,'$.resource.source'),'') NOT IN (SELECT value FROM json_each(?))",
-                        params![id, kind, source_id, generation, json!(unavailable_snapshots).to_string()],
+                        "DELETE FROM local_resources WHERE project=? AND json_extract(value,'$.resource.kind')=? AND coalesce(json_extract(value,'$.resource.sourceId'),'')=? AND coalesce(json_extract(value,'$.generation'),'')!=? AND coalesce(json_extract(value,'$.resource.source'),'') NOT IN (SELECT value FROM json_each(?))
+                         AND (NOT ? OR (json_extract(value,'$.resource.logicalPath') NOT GLOB '*/sessions/*'
+                                   AND json_extract(value,'$.resource.logicalPath') NOT GLOB '*/native/*'))",
+                        params![id, kind, source_id, generation, json!(unavailable_snapshots).to_string(), coverage.incomplete_plan_history],
                     ).map_err(|e| e.to_string())?;
                 }
                 restore_catalog_metadata(&tx, id, previous)?;
@@ -2245,7 +2247,7 @@ pub(crate) fn scan_with_status(
         if let Err(error) = &result {
             failures.push(error.clone());
         }
-        crate::sync::record_result(db, &key, result)?;
+        crate::sync::record_result(db, &key, result.map(|_| ()))?;
         if project["captureOnly"] == true {
             let id = project["id"].as_str().ok_or("Missing project ID")?;
             let prefix = match source["sourceId"].as_str() {
@@ -2268,15 +2270,21 @@ pub(crate) fn scan_with_status(
     Ok(complete && failures.is_empty())
 }
 
+#[derive(Default)]
+struct ScanCoverage {
+    incomplete_plan_history: bool,
+}
+
 fn scan_source(
     db: &rusqlite::Connection,
     project: &Value,
     report_progress: bool,
     progress: DiscoveryProgress<'_>,
     claude_scan: Option<&ClaudeMemoryScan>,
-) -> Result<()> {
+) -> Result<ScanCoverage> {
+    let mut coverage = ScanCoverage::default();
     let Some(raw) = project["path"].as_str() else {
-        return Ok(());
+        return Ok(coverage);
     };
     let root = Path::new(raw);
     if !root.is_dir() {
@@ -3187,6 +3195,18 @@ fn scan_source(
                     continue;
                 }
                 let leaf_stamp = scan_cache::FileStamp::of(e.path());
+                // A plan-only refresh cannot extract plans from a compact
+                // transcript. Retain prior derived plans without repeating
+                // a diagnostic for a file already recovered by Sessions.
+                let recovered_plan_input = || -> Result<bool> {
+                    if include_snapshots || project["captureOnly"] == true {
+                        return Ok(false);
+                    }
+                    let Some(stamp) = &leaf_stamp else {
+                        return Ok(false);
+                    };
+                    crate::transcript::recovery::has_copy(db, project, tool, e.path(), stamp)
+                };
                 let session_cache_key = scan_cache::session_key(project, &root, tool, e.path());
                 if let Some(stamp) = &leaf_stamp {
                     if let Some(cached) = scan_cache::load_session(db, &session_cache_key)? {
@@ -3362,6 +3382,10 @@ fn scan_source(
                     }
                     Err(err) => {
                         if err == history::SESSION_SIZE_ERROR {
+                            if recovered_plan_input()? {
+                                coverage.incomplete_plan_history = true;
+                                continue;
+                            }
                             let oversized_stamp = leaf_stamp.as_ref().filter(|_| include_snapshots);
                             if let Some(stamp) = oversized_stamp {
                                 let result = collect_oversized_session(
@@ -3516,6 +3540,10 @@ fn scan_source(
                     (tool == "codex").then_some(&codex_index),
                 ) {
                     Ok(snapshot) => snapshot,
+                    Err(err) if err.can_copy_segment() && recovered_plan_input()? => {
+                        coverage.incomplete_plan_history = true;
+                        continue;
+                    }
                     Err(err) if include_snapshots && tool == "codex" && err.can_copy_segment() => {
                         let result = leaf_stamp
                             .as_ref()
@@ -3712,7 +3740,7 @@ fn scan_source(
         }
     }
     if project["catalogOnly"] == true {
-        return Ok(());
+        return Ok(coverage);
     }
     if project["governed"] == true {
         for queued in db::rows(db,"SELECT json_object('id',id,'value',json(value),'error',error) FROM outbox WHERE project=? AND json_extract(value,'$.resource.kind')='plan'",&[&project_id])? {
@@ -3879,7 +3907,7 @@ fn scan_source(
     if let Some(detail) = progress_state.borrow_mut().1.take() {
         crate::sync::progress(db, "Checking local files", Some(&detail), 0, None)?;
     }
-    Ok(())
+    Ok(coverage)
 }
 pub fn memory_index(db: &rusqlite::Connection, project: &Value) -> Result<()> {
     for source in crate::sources::views(project) {
