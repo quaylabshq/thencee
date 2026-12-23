@@ -72,6 +72,10 @@ test("refresh never redirects an open goal to another agent", async ({
   await page.getByRole("button", { name: "Refresh Inbox" }).click();
   await expect(panel.getByRole("combobox")).toHaveValue("");
   await expect(send).toBeDisabled();
+  await panel.getByRole("button", { name: "Back", exact: true }).click();
+  await panel.getByRole("button", { name: "Start work" }).click();
+  await expect(panel.getByRole("combobox")).toHaveValue("");
+  await expect(send).toBeDisabled();
   await expect(panel.getByRole("textbox")).toHaveValue("Review privately");
   await panel.getByRole("combobox").selectOption(inboxWorkers.workers[1].id);
   await expect(send).toBeEnabled();

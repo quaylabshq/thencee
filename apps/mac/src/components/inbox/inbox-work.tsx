@@ -232,7 +232,8 @@ function PrivateWork({
           <Button
             size="sm"
             onClick={() => {
-              setWorkerId(workers.length === 1 ? workers[0].id : "");
+              if (!draft)
+                setWorkerId(workers.length === 1 ? workers[0].id : "");
               setStarting(true);
             }}
             disabled={busy}
