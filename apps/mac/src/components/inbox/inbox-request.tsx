@@ -638,7 +638,7 @@ function RequestView({
             {brief.draft && waiting && (
               <Button onClick={() => open("Issue draft")}>
                 <Icon icon={FileTextIcon} />
-                Review draft
+                {brief.draft.split("\n")[0].slice(0, 160)}
               </Button>
             )}
             {(brief.hold || (agent && brief.limits)) && (

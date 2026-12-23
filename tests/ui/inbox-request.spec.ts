@@ -185,3 +185,26 @@ test("notes and confirmations survive a newer checkpoint without authorizing it"
   await expect(draft).toHaveValue("My draft");
   expect(await changes(page)).toEqual([]);
 });
+
+test("draft preview is distinct from a decision and requires review of the actual question", async ({
+  page,
+}) => {
+  await open(page, {
+    ...requestWork,
+    question: "Return only the proposal?",
+    brief: {
+      ...brief,
+      draft: "Proposed change",
+      prompt: {
+        kind: "decision",
+        title: "Check destination",
+        options: ["Review draft", "Keep private"],
+      },
+    },
+  });
+  await page.getByRole("button", { name: "Review draft", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Return only the proposal?");
+  await expect(dialog).toContainText("Proposed change");
+  expect(await changes(page)).toEqual([]);
+});

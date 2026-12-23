@@ -306,6 +306,20 @@ function MessageReader({
     inboxFailure(mutation.error, "unavailable");
   if (request && readable && details.isPending)
     return <InboxLoading title="Loading request" id="inbox-request" />;
+  if (request && readable && details.data === null) {
+    return (
+      <section className="inbox-reader-pane" aria-label="Request unavailable">
+        <div className="inbox-reader-actions">
+          <Button onClick={onBack}>Back to Inbox</Button>
+          <Button onClick={onRefresh}>Refresh Inbox</Button>
+        </div>
+        <EmptyState
+          title="Request unavailable"
+          description="Refresh to check your access to this message."
+        />
+      </section>
+    );
+  }
   if (request && readable && coordination && details.data) {
     return (
       <InboxRequest
@@ -807,7 +821,7 @@ export function Inbox({
         )}
         {showReader ? (
           <MessageReader
-            key={JSON.stringify([selectedId, threadId])}
+            key={JSON.stringify([selectedId, threadId, coordinated])}
             account={account}
             id={threadId ?? selectedId}
             request={
