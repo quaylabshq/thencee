@@ -67,8 +67,8 @@ const READING_PANE_MIN_WIDTH = 800;
 const THREAD_DETAILS_MIN_WIDTH = 640;
 
 const filterOptions: SegmentedOption<InboxFilter>[] = [
-  { value: "all", label: "All" },
   { value: "open", label: "Open" },
+  { value: "all", label: "All" },
   { value: "claimed", label: "Assigned" },
   { value: "done", label: "Done" },
 ];
@@ -537,7 +537,7 @@ export function Inbox({
   headerActions: HTMLDivElement | null;
 }) {
   const [workspace, width] = useElementWidth<HTMLDivElement>();
-  const [filter, setFilter] = useState<InboxFilter>("all");
+  const [filter, setFilter] = useState<InboxFilter>("open");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [composing, setComposing] = useState(false);
   const returnTo = useRef<string | null>(null);
@@ -565,6 +565,8 @@ export function Inbox({
   const pending = query.isFetching && !query.isFetchedAfterMount;
   const unavailable = inboxFailure(query.error, "unsupported");
   const accessLost = inboxAccessLost(query.error);
+  const showMessages =
+    messages.length > 0 && !pending && !unavailable && !accessLost;
   const compact = width > 0 && width < READING_PANE_MIN_WIDTH;
   const showReader = selectedId !== null && !accessLost;
   const focused = compact && showReader;
@@ -700,7 +702,7 @@ export function Inbox({
               </>
             )}
           </div>
-          {messages.length > 0 && !pending && !unavailable && !accessLost && (
+          {showMessages && (
             <div className="inbox-list-footer">
               {messages.length} {messages.length === 1 ? "message" : "messages"}
               {query.hasNextPage ? " loaded" : ""}
@@ -719,9 +721,18 @@ export function Inbox({
             onBack={() => setSelectedId(null)}
             onRefresh={refreshInbox}
           />
-        ) : !compact && messages.length > 0 && !accessLost ? (
+        ) : !compact && showMessages ? (
           <section className="inbox-reader-pane" aria-label="Reading pane">
-            <EmptyState title="Select a message" />
+            <EmptyState
+              size="compact"
+              illustration="updates"
+              title="Select a message"
+              description={
+                destinations?.threadsSupported
+                  ? "Read the full thread and reply here."
+                  : undefined
+              }
+            />
           </section>
         ) : null}
       </div>
@@ -732,7 +743,7 @@ export function Inbox({
           onClose={() => setComposing(false)}
           onSent={() => {
             setComposing(false);
-            setFilter("all");
+            if (filter !== "open") setFilter("all");
             notify({ title: "Message sent" });
           }}
         />

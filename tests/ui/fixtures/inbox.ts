@@ -49,7 +49,10 @@ export interface InboxFixture {
     imageData: Record<string, string>;
     assignableAgents?: InboxAssignableAgent[];
     readFailures: Partial<
-      Record<"list" | "read" | "replies", "unavailable" | "request_failed">
+      Record<
+        "list" | "read" | "replies",
+        "unavailable" | "request_failed" | "unsupported"
+      >
     >;
     replyReadGate?: { wait: Promise<void>; release: () => void };
   };
@@ -74,6 +77,13 @@ export async function inboxFixture(
     assignableAgents?: InboxAssignableAgent[];
   } = {},
 ) {
+  // The development toolbar overlaps the reply button at the bottom right.
+  await page.route("**/src/components/dev/annotation-tools.tsx*", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: "export default () => null;",
+    }),
+  );
   await page.addInitScript(
     ({ options, firstTeam, secondTeam, inboxChart, inboxChartPng }) => {
       const state: Snapshot = {

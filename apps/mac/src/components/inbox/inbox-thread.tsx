@@ -1,3 +1,4 @@
+import { ArrowUpIcon, RotateCwIcon } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -9,6 +10,7 @@ import {
 } from "react";
 import { createRequestId } from "../../lib/request-id.js";
 import { CollectionSkeleton } from "../library/collection-skeleton.js";
+import { ActivityIndicator } from "../ui/activity-indicator.js";
 import { Button } from "../ui/button.js";
 import { Icon } from "../ui/icon.js";
 import { LoadingRegion } from "../ui/loading-region.js";
@@ -194,6 +196,11 @@ export function InboxReplyComposer({
           ? inboxInvalidSubmission
           : "Couldn’t confirm your reply. Try sending it again."
     : undefined;
+  const sendLabel = busy
+    ? "Sending…"
+    : sendError
+      ? "Retry reply"
+      : "Send reply";
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -287,12 +294,20 @@ export function InboxReplyComposer({
             )}
             <Button
               ref={send}
+              className="ui-icon-button"
               size="sm"
               variant="primary"
               type="submit"
+              aria-label={sendLabel}
+              title={sendLabel}
+              aria-busy={busy}
               disabled={!body || locked}
             >
-              {busy ? "Sending…" : sendError ? "Retry reply" : "Send reply"}
+              {busy ? (
+                <ActivityIndicator />
+              ) : (
+                <Icon icon={sendError ? RotateCwIcon : ArrowUpIcon} />
+              )}
             </Button>
           </div>
         </form>

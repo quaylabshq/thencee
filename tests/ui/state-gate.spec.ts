@@ -723,6 +723,16 @@ const states: Record<string, State> = {
       return page.locator(".inbox-content .empty-state");
     },
   },
+  "inbox: no message selected": {
+    kind: "empty",
+    open: async (page) => {
+      await inboxFixture(page);
+      await page.getByRole("button", { name: "Inbox", exact: true }).click();
+      return page
+        .getByRole("region", { name: "Reading pane" })
+        .locator(".empty-state");
+    },
+  },
   "inbox: failed load": {
     kind: "error",
     errorHeading: /Couldn’t load Inbox/,

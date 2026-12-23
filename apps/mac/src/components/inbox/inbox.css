@@ -192,7 +192,7 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-reader-pane {
-  @apply flex min-h-0 min-w-0 flex-col overflow-hidden border-l border-edge;
+  @apply flex min-h-0 min-w-0 flex-col overflow-hidden border-l border-line;
 }
 
 .inbox-content[data-layout="focused"] .inbox-reader-pane {
@@ -200,7 +200,7 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-reader-pane > .empty-state {
-  @apply flex-1;
+  margin-block: auto;
 }
 
 .inbox-reader-scroll {
@@ -284,6 +284,12 @@ main[data-inbox] .workspace-header .sync-status-count {
 
 .inbox-avatar .inbox-source-mark {
   @apply h-5 w-5;
+}
+
+.inbox-avatar img[src$=".jpg"] {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .inbox-message-content {
