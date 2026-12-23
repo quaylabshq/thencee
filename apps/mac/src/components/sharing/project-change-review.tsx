@@ -19,6 +19,7 @@ export interface SuggestionDetail {
   manifest?: FileManifestEntry[];
   beforeManifest?: FileManifestEntry[];
   sourceUnavailable?: boolean;
+  sessionWithoutMessages?: boolean;
 }
 
 export function ProjectChangeReview({
@@ -41,7 +42,8 @@ export function ProjectChangeReview({
   const { draft } = detail;
   const resource = draft.resource;
   const refusedAsConsumer = error === consumerNotice;
-  const readOnly = consumer || refusedAsConsumer;
+  const readOnly =
+    consumer || refusedAsConsumer || detail.sessionWithoutMessages;
   const canSubmit = draft.status === "local" && !detail.sourceUnavailable;
   const showReviewNote = canSubmit && !detail.canPublish;
   const reviewNoteId = useId();
@@ -124,10 +126,17 @@ export function ProjectChangeReview({
           Scope: {resource.memory?.scope || "Project"} · Provider:{" "}
           {resource.memory?.provider ?? resource.source}
         </p>
-        <p>
-          Known source context: {resource.contextSources?.length ?? 0}{" "}
-          resources. Sharing keeps their audience restrictions.
-        </p>
+        {detail.sessionWithoutMessages ? (
+          <p role="status">
+            This snapshot has no conversation messages to share. It stays on
+            this Mac.
+          </p>
+        ) : (
+          <p>
+            Known source context: {resource.contextSources?.length ?? 0}{" "}
+            resources. Sharing keeps their audience restrictions.
+          </p>
+        )}
         {(resource.memory?.supersedes?.length ?? 0) > 0 && (
           <p>Supersedes: {resource.memory!.supersedes.join(", ")}</p>
         )}

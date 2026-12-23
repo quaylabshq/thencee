@@ -30,6 +30,7 @@ export type Scene = {
   refreshedMemoryDetail?: Record<string, unknown>;
   keepMemoryDeleted?: boolean;
   canPublish?: boolean;
+  sessionWithoutMessages?: boolean;
   longNames?: boolean;
   resources?: Record<string, unknown>[];
   proposedResource?: Record<string, unknown>;
@@ -108,6 +109,14 @@ export const draft = (
   updatedAt: day(1),
   ...extra,
 });
+
+export const sessionReview = (sessionWithoutMessages: boolean) => {
+  const saved = draft("setup", "Session setup", "local");
+  saved.resource.kind = "session";
+  if (!sessionWithoutMessages)
+    saved.resource.files[0].path = "transcript.json.gz";
+  return { drafts: [saved], sessionWithoutMessages };
+};
 
 export async function open(page: Page, scene: Scene = {}, viewport = wide) {
   await page.setViewportSize(viewport);
@@ -575,6 +584,20 @@ export async function open(page: Page, scene: Scene = {}, viewport = wide) {
                   const found = (scene.drafts ?? []).find(
                     (item) => item.id === args.input?.id,
                   );
+                  if (scene.sessionWithoutMessages !== undefined) {
+                    return {
+                      draft: found,
+                      sessionWithoutMessages: scene.sessionWithoutMessages,
+                      files: scene.sessionWithoutMessages
+                        ? { "content.md": '{"type":"mode","mode":"default"}\n' }
+                        : {
+                            "transcript.json.gz":
+                              "User\n\nReview the release checklist.\n",
+                          },
+                      baseRevision: 0,
+                      related: [],
+                    };
+                  }
                   return {
                     draft: found,
                     files: {

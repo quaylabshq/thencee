@@ -831,3 +831,231 @@ fn previously_rebuilt_request_is_reconciled_before_its_first_retry() {
     assert!(cancelled_outbox_replacement(&f, &queued["id"]));
     assert_ne!(f.outbox()[0]["id"], queued["id"]);
 }
+
+#[test]
+fn session_draft_reset_compares_native_snapshots_and_keeps_edits() {
+    let f = Fixture::new();
+    let (unchanged, _, _) = cached_session(&f, "claude");
+    let (mut changed, _, path) = cached_session(&f, "claude");
+    let project = f.project["id"].as_str().unwrap();
+    let mut records = native::complete_records(&fs::read(&path).unwrap()).unwrap();
+    crate::team_compact_session::prepare(&mut changed, &records, false, None).unwrap();
+    db::upsert(
+        &f.db,
+        "resources",
+        changed["resourceId"].as_str().unwrap(),
+        project,
+        &changed,
+    )
+    .unwrap();
+    records.push(json!({"type":"assistant","message":{"role":"assistant","content":format!("Saved edit {LEAKED}")}}));
+    let mut bytes = native::encode(&records);
+    bytes.extend_from_slice(b"{\"incomplete\":");
+    fs::write(&path, &bytes).unwrap();
+
+    crate::governance::reset(&f.db, project, &json!([])).unwrap();
+    let saved = db::rows(&f.db, "SELECT value FROM drafts", &[]).unwrap();
+    assert!(saved
+        .iter()
+        .all(|d| d["resource"]["resourceId"] != unchanged["resourceId"]));
+    assert_eq!(saved.len(), 1);
+    let snapshot = &saved[0]["resource"];
+    assert_eq!(snapshot["resourceId"], changed["resourceId"]);
+    assert_eq!(snapshot["files"][0]["path"], "session.jsonl");
+    assert!(!crate::team_compact_session::compact(snapshot));
+    assert_redacted(snapshot);
+    let text = native::transcript(&crate::history::resource_records(snapshot).unwrap());
+    assert!(text.contains("Saved edit"));
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[tokio::test]
+async fn session_draft_review_repairs_a_rejected_snapshot_and_retries_the_reviewed_bytes() {
+    use crate::{
+        governance::governance_command,
+        test_http::{read_request, respond},
+    };
+    use tokio::io::BufReader;
+
+    let mut f = Fixture::new();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let account = super::handoff_tests::signed_in(&mut f, &origin);
+    let caps = json!({"teamCompactSessions":1});
+    crate::agent_sessions::remember_service(&f.db, &origin, &caps).unwrap();
+    let (mut resource, binding) = leaked_session(&f, "claude");
+    resource["owner"] = account["accountId"].clone();
+    resource["files"][0]["path"] = json!("content.md");
+    let project = f.project["id"].as_str().unwrap();
+    let id = crate::governance::capture(&f.db, &f.project, &resource, &binding["paths"]).unwrap();
+    let old_id = uuid::Uuid::new_v4().to_string();
+    let saved = || {
+        db::rows(&f.db, "SELECT value FROM drafts WHERE id=?", &[&id])
+            .unwrap()
+            .remove(0)
+    };
+    let mut old = saved();
+    old["requestId"] = json!(old_id);
+    old["submission"] = json!({"id":old_id,"baseRevision":7,"resource":resource});
+    db::upsert(&f.db, "drafts", &id, project, &old).unwrap();
+    let input = json!({"projectId":project,"id":id});
+    let preview = governance_command("draft".into(), input.clone())
+        .await
+        .unwrap();
+    let reviewed = &preview["draft"]["resource"];
+    assert!(crate::team_compact_session::compact(reviewed));
+    let transcript = &preview["files"][orka_sync::compact_session::PATH];
+    assert!(transcript.as_str().unwrap().contains("Use [REDACTED]"));
+    assert_eq!(preview["manifest"][0]["binary"], false);
+    assert!(!preview["files"].to_string().contains(LEAKED));
+    assert_eq!(saved(), old);
+    let mut submit = input.clone();
+    submit["reviewedRevision"] = preview["baseRevision"].clone();
+    submit["reviewedFiles"] = resource["files"].clone();
+    assert!(governance_command("submit-draft".into(), submit.clone())
+        .await
+        .unwrap_err()
+        .contains("changed"));
+    assert_eq!(saved(), old);
+    submit["reviewedFiles"] = reviewed["files"].clone();
+    fs::write(binding["paths"][0].as_str().unwrap(), "later turns").unwrap();
+
+    let expected = reviewed["files"][0].clone();
+    let server = tokio::spawn(async move {
+        let mut first = None;
+        for status in [503, 200] {
+            let mut io = BufReader::new(listener.accept().await.unwrap().0);
+            let (route, _) = read_request(&mut io).await;
+            assert_eq!(route, "GET /v2/projects/capabilities");
+            respond(io, 200, &caps).await;
+            let mut io = BufReader::new(listener.accept().await.unwrap().0);
+            let (route, stage) = read_request(&mut io).await;
+            assert_eq!(route, "POST /v2/cloud/team-session-blobs");
+            assert!(stage.get("toolDetailsConsent").is_none());
+            respond(
+                io,
+                200,
+                &json!({"sessionFormat":orka_sync::compact_session::FORMAT,"file":expected}),
+            )
+            .await;
+            let mut io = BufReader::new(listener.accept().await.unwrap().0);
+            let (route, body) = read_request(&mut io).await;
+            assert_eq!(route, "POST /v2/governance/action");
+            assert_eq!(body["action"], "submit");
+            let change = &body["input"]["change"];
+            assert_eq!(change["id"], stage["requestId"]);
+            assert_ne!(change["id"], old_id);
+            assert_eq!(change["baseRevision"], 7);
+            assert_eq!(change["resource"]["files"][0], expected);
+            assert!(crate::team_compact_session::compact(&change["resource"]));
+            assert_eq!(first.get_or_insert_with(|| change.clone()), change);
+            respond(io, status, &json!({"id":change["id"],"status":"pending"})).await;
+        }
+        let mut io = BufReader::new(listener.accept().await.unwrap().0);
+        let (route, body) = read_request(&mut io).await;
+        assert_eq!(route, "POST /v2/governance/action");
+        assert_eq!(body["action"], "request");
+        let change = first.unwrap();
+        assert_eq!(body["input"]["id"], change["id"]);
+        respond(
+            io,
+            200,
+            &json!({
+                "request":{"id":change["id"]},
+                "content":{"resource":change["resource"]},
+            }),
+        )
+        .await;
+    });
+    assert!(governance_command("submit-draft".into(), submit.clone())
+        .await
+        .unwrap_err()
+        .starts_with("503:"));
+    assert_eq!(saved()["status"], "local");
+    let retry = governance_command("draft".into(), input).await.unwrap();
+    assert_eq!(retry["files"], preview["files"]);
+    let receipt = governance_command("submit-draft".into(), submit)
+        .await
+        .unwrap();
+    assert_eq!(receipt["status"], "pending");
+    assert_eq!(saved()["status"], "proposed");
+    assert_eq!(saved()["resource"]["files"], resource["files"]);
+    let request = governance_command(
+        "request".into(),
+        json!({"projectId":project,"id":receipt["id"]}),
+    )
+    .await
+    .unwrap();
+    server.await.unwrap();
+    assert_eq!(request["files"], preview["files"]);
+    assert_eq!(request["manifest"], preview["manifest"]);
+}
+
+#[tokio::test]
+async fn session_draft_requires_another_preview_when_the_service_switches_to_compact_transcripts() {
+    use crate::governance::governance_command;
+    let mut f = Fixture::new();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    super::handoff_tests::signed_in(&mut f, &origin);
+    let (resource, binding, _) = cached_session(&f, "claude");
+    let id = crate::governance::capture(&f.db, &f.project, &resource, &binding["paths"]).unwrap();
+    let input = json!({"projectId":f.project["id"],"id":id});
+    let before = governance_command("draft".into(), input.clone())
+        .await
+        .unwrap();
+    assert_eq!(before["draft"]["resource"]["files"], resource["files"]);
+    let server = tokio::spawn(crate::test_http::serve(
+        listener,
+        vec![(
+            "GET /v2/projects/capabilities",
+            Value::Null,
+            200,
+            json!({"teamCompactSessions":1}),
+        )],
+    ));
+    let mut submit = input.clone();
+    submit["reviewedRevision"] = before["baseRevision"].clone();
+    submit["reviewedFiles"] = resource["files"].clone();
+    let error = governance_command("submit-draft".into(), submit)
+        .await
+        .unwrap_err();
+    server.await.unwrap();
+    assert!(error.contains("review the session again"));
+    let after = governance_command("draft".into(), input).await.unwrap();
+    assert!(crate::team_compact_session::compact(
+        &after["draft"]["resource"]
+    ));
+    assert!(after["draft"]["submission"].is_null());
+}
+
+#[tokio::test]
+async fn session_draft_with_only_setup_records_is_readable_but_cannot_be_sent() {
+    let mut f = Fixture::new();
+    let origin = "https://example.invalid";
+    super::handoff_tests::signed_in(&mut f, origin);
+    crate::agent_sessions::remember_service(&f.db, origin, &json!({"teamCompactSessions":1}))
+        .unwrap();
+    let (mut resource, _, path) = cached_session(&f, "claude");
+    fs::write(&path, b"{\"type\":\"mode\",\"mode\":\"default\"}\n").unwrap();
+    resource["files"] = json!([packages::file(&path, "content.md").unwrap()]);
+    let id = crate::governance::capture(&f.db, &f.project, &resource, &json!([path])).unwrap();
+    let mut input = json!({"projectId":f.project["id"],"id":id});
+    let detail = crate::governance::governance_command("draft".into(), input.clone())
+        .await
+        .unwrap();
+    assert_eq!(detail["sessionWithoutMessages"], true);
+    assert!(detail["files"]["content.md"]
+        .as_str()
+        .unwrap()
+        .contains("default"));
+    input["reviewedRevision"] = detail["baseRevision"].clone();
+    input["reviewedFiles"] = detail["draft"]["resource"]["files"].clone();
+    let error = crate::governance::governance_command("submit-draft".into(), input)
+        .await
+        .unwrap_err();
+    assert_eq!(error, crate::private_cloud::NO_CONVERSATION);
+    let saved = &db::rows(&f.db, "SELECT value FROM drafts WHERE id=?", &[&id]).unwrap()[0];
+    assert!(saved["submission"].is_null());
+    assert_eq!(saved["resource"]["files"], resource["files"]);
+}

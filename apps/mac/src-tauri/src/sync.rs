@@ -1046,7 +1046,7 @@ pub(crate) fn replace_unavailable_session_copy(
 
 const OUTBOX_REDACTION_KEY: &str = "sessionOutboxRedactionPrepared";
 
-fn redact_session_snapshot(snapshot: &mut Value) -> Result<()> {
+pub(crate) fn redact_session_snapshot(snapshot: &mut Value) -> Result<()> {
     if snapshot["kind"] != "session" || crate::team_compact_session::compact(snapshot) {
         return Ok(());
     }

@@ -4,6 +4,7 @@ import {
   compact,
   day,
   draft,
+  sessionReview,
   mixed,
   open,
   req,
@@ -1640,4 +1641,52 @@ test("History stays selected after a trip through Settings", async ({
   await expect(
     reviews(page).getByRole("button", { name: "History" }),
   ).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a session with no conversation messages stays private", async ({
+  page,
+}) => {
+  await start(page, sessionReview(true));
+  await toReviews(page);
+  const trigger = page.getByRole("button", {
+    name: "Session setup",
+    exact: true,
+  });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "Review changes" });
+  await expect(dialog).toBeVisible();
+  await shot(
+    page,
+    "session-without-messages",
+    "A session with setup records only.",
+  );
+  await expect(
+    dialog.getByRole("status").filter({ hasText: "no conversation messages" }),
+  ).toContainText("It stays on this Mac.");
+  await expect(
+    dialog.getByRole("button", { name: "Request review" }),
+  ).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(trigger).toBeFocused();
+});
+
+test("a session with a conversation can be sent for review", async ({
+  page,
+}) => {
+  await start(page, sessionReview(false), compact);
+  await toReviews(page);
+  await page
+    .getByRole("button", { name: "Session setup", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Review changes" });
+  await expect(dialog.getByLabel("File changes")).toContainText(
+    "Review the release checklist.",
+  );
+  await shot(
+    page,
+    "session-with-messages",
+    "A saved conversation ready for review.",
+  );
+  await dialog.getByRole("button", { name: "Request review" }).click();
+  await expect(dialog).toHaveCount(0);
 });
