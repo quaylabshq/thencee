@@ -187,11 +187,7 @@ function PrivateWork({
   const canStart = terminal && available;
   if (!work && (!canStart || !state.workers.length)) return null;
   const worker = workers.find(
-    (item) =>
-      item.id ===
-      (terminal
-        ? workerId || (workers.length === 1 ? workers[0].id : "")
-        : work.workerId),
+    (item) => item.id === (terminal ? workerId : work.workerId),
   );
   const waiting = work?.status === "waiting";
   const scheduled = worker?.mode === "scheduled";
@@ -233,7 +229,14 @@ function PrivateWork({
           </span>
         )}
         {canStart && !starting && workers.length > 0 && (
-          <Button size="sm" onClick={() => setStarting(true)} disabled={busy}>
+          <Button
+            size="sm"
+            onClick={() => {
+              setWorkerId(workers.length === 1 ? workers[0].id : "");
+              setStarting(true);
+            }}
+            disabled={busy}
+          >
             Start work
           </Button>
         )}

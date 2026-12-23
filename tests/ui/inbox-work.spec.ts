@@ -55,6 +55,28 @@ test("setup opens Cloud connections and selects the only verified agent on retur
   await expect(panel.getByRole("textbox")).toBeFocused();
 });
 
+test("refresh never redirects an open goal to another agent", async ({
+  page,
+}) => {
+  const panel = await openRequest(page, {
+    ...inboxWorkers,
+    workers: [inboxWorkers.workers[0]],
+  });
+  await panel.getByRole("button", { name: "Start work" }).click();
+  await panel.getByRole("textbox").fill("Review privately");
+  const send = panel.getByRole("button", { name: "Send to agent" });
+  await expect(send).toBeEnabled();
+  await page.evaluate((worker) => {
+    (window as unknown as InboxFixture).inboxState.workers!.workers = [worker];
+  }, inboxWorkers.workers[1]);
+  await page.getByRole("button", { name: "Refresh Inbox" }).click();
+  await expect(panel.getByRole("combobox")).toHaveValue("");
+  await expect(send).toBeDisabled();
+  await expect(panel.getByRole("textbox")).toHaveValue("Review privately");
+  await panel.getByRole("combobox").selectOption(inboxWorkers.workers[1].id);
+  await expect(send).toBeEnabled();
+});
+
 test("target one verified worker and preserve the request ID on retry", async ({
   page,
 }) => {
