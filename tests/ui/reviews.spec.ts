@@ -1663,6 +1663,8 @@ test("a session with no conversation messages stays private", async ({
   await expect(
     dialog.getByRole("status").filter({ hasText: "no conversation messages" }),
   ).toContainText("It stays on this Mac.");
+  await expect(dialog.getByLabel("File changes")).toHaveCount(0);
+  await expect(dialog).not.toContainText("default");
   await expect(
     dialog.getByRole("button", { name: "Request review" }),
   ).toHaveCount(0);
@@ -1682,6 +1684,7 @@ test("an incomplete session can be dismissed without sharing it", async ({
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: "Review changes" });
   await expect(dialog.getByText(/missing earlier messages/)).toBeVisible();
+  await expect(dialog.getByLabel("File changes")).toHaveCount(0);
   await expect(
     dialog.getByRole("button", { name: "Request review" }),
   ).toHaveCount(0);

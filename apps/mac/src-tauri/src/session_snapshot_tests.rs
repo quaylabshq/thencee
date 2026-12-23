@@ -990,6 +990,15 @@ async fn session_draft_recovers_saved_compressed_history_without_reading_new_tur
 
 #[tokio::test]
 async fn session_draft_review_repairs_a_rejected_snapshot_and_retries_the_reviewed_bytes() {
+    retry_session_review("pending").await;
+}
+
+#[tokio::test]
+async fn session_draft_retry_recognizes_a_decision_after_a_lost_response() {
+    retry_session_review("rejected").await;
+}
+
+async fn retry_session_review(decision: &'static str) {
     use crate::{
         governance::governance_command,
         test_http::{read_request, respond},
@@ -1068,7 +1077,17 @@ async fn session_draft_review_repairs_a_rejected_snapshot_and_retries_the_review
             assert_eq!(change["resource"]["files"][0], expected);
             assert!(crate::team_compact_session::compact(&change["resource"]));
             assert_eq!(first.get_or_insert_with(|| change.clone()), change);
-            respond(io, status, &json!({"id":change["id"],"status":"pending"})).await;
+            respond(
+                io,
+                status,
+                &json!({"id":change["id"],"status":decision,
+                "projectId":change["projectId"],"resourceId":change["resource"]["resourceId"],
+                "author":account["accountId"]}),
+            )
+            .await;
+        }
+        if decision != "pending" {
+            return;
         }
         let mut io = BufReader::new(listener.accept().await.unwrap().0);
         let (route, body) = read_request(&mut io).await;
@@ -1093,9 +1112,15 @@ async fn session_draft_review_repairs_a_rejected_snapshot_and_retries_the_review
     assert_eq!(saved()["status"], "local");
     let retry = governance_command("draft".into(), input).await.unwrap();
     assert_eq!(retry["files"], preview["files"]);
-    let receipt = governance_command("submit-draft".into(), submit)
-        .await
-        .unwrap();
+    let result = governance_command("submit-draft".into(), submit).await;
+    if decision != "pending" {
+        server.await.unwrap();
+        assert!(result.unwrap_err().contains("closed"));
+        assert_eq!(saved()["status"], decision);
+        assert_eq!(saved()["request"]["status"], decision);
+        return;
+    }
+    let receipt = result.unwrap();
     assert_eq!(receipt["status"], "pending");
     assert_eq!(saved()["status"], "proposed");
     assert_eq!(saved()["resource"]["files"], resource["files"]);
@@ -1242,6 +1267,8 @@ async fn session_draft_missing_parent_history_stays_private() {
         .await
         .unwrap();
     assert_eq!(detail["sessionReviewIssue"], "incomplete");
+    assert_eq!(detail["files"], json!({}));
+    assert_eq!(detail["before"], json!({}));
     assert_eq!(
         crate::governance::governance_command("submit-draft".into(), input)
             .await
@@ -1251,14 +1278,18 @@ async fn session_draft_missing_parent_history_stays_private() {
 }
 
 #[tokio::test]
-async fn session_draft_with_only_setup_records_is_readable_but_cannot_be_sent() {
+async fn session_draft_with_only_setup_records_stays_private() {
     let mut f = Fixture::new();
     let origin = "https://example.invalid";
     super::handoff_tests::signed_in(&mut f, origin);
     crate::agent_sessions::remember_service(&f.db, origin, &json!({"teamCompactSessions":1}))
         .unwrap();
     let (mut resource, _, path) = cached_session(&f, "claude");
-    fs::write(&path, b"{\"type\":\"mode\",\"mode\":\"default\"}\n").unwrap();
+    fs::write(
+        &path,
+        native::encode(&[json!({"type":"mode","mode":"default","token":LEAKED})]),
+    )
+    .unwrap();
     resource["files"] = json!([packages::file(&path, "content.md").unwrap()]);
     let id = crate::governance::capture(&f.db, &f.project, &resource, &json!([path])).unwrap();
     let mut input = json!({"projectId":f.project["id"],"id":id});
@@ -1266,10 +1297,8 @@ async fn session_draft_with_only_setup_records_is_readable_but_cannot_be_sent() 
         .await
         .unwrap();
     assert_eq!(detail["sessionReviewIssue"], "empty");
-    assert!(detail["files"]["content.md"]
-        .as_str()
-        .unwrap()
-        .contains("default"));
+    assert!(!detail.to_string().contains(LEAKED));
+    assert_eq!(detail["files"], json!({}));
     input["reviewedRevision"] = detail["baseRevision"].clone();
     input["reviewedFiles"] = detail["draft"]["resource"]["files"].clone();
     let error = crate::governance::governance_command("submit-draft".into(), input)
@@ -1299,6 +1328,7 @@ async fn session_draft_with_only_setup_records_is_readable_but_cannot_be_sent() 
         .await
         .unwrap();
     assert_eq!(detail["sessionReviewIssue"], "empty");
+    assert!(!detail.to_string().contains(LEAKED));
     let error = crate::governance::governance_command("submit-draft".into(), input)
         .await
         .unwrap_err();

@@ -1346,6 +1346,32 @@ fn session_for_review(db: &Connection, project: &Value, draft: &Value) -> Result
     Ok(resource)
 }
 
+// Both submit and reconciliation can return an existing, already decided review.
+fn record_session_review(
+    db: &Connection,
+    owner: &str,
+    change: &Value,
+    request: &Value,
+) -> Result<Value> {
+    let project = change["projectId"].as_str().ok_or("Missing project")?;
+    if request["id"] != change["id"]
+        || request["projectId"] != project
+        || request["resourceId"] != change["resource"]["resourceId"]
+        || request["author"] != owner
+        || !matches!(
+            request["status"].as_str(),
+            Some("pending" | "approved" | "rejected" | "stale")
+        )
+    {
+        return Err("The review receipt does not match this session.".into());
+    }
+    reconcile_requests(db, project, &json!([request]))?;
+    if request["status"] == "pending" {
+        return Ok(request.clone());
+    }
+    Err("This review has closed. Reopen Reviews to see the decision.".into())
+}
+
 // A previous submit may have succeeded even when this Mac saw a connection
 // error. Only retire the request after the service rules out a late acceptance.
 async fn reconcile_session_review(
@@ -1384,19 +1410,7 @@ async fn reconcile_session_review(
             )
         }
         Some("approval_required" | "review_closed") => {
-            let request = &result["request"];
-            if request["id"] != change["id"]
-                || request["projectId"] != project
-                || request["resourceId"] != change["resource"]["resourceId"]
-                || request["author"] != owner
-            {
-                return Err("The review receipt does not match this session.".into());
-            }
-            reconcile_requests(&db, project, &json!([request]))?;
-            if request["status"] == "pending" {
-                return Ok(request.clone());
-            }
-            Err("This review has closed. Reopen Reviews to see the decision.".into())
+            record_session_review(&db, owner, change, &result["request"])
         }
         _ => Err("Could not confirm the previous session review.".into()),
     }
@@ -1489,10 +1503,7 @@ async fn submit_session_draft(
         Some(&json!({"action":"submit","input":{"projectId":project_id,"change":request}})),
     )
     .await?;
-    draft["status"] = json!("proposed");
-    draft["request"] = accepted.clone();
-    db::upsert(&db, "drafts", id, project_id, &draft)?;
-    Ok(accepted)
+    record_session_review(&db, owner, request, &accepted)
 }
 
 pub async fn governance_command(action: String, input: Value) -> Result<Value> {
@@ -1629,11 +1640,19 @@ pub async fn governance_command(action: String, input: Value) -> Result<Value> {
                     }
                 }
                 let related=if session { Vec::new() } else { related_knowledge(&db,project_id,&draft)? };
-                let (files,manifest)=local_preview(&draft["resource"]["files"], &draft["resource"])?;
+                // Never fall back to the unredacted setup or partial history.
+                let (files, manifest) = if session_review_issue.is_some() {
+                    if let Some(title) = draft["resource"]["title"].as_str() {
+                        draft["resource"]["title"] = json!(crate::session_redaction::SessionRedactor::text(title));
+                    }
+                    (json!({}), json!([]))
+                } else {
+                    local_preview(&draft["resource"]["files"], &draft["resource"])?
+                };
                 let can_publish = matches!(draft["resource"]["kind"].as_str(), Some("memory" | "skill")) && crate::context_sharing::publication_mode(&db,project_id,&draft["resource"])? == "publish";
                 let prepared=crate::context_sharing::publication_resource(&db,project_id,&draft["resource"])?;
                 let current=db::rows(&db,"SELECT value FROM resources WHERE id=? AND project=?", &[&prepared["resourceId"].as_str(),&project_id])?.into_iter().next().unwrap_or(Value::Null);
-                let (before,before_manifest)=if current["files"].is_array(){local_preview(&current["files"],&current)?}else{(json!({}),json!([]))};
+                let (before,before_manifest)=if session_review_issue.is_none() && current["files"].is_array(){local_preview(&current["files"],&current)?}else{(json!({}),json!([]))};
                 return Ok(json!({"draft":draft,"files":files,"manifest":manifest,"beforeManifest":before_manifest,"sessionReviewIssue":session_review_issue,"sourceUnavailable":source_unavailable,"related":related,"canPublish":can_publish,"baseRevision":current["revision"].as_u64().unwrap_or(0),"before":before}));
             }
             if draft["status"] == "held" {return Ok(json!({"status":"held"}));}

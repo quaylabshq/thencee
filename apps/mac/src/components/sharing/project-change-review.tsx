@@ -161,14 +161,16 @@ export function ProjectChangeReview({
             changes remain private on this Mac.
           </p>
         )}
-        <FileReview
-          files={resource.deleted ? {} : detail.files}
-          before={detail.before}
-          beforeManifest={detail.beforeManifest}
-          afterManifest={
-            resource.deleted ? [] : (detail.manifest ?? draft.resource.files)
-          }
-        />
+        {!detail.sessionReviewIssue && (
+          <FileReview
+            files={resource.deleted ? {} : detail.files}
+            before={detail.before}
+            beforeManifest={detail.beforeManifest}
+            afterManifest={
+              resource.deleted ? [] : (detail.manifest ?? draft.resource.files)
+            }
+          />
+        )}
         {detail.related?.length > 0 && (
           <section>
             <h3>Related shared knowledge</h3>
