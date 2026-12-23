@@ -18,6 +18,7 @@ use std::sync::{
 use tokio::sync::Semaphore;
 
 mod original;
+pub(crate) mod recovery;
 use original::OriginalTranscript;
 
 const PAGE_LIMIT: usize = 32 * 1024;
@@ -121,8 +122,11 @@ impl Reader {
             return Err(SNAPSHOT_INVALIDATED.into());
         }
         if self.resource["oversizedLocalSession"].is_object()
-            && (candidate["paths"] != self.resource["paths"]
+            && (candidate["access"]["mode"] == "hidden"
+                || candidate["owner"] != self.resource["owner"]
+                || candidate["paths"] != self.resource["paths"]
                 || candidate["nativeId"] != self.resource["nativeId"]
+                || candidate["localTranscriptHash"] != self.resource["localTranscriptHash"]
                 || candidate["sourceId"] != self.resource["sourceId"])
         {
             return Err(SNAPSHOT_INVALIDATED.into());
@@ -326,14 +330,21 @@ pub async fn open_transcript(
             local_original.unwrap_or_default(),
             |db, candidate| {
                 if candidate["oversizedLocalSession"].is_object() {
-                    let source = crate::local_resources::open_oversized_transcript(db, &candidate)?;
-                    return Ok((
-                        candidate,
-                        Ok(TranscriptData {
-                            original: Some(OriginalTranscript::new(source)?),
-                            ..TranscriptData::default()
-                        }),
-                    ));
+                    use crate::local_resources::{local_transcript, LocalTranscript};
+                    let mut data = TranscriptData::default();
+                    match local_transcript(db, &candidate)? {
+                        LocalTranscript::Original(source) => {
+                            data.original = Some(OriginalTranscript::new(source)?)
+                        }
+                        LocalTranscript::CopyOnly(reason) => {
+                            if !candidate["localTranscriptHash"].is_string() {
+                                return Err(reason.into());
+                            }
+                            data.tape =
+                                Some(Tape::from_bytes(&recovery::read(db, &candidate)?, false)?);
+                        }
+                    }
+                    return Ok((candidate, Ok(data)));
                 }
                 if let Some(data) = TranscriptData::capture(db, &candidate) {
                     return Ok((candidate, Ok(data)));
@@ -592,6 +603,18 @@ struct Tape {
 }
 
 impl Tape {
+    fn from_bytes(bytes: &[u8], partial: bool) -> Result<Self> {
+        let mut file = tempfile::tempfile().map_err(|error| error.to_string())?;
+        file.write_all(bytes).map_err(|error| error.to_string())?;
+        let total = bytes.len() as u64;
+        Ok(Self {
+            file,
+            total,
+            partial,
+            ranges: vec![(0, 0..total)],
+        })
+    }
+
     fn page(&mut self, offset: Option<u64>, budget: usize, before: bool) -> Result<TranscriptPage> {
         let (range, backwards) = page_bounds(self.total, offset, budget, before)?;
         let (start, end) = (range.start, range.end);
@@ -896,15 +919,7 @@ fn prepare(reader: &Reader, first: bool) -> Result<Tape> {
                 &reader.resource,
                 || reader.check_cancelled(),
             )?;
-            let mut file = tempfile::tempfile().map_err(|error| error.to_string())?;
-            file.write_all(&prefix).map_err(|error| error.to_string())?;
-            let total = prefix.len() as u64;
-            return Ok(Tape {
-                file,
-                total,
-                partial: prefix.len() > PAGE_LIMIT,
-                ranges: vec![(0, 0..total)],
-            });
+            return Tape::from_bytes(&prefix, prefix.len() > PAGE_LIMIT);
         }
     }
     let prefix = (first && reader.resource["source"] != "pi").then_some(PAGE_LIMIT + 4);

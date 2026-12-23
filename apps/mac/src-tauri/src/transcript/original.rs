@@ -35,6 +35,12 @@ enum Provider {
     Pi,
 }
 
+#[derive(Default)]
+pub(super) struct RecordSequence {
+    saw_header: bool,
+    next_ordinal: Option<u64>,
+}
+
 pub(super) struct OriginalTranscript {
     path: PathBuf,
     stamp: FileStamp,
@@ -42,8 +48,7 @@ pub(super) struct OriginalTranscript {
     native_id: String,
     provider: Provider,
     pi_branch: Option<std::vec::IntoIter<Option<(u64, u32)>>>,
-    saw_header: bool,
-    next_ordinal: Option<u64>,
+    sequence: RecordSequence,
     source_offset: u64,
     line: Vec<u8>,
     previous_message: Option<(u64, Message)>,
@@ -69,8 +74,7 @@ impl OriginalTranscript {
             native_id: source.native_id,
             provider,
             pi_branch: None,
-            saw_header: false,
-            next_ordinal: None,
+            sequence: RecordSequence::default(),
             source_offset: 0,
             line: Vec::new(),
             previous_message: None,
@@ -133,18 +137,7 @@ impl OriginalTranscript {
     }
 
     fn validate(&self) -> Result<()> {
-        let observed = self
-            .input
-            .get_ref()
-            .metadata()
-            .ok()
-            .and_then(|metadata| FileStamp::from_metadata(&metadata));
-        if observed.as_ref() != Some(&self.stamp)
-            || FileStamp::of(&self.path).as_ref() != Some(&self.stamp)
-        {
-            return Err(SNAPSHOT_INVALIDATED.into());
-        }
-        Ok(())
+        validate_stamp(self.input.get_ref(), &self.path, &self.stamp)
     }
 
     pub(super) fn page(
@@ -234,7 +227,7 @@ impl OriginalTranscript {
         }
         let source_offset = self.source_offset;
         let Some(omitted) = self.next_line(check_cancelled)? else {
-            if !self.saw_header {
+            if !self.sequence.saw_header {
                 return Err("The original transcript has no readable session metadata.".into());
             }
             self.flush_turn();
@@ -242,11 +235,8 @@ impl OriginalTranscript {
             return Ok(());
         };
         if omitted {
-            if !self.saw_header && self.provider == Provider::Codex {
-                return Err(
-                    "The original transcript’s session metadata is too large to read.".into(),
-                );
-            }
+            self.sequence
+                .skip_large_record(self.provider == Provider::Codex)?;
             // Keep the omission in order with earlier candidates in this turn.
             self.reserve_location()?;
             let location = Location {
@@ -257,16 +247,18 @@ impl OriginalTranscript {
             if let Some(next) = self.turn.record_location(location, None, 0) {
                 Self::append(&mut self.messages, &mut self.total, next);
             }
-            if let Some(ordinal) = self.next_ordinal {
-                self.advance_ordinal(ordinal)?;
-            }
             return Ok(());
         }
         if self.line == b"\n" {
             return Ok(());
         }
         let record = parse(&self.line)?;
-        self.validate_record(&record)?;
+        self.sequence.validate(
+            &record,
+            &self.native_id,
+            self.provider == Provider::Codex,
+            false,
+        )?;
         if self.provider == Provider::Codex && session_translation::starts_turn(&record) {
             self.flush_turn();
         }
@@ -309,6 +301,14 @@ impl OriginalTranscript {
             None => self.eof = true,
         }
         Ok(())
+    }
+
+    pub(super) fn visit_branch(&mut self, mut visit: impl FnMut(Value)) -> Result<()> {
+        self.validate()?;
+        for (offset, length) in self.index_pi_branch(&|| Ok(()))?.into_iter().flatten() {
+            visit(self.read_record_at(offset, length)?);
+        }
+        self.validate()
     }
 
     fn index_pi_branch(
@@ -393,21 +393,71 @@ impl OriginalTranscript {
         }
     }
 
-    fn validate_record(&mut self, record: &Value) -> Result<()> {
-        if self.provider == Provider::Codex {
+    fn reserve_location(&self) -> Result<()> {
+        if self.messages.len() + self.turn.messages.len() >= MAX_MESSAGE_LOCATIONS {
+            return Err("This transcript has too many messages to preview in Thencee. Open the original session in its provider.".into());
+        }
+        Ok(())
+    }
+
+    fn flush_turn(&mut self) {
+        self.turn
+            .flush(|location| Self::append(&mut self.messages, &mut self.total, location));
+    }
+
+    fn append(messages: &mut Vec<(u64, Location)>, total: &mut u64, location: Location) {
+        messages.push((*total, location));
+        *total += u64::from(location.text_length);
+    }
+}
+
+pub(super) fn validate_stamp(file: &File, path: &std::path::Path, stamp: &FileStamp) -> Result<()> {
+    let observed = file
+        .metadata()
+        .ok()
+        .and_then(|metadata| FileStamp::from_metadata(&metadata));
+    if observed.as_ref() != Some(stamp) || FileStamp::of(path).as_ref() != Some(stamp) {
+        return Err(SNAPSHOT_INVALIDATED.into());
+    }
+    Ok(())
+}
+
+impl RecordSequence {
+    pub(super) fn skip_large_record(&mut self, is_rollout: bool) -> Result<()> {
+        if !self.saw_header && is_rollout {
+            return Err("The original transcript’s session metadata is too large to read.".into());
+        }
+        if let Some(ordinal) = self.next_ordinal {
+            self.advance_ordinal(ordinal)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn validate(
+        &mut self,
+        record: &Value,
+        native_id: &str,
+        is_rollout: bool,
+        allow_inherited: bool,
+    ) -> Result<()> {
+        if is_rollout {
             if !history::codex_record_shape(record) {
                 return Err("Unsupported Codex record shape; original preserved".into());
             }
             if !self.saw_header {
                 let header = &record["payload"];
                 if record["type"] != "session_meta"
-                    || header["id"].as_str() != Some(&self.native_id)
-                    || !header["history_base"].is_null()
+                    || header["id"].as_str() != Some(native_id)
+                    || !allow_inherited && !header["history_base"].is_null()
                 {
                     return Err(SNAPSHOT_INVALIDATED.into());
                 }
                 if header["history_mode"] == "paginated" {
-                    self.next_ordinal = Some(0);
+                    self.next_ordinal = Some(
+                        header["history_base"]["end_ordinal_exclusive"]
+                            .as_u64()
+                            .unwrap_or(0),
+                    );
                 }
             } else if record["type"] == "session_meta" {
                 return Err("Unexpected Codex session metadata in the original transcript.".into());
@@ -426,7 +476,7 @@ impl OriginalTranscript {
         } else if !record["type"].is_string()
             || record["sessionId"]
                 .as_str()
-                .is_some_and(|id| id != self.native_id)
+                .is_some_and(|id| id != native_id)
             || (matches!(record["type"].as_str(), Some("user" | "assistant"))
                 && !record["message"].is_object())
         {
@@ -443,23 +493,6 @@ impl OriginalTranscript {
                 .ok_or("Invalid Codex history ordinal")?,
         );
         Ok(())
-    }
-
-    fn reserve_location(&self) -> Result<()> {
-        if self.messages.len() + self.turn.messages.len() >= MAX_MESSAGE_LOCATIONS {
-            return Err("This transcript has too many messages to preview in Thencee. Open the original session in its provider.".into());
-        }
-        Ok(())
-    }
-
-    fn flush_turn(&mut self) {
-        self.turn
-            .flush(|location| Self::append(&mut self.messages, &mut self.total, location));
-    }
-
-    fn append(messages: &mut Vec<(u64, Location)>, total: &mut u64, location: Location) {
-        messages.push((*total, location));
-        *total += u64::from(location.text_length);
     }
 }
 

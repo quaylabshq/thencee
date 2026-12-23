@@ -144,6 +144,7 @@ export function SessionDetail({
             version.revision,
             version.source,
             transcriptOnly,
+            transcriptOnly && resource.localTranscriptRevision,
             version.files.map(({ path, hash }) => [path, hash]),
             view.preview,
           ])}

@@ -147,17 +147,21 @@ fn opencode_format(meta: &Value, records: &[Value]) -> Result<Format> {
     }
     let mut seen = std::collections::HashSet::new();
     for record in &records[1..] {
-        let message = &record["message"];
-        if record["type"] != "opencode.message"
-            || !message["type"].is_string()
-            || !message["id"]
-                .as_str()
-                .is_some_and(|id| !id.is_empty() && seen.insert(id))
-        {
+        if !seen.insert(exported_message_id(record)?) {
             return Err("Unsupported OpenCode session record; original preserved".into());
         }
     }
     Ok(Format::OpenCode)
+}
+
+pub(crate) fn exported_message_id(record: &Value) -> Result<&str> {
+    let message = &record["message"];
+    message["id"]
+        .as_str()
+        .filter(|id| {
+            !id.is_empty() && record["type"] == "opencode.message" && message["type"].is_string()
+        })
+        .ok_or_else(|| "Unsupported OpenCode session record; original preserved".into())
 }
 
 /// An Antigravity snapshot is Orka's decoding of one conversation: a header
@@ -176,22 +180,24 @@ fn antigravity_format(meta: &Value, records: &[Value]) -> Result<Format> {
     }
     let mut last = -1;
     for record in &records[1..] {
-        let index = record["index"].as_i64().filter(|index| *index > last);
-        let valid = record["type"] == "antigravity.step"
-            && index.is_some()
-            && record["stepType"].is_i64()
-            && match record["role"].as_str() {
-                Some("user") => record["text"].is_string(),
-                Some("assistant") => record["text"].is_string() || record["thinking"].is_string(),
-                Some("tool") => record["tool"]["name"].is_string(),
-                _ => false,
-            };
-        if !valid {
-            return Err("Unsupported Antigravity conversation record; original preserved".into());
-        }
-        last = index.unwrap_or(last);
+        last = conversation_step_index(record, last)?;
     }
     Ok(Format::Antigravity)
+}
+
+pub(crate) fn conversation_step_index(record: &Value, last: i64) -> Result<i64> {
+    let valid = record["type"] == "antigravity.step"
+        && record["stepType"].is_i64()
+        && match record["role"].as_str() {
+            Some("user") => record["text"].is_string(),
+            Some("assistant") => record["text"].is_string() || record["thinking"].is_string(),
+            Some("tool") => record["tool"]["name"].is_string(),
+            _ => false,
+        };
+    record["index"]
+        .as_i64()
+        .filter(|index| valid && *index > last)
+        .ok_or_else(|| "Unsupported Antigravity conversation record; original preserved".into())
 }
 
 fn opencode_message(value: &Value) -> Option<Message> {
