@@ -198,6 +198,27 @@ test("retry blocked work and hide it when access changes", async ({ page }) => {
   );
 });
 
+test("a denied answer clears private content before an offline refresh", async ({
+  page,
+}) => {
+  const panel = await openRequest(page, waitingForAnswer);
+  await panel.getByRole("textbox").fill("Private response");
+  await page.evaluate(() => {
+    const state = (window as unknown as InboxFixture).inboxState.workers!;
+    state.failure = "unavailable";
+    state.loadFailure = "request_failed";
+  });
+  await panel.getByRole("button", { name: "Send answer" }).click();
+  await expect(
+    page.getByText("Couldn’t save. Check your Inbox access."),
+  ).toBeVisible();
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Manage agents" })).toHaveCount(
+    0,
+  );
+  await expect(page.locator(".inbox-post")).toBeVisible();
+});
+
 test("a brief refresh failure preserves the private draft", async ({
   page,
 }) => {

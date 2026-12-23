@@ -159,6 +159,7 @@ function PrivateWork({
 }) {
   const scope = useWorkspaceScope();
   const client = useQueryClient();
+  const { notify } = useToasts();
   const selection = useId();
   const [workerId, setWorkerId] = useState("");
   const [draft, setDraft] = useState("");
@@ -174,9 +175,17 @@ function PrivateWork({
     mutationFn: (input: object) =>
       inboxRequest(account, "work", { ...input, messageId: message.id }),
     onSuccess: refresh,
-    onError: (error) => {
-      if (inboxAccessLost(error) || inboxFailure(error, "conflict"))
-        return client.invalidateQueries({ queryKey: ["inbox", scope] });
+    onError: async (error) => {
+      if (inboxAccessLost(error)) {
+        const workers = { queryKey: ["inbox", scope, "workers"] };
+        await client.cancelQueries(workers);
+        client.setQueriesData(workers, null);
+        notify({
+          kind: "error",
+          title: "Couldn’t save. Check your Inbox access.",
+        });
+      } else if (!inboxFailure(error, "conflict")) return;
+      await client.invalidateQueries({ queryKey: ["inbox", scope] });
     },
   });
   const { work } = state;
@@ -349,9 +358,7 @@ function PrivateWork({
           <p role="alert">
             {inboxFailure(mutation.error, "conflict")
               ? "This request changed. Check its latest status."
-              : inboxAccessLost(mutation.error)
-                ? "This agent is no longer available."
-                : "Couldn’t update private work. Try again."}
+              : "Couldn’t update private work. Try again."}
           </p>
         )
       )}
