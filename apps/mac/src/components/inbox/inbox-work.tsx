@@ -17,7 +17,7 @@ import {
   type InboxMessage,
 } from "./use-inbox.js";
 
-const statusLabels = {
+export const statusLabels = {
   queued: "Queued",
   delivered: "Delivered",
   running: "Working",
@@ -28,7 +28,78 @@ const statusLabels = {
   cancelled: "Cancelled",
 };
 
-interface Workers {
+export interface Step {
+  id: string;
+  label: string;
+  status: "pending" | "active" | "blocked" | "done";
+  evidence?: string;
+  revision?: string;
+  verified?: boolean;
+}
+export interface Decision {
+  id: string;
+  question: string;
+  answer: string;
+  detail?: string;
+  createdAt: string;
+  supersedes?: string;
+  replacedBy?: string;
+}
+export interface Brief {
+  target?: string;
+  revision?: string;
+  deliverable?: string;
+  limits?: string;
+  hold?: string;
+  steps?: Step[];
+  decisions?: Decision[];
+  activity?: {
+    id: string;
+    actor: string;
+    kind: string;
+    text: string;
+    createdAt: string;
+  }[];
+  prompt?: {
+    kind: "input" | "decision" | "url" | "event" | "access";
+    title: string;
+    detail?: string;
+    options?: string[];
+    recommended?: string;
+    reason?: string;
+    supersedes?: string;
+  };
+  draft?: string;
+  proof?: string;
+  operation?: string;
+  nextOwner?: string;
+  activeDecisions?: string[];
+  pending?: string[];
+  linked?: { messageId: string; title: string }[];
+  completed?: number;
+  total?: number;
+}
+export interface Work {
+  id: string;
+  version: number;
+  status: keyof typeof statusLabels;
+  workerId: string;
+  workerName: string;
+  goal: string;
+  summary?: string | null;
+  question?: string | null;
+  answer?: string | null;
+  result?: string | null;
+  evidence?: string | null;
+  error?: string | null;
+
+  messageId: string;
+  title: string;
+  updatedAt: string;
+  projectId?: string | null;
+  brief?: Brief;
+}
+export interface Workers {
   experimental: boolean;
   manageUrl: string;
   workers: {
@@ -37,22 +108,12 @@ interface Workers {
     status: "pending" | "verified" | "paused" | "attention";
     mode: "webhook" | "scheduled";
   }[];
-  work?: {
-    id: string;
-    version: number;
-    status: keyof typeof statusLabels;
-    workerId: string;
-    workerName: string;
-    goal: string;
-    summary?: string | null;
-    question?: string | null;
-    answer?: string | null;
-    result?: string | null;
-    evidence?: string | null;
-    error?: string | null;
-  };
+  coordinationVersion?: number;
+  needsYou?: number;
+  requests?: Work[];
+  work?: Work;
+  history?: Work[];
 }
-
 export function useInboxWorkers(
   account: InboxAccount,
   enabled: boolean,
@@ -84,6 +145,12 @@ export function useInboxWorkers(
     refetchInterval: ({ state }) => {
       if (!state.data) return false;
       const status = state.data.work?.status;
+      if (
+        state.data.requests?.some((item) =>
+          ["running", "queued", "delivered"].includes(item.status),
+        )
+      )
+        return 4_000;
       if (status === "queued" || status === "delivered" || status === "running")
         return 4_000;
       return 30_000;
@@ -146,35 +213,17 @@ export function InboxWork({ account, message }: WorkProps) {
   );
 }
 
-function PrivateWork({
-  account,
-  message,
-  state,
-  refreshFailed,
-  refresh,
-}: WorkProps & {
-  state: Workers;
-  refreshFailed: boolean;
-  refresh: () => Promise<unknown>;
-}) {
+export function useWorkMutation(account: InboxAccount, message: InboxMessage) {
   const scope = useWorkspaceScope();
   const client = useQueryClient();
   const { notify } = useToasts();
-  const selection = useId();
-  const [workerId, setWorkerId] = useState("");
-  const [draft, setDraft] = useState("");
-  const [starting, setStarting] = useState(false);
-  const select = useRef<HTMLSelectElement>(null);
-  const goal = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    if (starting) (select.current?.value ? goal : select).current?.focus();
-  }, [starting]);
   const previous = useRef<{ key: string; requestId: string } | null>(null);
   const mutation = useMutation({
     gcTime: 0,
     mutationFn: (input: object) =>
       inboxRequest(account, "work", { ...input, messageId: message.id }),
-    onSuccess: refresh,
+    onSuccess: () =>
+      client.invalidateQueries({ queryKey: ["inbox", scope, "workers"] }),
     onError: async (error) => {
       if (inboxAccessLost(error)) {
         const workers = { queryKey: ["inbox", scope, "workers"] };
@@ -188,6 +237,40 @@ function PrivateWork({
       await client.invalidateQueries({ queryKey: ["inbox", scope] });
     },
   });
+
+  const submit = (body: object, onSuccess?: () => void) => {
+    const key = JSON.stringify(body);
+    if (previous.current?.key !== key)
+      previous.current = { key, requestId: createRequestId() };
+    mutation.mutate(
+      { ...body, requestId: previous.current.requestId },
+      { onSuccess },
+    );
+  };
+  return { mutation, submit };
+}
+
+function PrivateWork({
+  account,
+  message,
+  state,
+  refreshFailed,
+  refresh,
+}: WorkProps & {
+  state: Workers;
+  refreshFailed: boolean;
+  refresh: () => Promise<unknown>;
+}) {
+  const selection = useId();
+  const [workerId, setWorkerId] = useState("");
+  const [draft, setDraft] = useState("");
+  const [starting, setStarting] = useState(false);
+  const select = useRef<HTMLSelectElement>(null);
+  const goal = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (starting) (select.current?.value ? goal : select).current?.focus();
+  }, [starting]);
+  const { mutation, submit: send } = useWorkMutation(account, message);
   const { work } = state;
   const workers = state.workers.filter(
     (worker) => worker.status === "verified",
@@ -221,10 +304,7 @@ function PrivateWork({
             version: work?.version,
             ...(action === "answer" ? { answer: draft.trim() } : {}),
           };
-    const key = JSON.stringify(body);
-    if (previous.current?.key !== key)
-      previous.current = { key, requestId: createRequestId() };
-    mutation.mutate({ ...body, requestId: previous.current.requestId });
+    send(body);
   };
   return (
     <section aria-label="Private agent work" className="inbox-work">

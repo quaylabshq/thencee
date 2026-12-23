@@ -42,6 +42,10 @@ export interface InboxFixture {
       experimental: boolean;
       workers: { id: string; name: string; mode: string; status: string }[];
       work?: Record<string, unknown>;
+      coordinationVersion?: number;
+      requests?: Record<string, unknown>[];
+      needsYou?: number;
+      history?: Record<string, unknown>[];
       failure?: "request_failed" | "unavailable" | "conflict";
       loadFailure?: "request_failed" | "unavailable";
     };
@@ -101,6 +105,7 @@ export async function inboxFixture(
   page: Page,
   options: {
     scene?: Scene;
+    firstRequest?: Partial<InboxDetail>;
     failSendOnce?: boolean;
     conflict?: boolean;
     legacyDetails?: boolean;
@@ -238,6 +243,8 @@ export async function inboxFixture(
               ],
       };
       const firstMessage = inboxState.items[0];
+      if (firstMessage && options.firstRequest)
+        Object.assign(firstMessage, options.firstRequest);
       if (firstMessage && options.sampleImage) {
         firstMessage.images = [inboxChart];
         inboxState.imageData[inboxChart.id] =
@@ -323,7 +330,12 @@ export async function inboxFixture(
                     }
                   : setup.work),
                 version: Number(input.version ?? 0) + 1,
-                status: input.action === "cancel" ? "cancelled" : "queued",
+                status:
+                  input.action === "cancel"
+                    ? "cancelled"
+                    : input.action === "edit"
+                      ? setup.work?.status
+                      : "queued",
                 answer: input.answer,
               };
               return { ok: true, id: setup.work.id };

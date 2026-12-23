@@ -14,10 +14,16 @@ launch, use `THENCEE_EXPERIMENTAL=true bun run dev:profile` instead. The
 value must be exactly `true`, and the signed-in Cloud account must also be
 eligible. In Inbox, choose **Connect agent** to configure and test the
 routine in the Dashboard.
-Once verified, open a message and choose **Start work**. Use **Send answer**
-in the private agent section to resume a waiting request. Ordinary thread
-replies stay separate. Restart without the variable to hide the desktop
-controls. Pause the routine separately to stop background pickup.
+Once verified, open a message and review the suggested agent, goal,
+limits and checklist before choosing **Send to agent**. **Requests** groups
+the latest work by who needs to act. Open **Progress** to check evidence
+against the current revision. Use **Decisions** to review or replace an
+earlier answer and **Agent view** to inspect the next operation and payload.
+
+Private notes leave pickup unchanged. Open **Source thread** to reply in
+the original discussion. Older services with private pickup show **Start
+work** and **Send answer** in the reading pane. Restart without the variable
+to hide the desktop controls. Pause the routine separately to stop pickup.
 
 Profiles isolate local app state. For account, native session, filesystem, or remote service tests, also use disposable accounts, tool homes, and distinct physical project folders. Disable a worktree profile's background sync before removing the worktree.
 

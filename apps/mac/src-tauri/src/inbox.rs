@@ -95,14 +95,51 @@ fn work_action(input: &Value) -> Result<Value> {
             body["expectedRevision"] = input["expectedRevision"].clone();
             body["goal"] = input["goal"].clone();
         }
-        Some("answer" | "cancel" | "retry") => {
+        Some("answer" | "edit" | "cancel" | "retry") => {
             body["workId"] = json!(message_id(input, "workId")?);
             body["version"] = input["version"].clone();
-            if input["action"] == "answer" {
-                body["answer"] = input["answer"].clone();
+            if input["action"] == "edit" {
+                if let Some(note) = input["note"].as_str() {
+                    body["note"] = json!(note);
+                }
+                if input.get("linkMessageId").is_some() {
+                    body["linkMessageId"] = json!(message_id(input, "linkMessageId")?);
+                }
+                if let Some(step) = input["verifyStep"].as_str() {
+                    body["verifyStep"] = json!(step);
+                }
+            }
+            if input["action"] == "answer" || input["action"] == "edit" {
+                if let Some(hold) = input["hold"].as_str() {
+                    body["hold"] = json!(hold);
+                }
+                if let Some(answer) = input["answer"].as_str() {
+                    body["answer"] = json!(answer);
+                    if let Some(detail) = input["detail"].as_str() {
+                        body["detail"] = json!(detail);
+                    }
+                    if input.get("supersedes").is_some() {
+                        body["supersedes"] = json!(message_id(input, "supersedes")?);
+                    }
+                }
             }
         }
         _ => return Err("Unknown Inbox work action".into()),
+    }
+    if input["action"] == "start" || input["action"] == "edit" {
+        for key in ["target", "revision", "deliverable", "limits", "hold"] {
+            if let Some(value) = input[key].as_str() {
+                body[key] = json!(value);
+            }
+        }
+        if let Some(steps) = input.get("checklist") {
+            if !steps.as_array().is_some_and(|steps| {
+                (1..=24).contains(&steps.len()) && steps.iter().all(Value::is_string)
+            }) {
+                return Err("400: Invalid checklist".into());
+            }
+            body["checklist"] = steps.clone();
+        }
     }
     Ok(body)
 }
@@ -325,6 +362,38 @@ fn workers_require_explicit_desktop_opt_in() {
     assert!(InboxClient::Desktop.allows_workers(Some("true")));
     assert!(!InboxClient::Connector(None).allows_workers(Some("true")));
     assert_eq!(error_code("workers", "404: Not found"), "unavailable");
+}
+
+#[cfg(test)]
+#[test]
+fn private_work_passes_only_owner_fields_and_checks_links() {
+    let mut input = json!({
+        "messageId": Uuid::new_v4(), "requestId": Uuid::new_v4(), "action": "edit",
+        "workId": Uuid::new_v4(), "version": 4, "target": "review", "revision": "abc",
+        "deliverable": "report", "limits": "inspect only", "hold": "", "note": "private",
+        "checklist": ["Review", "Report"], "verifyStep": "review",
+        "answer": "yes", "detail": "first step only", "supersedes": Uuid::new_v4(),
+        "linkMessageId": Uuid::new_v4()
+    });
+    let expected = input.clone();
+    input["steps"] = json!([{"verified":true}]);
+    input["key"] = json!("unrelated");
+    assert_eq!(work_action(&input).unwrap(), expected);
+    input["linkMessageId"] = json!("invalid");
+    assert!(work_action(&input).is_err());
+    input["action"] = json!("answer");
+    let answer = work_action(&input).unwrap();
+    assert_eq!(answer["supersedes"], input["supersedes"]);
+    assert_eq!(answer["detail"], input["detail"]);
+    assert!(answer.get("checklist").is_none());
+    input["action"] = json!("start");
+    input["workerId"] = json!(Uuid::new_v4());
+    assert_eq!(
+        work_action(&input).unwrap()["checklist"],
+        input["checklist"]
+    );
+    input["checklist"] = json!([{"verified":true}]);
+    assert!(work_action(&input).is_err());
 }
 
 #[cfg(test)]

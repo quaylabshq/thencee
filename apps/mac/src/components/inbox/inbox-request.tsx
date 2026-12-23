@@ -1,0 +1,807 @@
+import {
+  ArrowRightIcon,
+  ArrowUpIcon,
+  BoxIcon,
+  CheckCheckIcon,
+  ChevronRightIcon,
+  CircleCheckIcon,
+  CircleDashedIcon,
+  CircleIcon,
+  CirclePauseIcon,
+  CodeXmlIcon,
+  FileCheckIcon,
+  FileTextIcon,
+  GitPullRequestIcon,
+  HistoryIcon,
+  MessageSquareIcon,
+  PanelRightIcon,
+  ShieldCheckIcon,
+  UserIcon,
+} from "lucide-react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Button } from "../ui/button.js";
+import { EmptyState } from "../ui/empty-state.js";
+import { Icon } from "../ui/icon.js";
+import { IconButton } from "../ui/icon-button.js";
+import { SegmentedControl } from "../ui/segmented-control.js";
+import {
+  InboxPrivateIcon,
+  InboxRefreshIcon,
+  InboxTeamIcon,
+} from "./inbox-icons.js";
+import {
+  Activity,
+  Fact,
+  RequestPanel,
+  defaultSteps,
+  newestFirst,
+  requestTime,
+  type Change,
+  type Panel,
+} from "./inbox-request-panels.js";
+import {
+  statusLabels,
+  useWorkMutation,
+  type Work,
+  type Workers,
+} from "./inbox-work.js";
+import {
+  inboxFailure,
+  type InboxAccount,
+  type InboxDetail,
+  type InboxMessage,
+} from "./use-inbox.js";
+import "./inbox-request.css";
+
+const groups = ["Needs you", "Working", "Finished", "All"] as const;
+type Group = (typeof groups)[number];
+function group(work: Work): Group {
+  if (
+    work.status === "blocked" &&
+    work.brief?.nextOwner !== "You" &&
+    work.brief?.prompt?.kind === "event"
+  )
+    return "Working";
+  if (["waiting", "blocked", "attention"].includes(work.status))
+    return "Needs you";
+  if (["finished", "cancelled"].includes(work.status)) return "Finished";
+  return "Working";
+}
+
+export function RequestList({
+  state,
+  onRead,
+  refresh,
+  failed,
+  filter,
+  setFilter,
+}: {
+  state: Workers;
+  onRead: (id: string) => void;
+  refresh: () => void;
+  failed: boolean;
+  filter: Group;
+  setFilter: (next: Group) => void;
+}) {
+  const all = state.requests ?? [];
+  const visible = all.filter(
+    (item) => filter === "All" || group(item) === filter,
+  );
+  return (
+    <section className="request-list" aria-label="Private requests">
+      <div className="inbox-reader-actions">
+        <SegmentedControl
+          label="Request status"
+          value={filter}
+          options={groups.map((value) => ({ value, label: value }))}
+          onChange={setFilter}
+        />
+        <IconButton
+          icon={InboxRefreshIcon}
+          size="sm"
+          variant="tertiary"
+          aria-label="Refresh requests"
+          onClick={refresh}
+        />
+      </div>
+      {failed && (
+        <p role="alert">
+          Couldn’t refresh requests.{" "}
+          <Button size="sm" onClick={refresh}>
+            Try again
+          </Button>
+        </p>
+      )}
+      {visible.length === 0 && (
+        <EmptyState
+          title="No requests here"
+          description="Open a message to assign a private request."
+        />
+      )}
+      {visible.map((item) => (
+        <Button
+          key={item.id}
+          id={"inbox-message-" + item.messageId}
+          className="request-row"
+          onClick={() => onRead(item.messageId)}
+        >
+          <span>
+            <b>{item.title}</b>
+            <small>
+              {item.workerName} · {requestTime(item.updatedAt)}
+            </small>
+            <span>
+              {item.question || item.summary || item.result || item.goal}
+            </span>
+          </span>
+          {item.brief?.total != null && (
+            <small>
+              {item.brief.completed} of {item.brief.total}
+            </small>
+          )}
+          <span className="request-status">
+            {group(item) === "Needs you"
+              ? "Needs you"
+              : statusLabels[item.status]}
+          </span>
+          <Icon icon={ChevronRightIcon} size="sm" />
+        </Button>
+      ))}
+    </section>
+  );
+}
+
+function SectionLink({
+  label,
+  hint,
+  click,
+}: {
+  label: string;
+  hint: ReactNode;
+  click: () => void;
+}) {
+  return (
+    <Button className="request-section-link" onClick={click}>
+      {label}
+      <span>
+        {hint}
+        <Icon icon={ChevronRightIcon} size="sm" />
+      </span>
+    </Button>
+  );
+}
+
+function Rail({
+  work,
+  open,
+  target,
+}: {
+  work?: Work;
+  open: (panel: Panel) => void;
+  target: string;
+}) {
+  const brief = work?.brief;
+  const steps =
+    brief?.steps ??
+    defaultSteps.map((label) => ({
+      label,
+      id: label,
+      status: "pending" as const,
+    }));
+  const decisions = brief?.decisions ?? [];
+  const completed = steps.filter((step) => step.status === "done").length;
+  const threads = 1 + (brief?.linked?.length ?? 0);
+  return (
+    <aside className="request-rail" aria-label="Request details">
+      <div className="request-block">
+        <SectionLink
+          label="Progress"
+          hint={completed + " of " + steps.length}
+          click={() => open("Progress")}
+        />
+        <div className="request-bar" aria-hidden>
+          {steps.map((step) => (
+            <span key={step.id} data-done={step.status === "done"} />
+          ))}
+        </div>
+        {steps.map((step) => (
+          <Button
+            className="request-step"
+            key={step.id}
+            data-done={step.status === "done"}
+            title={step.status}
+            onClick={() => open("Progress")}
+          >
+            <Icon
+              icon={
+                {
+                  active: CircleDashedIcon,
+                  pending: CircleIcon,
+                  done: CircleCheckIcon,
+                  blocked: CirclePauseIcon,
+                }[step.status] ?? CircleIcon
+              }
+              size="sm"
+            />
+            {step.label}
+          </Button>
+        ))}
+      </div>
+      <div className="request-block">
+        <SectionLink
+          label="Decisions"
+          hint={decisions.length}
+          click={() => open("Decisions")}
+        />
+        {!decisions.length && <small>Decisions will appear here.</small>}
+        {newestFirst(decisions.slice(-3)).map((item) => (
+          <Button
+            key={item.id}
+            className="request-resource"
+            onClick={() => open("Decisions")}
+          >
+            <Icon icon={CheckCheckIcon} size="sm" />
+            {item.replacedBy ? <s>{item.answer}</s> : item.answer}
+          </Button>
+        ))}
+      </div>
+      <div className="request-block">
+        <h3>Context</h3>
+        <Button
+          className="request-resource"
+          onClick={() => open("Request brief")}
+          title="Request brief"
+        >
+          <Icon icon={GitPullRequestIcon} size="sm" />
+          {target}
+          {brief?.revision && <code>{brief.revision}</code>}
+        </Button>
+        <Button
+          className="request-resource"
+          onClick={() => open("Test evidence")}
+        >
+          <Icon icon={FileCheckIcon} size="sm" />
+          Test evidence
+        </Button>
+        {brief?.draft && (
+          <Button
+            className="request-resource"
+            onClick={() => open("Issue draft")}
+          >
+            <Icon icon={FileTextIcon} size="sm" />
+            Issue draft
+          </Button>
+        )}
+        <Button
+          className="request-resource"
+          onClick={() => open("Source threads")}
+        >
+          <Icon icon={HistoryIcon} size="sm" />
+          {threads > 1 ? threads + " linked threads" : "Source thread"}
+          <small>{brief?.activity?.length ?? 0}</small>
+        </Button>
+      </div>
+    </aside>
+  );
+}
+
+function Checkpoint({ work, target }: { work?: Work; target: string }) {
+  const brief = work?.brief;
+  return (
+    <section className="request-updates">
+      <h3>
+        Current checkpoint{" "}
+        <span>{[target, brief?.revision].filter(Boolean).join(" · ")}</span>
+      </h3>
+      <Fact label="Last update">
+        {work?.summary || work?.goal || "Awaiting assignment"}
+      </Fact>
+      <Fact label="Prior work">{brief?.proof || work?.evidence}</Fact>
+      <Fact label="Active rule">
+        {brief?.activeDecisions?.join("\n") || brief?.limits}
+      </Fact>
+      <Fact label="Pending">{brief?.pending?.join("\n")}</Fact>
+      <Fact label="Next owner">{brief?.nextOwner || "You"}</Fact>
+      <Fact label="Operation">
+        {brief?.operation && <code>{brief.operation}</code>}
+      </Fact>
+    </section>
+  );
+}
+
+const promptLabels = {
+  decision: "Decision needed",
+  input: "Input needed",
+  url: "Link needed",
+  event: "Waiting for an event",
+  access: "Access required",
+};
+interface RequestProps {
+  account: InboxAccount;
+  message: InboxDetail;
+  messages: InboxMessage[];
+  state: Workers;
+  refreshFailed: boolean;
+  refresh: () => void;
+  headerActions: HTMLDivElement | null;
+  back: () => void;
+  source: (id: string) => void;
+}
+
+export function InboxRequest(props: RequestProps) {
+  const [agent, setAgent] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const { state, message } = props;
+  return (
+    <RequestView
+      {...props}
+      key={JSON.stringify([
+        message.revision,
+        state.work?.id,
+        state.work?.version,
+      ])}
+      agent={agent}
+      setAgent={setAgent}
+      collapsed={collapsed}
+      toggle={() => setCollapsed(!collapsed)}
+    />
+  );
+}
+
+function RequestView({
+  account,
+  message,
+  messages,
+  state,
+  refreshFailed,
+  refresh,
+  headerActions,
+  back,
+  source,
+  agent,
+  setAgent,
+  collapsed,
+  toggle,
+}: RequestProps & {
+  agent: boolean;
+  setAgent: (agent: boolean) => void;
+  collapsed: boolean;
+  toggle: () => void;
+}) {
+  const { work } = state;
+  const brief = work?.brief ?? {};
+  const [panel, setPanel] = useState<Panel>();
+  const [note, setNote] = useState("");
+  const backButton = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    backButton.current?.focus({ preventScroll: true });
+  }, []);
+  const { mutation, submit } = useWorkMutation(account, message);
+  const open = (next: Panel) => {
+    if (mutation.isPending) return;
+    mutation.reset();
+    setPanel(next);
+  };
+  const busy = mutation.isPending || refreshFailed;
+  const send = (change: Change) => {
+    if (busy || agent) return;
+    const body =
+      change.action === "start"
+        ? { ...change, expectedRevision: message.revision }
+        : { ...change, workId: work?.id, version: work?.version };
+    submit(body, () => {
+      setPanel(undefined);
+      setNote("");
+    });
+  };
+  const error = refreshFailed
+    ? "Couldn’t refresh private work."
+    : mutation.isError
+      ? inboxFailure(mutation.error, "conflict")
+        ? "This request changed. Review the latest version."
+        : inboxFailure(mutation.error, "invalid_submission")
+          ? "Check the request details and try again."
+          : "Couldn’t update private work. Try again."
+      : undefined;
+  const activeWorkers = state.workers.filter(
+    (item) => item.status === "verified",
+  );
+  const assigned = activeWorkers.find((item) => item.id === work?.workerId);
+  const available =
+    message.status === "open" ||
+    (message.status === "claimed" && message.claimedByYou);
+  const writable = Boolean(
+    work && assigned && available && work.status !== "cancelled",
+  );
+  const finished = work?.status === "finished";
+  const terminal = finished || work?.status === "cancelled";
+  const waiting =
+    work?.status === "waiting" ||
+    (work?.status === "blocked" && !!brief.prompt);
+  const prompt = waiting ? brief.prompt : undefined;
+  const options = prompt?.options ?? [];
+  const target = brief.target || message.projectName || "Request brief";
+  const suggested = activeWorkers.length === 1 ? activeWorkers[0] : undefined;
+  const threads = (brief.linked?.length ?? 0) + 1;
+  const status = !work
+    ? "New request"
+    : prompt?.kind === "event"
+      ? "Waiting for event"
+      : waiting
+        ? agent
+          ? "Waiting for you"
+          : "Needs you"
+        : brief.operation === "resume" && !terminal
+          ? "Resuming"
+          : statusLabels[work.status];
+  const kicker = agent
+    ? waiting
+      ? "Waiting on you"
+      : "Next operation"
+    : !work
+      ? "Suggested assignment"
+      : waiting
+        ? promptLabels[prompt?.kind ?? "decision"]
+        : terminal
+          ? status
+          : work.workerName;
+  const title = !work
+    ? message.title
+    : waiting
+      ? prompt?.title || work.question || "Your answer is needed"
+      : finished
+        ? "Review complete"
+        : brief.operation === "resume" && !terminal
+          ? "A new run picks up the same request"
+          : brief.steps?.find((step) => step.status === "active")?.label ||
+            status;
+  const description = !work
+    ? message.body
+    : waiting
+      ? (agent ? prompt?.reason : prompt?.detail) ||
+        prompt?.detail ||
+        work.summary ||
+        work.goal
+      : work.result || work.summary || work.goal;
+  const header = (
+    <div className="request-controls">
+      <Button ref={backButton} variant="tertiary" size="sm" onClick={back}>
+        Back to Inbox
+      </Button>
+      <SegmentedControl
+        label="Request perspective"
+        value={agent ? "agent" : "owner"}
+        options={[
+          {
+            value: "owner",
+            label: (
+              <>
+                <Icon icon={UserIcon} size="sm" />
+                Your view
+              </>
+            ),
+          },
+          {
+            value: "agent",
+            label: (
+              <>
+                <Icon icon={CodeXmlIcon} size="sm" />
+                Agent view
+              </>
+            ),
+          },
+        ]}
+        onChange={(value) => setAgent(value === "agent")}
+      />
+      <small>{requestTime(work?.updatedAt || message.createdAt)}</small>
+      <Button
+        size="sm"
+        className="request-history"
+        onClick={() => open("Activity")}
+      >
+        <Icon icon={HistoryIcon} size="sm" />
+        <span>Activity {brief.activity?.length ?? 0}</span>
+      </Button>
+      <IconButton
+        icon={InboxRefreshIcon}
+        size="sm"
+        variant="tertiary"
+        aria-label="Refresh Inbox"
+        onClick={refresh}
+      />
+      <IconButton
+        icon={PanelRightIcon}
+        size="sm"
+        variant="tertiary"
+        aria-label="Request details"
+        aria-expanded={!collapsed}
+        onClick={toggle}
+      />
+    </div>
+  );
+  return (
+    <section
+      className="inbox-request"
+      aria-label="Private agent work"
+      data-collapsed={collapsed}
+    >
+      {headerActions ? createPortal(header, headerActions) : header}
+      <div className="request-body">
+        <article className="request-main">
+          <header className="request-heading">
+            <div className="request-meta">
+              <Button
+                className="request-link"
+                title="Request brief"
+                onClick={() => open("Request brief")}
+              >
+                <Icon icon={GitPullRequestIcon} size="sm" />
+                {target}
+              </Button>{" "}
+              ·
+              <Icon
+                icon={message.projectId ? InboxTeamIcon : InboxPrivateIcon}
+                size="sm"
+              />
+              {message.projectId ? "Team" : "Only me"}
+              <span className="request-status" role="status">
+                {status}
+              </span>
+            </div>
+            <h1>{message.title}</h1>
+            <div className="request-meta">
+              <span className="request-avatar" data-agent={!agent}>
+                {agent ? "Y" : <Icon icon={BoxIcon} size="sm" />}
+              </span>
+              {agent
+                ? "You"
+                : work?.workerName ||
+                  (suggested
+                    ? suggested.name + " suggested"
+                    : "Choose an agent")}{" "}
+              ·{" "}
+              {agent
+                ? "Request owner"
+                : message.projectName || "Private request"}
+              {threads > 1 && (
+                <>
+                  {" "}
+                  ·{" "}
+                  <Button
+                    className="request-link"
+                    onClick={() => open("Source threads")}
+                  >
+                    {threads} threads
+                  </Button>
+                </>
+              )}
+            </div>
+          </header>
+          <section className="request-action">
+            <div className="request-kicker">
+              <Icon
+                icon={
+                  agent ? CodeXmlIcon : waiting ? MessageSquareIcon : BoxIcon
+                }
+                size="sm"
+              />
+              {kicker}
+            </div>
+            <h2>{title}</h2>
+            <p>{description}</p>
+            {work?.error && <p role="alert">{work.error}</p>}
+            {work?.status === "queued" && assigned?.mode === "scheduled" && (
+              <small>Checks every 5 minutes</small>
+            )}
+            {prompt?.supersedes && (
+              <Button
+                className="request-resource"
+                onClick={() => open("Decisions")}
+              >
+                <Icon icon={HistoryIcon} />
+                Replaces the prior decision
+              </Button>
+            )}
+            {brief.draft && waiting && (
+              <Button onClick={() => open("Issue draft")}>
+                <Icon icon={FileTextIcon} />
+                Review draft
+              </Button>
+            )}
+            {(brief.hold || (agent && brief.limits)) && (
+              <div className="request-limit">
+                <Icon icon={ShieldCheckIcon} />
+                {[brief.hold, agent && brief.limits]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </div>
+            )}
+            {work && !terminal && !assigned && (
+              <p>Open Manage agents to verify access to this Inbox.</p>
+            )}
+            <div className="request-actions">
+              {agent ? (
+                <>
+                  <Button variant="primary" onClick={() => setAgent(false)}>
+                    {waiting ? "See your next step" : "Your view"}
+                    <Icon icon={ArrowRightIcon} />
+                  </Button>
+                  <Button onClick={() => open("Agent payload")}>
+                    <Icon icon={CodeXmlIcon} />
+                    View payload
+                  </Button>
+                </>
+              ) : (
+                <>
+                  {(!work || terminal) &&
+                    available &&
+                    activeWorkers.length > 0 && (
+                      <Button
+                        variant="primary"
+                        onClick={() => open("Assign agent")}
+                        disabled={busy}
+                      >
+                        {!work && suggested
+                          ? "Assign to " + suggested.name
+                          : "Start work"}
+                        <Icon icon={ArrowRightIcon} />
+                      </Button>
+                    )}
+                  {waiting &&
+                    options.map((choice, index) => (
+                      <Button
+                        key={choice}
+                        variant={index === 0 ? "primary" : "secondary"}
+                        disabled={!writable || busy}
+                        onClick={() => open({ choice })}
+                      >
+                        {choice}
+                        {index === 0 && <Icon icon={ArrowRightIcon} />}
+                      </Button>
+                    ))}
+                  {waiting && (!options.length || prompt?.kind === "url") && (
+                    <Button
+                      variant="primary"
+                      disabled={!writable || busy}
+                      onClick={() => open({})}
+                    >
+                      {prompt?.kind === "url"
+                        ? "Add issue link"
+                        : "Answer privately"}
+                      <Icon icon={ArrowRightIcon} />
+                    </Button>
+                  )}
+                  {(work?.status === "attention" ||
+                    work?.status === "blocked") && (
+                    <Button
+                      disabled={!writable || busy}
+                      onClick={() => send({ action: "retry" })}
+                    >
+                      Retry work
+                    </Button>
+                  )}
+                  {work && !waiting && !terminal && (
+                    <Button onClick={() => setAgent(true)}>
+                      See agent’s next step
+                      <Icon icon={ArrowRightIcon} />
+                    </Button>
+                  )}
+                  {(!work || terminal) && (
+                    <Button
+                      onClick={() =>
+                        open(finished ? "Test evidence" : "Request brief")
+                      }
+                    >
+                      {finished ? "Review evidence" : "See brief"}
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
+          </section>
+          {error && !panel && (
+            <p role="alert">
+              {error}{" "}
+              {refreshFailed && (
+                <Button size="sm" onClick={refresh}>
+                  Try again
+                </Button>
+              )}
+            </p>
+          )}
+          {agent ? (
+            <Checkpoint work={work} target={target} />
+          ) : work ? (
+            <section className="request-updates">
+              <SectionLink
+                label="Recent activity"
+                hint="View history"
+                click={() => open("Activity")}
+              />
+              <Activity brief={brief} recent />
+            </section>
+          ) : (
+            <section className="request-updates">
+              <SectionLink
+                label="Request details"
+                hint="Source"
+                click={() => open("Source threads")}
+              />
+              <Fact label="Source">
+                {message.authorName} · {message.projectName || "Only me"}
+              </Fact>
+              <Fact label="Return to">You · This request</Fact>
+            </section>
+          )}
+        </article>
+        {!collapsed && <Rail work={work} open={open} target={target} />}
+      </div>
+      <footer className="request-footer">
+        {agent ? (
+          <div className="request-scope">
+            <Icon icon={ShieldCheckIcon} />
+            Scoped to {target}
+            <Button
+              variant="tertiary"
+              size="sm"
+              onClick={() => open("Decisions")}
+            >
+              Decision log
+            </Button>
+          </div>
+        ) : work && !terminal ? (
+          <form
+            className="request-note"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (note.trim() && writable)
+                send({ action: "edit", note: note.trim() });
+            }}
+          >
+            <Icon icon={MessageSquareIcon} />
+            <input
+              aria-label="Private note"
+              placeholder="Add a private note…"
+              maxLength={2000}
+              value={note}
+              disabled={busy || !writable}
+              onChange={(event) => setNote(event.target.value)}
+            />
+            <IconButton
+              type="submit"
+              icon={ArrowUpIcon}
+              aria-label="Add private note"
+              size="sm"
+              variant="primary"
+              disabled={!note.trim() || busy || !writable}
+            />
+          </form>
+        ) : (
+          <Button onClick={() => source(message.id)}>Open source thread</Button>
+        )}
+      </footer>
+      {panel && (
+        <RequestPanel
+          key={typeof panel === "string" ? panel : "answer"}
+          panel={panel}
+          state={state}
+          message={message}
+          messages={messages}
+          busy={busy}
+          writable={writable}
+          agent={agent}
+          error={error}
+          refreshFailed={refreshFailed}
+          refresh={refresh}
+          send={send}
+          source={source}
+          close={() => {
+            if (!mutation.isPending) setPanel(undefined);
+          }}
+          open={open}
+        />
+      )}
+    </section>
+  );
+}
