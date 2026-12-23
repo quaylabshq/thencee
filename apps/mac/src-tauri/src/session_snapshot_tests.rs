@@ -996,6 +996,7 @@ async fn session_draft_review_repairs_a_rejected_snapshot_and_retries_the_review
 #[tokio::test]
 async fn session_draft_retry_recognizes_a_decision_after_a_lost_response() {
     retry_session_review("rejected").await;
+    retry_session_review("stale").await;
 }
 
 async fn retry_session_review(decision: &'static str) {
@@ -1118,6 +1119,13 @@ async fn retry_session_review(decision: &'static str) {
         assert!(result.unwrap_err().contains("closed"));
         assert_eq!(saved()["status"], decision);
         assert_eq!(saved()["request"]["status"], decision);
+        let reopened = governance_command("draft".into(), json!({"projectId":project,"id":id}))
+            .await
+            .unwrap();
+        assert_eq!(reopened["files"], preview["files"]);
+        assert_eq!(reopened["draft"]["resource"]["title"], reviewed["title"]);
+        assert!(!reopened["files"].to_string().contains(LEAKED));
+        assert_eq!(saved()["resource"]["files"], resource["files"]);
         return;
     }
     let receipt = result.unwrap();

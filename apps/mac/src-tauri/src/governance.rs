@@ -1631,7 +1631,9 @@ pub async fn governance_command(action: String, input: Value) -> Result<Value> {
             if action=="draft" {
                 let source_unavailable = crate::context_sharing::require_active_source(&db,&p,&draft).is_err();
                 let mut session_review_issue = None;
-                if session && !source_unavailable && draft["status"] == "local" {
+                // Stale reviews use the submitted snapshot too. A removed source
+                // can also hold an unsent archive with no reviewable transcript.
+                if session && (!source_unavailable || draft["submission"]["resource"].is_object()) {
                     match session_for_review(&db, &p, &draft) {
                         Ok(resource) => draft["resource"] = resource,
                         Err(error) if error == crate::private_cloud::NO_CONVERSATION => session_review_issue = Some("empty"),
