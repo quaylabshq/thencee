@@ -393,7 +393,20 @@ pub fn open_at(root: &Path) -> Result<Connection> {
             );
         END;",
     ).map_err(|e| e.to_string())?;
-    db.execute_batch("CREATE TABLE IF NOT EXISTS local_resources(id TEXT PRIMARY KEY,project TEXT NOT NULL,value TEXT NOT NULL);").map_err(|e|e.to_string())?;
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS local_resources(id TEXT PRIMARY KEY,project TEXT NOT NULL,value TEXT NOT NULL);
+         CREATE TABLE IF NOT EXISTS local_transcripts(
+            id TEXT PRIMARY KEY, hash TEXT NOT NULL, content BLOB NOT NULL
+         );
+         CREATE TRIGGER IF NOT EXISTS remove_local_transcript AFTER DELETE ON local_resources BEGIN
+            DELETE FROM local_transcripts WHERE id=OLD.id;
+         END;
+         CREATE TRIGGER IF NOT EXISTS retire_local_transcript AFTER UPDATE OF value ON local_resources
+         WHEN json_extract(OLD.value,'$.oversizedSessionSource.copyHash') IS NOT NULL
+          AND json_extract(NEW.value,'$.oversizedSessionSource.copyHash') IS NULL BEGIN
+            DELETE FROM local_transcripts WHERE id=OLD.id;
+         END;",
+    ).map_err(|e| e.to_string())?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS worktree_routes(scope TEXT PRIMARY KEY,value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS worktree_sessions(tool TEXT NOT NULL,native_id TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(tool,native_id));").map_err(|e| e.to_string())?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS sync_queue(project TEXT PRIMARY KEY,priority INTEGER NOT NULL,reason TEXT NOT NULL,requested_at INTEGER NOT NULL,not_before INTEGER NOT NULL,attempts INTEGER NOT NULL DEFAULT 0);").map_err(|e|e.to_string())?;
     db.execute_batch(

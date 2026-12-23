@@ -544,6 +544,43 @@ fn worktree_plans_have_distinct_keys_and_preserve_the_main_key() {
 }
 
 #[test]
+fn compact_local_copy_keeps_worktree_plans_while_history_is_incomplete() {
+    let f = Fixture::new();
+    init(&f.root);
+    let tree = crate::worktrees::home().unwrap().join("linked");
+    worktree(&f.root, &tree);
+    let plan = tree.join(".codex/plans/trip.md");
+    write(&plan, "# Trip");
+    let id = uuid::Uuid::new_v4().to_string();
+    let session = native::codex_home()
+        .unwrap()
+        .join(format!("sessions/rollout-{id}.jsonl"));
+    write(
+        &session,
+        native::encode(&[
+            json!({"type":"session_meta","payload":{"id":id,"cwd":tree,"history_mode":"legacy","source":"cli"}}),
+            json!({"type":"response_item","payload":{"type":"function_call","arguments":json!({"path":plan}).to_string()}}),
+        ]),
+    );
+    let catalog = |kind| crate::local_resources::catalog(&f.db, &f.project, kind).unwrap();
+    let initial = catalog("plan");
+    assert_eq!(initial["resources"][0]["title"], "Trip");
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&session)
+        .unwrap()
+        .set_len(crate::history::MAX_FILE + 1)
+        .unwrap();
+    assert!(catalog("session")["resources"][0]["oversizedLocalSession"].is_object());
+    let refreshed = catalog("plan");
+    assert_eq!(refreshed["errors"], json!([]));
+    assert_eq!(
+        refreshed["resources"][0]["resourceId"],
+        initial["resources"][0]["resourceId"]
+    );
+}
+
+#[test]
 fn bare_worktree_is_not_inherited_and_submodule_is_its_own_repository() {
     let f = Fixture::new();
     init(&f.root);
