@@ -392,6 +392,7 @@ fn scan_references(
                         | "cursors"
                         | "errors"
                         | "sync_queue"
+                        | "local_transcripts"
                         | "ai_usage_outbox"
                         | "intake_receipts"
                 )

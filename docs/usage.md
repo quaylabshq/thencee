@@ -153,7 +153,11 @@ with their contents retained; submitted requests are not changed.
 
 In a session, select **Transcript** to scroll through messages and tool records. More text loads as you scroll. If a read takes time, placeholder lines appear where the text will arrive. If a page fails to load, **Retry** keeps your place and reads that page again. If the session has changed, the reader opens the new version from the beginning. Use **Start** or **End** in the transcript header, or press Home or End while the transcript has focus. If the transcript exceeds the preview limit, use its download button to save the full ZIP. When previewing a conflict, **Download incoming version** saves the version on screen.
 
-Native sessions above 128 MB appear in **Sessions** with the **Local transcript** status. For plain Codex, Claude Code, and Pi transcripts with self-contained history, Orka opens **Transcript** directly and reads the original file on this Mac as you scroll. Use **Share handoff link…** to share the reviewed conversation text within the browser handoff limits. Open compressed Codex transcripts and those with inherited history in Codex. The original stays on this Mac, and teammates can still open any earlier shared snapshot.
+When a session exceeds 128 MB or an inherited segment is missing or has an unverifiable boundary, **Sessions** automatically saves a compact copy on this Mac and labels the session **Local transcript**. The original files and any earlier shared version stay intact. If the missing history becomes available, refresh **Sessions** to return to the complete session.
+
+**Transcript** reads the original as you scroll when the file supports it. You can use **Share handoff link…** for a complete, reviewed conversation within the browser handoff limits.
+
+When the original can’t be read directly, **Transcript** shows the private, read-only copy. It keeps up to 8 MB of recent dialogue from the current segment, skips tool activity and records over 16 MB, and flags missing history. For compressed files, recovery reads up to 512 MB of decompressed data. The copy stays in the local catalog until the session is restored or removed. You can’t share or resume from the copy.
 
 Synced Codex and Claude Code sessions stay in Orka's library. Explicitly opening a cached session in its original provider adds a local native copy. Incoming revisions remain available in Orka and preserve existing native conversations. Copies imported by earlier Orka versions remain in place.
 

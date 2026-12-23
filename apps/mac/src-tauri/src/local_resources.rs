@@ -438,6 +438,9 @@ pub fn resource(db: &Connection, id: &str) -> Result<Value> {
             if resource["owner"] == db::get(db, "user")? {
                 resource["paths"] = entry["paths"].clone();
                 resource["nativeId"] = entry["nativeId"].clone();
+                if let Some(hash) = entry["oversizedSessionSource"]["copyHash"].as_str() {
+                    resource["localTranscriptHash"] = json!(hash);
+                }
             }
             return Ok(resource);
         }
@@ -690,10 +693,19 @@ pub(crate) fn oversized_transcript_prefix(
     }
     let mut records = {
         let mut prefix = Vec::new();
-        history::decoded_reader(path, &mut file)?
+        let mut decoded = history::decoded_reader(path, &mut file)?;
+        (&mut decoded)
             .take(history::MAX_ATTRIBUTION_PREFIX)
             .read_to_end(&mut prefix)
             .map_err(history::native_read_error)?;
+        // A long setup prompt can push the end of the header past the
+        // fast prefix. Read just that first record within the reader limit.
+        if tool == "codex" && !prefix.contains(&b'\n') {
+            let remaining = orka_sync::session_lines::MAX_RECORD_BYTES - prefix.len();
+            BufReader::new(decoded.take(remaining as u64))
+                .read_until(b'\n', &mut prefix)
+                .map_err(history::native_read_error)?;
+        }
         native::complete_records(&prefix)?
     };
     if tool == "claude" && !records.iter().any(claude_dialogue_metadata) {
@@ -710,10 +722,24 @@ pub(crate) fn oversized_transcript_prefix(
     Ok((file, records))
 }
 
+pub(crate) enum LocalTranscript {
+    Original(OversizedTranscriptSource),
+    CopyOnly(&'static str),
+}
+
+/// Handoffs must always recheck the complete original, even if the reader
+/// can show a saved copy.
 pub(crate) fn open_oversized_transcript(
     db: &Connection,
     resource: &Value,
 ) -> Result<OversizedTranscriptSource> {
+    match local_transcript(db, resource)? {
+        LocalTranscript::Original(source) => Ok(source),
+        LocalTranscript::CopyOnly(reason) => Err(reason.into()),
+    }
+}
+
+pub(crate) fn local_transcript(db: &Connection, resource: &Value) -> Result<LocalTranscript> {
     use crate::scan_cache::FileStamp;
     let resource_id = resource["resourceId"].as_str().ok_or("Missing session")?;
     let missing = "The original transcript is no longer available in Sessions.";
@@ -731,7 +757,32 @@ pub(crate) fn open_oversized_transcript(
     {
         return Err(missing.into());
     }
-    let location = resolve_session_location(&project, &entry, false)?;
+    let location = match resolve_session_location(&project, &entry, false) {
+        Ok(location) => location,
+        Err(SessionReadError::Unavailable(reason))
+            if reason == "Item is not available on this Mac"
+                && entry["paths"][0].as_str().is_some_and(|path| {
+                    std::fs::symlink_metadata(path)
+                        .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+                }) =>
+        {
+            // A cached catalog may outlive the original file. The saved
+            // dialogue still belongs to the same account and checkout.
+            let source = sources::for_resource(&project, &current).ok_or(missing)?;
+            let cwd = entry["oversizedSessionSource"]["cwd"]
+                .as_str()
+                .ok_or(missing)?;
+            session_checkout(
+                db,
+                &source,
+                current["source"].as_str().ok_or(missing)?,
+                entry["nativeId"].as_str().ok_or(missing)?,
+                Path::new(cwd),
+            )?;
+            return Ok(LocalTranscript::CopyOnly(missing));
+        }
+        Err(error) => return Err(error.into()),
+    };
     let LocalSessionLocation {
         source,
         tool,
@@ -739,12 +790,7 @@ pub(crate) fn open_oversized_transcript(
         canonical: path,
         ..
     } = location;
-    if path.extension().is_some_and(|ext| ext == "zst") {
-        return Err("oversized_transcript_compressed".into());
-    }
-    if path.extension().is_none_or(|ext| ext != "jsonl") {
-        return Err("This transcript format cannot be streamed from its original file.".into());
-    }
+    let compressed = path.extension().is_some_and(|ext| ext == "zst");
     let observed = &entry["oversizedSessionSource"];
     let known =
         serde_json::from_value::<FileStamp>(observed["stamp"].clone()).map_err(|_| missing)?;
@@ -752,7 +798,6 @@ pub(crate) fn open_oversized_transcript(
     if stamp.device != known.device
         || stamp.inode != known.inode
         || stamp != known && stamp.length <= known.length
-        || stamp.length <= history::MAX_FILE
     {
         return Err("The original transcript changed. Refresh Sessions and reopen it.".into());
     }
@@ -770,16 +815,29 @@ pub(crate) fn open_oversized_transcript(
     }
     session_checkout(db, &source, tool, id, &cwd)?;
     crate::session_translation::format(tool, &records)?;
-    if tool == "codex" && !records[0]["payload"]["history_base"].is_null() {
-        return Err("oversized_transcript_inherited".into());
+    let inherited = tool == "codex" && !records[0]["payload"]["history_base"].is_null();
+    if compressed || inherited || matches!(tool, "opencode" | "antigravity") {
+        if stamp != known {
+            return Err(crate::transcript::SNAPSHOT_INVALIDATED.into());
+        }
+        return Ok(LocalTranscript::CopyOnly(if compressed {
+            "oversized_transcript_compressed"
+        } else if inherited {
+            "oversized_transcript_inherited"
+        } else {
+            "This transcript format cannot be streamed from its original file."
+        }));
     }
-    Ok(OversizedTranscriptSource {
+    if stamp.length <= history::MAX_FILE {
+        return Err("The original transcript changed. Refresh Sessions and reopen it.".into());
+    }
+    Ok(LocalTranscript::Original(OversizedTranscriptSource {
         path,
         file,
         stamp,
         tool: tool.to_owned(),
         native_id: id.to_owned(),
-    })
+    }))
 }
 
 /// A published session can match its last local manifest after its original

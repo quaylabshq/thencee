@@ -22,6 +22,7 @@ pub(crate) const ANCESTOR_MISSING: &str =
     "Inherited Codex history is missing. Sync this session again from the original device.";
 pub(crate) const ANCESTOR_BOUNDARY_UNAVAILABLE: &str = "Inherited Codex history is missing or has an invalid boundary. Sync this session again from the original device.";
 pub(crate) const HISTORY_SIZE_ERROR: &str = "Complete session history exceeds the sync limit";
+const INVALID_BYTE_BOUNDARY: &str = "Invalid history byte boundary";
 pub(crate) const SESSION_SIZE_ERROR: &str = "Session exceeds 128 MB; source preserved";
 pub(crate) const UNATTRIBUTED_SESSION_PREFIX: &str = "history:unattributed:";
 pub(crate) const UNATTRIBUTED_SESSION_ERROR: &str =
@@ -69,6 +70,14 @@ impl From<SessionReadError> for String {
 }
 
 impl SessionReadError {
+    /// The current segment can be read independently for local display.
+    /// Never recover a rejected scope, ambiguous history or corrupt record.
+    pub(crate) fn can_copy_segment(&self) -> bool {
+        matches!(self, Self::Unavailable(reason) if matches!(reason.as_str(),
+            ANCESTOR_MISSING | ANCESTOR_BOUNDARY_UNAVAILABLE | INVALID_BYTE_BOUNDARY
+            | HISTORY_SIZE_ERROR | SESSION_SIZE_ERROR))
+    }
+
     fn unavailable(message: &str) -> Self {
         Self::Unavailable(message.to_owned())
     }
@@ -902,7 +911,7 @@ fn inheritance(meta: &Value, paginated: bool) -> Result<Option<Inheritance>> {
     let end_byte = base["end_byte_offset"]
         .as_u64()
         .filter(|end| *end > 0 && *end <= MAX_FILE)
-        .ok_or("Invalid history byte boundary")?;
+        .ok_or(INVALID_BYTE_BOUNDARY)?;
     Ok(Some(Inheritance {
         id: id.into(),
         end_ordinal,
@@ -1191,7 +1200,7 @@ impl History {
             let offset = base["end_byte_offset"]
                 .as_u64()
                 .filter(|n| *n > 0 && *n <= MAX_FILE)
-                .ok_or_else(|| SessionReadError::unavailable("Invalid history byte boundary"))?;
+                .ok_or_else(|| SessionReadError::unavailable(INVALID_BYTE_BOUNDARY))?;
             let next_bytes = parent(parent_id, end, offset)?;
             if next_bytes.len() as u64 != offset || next_bytes.last() != Some(&b'\n') {
                 return Err(SessionReadError::unavailable(
