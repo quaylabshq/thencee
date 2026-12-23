@@ -947,6 +947,15 @@ export function ReviewsPage({
           busy={busy}
           error={error}
           onClose={() => setSuggestion(null)}
+          onDismiss={() =>
+            run(async () => {
+              await call("dismiss", { id: suggestion.draft.id });
+              setSuggestion(null);
+              setMessage(
+                "Removed from Reviews. The session stays on this Mac.",
+              );
+            })
+          }
           onRefresh={() =>
             run(async () => {
               await call("refresh-draft", { id: suggestion.draft.id });

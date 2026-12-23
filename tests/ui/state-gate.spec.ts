@@ -1955,7 +1955,7 @@ const reviewSession = (page: Page) =>
   page.getByRole("button", { name: "Session setup", exact: true });
 async function openSessionReview(page: Page, empty: boolean) {
   const { sessionReview, open } = await import("./fixtures/reviews-scene.js");
-  await open(page, sessionReview(empty));
+  await open(page, sessionReview(empty ? "empty" : null));
   await page.getByRole("button", { name: "Reviews", exact: true }).click();
   await reviewSession(page).click();
   return page.getByRole("dialog", { name: "Review changes", exact: true });

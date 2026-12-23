@@ -19,7 +19,7 @@ export interface SuggestionDetail {
   manifest?: FileManifestEntry[];
   beforeManifest?: FileManifestEntry[];
   sourceUnavailable?: boolean;
-  sessionWithoutMessages?: boolean;
+  sessionReviewIssue?: "empty" | "incomplete" | null;
 }
 
 export function ProjectChangeReview({
@@ -29,6 +29,7 @@ export function ProjectChangeReview({
   error,
   onClose,
   onRefresh,
+  onDismiss,
   onSubmit,
 }: {
   detail: SuggestionDetail;
@@ -37,13 +38,13 @@ export function ProjectChangeReview({
   error: string;
   onClose: () => void;
   onRefresh: () => Promise<void>;
+  onDismiss: () => Promise<void>;
   onSubmit: () => Promise<void>;
 }) {
   const { draft } = detail;
   const resource = draft.resource;
   const refusedAsConsumer = error === consumerNotice;
-  const readOnly =
-    consumer || refusedAsConsumer || detail.sessionWithoutMessages;
+  const readOnly = consumer || refusedAsConsumer || detail.sessionReviewIssue;
   const canSubmit = draft.status === "local" && !detail.sourceUnavailable;
   const showReviewNote = canSubmit && !detail.canPublish;
   const reviewNoteId = useId();
@@ -72,9 +73,21 @@ export function ProjectChangeReview({
       closeDisabled={busy}
       footer={
         readOnly ? (
-          <Button ref={close} size="sm" disabled={busy} onClick={onClose}>
-            Close
-          </Button>
+          <>
+            {detail.sessionReviewIssue && !consumer && !refusedAsConsumer && (
+              <Button
+                size="sm"
+                variant="tertiary"
+                disabled={busy}
+                onClick={() => void onDismiss()}
+              >
+                Dismiss from Reviews
+              </Button>
+            )}
+            <Button ref={close} size="sm" disabled={busy} onClick={onClose}>
+              Close
+            </Button>
+          </>
         ) : (
           <>
             {showReviewNote && (
@@ -126,10 +139,11 @@ export function ProjectChangeReview({
           Scope: {resource.memory?.scope || "Project"} · Provider:{" "}
           {resource.memory?.provider ?? resource.source}
         </p>
-        {detail.sessionWithoutMessages ? (
+        {detail.sessionReviewIssue ? (
           <p role="status">
-            This snapshot has no conversation messages to share. It stays on
-            this Mac.
+            {detail.sessionReviewIssue === "incomplete"
+              ? "This snapshot is missing earlier messages. Open the original session to review its full history."
+              : "This snapshot has no conversation messages to share. It stays on this Mac."}
           </p>
         ) : (
           <p>

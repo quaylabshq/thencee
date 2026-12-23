@@ -1646,7 +1646,7 @@ test("History stays selected after a trip through Settings", async ({
 test("a session with no conversation messages stays private", async ({
   page,
 }) => {
-  await start(page, sessionReview(true));
+  await start(page, sessionReview("empty"));
   await toReviews(page);
   const trigger = page.getByRole("button", {
     name: "Session setup",
@@ -1670,10 +1670,30 @@ test("a session with no conversation messages stays private", async ({
   await expect(trigger).toBeFocused();
 });
 
+test("an incomplete session can be dismissed without sharing it", async ({
+  page,
+}) => {
+  await start(page, sessionReview("incomplete"));
+  await toReviews(page);
+  const trigger = page.getByRole("button", {
+    name: "Session setup",
+    exact: true,
+  });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "Review changes" });
+  await expect(dialog.getByText(/missing earlier messages/)).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Request review" }),
+  ).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Dismiss from Reviews" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toHaveCount(0);
+});
+
 test("a session with a conversation can be sent for review", async ({
   page,
 }) => {
-  await start(page, sessionReview(false), compact);
+  await start(page, sessionReview(null), compact);
   await toReviews(page);
   await page
     .getByRole("button", { name: "Session setup", exact: true })

@@ -30,7 +30,7 @@ export type Scene = {
   refreshedMemoryDetail?: Record<string, unknown>;
   keepMemoryDeleted?: boolean;
   canPublish?: boolean;
-  sessionWithoutMessages?: boolean;
+  sessionReviewIssue?: "empty" | "incomplete" | null;
   longNames?: boolean;
   resources?: Record<string, unknown>[];
   proposedResource?: Record<string, unknown>;
@@ -110,12 +110,13 @@ export const draft = (
   ...extra,
 });
 
-export const sessionReview = (sessionWithoutMessages: boolean) => {
+export const sessionReview = (
+  sessionReviewIssue: Scene["sessionReviewIssue"],
+) => {
   const saved = draft("setup", "Session setup", "local");
   saved.resource.kind = "session";
-  if (!sessionWithoutMessages)
-    saved.resource.files[0].path = "transcript.json.gz";
-  return { drafts: [saved], sessionWithoutMessages };
+  if (!sessionReviewIssue) saved.resource.files[0].path = "transcript.json.gz";
+  return { drafts: [saved], sessionReviewIssue };
 };
 
 export async function open(page: Page, scene: Scene = {}, viewport = wide) {
@@ -584,11 +585,11 @@ export async function open(page: Page, scene: Scene = {}, viewport = wide) {
                   const found = (scene.drafts ?? []).find(
                     (item) => item.id === args.input?.id,
                   );
-                  if (scene.sessionWithoutMessages !== undefined) {
+                  if (scene.sessionReviewIssue !== undefined) {
                     return {
                       draft: found,
-                      sessionWithoutMessages: scene.sessionWithoutMessages,
-                      files: scene.sessionWithoutMessages
+                      sessionReviewIssue: scene.sessionReviewIssue,
+                      files: scene.sessionReviewIssue
                         ? { "content.md": '{"type":"mode","mode":"default"}\n' }
                         : {
                             "transcript.json.gz":
@@ -618,6 +619,10 @@ export async function open(page: Page, scene: Scene = {}, viewport = wide) {
                 case "submit-draft":
                   return { status: scene.canPublish ? "queued" : "pending" };
                 case "dismiss":
+                  scene.drafts = scene.drafts?.filter(
+                    (item) => item.id !== args.input?.id,
+                  );
+                  return { ok: true };
                 case "refresh-draft":
                   return { ok: true };
                 case "resource":

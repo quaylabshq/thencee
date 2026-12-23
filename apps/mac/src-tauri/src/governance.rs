@@ -730,16 +730,31 @@ fn reset_source(db: &Connection, project_id: &str, events: &Value, p: &Value) ->
                 if !path.exists() {
                     continue;
                 }
+                if r["kind"] == "session" {
+                    // Use the same checkout, identity and history checks as a selected share.
+                    // A missing parent or an unreadable file must not block revocation.
+                    // Leave native history in place even when no snapshot can be made.
+                    let entry = json!({"resource":r, "paths":[path], "nativeId":b["nativeId"],
+                        "path":p["path"],"folderIdentity":p["folderIdentity"]});
+                    let Ok(snapshot) = crate::local_resources::live_session(db, p, &entry) else {
+                        continue;
+                    };
+                    let hash = indexer::manifest_hash(&json!(snapshot.content.manifest()));
+                    let base = &b["base"];
+                    if hash == indexer::manifest_hash(&base["files"])
+                        || (crate::team_compact_session::compact(base) && b["lastSeenHash"] == hash)
+                    {
+                        continue;
+                    }
+                    let mut draft = r.clone();
+                    draft.as_object_mut().unwrap().remove("sessionFormat");
+                    draft["deleted"] = json!(false);
+                    draft["files"] = json!(snapshot.content.persist()?);
+                    capture(db, p, &draft, &json!([path]))?;
+                    continue;
+                }
                 let files = if r["kind"] == "skill" {
                     packages::directory(path)?
-                } else if r["kind"] == "session" {
-                    let source = r["source"].as_str().ok_or("Missing session source")?;
-                    crate::history::session_content(
-                        source,
-                        path,
-                        p["path"].as_str().map(Path::new),
-                    )?
-                    .persist()?
                 } else {
                     vec![packages::file(path, "content.md")?]
                 };
@@ -750,11 +765,6 @@ fn reset_source(db: &Connection, project_id: &str, events: &Value, p: &Value) ->
                     )
                 {
                     let mut draft = r.clone();
-                    if r["kind"] == "session" {
-                        // These files came from native history, even when the team copy is compact.
-                        draft.as_object_mut().unwrap().remove("sessionFormat");
-                        draft["deleted"] = json!(false);
-                    }
                     draft["files"] = json!(files);
                     capture(db, p, &draft, &json!([path]))?;
                 }
@@ -1278,7 +1288,23 @@ fn session_for_review(db: &Connection, project: &Value, draft: &Value) -> Result
     let mut resource = draft["resource"].clone();
     if invalid_session_manifest(&resource) {
         if resource["files"][0]["path"] == "content.md" {
-            resource["files"][0]["path"] = json!("session.jsonl");
+            let file = &mut resource["files"][0];
+            let bytes = db::blob_read(file["hash"].as_str().ok_or("Missing session hash")?)?;
+            if bytes.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]) {
+                // The old capture saved raw file bytes, including compressed history.
+                use std::io::Read;
+                let mut decoded = Vec::new();
+                crate::history::decoded_reader(Path::new("session.jsonl.zst"), bytes.as_slice())?
+                    .take(crate::history::MAX_FILE + 1)
+                    .read_to_end(&mut decoded)
+                    .map_err(crate::history::native_read_error)?;
+                if decoded.len() as u64 > crate::history::MAX_FILE {
+                    return Err(crate::history::SESSION_SIZE_ERROR.into());
+                }
+                file["hash"] = json!(db::blob(&decoded)?);
+                file["size"] = json!(decoded.len());
+            }
+            file["path"] = json!("session.jsonl");
             resource.as_object_mut().unwrap().remove("sessionFormat");
         } else {
             resource["sessionFormat"] = json!(orka_sync::compact_session::FORMAT);
@@ -1313,6 +1339,62 @@ fn session_for_review(db: &Connection, project: &Value, draft: &Value) -> Result
     Ok(resource)
 }
 
+// A previous submit may have succeeded even when this Mac saw a connection
+// error. Only retire the request after the service rules out a late acceptance.
+async fn reconcile_session_review(
+    db: Connection,
+    owner: &str,
+    origin: &str,
+    draft: &mut Value,
+) -> Result<Value> {
+    let change = &draft["submission"];
+    let project = change["projectId"].as_str().ok_or("Missing project")?;
+    let id = draft["id"].as_str().ok_or("Missing draft")?.to_owned();
+    let mut review = json!({"projectId":project,"change":change});
+    review.sort_all_objects();
+    let result = sync::api_at(
+        owner,
+        origin,
+        "POST",
+        "/v2/sharing/selected/reconcile",
+        Some(&json!({
+            "projectId":project,"deviceId":change["deviceId"],"id":change["id"],
+            "resourceId":change["resource"]["resourceId"],
+            "changeHash":db::digest(review["change"].to_string().as_bytes()),
+            "reviewHash":db::digest(review.to_string().as_bytes())
+        })),
+    )
+    .await?;
+    match result["status"].as_str() {
+        Some("cancelled") => {
+            let project = project.to_owned();
+            draft["requestId"] = Value::Null;
+            draft["submission"] = Value::Null;
+            db::upsert(&db, "drafts", &id, &project, draft)?;
+            Err(
+                "The previous request was not submitted. Reopen this session to review it again."
+                    .into(),
+            )
+        }
+        Some("approval_required" | "review_closed") => {
+            let request = &result["request"];
+            if request["id"] != change["id"]
+                || request["projectId"] != project
+                || request["resourceId"] != change["resource"]["resourceId"]
+                || request["author"] != owner
+            {
+                return Err("The review receipt does not match this session.".into());
+            }
+            reconcile_requests(&db, project, &json!([request]))?;
+            if request["status"] == "pending" {
+                return Ok(request.clone());
+            }
+            Err("This review has closed. Reopen Reviews to see the decision.".into())
+        }
+        _ => Err("Could not confirm the previous session review.".into()),
+    }
+}
+
 async fn submit_session_draft(
     db: Connection,
     project: &Value,
@@ -1328,10 +1410,7 @@ async fn submit_session_draft(
     let resource_id = resource["resourceId"].as_str().ok_or("Missing session")?;
     let frozen = draft["submission"].is_object()
         && !invalid_session_manifest(&draft["submission"]["resource"]);
-    if draft["status"] != "local"
-        || input["reviewedFiles"] != resource["files"]
-        || (frozen && draft["submission"]["baseRevision"] != revision)
-    {
+    if draft["status"] != "local" || input["reviewedFiles"] != resource["files"] {
         return Err(CHANGED.into());
     }
     let account = db::get(&db, "user")?;
@@ -1340,10 +1419,17 @@ async fn submit_session_draft(
     let origin = config["apiUrl"].as_str().ok_or("Configure the service")?;
     let caps = sync::api_at(owner, origin, "GET", "/v2/projects/capabilities", None).await?;
     let compact = crate::team_compact_session::compact(&resource);
-    if compact != (caps["teamCompactSessions"] == 1)
-        || !crate::agent_sessions::accepted(&resource, &caps)
-    {
+    let format_changed = compact != (caps["teamCompactSessions"] == 1);
+    if format_changed {
         crate::agent_sessions::remember_service(&db, origin, &caps)?;
+    }
+    if frozen && (format_changed || draft["submission"]["baseRevision"] != revision) {
+        if caps["selectedSessionReconcile"] == 1 {
+            return reconcile_session_review(db, owner, origin, &mut draft).await;
+        }
+        return Err("Sync to confirm the previous session review before trying again.".into());
+    }
+    if format_changed || !crate::agent_sessions::accepted(&resource, &caps) {
         return Err("Session sharing support changed. Sync and review the session again.".into());
     }
 
@@ -1526,11 +1612,12 @@ pub async fn governance_command(action: String, input: Value) -> Result<Value> {
             let session = draft["resource"]["kind"] == "session" && draft["resource"]["deleted"] != true;
             if action=="draft" {
                 let source_unavailable = crate::context_sharing::require_active_source(&db,&p,&draft).is_err();
-                let mut session_without_messages = false;
+                let mut session_review_issue = None;
                 if session && !source_unavailable && draft["status"] == "local" {
                     match session_for_review(&db, &p, &draft) {
                         Ok(resource) => draft["resource"] = resource,
-                        Err(error) if error == crate::private_cloud::NO_CONVERSATION => session_without_messages = true,
+                        Err(error) if error == crate::private_cloud::NO_CONVERSATION => session_review_issue = Some("empty"),
+                        Err(error) if error == crate::history::ANCESTOR_MISSING => session_review_issue = Some("incomplete"),
                         Err(error) => return Err(error),
                     }
                 }
@@ -1540,7 +1627,7 @@ pub async fn governance_command(action: String, input: Value) -> Result<Value> {
                 let prepared=crate::context_sharing::publication_resource(&db,project_id,&draft["resource"])?;
                 let current=db::rows(&db,"SELECT value FROM resources WHERE id=? AND project=?", &[&prepared["resourceId"].as_str(),&project_id])?.into_iter().next().unwrap_or(Value::Null);
                 let (before,before_manifest)=if current["files"].is_array(){local_preview(&current["files"],&current)?}else{(json!({}),json!([]))};
-                return Ok(json!({"draft":draft,"files":files,"manifest":manifest,"beforeManifest":before_manifest,"sessionWithoutMessages":session_without_messages,"sourceUnavailable":source_unavailable,"related":related,"canPublish":can_publish,"baseRevision":current["revision"].as_u64().unwrap_or(0),"before":before}));
+                return Ok(json!({"draft":draft,"files":files,"manifest":manifest,"beforeManifest":before_manifest,"sessionReviewIssue":session_review_issue,"sourceUnavailable":source_unavailable,"related":related,"canPublish":can_publish,"baseRevision":current["revision"].as_u64().unwrap_or(0),"before":before}));
             }
             if draft["status"] == "held" {return Ok(json!({"status":"held"}));}
             if draft["status"] == "retained" {return Err("This snapshot is retained privately".into());}
