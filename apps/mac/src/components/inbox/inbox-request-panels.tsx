@@ -26,6 +26,7 @@ export type Panel =
   | "Assign agent"
   | "Source threads"
   | "Agent payload"
+  | "Issue link"
   | "Issue draft"
   | "Cancel work"
   | { choice?: string; replace?: Decision };
@@ -130,7 +131,14 @@ interface Props {
   source: (id: string) => void;
 }
 
-function BriefEditor({ state, message, panel, send, busy }: Props) {
+function BriefEditor({
+  state,
+  message,
+  panel,
+  send,
+  busy,
+  staleEditor,
+}: Props) {
   const start = panel === "Assign agent";
   const workers = state.workers.filter((item) => item.status === "verified");
   const brief = start ? undefined : state.work?.brief;
@@ -209,7 +217,8 @@ function BriefEditor({ state, message, panel, send, busy }: Props) {
             rows={3}
             value={goal}
             onChange={(event) => setGoal(event.target.value)}
-            disabled={busy}
+            disabled={busy && !staleEditor}
+            readOnly={staleEditor}
             maxLength={4000}
           />
         </>
@@ -231,7 +240,8 @@ function BriefEditor({ state, message, panel, send, busy }: Props) {
             onChange={(event) =>
               setFields({ ...fields, [key]: event.target.value })
             }
-            disabled={busy}
+            disabled={busy && !staleEditor}
+            readOnly={staleEditor}
             maxLength={key === "target" ? 300 : key === "revision" ? 200 : 2000}
           />
         ),
@@ -241,7 +251,8 @@ function BriefEditor({ state, message, panel, send, busy }: Props) {
         rows={4}
         value={checklist}
         placeholder={defaultSteps.join("\n")}
-        disabled={busy}
+        disabled={busy && !staleEditor}
+        readOnly={staleEditor}
         onChange={(event) => setChecklist(event.target.value)}
         error={
           invalid
@@ -289,11 +300,13 @@ function Answer({
   work,
   panel,
   busy,
+  staleEditor,
   send,
 }: {
   work: Work;
   panel: Extract<Panel, object>;
   busy: boolean;
+  staleEditor: boolean;
   send: Props["send"];
 }) {
   const { replace, choice } = panel;
@@ -327,7 +340,8 @@ function Answer({
         maxLength={4000}
         value={answer}
         onChange={(event) => setAnswer(event.target.value)}
-        disabled={busy}
+        disabled={busy && !staleEditor}
+        readOnly={staleEditor}
         error={
           answer && !validLink
             ? "Use an HTTPS link without credentials."
@@ -340,7 +354,8 @@ function Answer({
         maxLength={2000}
         value={detail}
         onChange={(event) => setDetail(event.target.value)}
-        disabled={busy}
+        disabled={busy && !staleEditor}
+        readOnly={staleEditor}
       />
       {!replace && (
         <TextField
@@ -348,7 +363,8 @@ function Answer({
           maxLength={2000}
           value={hold}
           onChange={(event) => setHold(event.target.value)}
-          disabled={busy}
+          disabled={busy && !staleEditor}
+          readOnly={staleEditor}
         />
       )}
       <p>
@@ -387,6 +403,7 @@ function SourceThreads({
   state,
   source,
   busy,
+  staleEditor,
   send,
   writable,
 }: Props) {
@@ -418,7 +435,8 @@ function SourceThreads({
             list={list}
             value={link}
             onChange={(event) => setLink(event.target.value)}
-            disabled={busy}
+            disabled={busy && !staleEditor}
+            readOnly={staleEditor}
             hint="Link a message from the same Inbox. The agent receives its reference only."
           />
           <datalist id={list}>
@@ -525,20 +543,42 @@ export function RequestPanel(props: Props) {
               <div key={item.id} className="request-record">
                 <small>
                   {requestTime(item.createdAt)} ·{" "}
-                  {item.replacedBy
-                    ? "Replaced"
-                    : item.supersedes
-                      ? "Replacement"
-                      : "Active"}
+                  {item.outdated
+                    ? "Earlier scope"
+                    : item.replacedBy
+                      ? "Replaced"
+                      : item.supersedes
+                        ? "Replacement"
+                        : "Active"}
                 </small>
-                <p>{item.question}</p>
-                <b>{item.replacedBy ? <s>{item.answer}</s> : item.answer}</b>
-                {item.detail && <p>{item.detail}</p>}
-                {editable && !finished && !item.replacedBy && (
-                  <Button size="sm" onClick={() => open({ replace: item })}>
-                    Replace decision
-                  </Button>
+                {item.target && (
+                  <small>
+                    {[item.target, item.revision].filter(Boolean).join(" · ")}
+                  </small>
                 )}
+                <p>{item.question}</p>
+                <b>
+                  {item.replacedBy || item.outdated ? (
+                    <s>{item.answer}</s>
+                  ) : (
+                    item.answer
+                  )}
+                </b>
+                {item.detail && <p>{item.detail}</p>}
+                {item.draft && (
+                  <details>
+                    <summary>Reviewed draft</summary>
+                    <pre>{item.draft}</pre>
+                  </details>
+                )}
+                {editable &&
+                  !finished &&
+                  !item.replacedBy &&
+                  !item.outdated && (
+                    <Button size="sm" onClick={() => open({ replace: item })}>
+                      Replace decision
+                    </Button>
+                  )}
               </div>
             ))}
           </>
@@ -561,7 +601,11 @@ export function RequestPanel(props: Props) {
                 ))}
                 {prior.brief?.decisions?.map((item) => (
                   <Fact key={item.id} label={item.question}>
-                    {item.replacedBy ? <s>{item.answer}</s> : item.answer}
+                    {item.replacedBy || item.outdated ? (
+                      <s>{item.answer}</s>
+                    ) : (
+                      item.answer
+                    )}
                   </Fact>
                 ))}
                 <Activity brief={prior.brief ?? {}} />
@@ -591,15 +635,34 @@ export function RequestPanel(props: Props) {
         return (
           <pre>
             {JSON.stringify(
-              work ?? {
-                messageId: message.id,
-                title: message.title,
-                assigned: false,
-              },
+              work
+                ? {
+                    ...work,
+                    limits:
+                      "Read only. Return evidence here. No publication, edits, merges, purchases or external messages. A reply never grants additional permissions.",
+                  }
+                : {
+                    messageId: message.id,
+                    title: message.title,
+                    assigned: false,
+                  },
               null,
               2,
             )}
           </pre>
+        );
+      case "Issue link":
+        return (
+          <p>
+            {
+              newestFirst(brief.decisions).find(
+                (item) =>
+                  item.prompt?.kind === "url" &&
+                  !item.replacedBy &&
+                  !item.outdated,
+              )?.answer
+            }
+          </p>
         );
       case "Issue draft":
         return <pre>{brief.draft}</pre>;
@@ -623,6 +686,7 @@ export function RequestPanel(props: Props) {
               work={work}
               panel={panel}
               busy={busy || !writable}
+              staleEditor={props.staleEditor}
               send={send}
             />
           )

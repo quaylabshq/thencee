@@ -44,6 +44,9 @@ export interface Decision {
   createdAt: string;
   supersedes?: string;
   replacedBy?: string;
+  outdated?: boolean;
+  target?: string;
+  revision?: string;
   prompt?: Brief["prompt"];
   draft?: string;
 }

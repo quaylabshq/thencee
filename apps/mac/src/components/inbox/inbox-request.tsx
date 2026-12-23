@@ -246,7 +246,11 @@ function Rail({
             onClick={() => open("Decisions")}
           >
             <Icon icon={CheckCheckIcon} size="sm" />
-            {item.replacedBy ? <s>{item.answer}</s> : item.answer}
+            {item.replacedBy || item.outdated ? (
+              <s>{item.answer}</s>
+            ) : (
+              item.answer
+            )}
           </Button>
         ))}
       </div>
@@ -277,6 +281,18 @@ function Rail({
             Issue draft
           </Button>
         )}
+        {decisions.some(
+          (item) =>
+            item.prompt?.kind === "url" && !item.replacedBy && !item.outdated,
+        ) && (
+          <Button
+            className="request-resource"
+            onClick={() => open("Issue link")}
+          >
+            <Icon icon={FileTextIcon} size="sm" />
+            Issue link
+          </Button>
+        )}
         <Button
           className="request-resource"
           onClick={() => open("Source threads")}
@@ -299,7 +315,7 @@ function Checkpoint({ work, target }: { work?: Work; target: string }) {
         <span>{[target, brief?.revision].filter(Boolean).join(" · ")}</span>
       </h3>
       <Fact label="Last update">
-        {work?.summary || work?.goal || "Awaiting assignment"}
+        {work?.result || work?.summary || work?.goal || "Awaiting assignment"}
       </Fact>
       <Fact label="Prior work">{brief?.proof || work?.evidence}</Fact>
       <Fact label="Active rule">
@@ -308,7 +324,7 @@ function Checkpoint({ work, target }: { work?: Work; target: string }) {
       <Fact label="Pending">{brief?.pending?.join("\n")}</Fact>
       <Fact label="Next owner">{brief?.nextOwner || "You"}</Fact>
       <Fact label="Operation">
-        {brief?.operation && <code>{brief.operation}</code>}
+        <code>{brief?.operation ?? "assign"}</code>
       </Fact>
     </section>
   );
@@ -376,6 +392,9 @@ function RequestView({
   const staleEditor =
     openedAt !== work?.version &&
     (typeof panel === "object" ||
+      panel === "Progress" ||
+      panel === "Test evidence" ||
+      panel === "Source threads" ||
       panel === "Edit brief" ||
       panel === "Cancel work" ||
       panel === "Assign agent");
@@ -754,7 +773,7 @@ function RequestView({
         {agent ? (
           <div className="request-scope">
             <Icon icon={ShieldCheckIcon} />
-            Scoped to {target}
+            Read only · Scoped to {target}
             <Button
               variant="tertiary"
               size="sm"
