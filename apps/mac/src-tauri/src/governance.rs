@@ -1283,6 +1283,13 @@ fn invalid_session_manifest(resource: &Value) -> bool {
 fn session_for_review(db: &Connection, project: &Value, draft: &Value) -> Result<Value> {
     let frozen = &draft["submission"]["resource"];
     if frozen.is_object() && !invalid_session_manifest(frozen) {
+        // A native request saved before conversation checks may contain only setup records.
+        if !crate::team_compact_session::compact(frozen) {
+            let records = crate::history::resource_records(frozen)?;
+            if crate::session_presentation::conversation_messages(&records).is_empty() {
+                return Err(crate::private_cloud::NO_CONVERSATION.into());
+            }
+        }
         return Ok(frozen.clone());
     }
     let mut resource = draft["resource"].clone();

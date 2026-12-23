@@ -855,6 +855,42 @@ fn bound_session(f: &Fixture, provider: &str) -> (Value, PathBuf) {
 }
 
 #[test]
+fn session_draft_reset_skips_an_unchanged_selected_share() {
+    let f = Fixture::new();
+    let (mut resource, path) = bound_session(&f, "claude");
+    let project = &f.project["id"];
+    let id = uuid::Uuid::new_v4().to_string();
+    let resource_id = resource["resourceId"].as_str().unwrap().to_owned();
+    let binding = indexer::binding(&f.db, &resource_id).unwrap();
+    let native_hash = indexer::manifest_hash(&resource["files"]);
+    db::set(
+        &f.db,
+        &format!("selected-share:{id}"),
+        &json!({"projectId":project,"localResourceId":resource_id,"path":f.root,
+            "paths":binding["paths"],"nativeId":binding["nativeId"],"nativeManifest":native_hash}),
+    )
+    .unwrap();
+    let records = native::complete_records(&fs::read(path).unwrap()).unwrap();
+    crate::team_compact_session::prepare(&mut resource, &records, false, None).unwrap();
+    crate::selective_sharing::complete(
+        &f.db,
+        &json!({"id":id,"project":project,"value":{"id":id,"projectId":project,"resource":resource}}),
+        &json!({"status":"published","receipt":{"conflict":false,"event":{"resource":resource,"conflicts":[]}}}),
+    )
+    .unwrap();
+    let published = indexer::binding(&f.db, &resource_id).unwrap();
+    assert_eq!(published["base"]["files"], resource["files"]);
+    assert_eq!(
+        published["writeGuard"],
+        indexer::manifest_hash(&resource["files"])
+    );
+    crate::governance::reset(&f.db, project.as_str().unwrap(), &json!([])).unwrap();
+    assert!(db::rows(&f.db, "SELECT value FROM drafts", &[])
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
 fn session_draft_reset_compares_native_snapshots_and_keeps_edits() {
     let f = Fixture::new();
     let (unchanged, _) = bound_session(&f, "claude");
@@ -1243,4 +1279,28 @@ async fn session_draft_with_only_setup_records_is_readable_but_cannot_be_sent() 
     let saved = &db::rows(&f.db, "SELECT value FROM drafts WHERE id=?", &[&id]).unwrap()[0];
     assert!(saved["submission"].is_null());
     assert_eq!(saved["resource"]["files"], resource["files"]);
+
+    // A previously interrupted native request must pass the same check.
+    let mut frozen = saved.clone();
+    resource["files"][0]["path"] = json!("session.jsonl");
+    frozen["resource"] = resource.clone();
+    frozen["requestId"] = json!(uuid::Uuid::new_v4().to_string());
+    frozen["submission"] = json!({"id":frozen["requestId"],"baseRevision":7,"resource":resource});
+    db::upsert(
+        &f.db,
+        "drafts",
+        &id,
+        f.project["id"].as_str().unwrap(),
+        &frozen,
+    )
+    .unwrap();
+    let input = json!({"projectId":f.project["id"],"id":id,"reviewedRevision":7,"reviewedFiles":resource["files"]});
+    let detail = crate::governance::governance_command("draft".into(), input.clone())
+        .await
+        .unwrap();
+    assert_eq!(detail["sessionReviewIssue"], "empty");
+    let error = crate::governance::governance_command("submit-draft".into(), input)
+        .await
+        .unwrap_err();
+    assert_eq!(error, crate::private_cloud::NO_CONVERSATION);
 }
