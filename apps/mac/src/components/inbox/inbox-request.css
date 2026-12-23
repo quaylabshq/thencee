@@ -17,10 +17,12 @@
   --request-inner: var(--space-5);
   --request-measure: 690px;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   min-height: 0;
 }
 .request-controls,
+.request-navigation,
+.request-perspective,
 .request-meta,
 .request-kicker,
 .request-actions,
@@ -48,12 +50,26 @@
   min-width: 0;
   padding-inline: var(--request-inner);
 }
+.request-navigation {
+  justify-self: center;
+  justify-content: space-between;
+  width: 100%;
+  max-width: calc(
+    var(--request-measure) + var(--request-gap) + var(--request-rail) + 2 *
+      var(--request-inner)
+  );
+  padding: var(--space-2) var(--request-inner) 0;
+}
 .request-back.ui-button {
-  grid-column: 1 / -1;
-  justify-self: start;
-  margin: 0 0 var(--space-2) calc(-1 * var(--space-2));
+  flex: none;
+  margin-inline-start: calc(-1 * var(--space-2));
   padding-inline: var(--space-2);
-  color: var(--fg-muted);
+}
+.request-perspective {
+  justify-content: flex-end;
+  flex-wrap: wrap-reverse;
+  gap: var(--space-1) var(--space-4);
+  white-space: nowrap;
 }
 .request-body {
   align-content: start;
@@ -321,13 +337,6 @@
   font: var(--text-caption);
   line-height: var(--body-xs-line-height);
 }
-.request-perspective {
-  display: grid;
-  justify-self: end;
-  justify-items: center;
-  gap: var(--space-1);
-  white-space: nowrap;
-}
 .request-footer {
   align-items: center;
   padding-block: var(--request-medium) var(--space-5);
@@ -469,7 +478,7 @@
     padding-inline: var(--space-2);
   }
 }
-.inbox-request[data-collapsed="true"] .request-body {
+.inbox-request[data-collapsed="true"] {
   --request-rail: 0px;
   --request-gap: 0px;
 }
@@ -489,9 +498,8 @@
   .request-controls {
     gap: var(--space-half);
   }
-  .request-footer {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-4);
+  .request-perspective {
+    column-gap: var(--space-2);
   }
   .request-perspective .ui-icon {
     display: none;
@@ -517,19 +525,5 @@
     width: 1px;
     overflow: hidden;
     clip-path: inset(50%);
-  }
-}
-
-@container inbox-window (max-width:480px) {
-  .request-footer {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-2);
-  }
-  .request-perspective {
-    display: flex;
-    flex-wrap: wrap-reverse;
-    flex-direction: row-reverse;
-    align-items: center;
-    column-gap: var(--space-3);
   }
 }

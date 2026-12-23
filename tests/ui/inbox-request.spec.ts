@@ -23,33 +23,33 @@ async function changes(page: Page) {
       .map((entry) => entry.input),
   );
 }
-test("request navigation stays in the canvas and both views stay in the footer", async ({
+test("request bar keeps navigation, time and both views together above the scrolling canvas", async ({
   page,
 }) => {
   await open(page);
   const canvas = page.locator(".request-body");
-  const back = canvas.getByRole("button", { name: "Back to Inbox" });
-  const footer = page.locator(".request-footer");
-  const views = footer.getByRole("group", { name: "Request perspective" });
+  const bar = page.getByRole("navigation", { name: "Request navigation" });
+  const back = bar.getByRole("button", { name: "Back to Inbox" });
+  const views = bar.getByRole("group", { name: "Request perspective" });
   await expect(back).toBeVisible();
-  await expect(footer.locator("time")).toContainText("UTC");
+  await expect(bar.locator("time")).toContainText("UTC");
   for (const width of [1280, 1160, 840]) {
     await page.setViewportSize({ width, height: 610 });
     for (const name of ["Agent view", "Your view"]) {
       await views.getByRole("button", { name }).click();
       await canvas.evaluate((el) => (el.scrollTop = el.scrollHeight));
       await expect(views).toBeInViewport({ ratio: 1 });
-      await expect(footer.locator("time")).toBeInViewport({ ratio: 1 });
-      expect(
-        await footer.evaluate((el) => {
-          const [action, perspective] = el.children;
-          return (
-            action.getBoundingClientRect().right <=
-              perspective.getBoundingClientRect().left &&
-            el.scrollWidth <= el.clientWidth
-          );
-        }),
-      ).toBe(true);
+      await expect(bar.locator("time")).toBeInViewport({ ratio: 1 });
+      await expect(back).toBeInViewport({ ratio: 1 });
+      const left = (await back.boundingBox())!;
+      const date = (await bar.locator("time").boundingBox())!;
+      const right = (await views.boundingBox())!;
+      expect(left.x + left.width).toBeLessThan(date.x);
+      expect(date.x + date.width).toBeLessThan(right.x);
+      expect(left.y).toBeLessThan(right.y + right.height);
+      expect(right.y + right.height).toBeLessThanOrEqual(
+        (await canvas.boundingBox())!.y,
+      );
     }
     await page.getByRole("button", { name: "Request details" }).click();
   }
