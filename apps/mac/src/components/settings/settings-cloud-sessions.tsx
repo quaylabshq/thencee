@@ -6,7 +6,6 @@ import { Switch } from "../ui/switch.js";
 import { useWorkspaceQuery } from "../platform/use-workspace-query.js";
 
 type Preference = { includeToolCalls: boolean };
-type CloudPreference = Preference & { compactTeam: boolean };
 
 export function SettingsCloudSessions({
   state,
@@ -21,19 +20,15 @@ export function SettingsCloudSessions({
   const [saveError, setSaveError] = useState("");
   const preference = useWorkspaceQuery(["cloud-sessions"], async () => {
     if (!user || !service) return null;
-    const capabilities = await invoke<{
-      cloudSessionPreferences?: number;
-      teamCompactSessions?: number;
-    }>("auth_capabilities", { apiUrl: service });
+    const capabilities = await invoke<{ cloudSessionPreferences?: number }>(
+      "auth_capabilities",
+      { apiUrl: service },
+    );
     if (capabilities.cloudSessionPreferences !== 1) return null;
-    const saved = await invoke<Preference>("settings_command", {
+    return invoke<Preference>("settings_command", {
       action: "cloud-session-preferences",
       context: { user, service },
     });
-    return {
-      ...saved,
-      compactTeam: capabilities.teamCompactSessions === 1,
-    } satisfies CloudPreference;
   });
   if (!preference.data && !preference.error) return null;
 
@@ -46,10 +41,7 @@ export function SettingsCloudSessions({
         context: { user, service },
         input: { includeToolCalls },
       });
-      preference.confirm({
-        ...result,
-        compactTeam: preference.data?.compactTeam ?? false,
-      });
+      preference.confirm(result);
     } catch (failure) {
       setSaveError(String(failure));
     } finally {
@@ -62,9 +54,7 @@ export function SettingsCloudSessions({
       <div>
         <h3>Include tool calls in future cloud session shares</h3>
         <p id="cloud-session-tools-description">
-          Include tool calls and results in future Only me
-          {preference.data?.compactTeam ? " and team" : ""} session copies from
-          this account. You can change the choice when sharing a selected item.
+          You can still change this each time you share.
         </p>
         {(saveError || preference.error) && (
           <p role="alert">
