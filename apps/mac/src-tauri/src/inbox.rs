@@ -63,8 +63,14 @@ pub(crate) enum InboxClient<'a> {
 }
 
 impl InboxClient<'_> {
-    fn allows_workers(&self, experimental: Option<&str>) -> bool {
-        matches!(self, Self::Desktop) && experimental == Some("true")
+    fn allows_workers(&self, experimental: Option<&str>, origin: &str, release: bool) -> bool {
+        // The service authorizes each request. A packaged app can ask Cloud
+        // for availability without making the user set a launch variable.
+        matches!(self, Self::Desktop)
+            && match experimental {
+                Some(value) => value == "true",
+                None => release && db::is_managed_origin(origin),
+            }
     }
 
     fn details_query(&self, action: &str, input: &Value) -> &'static str {
@@ -152,7 +158,11 @@ pub(crate) async fn run(
     client: InboxClient<'_>,
 ) -> Result<Value> {
     if matches!(action, "workers" | "work")
-        && !client.allows_workers(std::env::var("THENCEE_EXPERIMENTAL").ok().as_deref())
+        && !client.allows_workers(
+            std::env::var("THENCEE_EXPERIMENTAL").ok().as_deref(),
+            service_origin,
+            !cfg!(debug_assertions),
+        )
     {
         return Err("404: Inbox workers unavailable".into());
     }
@@ -355,12 +365,21 @@ pub async fn inbox_command(
 
 #[cfg(test)]
 #[test]
-fn workers_require_explicit_desktop_opt_in() {
-    for value in [None, Some(""), Some("1"), Some("TRUE"), Some("false")] {
-        assert!(!InboxClient::Desktop.allows_workers(value));
+fn only_packaged_desktop_checks_cloud_for_workers_by_default() {
+    let cloud = "https://api.thencee.com";
+    let other = "https://api.thencee.com.example.test";
+    let desktop = InboxClient::Desktop;
+    assert!(desktop.allows_workers(None, cloud, true));
+    assert!(desktop.allows_workers(None, "https://api.tryorka.ai", true));
+    assert!(!desktop.allows_workers(None, other, true));
+    assert!(!desktop.allows_workers(None, cloud, false));
+    assert!(desktop.allows_workers(Some("true"), other, false));
+    for value in ["", "1", "TRUE", "false"] {
+        assert!(!desktop.allows_workers(Some(value), cloud, true));
     }
-    assert!(InboxClient::Desktop.allows_workers(Some("true")));
-    assert!(!InboxClient::Connector(None).allows_workers(Some("true")));
+    for value in [None, Some("true")] {
+        assert!(!InboxClient::Connector(None).allows_workers(value, cloud, true));
+    }
     assert_eq!(error_code("workers", "404: Not found"), "unavailable");
 }
 
