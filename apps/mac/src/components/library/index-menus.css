@@ -118,7 +118,7 @@
 }
 
 .index-access-pill {
-  height: 28px;
+  height: var(--button-sm-height);
   padding-inline: 10px;
   border: 1px solid transparent;
   font-family: inherit;
