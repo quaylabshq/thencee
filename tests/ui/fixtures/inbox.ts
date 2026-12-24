@@ -38,6 +38,18 @@ export const inboxAgents: InboxAssignableAgent[] = [
 ];
 export interface InboxFixture {
   inboxState: {
+    workers?: {
+      experimental: boolean;
+      workers: { id: string; name: string; mode: string; status: string }[];
+      work?: Record<string, unknown>;
+      coordinationVersion?: number;
+      requests?: Record<string, unknown>[];
+      needsYou?: number;
+      history?: Record<string, unknown>[];
+      failure?: "request_failed" | "unavailable" | "conflict";
+      loadFailure?: "request_failed" | "unavailable";
+    };
+    openedUrl?: string;
     calls: {
       action: string;
       accountId: string;
@@ -58,10 +70,42 @@ export interface InboxFixture {
   };
 }
 
+export const inboxWorkers = {
+  experimental: true,
+  workers: [
+    {
+      id: "f4000000-0000-4000-8000-000000000001",
+      name: "Copy reviewer",
+      mode: "webhook",
+      status: "verified",
+    },
+    {
+      id: "f4000000-0000-4000-8000-000000000002",
+      name: "Accessibility reviewer",
+      mode: "scheduled",
+      status: "verified",
+    },
+  ],
+};
+
+export const waitingForAnswer = {
+  ...inboxWorkers,
+  work: {
+    id: "f5000000-0000-4000-8000-000000000001",
+    version: 3,
+    workerId: inboxWorkers.workers[0].id,
+    workerName: inboxWorkers.workers[0].name,
+    status: "waiting",
+    goal: "Review the welcome screen before release.",
+    question: "Should the empty state mention keyboard shortcuts?",
+  },
+};
+
 export async function inboxFixture(
   page: Page,
   options: {
     scene?: Scene;
+    firstRequest?: Partial<InboxDetail>;
     failSendOnce?: boolean;
     conflict?: boolean;
     legacyDetails?: boolean;
@@ -75,6 +119,7 @@ export async function inboxFixture(
     sampleImage?: boolean;
     imageRead?: "error" | "loading";
     assignableAgents?: InboxAssignableAgent[];
+    workers?: InboxFixture["inboxState"]["workers"];
   } = {},
 ) {
   // The development toolbar overlaps the reply button at the bottom right.
@@ -151,6 +196,7 @@ export async function inboxFixture(
         replies: [],
         imageData: {},
         assignableAgents: options.assignableAgents,
+        workers: options.workers,
         readFailures: {},
         items:
           options.scene === "empty"
@@ -197,6 +243,8 @@ export async function inboxFixture(
               ],
       };
       const firstMessage = inboxState.items[0];
+      if (firstMessage && options.firstRequest)
+        Object.assign(firstMessage, options.firstRequest);
       if (firstMessage && options.sampleImage) {
         firstMessage.images = [inboxChart];
         inboxState.imageData[inboxChart.id] =
@@ -243,9 +291,55 @@ export async function inboxFixture(
           ) => {
             if (name === "snapshot") return state;
             if (name === "plugin:deep-link|get_current") return [];
+            if (name === "open_web_link" && args && "url" in args) {
+              inboxState.openedUrl = String(args.url);
+              return;
+            }
             if (name !== "inbox_command" || !args) return null;
+            if (
+              args.action === "workers" &&
+              (!inboxState.workers || inboxState.workers.loadFailure)
+            )
+              throw { code: inboxState.workers?.loadFailure ?? "unavailable" };
             inboxState.calls.push(args);
             const { action, input } = args;
+            if (action === "workers") {
+              return structuredClone({
+                ...inboxState.workers,
+                manageUrl: "https://dashboard.example.test/connections",
+                work:
+                  input.messageId === inboxState.items[0]?.id
+                    ? inboxState.workers?.work
+                    : undefined,
+              });
+            }
+            if (action === "work") {
+              const setup = inboxState.workers;
+              if (!setup) throw { code: "unavailable" };
+              if (setup.failure) throw { code: setup.failure };
+              const worker = setup.workers.find(
+                (item) => item.id === input.workerId,
+              );
+              setup.work = {
+                ...(worker
+                  ? {
+                      id: "work",
+                      workerId: worker.id,
+                      workerName: worker.name,
+                      goal: input.goal,
+                    }
+                  : setup.work),
+                version: Number(input.version ?? 0) + 1,
+                status:
+                  input.action === "cancel"
+                    ? "cancelled"
+                    : input.action === "edit"
+                      ? setup.work?.status
+                      : "queued",
+                answer: input.answer,
+              };
+              return { ok: true, id: setup.work.id };
+            }
             if (action === "list") {
               if (inboxState.readFailures.list)
                 throw { code: inboxState.readFailures.list };

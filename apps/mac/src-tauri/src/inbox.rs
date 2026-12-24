@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 const PATH: &str = "/v2/inbox";
+const WORKERS_PATH: &str = "/v2/inbox-workers";
 const DETAILS_QUERY: &str = "details=1&threads=1&agent=1&agentIdentity=1&images=1";
 const ASSIGNMENT_DETAILS_QUERY: &str =
     "details=1&threads=1&agent=1&agentIdentity=1&agentAssignment=1&images=1";
@@ -62,6 +63,16 @@ pub(crate) enum InboxClient<'a> {
 }
 
 impl InboxClient<'_> {
+    fn allows_workers(&self, experimental: Option<&str>, origin: &str, release: bool) -> bool {
+        // The service authorizes each request. A packaged app can ask Cloud
+        // for availability without making the user set a launch variable.
+        matches!(self, Self::Desktop)
+            && match experimental {
+                Some(value) => value == "true",
+                None => release && db::is_managed_origin(origin),
+            }
+    }
+
     fn details_query(&self, action: &str, input: &Value) -> &'static str {
         // Assignment-aware writes can manage another connection's assignment on behalf
         // of the account. For the local connector, opt in only to creating assignments.
@@ -76,6 +87,69 @@ impl InboxClient<'_> {
     }
 }
 
+// Only the signed-in desktop can work with private steps. Connection setup,
+// credentials and tests stay on the authenticated Dashboard.
+fn work_action(input: &Value) -> Result<Value> {
+    let mut body = json!({
+        "action": input["action"],
+        "messageId": message_id(input, "messageId")?,
+        "requestId": message_id(input, "requestId")?,
+    });
+    match input["action"].as_str() {
+        Some("start") => {
+            body["workerId"] = json!(message_id(input, "workerId")?);
+            body["expectedRevision"] = input["expectedRevision"].clone();
+            body["goal"] = input["goal"].clone();
+        }
+        Some("answer" | "edit" | "cancel" | "retry") => {
+            body["workId"] = json!(message_id(input, "workId")?);
+            body["version"] = input["version"].clone();
+            if input["action"] == "edit" {
+                if let Some(note) = input["note"].as_str() {
+                    body["note"] = json!(note);
+                }
+                if input.get("linkMessageId").is_some() {
+                    body["linkMessageId"] = json!(message_id(input, "linkMessageId")?);
+                }
+                if let Some(step) = input["verifyStep"].as_str() {
+                    body["verifyStep"] = json!(step);
+                }
+            }
+            if input["action"] == "answer" || input["action"] == "edit" {
+                if let Some(hold) = input["hold"].as_str() {
+                    body["hold"] = json!(hold);
+                }
+                if let Some(answer) = input["answer"].as_str() {
+                    body["answer"] = json!(answer);
+                    if let Some(detail) = input["detail"].as_str() {
+                        body["detail"] = json!(detail);
+                    }
+                    if input.get("supersedes").is_some() {
+                        body["supersedes"] = json!(message_id(input, "supersedes")?);
+                    }
+                }
+            }
+        }
+        _ => return Err("Unknown Inbox work action".into()),
+    }
+    if input["action"] == "start" || input["action"] == "edit" {
+        for key in ["target", "revision", "deliverable", "limits", "hold"] {
+            if let Some(value) = input[key].as_str() {
+                body[key] = json!(value);
+            }
+        }
+        if let Some(steps) = input.get("checklist") {
+            if !steps.as_array().is_some_and(|steps| {
+                (1..=24).contains(&steps.len()) && steps.iter().all(Value::is_string)
+            }) {
+                return Err("400: Invalid checklist".into());
+            }
+            body["checklist"] = steps.clone();
+        }
+    }
+    Ok(body)
+}
+
 pub(crate) async fn run(
     action: &str,
     account_id: &str,
@@ -83,6 +157,15 @@ pub(crate) async fn run(
     input: &Value,
     client: InboxClient<'_>,
 ) -> Result<Value> {
+    if matches!(action, "workers" | "work")
+        && !client.allows_workers(
+            std::env::var("THENCEE_EXPERIMENTAL").ok().as_deref(),
+            service_origin,
+            !cfg!(debug_assertions),
+        )
+    {
+        return Err("404: Inbox workers unavailable".into());
+    }
     check_context(account_id, service_origin)?;
     if action == "image" {
         let path = format!(
@@ -100,6 +183,18 @@ pub(crate) async fn run(
         InboxClient::Connector(source_agent) => source_agent,
     };
     let (method, path, body) = match action {
+        "workers" => {
+            let path = if input.get("messageId").is_some() {
+                format!(
+                    "{WORKERS_PATH}?messageId={}",
+                    message_id(input, "messageId")?
+                )
+            } else {
+                WORKERS_PATH.into()
+            };
+            ("GET", path, None)
+        }
+        "work" => ("POST", WORKERS_PATH.into(), Some(work_action(input)?)),
         "list" => (
             "GET",
             list_path(PATH, Some(details_query), input, &["status", "cursor"])?,
@@ -167,7 +262,17 @@ pub(crate) async fn run(
     )
     .await;
     check_context(account_id, service_origin)?;
-    response
+    let data = response?;
+    if action == "workers" {
+        let valid_page = data["manageUrl"]
+            .as_str()
+            .and_then(|url| db::validate_url(url).ok())
+            .is_some_and(|url| url.path() == "/connections");
+        if data["experimental"] != true || !valid_page || !data["workers"].is_array() {
+            return Err("404: Inbox workers unavailable".into());
+        }
+    }
+    Ok(data)
 }
 
 async fn read_image(account_id: &str, service_origin: &str, path: &str) -> Result<String> {
@@ -222,6 +327,7 @@ fn error_code(action: &str, error: &str) -> &'static str {
         (_, Some("401" | "403" | "404")) => "unavailable",
         (_, Some("409")) => "conflict",
         ("send" | "reply", Some("413")) => "images_too_large",
+        ("work", Some("400")) => "invalid_submission",
         _ => match error {
             SCOPE_CHANGED
             | "Sync authentication: Account or service changed; sync will restart with its own cache"
@@ -255,6 +361,84 @@ pub async fn inbox_command(
             _ => error_code(&action, &error),
         },
     })
+}
+
+#[cfg(test)]
+#[test]
+fn only_packaged_desktop_checks_cloud_for_workers_by_default() {
+    let cloud = "https://api.thencee.com";
+    let other = "https://api.thencee.com.example.test";
+    let desktop = InboxClient::Desktop;
+    assert!(desktop.allows_workers(None, cloud, true));
+    assert!(desktop.allows_workers(None, "https://api.tryorka.ai", true));
+    assert!(!desktop.allows_workers(None, other, true));
+    assert!(!desktop.allows_workers(None, cloud, false));
+    assert!(desktop.allows_workers(Some("true"), other, false));
+    for value in ["", "1", "TRUE", "false"] {
+        assert!(!desktop.allows_workers(Some(value), cloud, true));
+    }
+    for value in [None, Some("true")] {
+        assert!(!InboxClient::Connector(None).allows_workers(value, cloud, true));
+    }
+    assert_eq!(error_code("workers", "404: Not found"), "unavailable");
+}
+
+#[cfg(test)]
+#[test]
+fn private_work_passes_only_owner_fields_and_checks_links() {
+    let mut input = json!({
+        "messageId": Uuid::new_v4(), "requestId": Uuid::new_v4(), "action": "edit",
+        "workId": Uuid::new_v4(), "version": 4, "target": "review", "revision": "abc",
+        "deliverable": "report", "limits": "inspect only", "hold": "", "note": "private",
+        "checklist": ["Review", "Report"], "verifyStep": "review",
+        "answer": "yes", "detail": "first step only", "supersedes": Uuid::new_v4(),
+        "linkMessageId": Uuid::new_v4()
+    });
+    let expected = input.clone();
+    input["steps"] = json!([{"verified":true}]);
+    input["key"] = json!("unrelated");
+    assert_eq!(work_action(&input).unwrap(), expected);
+    input["linkMessageId"] = json!("invalid");
+    assert!(work_action(&input).is_err());
+    input["action"] = json!("answer");
+    let answer = work_action(&input).unwrap();
+    assert_eq!(answer["supersedes"], input["supersedes"]);
+    assert_eq!(answer["detail"], input["detail"]);
+    assert!(answer.get("checklist").is_none());
+    input["action"] = json!("start");
+    input["workerId"] = json!(Uuid::new_v4());
+    assert_eq!(
+        work_action(&input).unwrap()["checklist"],
+        input["checklist"]
+    );
+    input["checklist"] = json!([{"verified":true}]);
+    assert!(work_action(&input).is_err());
+}
+
+#[cfg(test)]
+#[test]
+fn private_work_only_accepts_message_actions() {
+    let mut input = json!({
+        "messageId": Uuid::new_v4(), "requestId": Uuid::new_v4(),
+        "workId": Uuid::new_v4(), "version": 1, "answer": "yes",
+        "action": "answer"
+    });
+    assert_eq!(work_action(&input).unwrap(), input);
+    input["action"] = json!("start");
+    input["workerId"] = json!(Uuid::new_v4());
+    input["expectedRevision"] = json!(2);
+    input["goal"] = json!("Check the issue");
+    let start = work_action(&input).unwrap();
+    assert_eq!(start["goal"], input["goal"]);
+    assert!(start.get("answer").is_none());
+    for action in ["cancel", "retry"] {
+        input["action"] = json!(action);
+        assert_eq!(work_action(&input).unwrap()["version"], 1);
+    }
+    for action in ["test", "create", "pause", "remove"] {
+        input["action"] = json!(action);
+        assert!(work_action(&input).is_err());
+    }
 }
 
 #[cfg(test)]

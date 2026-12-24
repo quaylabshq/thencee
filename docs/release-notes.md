@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.3.67
+
+- If a session is too large or incomplete, you can read a private copy of
+  recent messages on this Mac. The original stays intact.
+- Invited Inbox testers can follow an agent’s checklist, answer questions
+  and review the next step from the same request. Everyone else keeps
+  the existing Inbox.
+
 ## 0.3.66
 
 - Shared Canvas sessions stay connected when the agent takes longer than
