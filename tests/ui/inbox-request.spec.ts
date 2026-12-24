@@ -24,16 +24,18 @@ async function changes(page: Page) {
       .map((entry) => entry.input),
   );
 }
-test("request bar keeps navigation, time and both views together above the scrolling canvas", async ({
+test("request keeps Inbox and time above the canvas and the view switch at bottom right", async ({
   page,
 }) => {
   await open(page);
   const canvas = page.locator(".request-body");
   const bar = page.getByRole("navigation", { name: "Request navigation" });
   const back = bar.getByRole("button", { name: "Back to Inbox" });
-  const views = bar.getByRole("group", { name: "Request perspective" });
+  const views = page
+    .locator(".request-footer")
+    .getByRole("group", { name: "Request perspective" });
   await expect(back).toHaveText("Inbox");
-  await expect(back.locator("svg")).toBeVisible();
+  await expect(back.locator("svg")).toHaveCount(0);
   const title = bar.locator('[aria-current="page"]');
   await expect(title).toHaveText(requestTitle);
   await expect(bar.locator("time")).toContainText("UTC");
@@ -52,11 +54,12 @@ test("request bar keeps navigation, time and both views together above the scrol
       const crumb = (await title.boundingBox())!;
       expect(left.x + left.width).toBeLessThan(crumb.x);
       expect(crumb.x + crumb.width).toBeLessThan(date.x);
-      expect(date.x + date.width).toBeLessThan(right.x);
-      expect(left.y).toBeLessThan(right.y + right.height);
-      expect(right.y + right.height).toBeLessThanOrEqual(
-        (await canvas.boundingBox())!.y,
-      );
+      const body = (await canvas.boundingBox())!;
+      expect(date.y + date.height).toBeLessThanOrEqual(body.y);
+      expect(right.y).toBeGreaterThanOrEqual(body.y + body.height);
+      expect(
+        Math.abs(right.x + right.width - (date.x + date.width)),
+      ).toBeLessThan(2);
     }
     await page.getByRole("button", { name: "Request details" }).click();
   }

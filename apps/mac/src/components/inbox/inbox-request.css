@@ -23,7 +23,6 @@
 .request-controls,
 .request-navigation,
 .request-breadcrumb,
-.request-perspective,
 .request-meta,
 .request-kicker,
 .request-actions,
@@ -34,15 +33,14 @@
   align-items: center;
   gap: var(--space-2);
 }
-.request-perspective time,
+.request-navigation time,
 .inbox-request small,
 .request-panel small,
 .request-list small {
   font: var(--text-small);
   color: var(--fg-muted);
 }
-.request-body,
-.request-footer {
+.request-body {
   display: grid;
   align-items: start;
   justify-content: center;
@@ -50,20 +48,31 @@
   column-gap: var(--request-gap);
   min-width: 0;
   padding-inline: var(--request-inner);
+  align-content: start;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-block: var(--request-medium) var(--space-5);
+  scroll-padding: var(--space-4);
 }
-.request-navigation {
+.request-navigation,
+.request-footer {
   justify-self: center;
-  flex-wrap: wrap;
   min-width: 0;
   width: 100%;
   max-width: calc(
     var(--request-measure) + var(--request-gap) + var(--request-rail) + 2 *
       var(--request-inner)
   );
-  padding: var(--space-2) var(--request-inner) 0;
+  padding-inline: var(--request-inner);
+}
+.request-navigation {
+  padding-top: var(--space-2);
+}
+.request-navigation time {
+  white-space: nowrap;
 }
 .request-breadcrumb {
-  flex: 1 1 200px;
+  flex: 1;
   min-width: 0;
   gap: var(--space-1);
   font: var(--text-small);
@@ -77,22 +86,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.request-perspective {
-  flex: none;
-  max-width: 100%;
-  margin-inline-start: auto;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-4);
-  white-space: nowrap;
-}
-.request-body {
-  align-content: start;
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding-block: var(--request-medium) var(--space-5);
-  scroll-padding: var(--space-4);
 }
 .request-main,
 .request-heading,
@@ -354,8 +347,15 @@
   line-height: var(--body-xs-line-height);
 }
 .request-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(max-content, var(--request-rail));
+  column-gap: max(var(--space-4), var(--request-gap));
   align-items: center;
   padding-block: var(--request-medium) var(--space-5);
+}
+.request-perspective {
+  justify-self: end;
+  white-space: nowrap;
 }
 .request-note {
   border-radius: var(--radius-block);
@@ -514,9 +514,6 @@
   .request-controls {
     gap: var(--space-half);
   }
-  .request-perspective {
-    column-gap: var(--space-2);
-  }
   .request-perspective .ui-icon {
     display: none;
   }
@@ -541,5 +538,12 @@
     width: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+}
+
+@container inbox-window (max-width:480px) {
+  .request-footer {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-2);
   }
 }

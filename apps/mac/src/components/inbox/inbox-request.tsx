@@ -1,5 +1,4 @@
 import {
-  ArrowLeftIcon,
   ArrowRightIcon,
   ArrowUpIcon,
   BoxIcon,
@@ -539,7 +538,6 @@ function RequestView({
             size="sm"
             onClick={back}
           >
-            <Icon icon={ArrowLeftIcon} size="sm" />
             Inbox
           </Button>
           <Icon icon={ChevronRightIcon} size="sm" />
@@ -547,36 +545,9 @@ function RequestView({
             {message.title}
           </span>
         </div>
-        <div className="request-perspective">
-          <time dateTime={work?.updatedAt || message.createdAt}>
-            {requestTime(work?.updatedAt || message.createdAt)}
-          </time>
-          <SegmentedControl
-            label="Request perspective"
-            value={agent ? "agent" : "owner"}
-            options={[
-              {
-                value: "owner",
-                label: (
-                  <>
-                    <Icon icon={UserIcon} size="sm" />
-                    Your view
-                  </>
-                ),
-              },
-              {
-                value: "agent",
-                label: (
-                  <>
-                    <Icon icon={CodeXmlIcon} size="sm" />
-                    Agent view
-                  </>
-                ),
-              },
-            ]}
-            onChange={(value) => setAgent(value === "agent")}
-          />
-        </div>
+        <time dateTime={work?.updatedAt || message.createdAt}>
+          {requestTime(work?.updatedAt || message.createdAt)}
+        </time>
       </nav>
       <div className="request-body">
         <article className="request-main">
@@ -831,6 +802,32 @@ function RequestView({
         ) : (
           <Button onClick={() => source(message.id)}>Open source thread</Button>
         )}
+        <SegmentedControl
+          className="request-perspective"
+          label="Request perspective"
+          value={agent ? "agent" : "owner"}
+          options={[
+            {
+              value: "owner",
+              label: (
+                <>
+                  <Icon icon={UserIcon} size="sm" />
+                  Your view
+                </>
+              ),
+            },
+            {
+              value: "agent",
+              label: (
+                <>
+                  <Icon icon={CodeXmlIcon} size="sm" />
+                  Agent view
+                </>
+              ),
+            },
+          ]}
+          onChange={(value) => setAgent(value === "agent")}
+        />
       </footer>
       {panel && (
         <RequestPanel
