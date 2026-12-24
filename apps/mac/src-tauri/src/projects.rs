@@ -764,10 +764,13 @@ pub fn remove_local(db: &Connection, id: &str) -> Result<()> {
         "conflicts",
         "cursors",
         "local_resources",
+        "reset_events",
     ] {
         tx.execute(&format!("DELETE FROM {table} WHERE project=?"), [id])
             .map_err(|e| e.to_string())?;
     }
+    tx.execute("DELETE FROM meta WHERE key=?", [format!("resetState:{id}")])
+        .map_err(|e| e.to_string())?;
     tx.execute("DELETE FROM errors WHERE source=?", [id])
         .map_err(|e| e.to_string())?;
     tx.execute(
