@@ -511,6 +511,7 @@ impl DetachProject for Connection {
             return Ok(());
         }
         reset(self, project_id, &json!([]))?;
+        clear_staged_reset(self, project_id)?;
         for queued in db::rows(self,"SELECT json_object('id',id,'path',path,'value',json(value)) FROM outbox WHERE project=?", &[&project_id])? {
             let resource_id = queued["value"]["resource"]["resourceId"]
                 .as_str()
@@ -575,7 +576,106 @@ fn preserve_queued(db: &Connection, project: &Value, queued: &Value, paths: &Val
     Ok(())
 }
 
+pub(crate) fn reset_state_key(project_id: &str) -> String {
+    format!("resetState:{project_id}")
+}
+
+pub(crate) fn clear_staged_reset(db: &Connection, project_id: &str) -> Result<()> {
+    db.execute("DELETE FROM reset_events WHERE project=?", [project_id])
+        .map_err(|e| e.to_string())?;
+    db.execute(
+        "DELETE FROM meta WHERE key=?",
+        [reset_state_key(project_id)],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Persists one page of a governed reset snapshot, keyed so that retrying a
+/// page leaves the rows it already staged in place.
+pub(crate) fn stage_reset_page(db: &Connection, project_id: &str, events: &[Value]) -> Result<()> {
+    let mut seq: i64 = db
+        .query_row(
+            "SELECT coalesce(max(seq),-1)+1 FROM reset_events WHERE project=?",
+            [project_id],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    for event in events {
+        let id = event["resource"]["resourceId"]
+            .as_str()
+            .ok_or("Invalid authorized snapshot")?;
+        db.execute(
+            "INSERT INTO reset_events(project,seq,resource_id,value) VALUES(?1,?2,?3,?4)
+             ON CONFLICT(project,resource_id) DO UPDATE SET value=excluded.value",
+            params![project_id, seq, id, event.to_string()],
+        )
+        .map_err(|e| e.to_string())?;
+        seq += 1;
+    }
+    Ok(())
+}
+
+enum ResetVisibility<'a> {
+    Events(&'a [Value]),
+    Staged {
+        db: &'a Connection,
+        project_id: &'a str,
+    },
+}
+
+impl ResetVisibility<'_> {
+    fn contains(&self, id: &Value) -> Result<bool> {
+        match self {
+            Self::Events(events) => Ok(events
+                .iter()
+                .any(|event| event["resource"]["resourceId"] == *id)),
+            Self::Staged { db, project_id } => {
+                let Some(id) = id.as_str() else {
+                    return Ok(false);
+                };
+                db.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM reset_events WHERE project=?1 AND resource_id=?2)",
+                    params![project_id, id],
+                    |row| row.get::<_, bool>(0),
+                )
+                .map_err(|e| e.to_string())
+            }
+        }
+    }
+
+    fn contains_id(&self, id: &str) -> Result<bool> {
+        self.contains(&json!(id))
+    }
+
+    fn contains_live(&self, id: &str) -> Result<bool> {
+        match self {
+            Self::Events(events) => Ok(events.iter().any(|event| {
+                event["resource"]["resourceId"] == id && event["resource"]["deleted"] != true
+            })),
+            Self::Staged { db, project_id } => db
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM reset_events WHERE project=?1 AND resource_id=?2
+                     AND coalesce(json_extract(value,'$.resource.deleted'),0)<>1)",
+                    params![project_id, id],
+                    |row| row.get::<_, bool>(0),
+                )
+                .map_err(|e| e.to_string()),
+        }
+    }
+}
+
 pub fn reset(db: &Connection, project_id: &str, events: &Value) -> Result<()> {
+    let events = events.as_array().ok_or("Invalid authorized snapshot")?;
+    reset_with(db, project_id, &ResetVisibility::Events(events))
+}
+
+/// Applies the reset snapshot already staged in `reset_events`.
+pub(crate) fn reset_staged(db: &Connection, project_id: &str) -> Result<()> {
+    reset_with(db, project_id, &ResetVisibility::Staged { db, project_id })
+}
+
+fn reset_with(db: &Connection, project_id: &str, visible: &ResetVisibility) -> Result<()> {
     let project = db::rows(db, "SELECT value FROM projects WHERE id=?", &[&project_id])?
         .into_iter()
         .next()
@@ -589,12 +689,17 @@ pub fn reset(db: &Connection, project_id: &str, events: &Value) -> Result<()> {
         sources.push(global);
     }
     for source in sources {
-        reset_source(db, project_id, events, &source)?;
+        reset_source(db, project_id, visible, &source)?;
     }
     Ok(())
 }
 
-fn reset_source(db: &Connection, project_id: &str, events: &Value, p: &Value) -> Result<()> {
+fn reset_source(
+    db: &Connection,
+    project_id: &str,
+    visible: &ResetVisibility,
+    p: &Value,
+) -> Result<()> {
     if !db.is_autocommit() {
         return Err(
             "Permission refresh must persist private drafts before changing managed files".into(),
@@ -609,7 +714,6 @@ fn reset_source(db: &Connection, project_id: &str, events: &Value, p: &Value) ->
         }
     }
     detach_legacy_memory(db, p)?;
-    let visible = events.as_array().ok_or("Invalid authorized snapshot")?;
     for handoff in db::rows(
         db,
         "SELECT value FROM meta WHERE key GLOB ?",
@@ -621,11 +725,16 @@ fn reset_source(db: &Connection, project_id: &str, events: &Value, p: &Value) ->
         if !available {
             continue;
         }
-        if handoff["sources"].as_array().is_some_and(|sources| {
-            sources
-                .iter()
-                .any(|id| !visible.iter().any(|e| e["resource"]["resourceId"] == *id))
-        }) {
+        let mut missing_source = false;
+        if let Some(sources) = handoff["sources"].as_array() {
+            for id in sources {
+                if !visible.contains(id)? {
+                    missing_source = true;
+                    break;
+                }
+            }
+        }
+        if missing_source {
             let Some(root) = p["path"].as_str().map(Path::new) else {
                 continue;
             };
@@ -652,13 +761,16 @@ fn reset_source(db: &Connection, project_id: &str, events: &Value, p: &Value) ->
         )
         .map_err(|e| e.to_string())?;
     }
-    let pending = db::get(db, &format!("pendingHandoffSources:{project_id}"))?
+    let mut pending = Vec::new();
+    for id in db::get(db, &format!("pendingHandoffSources:{project_id}"))?
         .as_array()
         .cloned()
         .unwrap_or_default()
-        .into_iter()
-        .filter(|id| visible.iter().any(|e| e["resource"]["resourceId"] == *id))
-        .collect::<Vec<_>>();
+    {
+        if visible.contains(&id)? {
+            pending.push(id);
+        }
+    }
     db::set(
         db,
         &format!("pendingHandoffSources:{project_id}"),
@@ -677,7 +789,7 @@ fn reset_source(db: &Connection, project_id: &str, events: &Value, p: &Value) ->
             continue;
         }
         let id = r["resourceId"].as_str().ok_or("Missing resource")?;
-        if visible.iter().any(|e| e["resource"]["resourceId"] == id) {
+        if visible.contains_id(id)? {
             continue;
         }
         // A local create has no server event. Keep its original request
@@ -688,13 +800,10 @@ fn reset_source(db: &Connection, project_id: &str, events: &Value, p: &Value) ->
         let b = indexer::binding(db, id)?;
         let private_pi = crate::pi_sessions::is_private_copy(&b);
         if private_pi {
-            let origin = &b["piCopyOrigin"];
-            if let Some(origin) = origin.as_str().filter(|origin| {
-                !visible.iter().any(|event| {
-                    event["resource"]["resourceId"] == *origin
-                        && event["resource"]["deleted"] != true
-                })
-            }) {
+            let Some(origin) = b["piCopyOrigin"].as_str() else {
+                continue;
+            };
+            if !visible.contains_live(origin)? {
                 crate::pi_sessions::detach_copies(db, project_id, origin)?;
             }
             continue;
