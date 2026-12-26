@@ -1,5 +1,6 @@
 import { createRequestId } from "../../lib/request-id.js";
 import {
+  ArrowUpRightIcon,
   GlobeIcon,
   LinkIcon,
   TriangleAlertIcon,
@@ -972,6 +973,7 @@ export function BrowserHandoffDialog({
                     }}
                   >
                     Preview
+                    <Icon icon={ArrowUpRightIcon} size="sm" />
                   </Button>
                   <Button
                     ref={copyButtonRef}
