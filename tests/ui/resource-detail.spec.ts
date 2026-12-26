@@ -2091,14 +2091,10 @@ for (const [width, height] of [
       });
       await handoffLink.click();
       const dialog = page.getByRole("dialog", { name: "Share handoff link" });
-      await expect(
-        dialog.getByText("This handoff includes conversation text only."),
-      ).toBeVisible();
-      await expect(
-        dialog.getByRole("switch", { name: "Include tool calls" }),
-      ).toBeDisabled();
-      await dialog.getByRole("radio", { name: "Anyone with the link" }).check();
-      await dialog.getByRole("button", { name: "Create handoff link" }).click();
+      await expect(dialog.getByText("2 messages")).toBeVisible();
+      await expect(dialog.getByRole("switch")).toHaveCount(0);
+      await dialog.getByRole("button", { name: "Everyone" }).click();
+      await dialog.getByRole("button", { name: "Create link" }).click();
       await expect(dialog.getByRole("alert")).toContainText(
         "Test stopped after recording the request.",
       );
@@ -2117,7 +2113,7 @@ for (const [width, height] of [
           includeToolCalls: false,
         },
       });
-      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await dialog.getByRole("button", { name: "Close" }).click();
       await expect(handoffLink).toBeFocused();
       await openLibrary(page, "Sessions");
       await expect(row).toBeVisible();
@@ -4160,12 +4156,12 @@ test("hands off the reviewed incoming version from the detail menu and session l
       .getByRole("menuitem", { name: "Share handoff link…", exact: true })
       .click();
     const dialog = page.getByRole("dialog", { name: "Share handoff link" });
-    await dialog.getByRole("radio", { name: "Anyone with the link" }).check();
-    await dialog.getByRole("button", { name: "Create handoff link" }).click();
+    await dialog.getByRole("button", { name: "Everyone" }).click();
+    await dialog.getByRole("button", { name: "Create link" }).click();
     await expect(dialog.getByRole("alert")).toContainText(
       "Test stopped after recording the request.",
     );
-    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await dialog.getByRole("button", { name: "Close" }).click();
   }
   const selection = expect.objectContaining({
     sessionId: "session-c",
@@ -4212,7 +4208,7 @@ test("a changed live conversation or full transcript must be reviewed before sha
       "Reopen the session to review it",
     );
     await expect(
-      dialog.getByRole("button", { name: "Create handoff link" }),
+      dialog.getByRole("button", { name: "Create link" }),
     ).toHaveCount(0);
     await dialog
       .getByRole("button", { name: "Close", exact: true })

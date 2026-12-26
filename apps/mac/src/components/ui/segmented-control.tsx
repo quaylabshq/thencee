@@ -5,6 +5,7 @@ export interface SegmentedOption<T extends string> {
   value: T;
   label: React.ReactNode;
   disabled?: boolean;
+  title?: string;
 }
 
 export function SegmentedControl<T extends string>({
@@ -36,6 +37,7 @@ export function SegmentedControl<T extends string>({
           className="segmented-control-option"
           aria-pressed={value === option.value}
           disabled={disabled || option.disabled}
+          title={option.title}
           onClick={() => onChange(option.value)}
         >
           {option.label}

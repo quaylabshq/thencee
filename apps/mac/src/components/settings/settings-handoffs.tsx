@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { Snapshot } from "../../types.js";
 import { ActivityIndicator } from "../ui/activity-indicator.js";
-import {
-  formatHandoffDate,
-  handoffSourceLabel,
-} from "../sharing/browser-handoff-dialog.js";
+import { LinkIcon, TriangleAlertIcon } from "lucide-react";
+import { formatHandoffDate } from "../sharing/browser-handoff-dialog.js";
 import { Button } from "../ui/button.js";
+import { Icon } from "../ui/icon.js";
 import { LoadingRegion } from "../ui/loading-region.js";
 import { Modal } from "../ui/modal.js";
 import { invoke } from "../platform/product-command.js";
@@ -41,13 +40,37 @@ function HandoffsSkeleton() {
       className="settings-group settings-handoff-skeleton"
       aria-hidden="true"
     >
-      <div className="settings-handoff-row">
-        <div className="settings-handoff-summary">
-          <span className="settings-handoff-skeleton-title" />
-          <span className="settings-handoff-skeleton-meta" />
+      {Array.from({ length: 3 }, (_, index) => (
+        <div key={index}>
+          <span />
+          <span />
         </div>
-        <span className="settings-handoff-skeleton-action" />
-      </div>
+      ))}
+    </div>
+  );
+}
+
+function LoadFailure({
+  message,
+  detail,
+  onRetry,
+}: {
+  message: string;
+  detail: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div
+      className="settings-group settings-handoff-failure"
+      role="alert"
+      title={detail || undefined}
+    >
+      <Icon icon={TriangleAlertIcon} size="sm" />
+      <span>{message}</span>
+      {detail && <span className="sr-only">{detail}</span>}
+      <Button size="sm" onClick={onRetry}>
+        Try again
+      </Button>
     </div>
   );
 }
@@ -60,23 +83,22 @@ function formatSettingsError(raw: string) {
   return raw.replace(/^Error:\s*/i, "").trim();
 }
 
-function handoffMeta(handoff: ActiveHandoff) {
+function handoffTitle(handoff: ActiveHandoff) {
+  return handoff.title?.trim() || "Untitled session";
+}
+
+function handoffContents(handoff: ActiveHandoff) {
   const parts: string[] = [];
   if (typeof handoff.messageCount === "number")
     parts.push(countLabel(handoff.messageCount, "message", "messages"));
-  if (typeof handoff.memoryCount === "number")
+  if (handoff.memoryCount)
     parts.push(countLabel(handoff.memoryCount, "memory", "memories"));
-  if (handoff.includeToolCalls) {
+  if (handoff.includeToolCalls)
     parts.push(
-      typeof handoff.toolCallCount === "number" && handoff.toolCallCount > 0
+      handoff.toolCallCount
         ? countLabel(handoff.toolCallCount, "tool call", "tool calls")
-        : "Tool calls included",
+        : "Tool calls",
     );
-  }
-  const created = formatHandoffDate(handoff.createdAt);
-  if (created) parts.push(`Created ${created}`);
-  const expires = formatHandoffDate(handoff.expiresAt);
-  if (expires) parts.push(`Expires ${expires}`);
   return parts.join(" · ");
 }
 
@@ -90,34 +112,44 @@ function HandoffRows({
   onRevoke: (handoff: ActiveHandoff) => void;
 }) {
   return (
-    <ul className="settings-group settings-handoff-list">
-      {handoffs.map((handoff) => {
-        const title = handoff.title?.trim() || "Untitled session";
-        const meta = handoffMeta(handoff);
-        return (
-          <li className="settings-handoff-row" key={handoff.id}>
-            <div className="settings-handoff-summary">
-              <div className="settings-identity-name">
-                <strong title={title}>{title}</strong>
-                {handoff.source && (
-                  <span className="settings-handoff-badge">
-                    {handoffSourceLabel(handoff.source)}
-                  </span>
-                )}
-              </div>
-              {meta && <p>{meta}</p>}
-            </div>
-            <Button
-              size="sm"
-              disabled={revokingId === handoff.id}
-              onClick={() => onRevoke(handoff)}
-            >
-              Revoke
-            </Button>
-          </li>
-        );
-      })}
-    </ul>
+    <div className="settings-group">
+      <table className="settings-handoff-table" aria-label="Handoff links">
+        <thead>
+          <tr>
+            <th>Session</th>
+            <th>Contents</th>
+            <th>Created</th>
+            <th>Expires</th>
+            <th>
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {handoffs.map((handoff) => {
+            const title = handoffTitle(handoff);
+            const contents = handoffContents(handoff);
+            return (
+              <tr key={handoff.id}>
+                <td title={title}>{title}</td>
+                <td title={contents}>{contents}</td>
+                <td>{formatHandoffDate(handoff.createdAt)}</td>
+                <td>{formatHandoffDate(handoff.expiresAt)}</td>
+                <td>
+                  <Button
+                    size="sm"
+                    disabled={revokingId === handoff.id}
+                    onClick={() => onRevoke(handoff)}
+                  >
+                    Revoke
+                  </Button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -230,12 +262,7 @@ export function SettingsHandoffs({ state }: { state: Snapshot }) {
     }
   };
 
-  const heading = (
-    <SettingsHeading
-      title="Handoff links"
-      description="Active browser links you created. Links are shown only once when created and expire after 7 days."
-    />
-  );
+  const heading = <SettingsHeading title="Handoff links" />;
 
   const queryErrorDetail = query.error ? formatSettingsError(query.error) : "";
 
@@ -266,22 +293,18 @@ export function SettingsHandoffs({ state }: { state: Snapshot }) {
               the service to create and manage handoff links.
             </p>
           ) : (
-            <p>
-              No active handoff links. Share a session from its actions menu to
-              create a 7-day link.
+            <p className="settings-group settings-handoff-empty">
+              No active links
             </p>
           )
         }
         error={
           !scoped && query.error ? (
-            <p role="alert">
-              {queryErrorDetail
-                ? `Couldn’t load handoff links: ${queryErrorDetail}`
-                : "Couldn’t load handoff links."}{" "}
-              <Button size="sm" onClick={() => void query.refresh()}>
-                Retry
-              </Button>
-            </p>
+            <LoadFailure
+              message="Couldn’t load your links."
+              detail={queryErrorDetail}
+              onRetry={() => void query.refresh()}
+            />
           ) : undefined
         }
       >
@@ -299,14 +322,11 @@ export function SettingsHandoffs({ state }: { state: Snapshot }) {
         ) : null}
       </LoadingRegion>
       {query.error && scoped && (
-        <p role="alert">
-          {queryErrorDetail
-            ? `Couldn’t refresh handoff links: ${queryErrorDetail}`
-            : "Couldn’t refresh handoff links."}{" "}
-          <Button size="sm" onClick={() => void query.refresh()}>
-            Retry
-          </Button>
-        </p>
+        <LoadFailure
+          message="Couldn’t refresh your links."
+          detail={queryErrorDetail}
+          onRetry={() => void query.refresh()}
+        />
       )}
       {query.extended && (
         <p>
@@ -318,7 +338,7 @@ export function SettingsHandoffs({ state }: { state: Snapshot }) {
       </p>
       {confirmTarget && (
         <Modal
-          title="Revoke handoff link?"
+          title="Revoke link?"
           size="compact"
           className="settings-confirm"
           closeDisabled={revoking}
@@ -332,7 +352,7 @@ export function SettingsHandoffs({ state }: { state: Snapshot }) {
             event.preventDefault();
             const nextButton =
               containerRef.current?.querySelector<HTMLButtonElement>(
-                ".settings-handoff-row button:not(:disabled)",
+                ".settings-handoff-table button:not(:disabled)",
               );
             if (nextButton) nextButton.focus();
             else
@@ -352,22 +372,25 @@ export function SettingsHandoffs({ state }: { state: Snapshot }) {
               </Button>
               <Button
                 size="sm"
-                className="management-danger"
+                variant="primary"
                 disabled={revoking}
                 onClick={() => void confirmRevoke()}
               >
                 {revoking && <ActivityIndicator />}
-                {revoking ? "Revoking…" : "Revoke link"}
+                {revoking ? "Revoking…" : "Revoke"}
               </Button>
             </>
           }
         >
-          <p>
-            Revoking{" "}
-            <strong>{confirmTarget.title?.trim() || "Untitled session"}</strong>{" "}
-            immediately ends access for anyone with the link and removes the
-            stored snapshot.
-          </p>
+          <div className="settings-handoff-target">
+            <Icon icon={LinkIcon} size="sm" variant="secondary" />
+            <strong title={handoffTitle(confirmTarget)}>
+              {handoffTitle(confirmTarget)}
+            </strong>
+            {confirmTarget.expiresAt && (
+              <span>Expires {formatHandoffDate(confirmTarget.expiresAt)}</span>
+            )}
+          </div>
           {revokeError && <p role="alert">{revokeError}</p>}
         </Modal>
       )}

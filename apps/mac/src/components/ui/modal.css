@@ -44,6 +44,14 @@
   letter-spacing: var(--text-title-tracking);
 }
 
+.ui-modal-header-meta {
+  flex: none;
+  margin-left: auto;
+  color: var(--fg-muted);
+  font: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
 .ui-modal-body {
   display: flex;
   min-height: 0;

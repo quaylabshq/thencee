@@ -1195,7 +1195,14 @@ pub(crate) fn candidates_with(
             let mut redactor = Redactor::default();
             let title = redactor.text(&memory.title());
             redactor.text(&memory.content);
-            json!({"id":memory.id(),"version":memory.version(),"slug":memory.slug(),"title":title,"scope":memory.scope,"preselected":rank == 0,"byteSize":memory.size,"redactionCount":redactor.count})
+            let mut candidate = json!({"id":memory.id(),"version":memory.version(),"slug":memory.slug(),"title":title,"scope":memory.scope,"preselected":rank == 0,"byteSize":memory.size,"redactionCount":redactor.count});
+            // Several repositories can each hold an AGENTS.md; say which one this is.
+            if let Some(label) =
+                skills::source_label(&session.project, memory.resource["sourceId"].as_str())
+            {
+                candidate["sourceLabel"] = json!(clamp_title(&SessionRedactor::text(label)));
+            }
+            candidate
         })
         .collect::<Vec<_>>();
     let counts = (message_count(&turns), tool_count(&turns));

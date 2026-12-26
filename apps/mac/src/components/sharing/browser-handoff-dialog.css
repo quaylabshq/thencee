@@ -1,512 +1,285 @@
 .modal.toast-host-modal.ui-modal.browser-handoff-dialog {
-  height: min(640px, calc(100vh - 48px));
+  height: min(442px, calc(100vh - var(--space-12)));
 }
 
 .browser-handoff-dialog .ui-modal-body {
-  gap: 16px;
   overflow: hidden;
-}
-
-.modal.browser-handoff-dialog p {
-  margin: 0;
-  font-size: var(--body-xs-font-size);
-  line-height: var(--body-xs-line-height);
-  overflow-wrap: anywhere;
-}
-
-.browser-handoff-session {
-  display: flex;
-  flex-shrink: 0;
-  min-width: 0;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: var(--radius-md);
-  background: var(--surface-tertiary);
-}
-
-.browser-handoff-session-icon {
-  display: grid;
-  flex: 0 0 32px;
-  height: 32px;
-  place-items: center;
-  border-radius: var(--radius-detail);
-  background: var(--bg-tint);
-}
-
-.browser-handoff-session-meta {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.modal.browser-handoff-dialog .browser-handoff-session-title {
-  @apply truncate;
-  color: var(--text-primary);
-  font-size: var(--label-sm-font-size);
-  font-weight: var(--label-sm-font-weight);
-  line-height: var(--label-sm-line-height);
-}
-
-.browser-handoff-session-facts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-secondary);
-  font-size: var(--body-xs-font-size);
-  line-height: var(--body-xs-line-height);
-  font-variant-numeric: tabular-nums;
-}
-
-.browser-handoff-badge {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  height: 18px;
-  padding: 0 6px;
-  border: 1px solid var(--border-edge);
-  border-radius: var(--radius-detail);
-  background: var(--bg-tint);
-  color: var(--text-secondary);
-  font-size: var(--label-badge-font-size);
-  font-weight: var(--label-badge-font-weight);
-  line-height: var(--label-badge-line-height);
-}
-
-.browser-handoff-loading {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.browser-handoff-skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.browser-handoff-skeleton > span {
-  display: block;
-  height: 36px;
-  border-radius: var(--radius-md);
-  background: var(--surface-tertiary);
-}
-
-.browser-handoff-skeleton > span:last-child {
-  width: 72%;
-  height: 24px;
 }
 
 .browser-handoff-form {
   display: flex;
   min-height: 0;
-  min-width: 0;
-  flex: 1 1 auto;
+  flex: 1;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-3);
 }
 
-.browser-handoff-form-scroll {
+.browser-handoff-form[data-busy] {
+  opacity: var(--opacity-disabled);
+}
+
+.browser-handoff-form[data-busy] :disabled {
+  opacity: 1;
+}
+
+.browser-handoff-card {
+  flex: none;
+  overflow: hidden;
+  margin: 0;
+  border-radius: var(--radius-surface);
+  background: var(--surface-tertiary);
+}
+
+.browser-handoff-card--fill {
   display: flex;
   min-height: 0;
-  min-width: 0;
-  flex: 1 1 auto;
+  flex: 1;
   flex-direction: column;
-  gap: 12px;
-  overflow-x: hidden;
-  overflow-y: auto;
-  padding: 2px;
-  margin: -2px;
 }
 
-.browser-handoff-attachments {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  align-items: start;
-  gap: 16px;
-}
-
-@media (max-width: 620px) {
-  .browser-handoff-attachments {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.browser-handoff-memories,
-.browser-handoff-skills {
+.browser-handoff-row {
   display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.browser-handoff-attachment-header {
-  display: flex;
-  min-height: 24px;
-  flex-wrap: wrap;
+  box-sizing: border-box;
+  height: 40px;
+  flex: none;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px 10px;
-}
-
-.browser-handoff-section-label {
-  margin: 0;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
   color: var(--text-primary);
-  font-size: var(--label-xs-font-size);
-  font-weight: var(--label-xs-font-weight);
-  line-height: var(--label-xs-line-height);
+  font: var(--text-small);
+  font-weight: var(--font-weight-medium);
 }
 
-.browser-handoff-attachment-controls {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.browser-handoff-bulk-action.ui-button--sm {
-  --control-height: 24px;
-  --control-padding-y: 2px;
-  --control-padding-x: 8px;
-  color: var(--text-secondary);
-}
-
-.browser-handoff-empty {
-  padding: 12px;
-  border: 1px solid var(--border-edge);
-  border-radius: var(--radius-md);
-  background: var(--bg-tint);
-  color: var(--text-tertiary);
-}
-
-:is(.browser-handoff-memory-list, .browser-handoff-skill-list) {
-  max-height: 112px;
-  overflow-y: auto;
-  border: 1px solid var(--border-edge);
-  border-radius: var(--radius-md);
-  background: var(--bg-tint);
-}
-
-@media (max-height: 700px) {
-  .browser-handoff-dialog .ui-modal-body,
-  .browser-handoff-form {
-    gap: 12px;
-  }
-
-  .browser-handoff-form-scroll {
-    gap: 8px;
-  }
-
-  :is(.browser-handoff-memory-list, .browser-handoff-skill-list) {
-    max-height: 76px;
-  }
-}
-
-:is(.browser-handoff-memory-row, .browser-handoff-skill-row) {
-  display: flex;
-  flex-direction: row;
-  min-width: 0;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-  padding: 9px 12px;
-  cursor: pointer;
-}
-
-:is(.browser-handoff-memory-row, .browser-handoff-skill-row)
-  + :is(.browser-handoff-memory-row, .browser-handoff-skill-row) {
+.browser-handoff-row + .browser-handoff-row {
   border-top: 1px solid var(--border-subtle);
 }
 
-:is(.browser-handoff-memory-row, .browser-handoff-skill-row):hover:not(
-    [data-disabled]
-  ) {
-  background: var(--state-hover);
+.browser-handoff-row--tabs {
+  border-bottom: 1px solid var(--border-subtle);
 }
 
-:is(.browser-handoff-memory-row, .browser-handoff-skill-row)[data-disabled] {
-  cursor: not-allowed;
-  opacity: 0.65;
+.browser-handoff-row--control,
+.browser-handoff-row--tabs {
+  height: 44px;
+  padding-right: var(--space-2);
 }
 
-:is(.browser-handoff-memory-row, .browser-handoff-skill-row)
-  > input[type="checkbox"] {
-  flex: 0 0 auto;
-  width: 15px;
-  height: 15px;
+.browser-handoff-row--tabs {
+  justify-content: space-between;
+  padding-left: var(--space-2);
+}
+
+.browser-handoff-row > :is(span, label, dt):first-child:not(.ui-icon) {
+  min-width: 0;
+  flex: 1;
   margin: 0;
-  accent-color: var(--action-solid);
-  cursor: inherit;
+  font: inherit;
 }
 
-:is(.browser-handoff-memory-row, .browser-handoff-skill-row)
-  > input[type="checkbox"]:focus-visible {
-  outline: 1px solid var(--border-focus);
-  outline-offset: 2px;
-}
-
-:is(.browser-handoff-memory-title, .browser-handoff-skill-title) {
-  @apply truncate;
-  min-width: 0;
-  flex: 1;
-  color: var(--text-primary);
-  font-size: var(--body-xs-font-size);
-  line-height: var(--body-xs-line-height);
-}
-
-.browser-handoff-skill-label {
-  display: grid;
-  min-width: 0;
-  flex: 1;
-}
-
-.browser-handoff-skill-source {
-  @apply truncate;
-  color: var(--text-secondary);
-  font-size: var(--body-2xs-font-size);
-  line-height: var(--body-2xs-line-height);
-}
-
-.browser-handoff-memory-meta {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 6px;
-}
-
-.browser-handoff-size {
-  color: var(--text-tertiary);
-  font-size: var(--body-2xs-font-size);
-  line-height: var(--body-2xs-line-height);
-  font-variant-numeric: tabular-nums;
-}
-
-.browser-handoff-redactions {
+.browser-handoff-value {
   display: inline-flex;
   align-items: center;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: var(--radius-detail);
-  background: var(--bg-warning-subtle);
-  color: var(--fg-warning);
-  font-size: var(--label-badge-font-size);
-  font-weight: var(--label-badge-font-weight);
-  line-height: var(--label-badge-line-height);
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--text-secondary);
+  font-weight: var(--font-weight-regular);
   font-variant-numeric: tabular-nums;
 }
 
-.browser-handoff-tools {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 12px;
-  border: 1px solid var(--border-edge);
-  border-radius: var(--radius-md);
-  background: var(--bg-tint);
+.browser-handoff-access.segmented-control {
+  gap: var(--space-half);
+  padding: var(--space-1);
 }
 
-.browser-handoff-tools-copy {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
+.browser-handoff-access.segmented-control .ui-button {
+  --control-height: 24px;
+  --control-padding-y: var(--space-half);
+  --control-padding-x: var(--space-2);
+  --control-icon-container: var(--icon-sm);
 }
 
-.browser-handoff-tools-copy > label {
-  display: block;
-  margin: 0;
-  color: var(--text-primary);
-  font-size: var(--label-xs-font-size);
-  font-weight: var(--label-xs-font-weight);
-  line-height: var(--label-xs-line-height);
-  cursor: pointer;
-}
-
-.browser-handoff-tools-copy > p {
-  color: var(--text-tertiary);
-}
-
-.browser-handoff-disclosure {
-  display: flex;
-  flex-shrink: 0;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: var(--radius-md);
-  background: var(--surface-tertiary);
-  color: var(--text-secondary);
-}
-
-.browser-handoff-disclosure > .ui-icon {
-  margin-top: 1px;
-}
-
-.browser-handoff-audience {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
-}
-
-.browser-handoff-audience-header,
-.browser-handoff-options {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 4px 16px;
-}
-
-.browser-handoff-options > label {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  flex: 1 1 200px;
-  min-width: 0;
-  align-content: center;
-  align-items: center;
-  gap: 0 8px;
-  margin: 0;
-  cursor: pointer;
-  color: var(--text-primary);
-}
-
-.browser-handoff-options > label:has(:disabled) {
-  cursor: not-allowed;
-  color: var(--text-tertiary);
-}
-
-.browser-handoff-options input[type="radio"] {
-  width: 16px;
-  min-height: 0;
-  height: 16px;
+.browser-handoff-tabs.segmented-control {
+  gap: var(--space-half);
   padding: 0;
-  appearance: none;
-  border: 1px solid var(--border-focus);
-  border-radius: var(--radius-full);
   background: transparent;
-  cursor: inherit;
 }
 
-.browser-handoff-options label:hover > input:enabled {
-  border-color: var(--action-solid);
-}
-
-.browser-handoff-options input[type="radio"]:checked {
-  border: 5px solid var(--action-solid);
-}
-
-.browser-handoff-options input[type="radio"]:disabled {
-  border-color: var(--text-disabled);
-}
-
-.browser-handoff-options input:focus-visible {
-  outline: 1px solid var(--border-focus);
-  outline-offset: 2px;
-}
-
-.browser-handoff-options span + span {
-  @apply truncate;
-  grid-column: 2;
-  font-weight: var(--font-weight-regular);
-  color: var(--text-secondary);
-}
-
-.browser-handoff-audience [role="alert"] {
-  color: var(--fg-warning);
-}
-
-.modal.ui-modal.browser-handoff-dialog p.browser-handoff-alert {
-  color: var(--fg-danger);
-}
-
-.browser-handoff-alert--secret {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--bg-danger-subtle);
-  border-radius: var(--radius-md);
-  background: var(--bg-danger-subtle);
-  color: var(--fg-danger);
-}
-
-.browser-handoff-alert--secret > .ui-icon {
-  margin-top: 2px;
-  color: var(--fg-danger);
-}
-
-.browser-handoff-alert--secret > div {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.browser-handoff-alert--secret strong {
-  font-size: var(--label-xs-font-size);
-  font-weight: var(--label-xs-font-weight);
-  line-height: var(--label-xs-line-height);
-}
-
-.modal.ui-modal.browser-handoff-dialog .browser-handoff-alert--secret p {
+.browser-handoff-tabs.segmented-control .ui-button[aria-pressed="true"] {
+  background: var(--state-pressed);
   color: var(--text-primary);
 }
 
-.browser-handoff-receipt {
-  display: flex;
+.browser-handoff-count {
+  color: var(--text-secondary);
+  font-weight: var(--font-weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.browser-handoff-list {
   min-height: 0;
-  min-width: 0;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 12px;
+  flex: 1;
   overflow-y: auto;
 }
 
-.browser-handoff-address {
+.browser-handoff-option {
   display: flex;
-  align-items: end;
-  gap: 8px;
-}
-
-.browser-handoff-address > button {
-  flex-shrink: 0;
-}
-
-.browser-handoff-summary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
-  gap: 10px 16px;
+  height: 36px;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
   margin: 0;
-  padding: 12px;
-  border: 1px solid var(--border-edge);
-  border-radius: var(--radius-md);
-  background: var(--bg-tint);
-}
-
-.browser-handoff-summary > div {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.browser-handoff-summary dt {
-  color: var(--text-tertiary);
-  font-size: var(--body-2xs-font-size);
-  line-height: var(--body-2xs-line-height);
-}
-
-.browser-handoff-summary dd {
-  margin: 0;
+  padding: 0 var(--space-3);
   color: var(--text-primary);
-  font-size: var(--body-xs-font-size);
-  line-height: var(--body-xs-line-height);
+  font: var(--text-small);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.browser-handoff-option:hover:not([data-disabled]) {
+  background: var(--state-hover);
+}
+
+.browser-handoff-option[data-disabled] {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+.browser-handoff-option > input {
+  margin: 0;
+  cursor: inherit;
+}
+
+.browser-handoff-option > input:focus-visible {
+  outline: var(--focus-width) solid var(--border-focus);
+  outline-offset: var(--focus-offset);
+}
+
+.browser-handoff-option-title,
+.browser-handoff-source {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.browser-handoff-option-title {
+  min-width: 0;
+  flex: 1;
+}
+
+.browser-handoff-source {
+  max-width: 45%;
+  flex: none;
+  color: var(--text-secondary);
+  font-weight: var(--font-weight-regular);
+}
+
+.browser-handoff-redactions {
+  flex: none;
+  padding: var(--space-half) var(--space-1);
+  border-radius: var(--radius-detail);
+  background: var(--bg-warning-subtle);
+  color: var(--fg-warning);
+  font-weight: var(--font-weight-medium);
   font-variant-numeric: tabular-nums;
 }
 
-.browser-handoff-status {
+.modal.browser-handoff-dialog .browser-handoff-empty {
+  margin: auto;
   color: var(--text-secondary);
+  font: var(--text-small);
+}
+
+.browser-handoff-blocked {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  text-align: center;
+}
+
+.browser-handoff-blocked > .ui-icon,
+.modal.browser-handoff-dialog .browser-handoff-message {
+  color: var(--fg-warning);
+}
+
+.modal.browser-handoff-dialog .browser-handoff-blocked > p {
+  margin: 0;
+  color: var(--text-primary);
+  font: var(--text-small);
+  font-weight: var(--font-weight-medium);
+}
+
+.modal.browser-handoff-dialog .browser-handoff-blocked > p + p {
+  color: var(--text-secondary);
+  font-weight: var(--font-weight-regular);
+}
+
+.browser-handoff-bar {
+  width: 96px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--state-pressed);
+}
+
+.browser-handoff-row > .browser-handoff-bar:first-child:not(.ui-icon) {
+  flex: none;
+  margin-right: auto;
+}
+
+.browser-handoff-bar + .browser-handoff-bar {
+  width: 56px;
+}
+
+.browser-handoff-dialog .browser-handoff-row > input.browser-handoff-url {
+  min-width: 0;
+  min-height: 0;
+  height: 24px;
+  flex: 1;
+  padding: 0;
+  border-radius: var(--radius-detail);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+
+.browser-handoff-copy.ui-button {
+  min-width: 80px;
+}
+
+.browser-handoff-revoked {
+  color: var(--text-secondary);
+}
+
+.browser-handoff-dialog [data-revoked] {
+  opacity: 0.5;
+}
+
+.browser-handoff-dialog .ui-modal-footer {
+  padding-top: var(--space-3);
+}
+
+.browser-handoff-note {
+  min-width: 0;
+  flex: 1;
+}
+
+.modal.browser-handoff-dialog .browser-handoff-message {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  outline: none;
+  font: var(--text-small);
+  font-weight: var(--font-weight-medium);
+}
+
+.browser-handoff-expiry {
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  font-size: var(--body-xs-font-size);
+  text-transform: uppercase;
 }
