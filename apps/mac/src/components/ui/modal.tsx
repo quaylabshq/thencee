@@ -20,6 +20,7 @@ interface DialogEvents {
 export interface ModalProps extends DialogEvents {
   title: string;
   heading?: string;
+  headingMeta?: string;
   description?: React.ReactNode;
   subject?: {
     icon?: React.ComponentType<{ "aria-hidden": true }>;
@@ -43,6 +44,7 @@ export interface ModalProps extends DialogEvents {
 export function Modal({
   title,
   heading,
+  headingMeta,
   description,
   subject,
   progress,
@@ -81,6 +83,9 @@ export function Modal({
     >
       <div className="ui-modal-header">
         <Dialog.Title title={heading ?? title}>{heading ?? title}</Dialog.Title>
+        {headingMeta && (
+          <span className="ui-modal-header-meta">{headingMeta}</span>
+        )}
         {closeButton && (
           <IconButton
             icon={XIcon}

@@ -1,10 +1,10 @@
 import { createRequestId } from "../../lib/request-id.js";
 import {
-  CheckIcon,
-  CopyIcon,
   GlobeIcon,
-  MessagesSquareIcon,
-  ShieldAlertIcon,
+  LinkIcon,
+  TriangleAlertIcon,
+  UnlinkIcon,
+  UsersIcon,
 } from "lucide-react";
 import React, { useEffect, useId, useRef, useState } from "react";
 import type {
@@ -18,26 +18,20 @@ import { ActivityIndicator } from "../ui/activity-indicator.js";
 import { Button } from "../ui/button.js";
 import { Icon } from "../ui/icon.js";
 import { Modal } from "../ui/modal.js";
+import { SegmentedControl } from "../ui/segmented-control.js";
 import { invoke } from "../platform/product-command.js";
-import { readsToolCalls } from "../projects/source-label.js";
 import {
   consumerHandoffNotice,
   isConsumer,
 } from "../access/knowledge-roles.js";
-import { fileSize } from "./share-dialog.js";
 import { Switch } from "../ui/switch.js";
-import { TextField } from "../ui/text-field.js";
 import "./browser-handoff-dialog.css";
 
-const NOTE_LIMIT = 500;
-const MEMORY_LIMIT = 50;
-const SKILL_LIMIT = 50;
+const ATTACHMENT_LIMIT = 50;
 const SNAPSHOT_CHANGED =
   "The session or a selected memory changed. Reopen the handoff to review it again.";
 const SKILL_SNAPSHOT_CHANGED =
   "The session or a selected memory or skill changed. Reopen the handoff to review it again.";
-const PUBLIC_ACCESS =
-  "Anyone with the link can view and download this redacted copy.";
 const SECRET_PREFIX = "HANDOFF_SECRET:";
 
 export interface HandoffCandidateMemory {
@@ -49,6 +43,7 @@ export interface HandoffCandidateMemory {
   preselected: boolean;
   byteSize: number;
   redactionCount: number;
+  sourceLabel?: string;
 }
 
 export interface HandoffCandidateSkill {
@@ -87,23 +82,6 @@ export interface CreateHandoffReceipt {
   skillCount?: number;
 }
 
-export function handoffSourceLabel(source?: string | null) {
-  switch (source) {
-    case "claude":
-      return "Claude Code";
-    case "codex":
-      return "Codex";
-    case "pi":
-      return "Pi";
-    case "opencode":
-      return "OpenCode";
-    case "antigravity":
-      return "Antigravity";
-    default:
-      return source?.trim() || "Session";
-  }
-}
-
 export function formatHandoffDate(iso?: string | null) {
   if (!iso) return null;
   const parsed = Date.parse(iso);
@@ -111,7 +89,6 @@ export function formatHandoffDate(iso?: string | null) {
   return new Intl.DateTimeFormat(undefined, {
     month: "short",
     day: "numeric",
-    year: "numeric",
   }).format(new Date(parsed));
 }
 
@@ -119,164 +96,226 @@ function countLabel(count: number, singular: string, plural: string) {
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
-function HandoffAttachmentHeader({
-  title,
-  count,
-  selectedCount,
-  limit,
-  disabled,
-  onSelectAll,
-  onClear,
-}: {
+interface HandoffAttachment {
+  id: string;
   title: string;
-  count: number;
-  selectedCount: number;
-  limit: number;
-  disabled: boolean;
-  onSelectAll: () => void;
-  onClear: () => void;
-}) {
+  sourceLabel?: string;
+  redactionCount?: number;
+}
+
+function RedactionTag({ count }: { count: number }) {
   return (
-    <div className="browser-handoff-attachment-header">
-      <span className="browser-handoff-section-label">{title}</span>
-      {count > 0 && (
-        <div className="browser-handoff-attachment-controls">
-          <Button
-            size="sm"
-            variant="tertiary"
-            className="browser-handoff-bulk-action"
-            disabled={disabled || selectedCount >= Math.min(count, limit)}
-            onClick={onSelectAll}
+    <span
+      className="browser-handoff-redactions"
+      title={`${countLabel(count, "secret", "secrets")} redacted`}
+    >
+      {count} redacted
+    </span>
+  );
+}
+
+function HandoffAttachments({
+  label,
+  options,
+  selected,
+  disabled,
+  emptyLabel,
+  onToggle,
+}: {
+  label: string;
+  options: HandoffAttachment[];
+  selected: ReadonlySet<string>;
+  disabled: boolean;
+  emptyLabel: string;
+  onToggle: (id: string) => void;
+}) {
+  if (options.length === 0)
+    return <p className="browser-handoff-empty">{emptyLabel}</p>;
+  const selectionFull = selected.size >= ATTACHMENT_LIMIT;
+  return (
+    <div className="browser-handoff-list" role="group" aria-label={label}>
+      {options.map(({ id, title, sourceLabel, redactionCount = 0 }) => {
+        const checked = selected.has(id);
+        const rowDisabled = disabled || (!checked && selectionFull);
+        return (
+          <label
+            key={id}
+            className="browser-handoff-option"
+            data-disabled={(!checked && selectionFull) || undefined}
           >
-            {count > limit ? `Select up to ${limit}` : "Select all"}
-          </Button>
-          <Button
-            size="sm"
-            variant="tertiary"
-            className="browser-handoff-bulk-action"
-            disabled={disabled || selectedCount === 0}
-            onClick={onClear}
-          >
-            Clear
-          </Button>
-        </div>
-      )}
+            <input
+              type="checkbox"
+              checked={checked}
+              disabled={rowDisabled}
+              aria-label={[
+                title,
+                redactionCount > 0 && `${redactionCount} redacted`,
+                sourceLabel,
+              ]
+                .filter(Boolean)
+                .join(", ")}
+              onChange={() => onToggle(id)}
+            />
+            <span className="browser-handoff-option-title" title={title}>
+              {title}
+            </span>
+            {redactionCount > 0 && <RedactionTag count={redactionCount} />}
+            {sourceLabel && (
+              <span className="browser-handoff-source" title={sourceLabel}>
+                {sourceLabel}
+              </span>
+            )}
+          </label>
+        );
+      })}
     </div>
   );
 }
 
-function HandoffSkillOptions({
-  supported,
-  skills,
-  selected,
-  disabled,
-  onSelectAll,
-  onClear,
-  onToggleSkill,
+function HandoffMessage({
+  label,
+  detail,
+  alert = true,
+  id,
+  messageRef,
 }: {
-  supported: boolean;
-  skills: HandoffCandidateSkill[];
-  selected: ReadonlySet<string>;
-  disabled: boolean;
-  onSelectAll: () => void;
-  onClear: () => void;
-  onToggleSkill: (id: string) => void;
+  label: string;
+  detail?: string;
+  alert?: boolean;
+  id?: string;
+  messageRef?: React.Ref<HTMLParagraphElement>;
 }) {
-  const available = skills.length > 0;
-  const selectionFull = selected.size >= SKILL_LIMIT;
   return (
-    <section className="browser-handoff-skills" aria-label="Project skills">
-      <HandoffAttachmentHeader
-        title="Project skills"
-        count={skills.length}
-        selectedCount={selected.size}
-        limit={SKILL_LIMIT}
-        disabled={disabled}
-        onSelectAll={onSelectAll}
-        onClear={onClear}
-      />
-      {available ? (
-        <>
-          <div
-            className="browser-handoff-skill-list"
-            role="group"
-            aria-label="Project skills to attach"
-          >
-            {skills.map((skill) => {
-              const checked = selected.has(skill.id);
-              const rowDisabled = disabled || (!checked && selectionFull);
-              const scope = skill.scope === "shared" ? "Shared" : "Local";
-              return (
-                <label
-                  key={skill.id}
-                  className="browser-handoff-skill-row"
-                  data-disabled={rowDisabled || undefined}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    disabled={rowDisabled}
-                    aria-label={
-                      skill.sourceLabel
-                        ? `${skill.title}, ${skill.sourceLabel}, ${scope}`
-                        : undefined
-                    }
-                    onChange={() => onToggleSkill(skill.id)}
-                  />
-                  <span className="browser-handoff-skill-label">
-                    <span
-                      className="browser-handoff-skill-title"
-                      title={skill.title}
-                    >
-                      {skill.title}
-                    </span>
-                    {skill.sourceLabel && (
-                      <span
-                        className="browser-handoff-skill-source"
-                        title={skill.sourceLabel}
-                      >
-                        {skill.sourceLabel}
-                      </span>
-                    )}
-                  </span>
-                  <span className="browser-handoff-badge">{scope}</span>
-                </label>
-              );
-            })}
-          </div>
-          <p className="browser-handoff-status">
-            {selected.size} of {skills.length} selected
-            {selected.size > 0 && " · Redacted text in ZIP"}
-          </p>
-          {skills.length > SKILL_LIMIT && (
-            <p className="browser-handoff-status">
-              {selectionFull
-                ? "50 skills selected. Uncheck one to choose another."
-                : "Choose up to 50 skills per handoff."}
-            </p>
-          )}
-        </>
-      ) : (
-        <p className="browser-handoff-empty">
-          {supported
-            ? "No project skills available to attach."
-            : "Skill attachments are unavailable on this service."}
-        </p>
-      )}
-    </section>
+    <p
+      id={id}
+      ref={messageRef}
+      className="browser-handoff-message"
+      role={alert ? "alert" : undefined}
+      tabIndex={-1}
+      title={detail}
+    >
+      <Icon icon={TriangleAlertIcon} size="sm" />
+      <span>{label}</span>
+      {detail && <span className="sr-only">. {detail}</span>}
+    </p>
   );
 }
 
-function selectAttachments(
-  current: string[],
-  candidates: { id: string }[],
-  limit: number,
-) {
-  const remaining = candidates.filter(({ id }) => !current.includes(id));
-  return [
-    ...current,
-    ...remaining.slice(0, limit - current.length).map(({ id }) => id),
-  ];
+function HandoffBlocked({
+  title,
+  action,
+  detail,
+}: {
+  title: string;
+  action?: string;
+  detail?: string;
+}) {
+  return (
+    <div
+      className="browser-handoff-card browser-handoff-blocked"
+      role="alert"
+      title={detail}
+    >
+      <Icon icon={TriangleAlertIcon} size="sm" />
+      <p>{title}</p>
+      {action && <p>{action}</p>}
+      {detail && <span className="sr-only">{detail}</span>}
+    </div>
+  );
+}
+
+function HandoffLoading() {
+  return (
+    <>
+      <span className="sr-only" role="status">
+        Loading handoff options…
+      </span>
+      <div className="browser-handoff-card" aria-hidden="true">
+        <div className="browser-handoff-row browser-handoff-row--control">
+          <span className="browser-handoff-bar" />
+          <span className="browser-handoff-bar" />
+        </div>
+        <div className="browser-handoff-row">
+          <span className="browser-handoff-bar" />
+          <span className="browser-handoff-bar" />
+        </div>
+      </div>
+      <div
+        className="browser-handoff-card browser-handoff-card--fill"
+        aria-hidden="true"
+      >
+        {Array.from({ length: 5 }, (_, index) => (
+          <div className="browser-handoff-row" key={index}>
+            <span className="browser-handoff-bar" />
+            <span className="browser-handoff-bar" />
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function AttachmentTab({
+  label,
+  count,
+  full,
+}: {
+  label: string;
+  count: number;
+  full: boolean;
+}) {
+  return (
+    <>
+      {label}{" "}
+      {count > 0 && (
+        <span className="browser-handoff-count">
+          {full ? `${count}/${ATTACHMENT_LIMIT}` : count}
+        </span>
+      )}
+    </>
+  );
+}
+
+function AccessLabel({ team }: { team: boolean }) {
+  return (
+    <>
+      <Icon icon={team ? UsersIcon : GlobeIcon} size="sm" />
+      {team ? "Team" : "Everyone"}
+    </>
+  );
+}
+
+const LINK_LIMIT_REACHED = "Link limit reached";
+const failureLabels: [RegExp, string][] = [
+  [/didn[’']t confirm|unexpected handoff/, "Link not confirmed"],
+  [/Couldn[’']t reach/, "No connection"],
+  [/too large|payload size limit/, "Too large"],
+  [/active handoffs/, LINK_LIMIT_REACHED],
+  [/hourly limit/, "Hourly limit reached"],
+  [/doesn[’']t support browser handoffs/, "Update your service"],
+  [/can[’']t go in the ZIP/, "Skill can’t be shared"],
+  [/project is no longer available/, "Project unavailable"],
+  [/no longer available|Session not found/, "Session unavailable"],
+];
+
+function failureLabel(kind: "secret" | "general", message: string) {
+  if (kind === "secret") return "Secret found";
+  return (
+    failureLabels.find(([pattern]) => pattern.test(message))?.[1] ??
+    "Couldn’t create the link"
+  );
+}
+
+async function copyWhenReady(link: Promise<string>) {
+  if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write)
+    return navigator.clipboard.writeText(await link);
+  return navigator.clipboard.write([
+    new ClipboardItem({
+      "text/plain": link.then(
+        (text) => new Blob([text], { type: "text/plain" }),
+      ),
+    }),
+  ]);
 }
 
 function validateReceiptUrl(
@@ -352,7 +391,7 @@ function parseHandoffFailure(failure: unknown): {
   if (typeof objectFailure?.preserveRequestId === "boolean") {
     return {
       kind: "general",
-      message: cleanMessage || "Couldn’t create handoff link.",
+      message: cleanMessage || "Couldn’t create the link.",
       preserveRequestId: objectFailure.preserveRequestId,
     };
   }
@@ -372,13 +411,12 @@ function parseHandoffFailure(failure: unknown): {
     raw.includes("Session not found") ||
     raw.includes("no readable conversation") ||
     raw.includes("Choose a session to hand off") ||
-    raw.includes("Keep the handoff note to ") ||
     raw.includes("Browser handoffs support Claude Code") ||
     raw.includes("rejected this handoff") ||
     raw.includes("Nothing was shared");
   return {
     kind: "general",
-    message: cleanMessage || "Couldn’t create handoff link.",
+    message: cleanMessage || "Couldn’t create the link.",
     preserveRequestId: !terminal,
   };
 }
@@ -425,7 +463,7 @@ export function BrowserHandoffDialog({
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>([]);
-  const [handoffNote, setHandoffNote] = useState("");
+  const [tab, setTab] = useState<"memories" | "skills">("memories");
   const [includeToolCalls, setIncludeToolCalls] = useState(false);
   const [audience, setAudience] = useState<
     "unlisted" | { projectId: string } | null
@@ -438,10 +476,16 @@ export function BrowserHandoffDialog({
     message: string;
   } | null>(null);
   const [receipt, setReceipt] = useState<
-    (CreateHandoffReceipt & { projectName: string | null }) | null
+    (CreateHandoffReceipt & { team: boolean; memoryRedactions: number }) | null
   >(null);
-  const [copyStatus, setCopyStatus] = useState("");
-  const [receiptError, setReceiptError] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [receiptError, setReceiptError] = useState<{
+    label: string;
+    detail?: string;
+  } | null>(null);
+  const [revocation, setRevocation] = useState<"none" | "pending" | "done">(
+    "none",
+  );
 
   const showReceipt = Boolean(receipt && !scopeChanged);
   const showStale =
@@ -456,14 +500,12 @@ export function BrowserHandoffDialog({
     requestId: string;
   } | null>(null);
   const copyButtonRef = useRef<HTMLButtonElement>(null);
-  const secretAlertRef = useRef<HTMLDivElement>(null);
+  const doneButtonRef = useRef<HTMLButtonElement>(null);
   const projectAlertRef = useRef<HTMLParagraphElement>(null);
   const openingHandoffsRef = useRef(false);
+  const projectRef = useRef(project);
+  projectRef.current = project;
   const toolsSwitchId = useId();
-  const toolsHintId = useId();
-  const audienceId = useId();
-  const unlistedHintId = useId();
-  const projectHintId = useId();
 
   useEffect(() => {
     activeRef.current = true;
@@ -477,13 +519,8 @@ export function BrowserHandoffDialog({
   }, [receipt, scopeChanged]);
 
   useEffect(() => {
-    if (
-      submitError?.kind === "secret" &&
-      typeof secretAlertRef.current?.scrollIntoView === "function"
-    ) {
-      secretAlertRef.current.scrollIntoView({ block: "nearest" });
-    }
-  }, [submitError]);
+    if (revocation === "done") doneButtonRef.current?.focus();
+  }, [revocation]);
 
   useEffect(() => {
     if (showStale || !accountId || !serviceOrigin) {
@@ -508,7 +545,9 @@ export function BrowserHandoffDialog({
         setSelectedIds([]);
         setSelectedSkillIds([]);
         setIncludeToolCalls(false);
-        setAudience(null);
+        const team = projectRef.current;
+        setAudience(team && !isConsumer(team) ? { projectId: team.id } : null);
+        setTab("memories");
         pendingRequestRef.current = null;
       })
       .catch((failure: unknown) => {
@@ -552,10 +591,6 @@ export function BrowserHandoffDialog({
   const selectedSkills = skills.filter((skill) =>
     selectedSkillSet.has(skill.id),
   );
-  const selectionFull = selectedIds.length >= MEMORY_LIMIT;
-  const trimmedNote = handoffNote.trim();
-  const noteChars = Array.from(trimmedNote).length;
-  const noteTooLong = noteChars > NOTE_LIMIT;
   const hasMessages = (candidates?.session.messageCount ?? 0) > 0;
   const hasTools = (candidates?.session.toolCallCount ?? 0) > 0;
   const effectiveIncludeTools = hasTools && includeToolCalls;
@@ -571,12 +606,10 @@ export function BrowserHandoffDialog({
     !loading &&
     !showStale &&
     hasMessages &&
-    !noteTooLong &&
     (audience === "unlisted" || (projectChosen && !projectNotice));
   const selectionSignature = JSON.stringify([
     resource.resourceId,
     orderedMemoryIds,
-    trimmedNote,
     effectiveIncludeTools,
     selectedSkills.map(({ id, version }) => [id, version]),
     audience,
@@ -587,44 +620,38 @@ export function BrowserHandoffDialog({
       projectAlertRef.current?.focus();
   }, [submitting, projectChosen, projectNotice]);
 
-  const toggleMemory = (id: string) => {
+  const attachments =
+    tab === "skills"
+      ? {
+          region: "Project skills",
+          empty: "No skills",
+          options: skills,
+          selected: selectedSkillSet,
+          setSelected: setSelectedSkillIds,
+        }
+      : {
+          region: "Project memories",
+          empty: "No memories",
+          options: memories,
+          selected: selectedSet,
+          setSelected: setSelectedIds,
+        };
+
+  const toggleAttachment = (id: string) => {
     setSubmitError(null);
-    setSelectedIds((current) => {
+    attachments.setSelected((current) => {
       if (current.includes(id)) return current.filter((item) => item !== id);
-      return current.length < MEMORY_LIMIT ? [...current, id] : current;
+      return current.length < ATTACHMENT_LIMIT ? [...current, id] : current;
     });
   };
 
-  const selectAllMemories = () => {
+  const toggleAllAttachments = () => {
     setSubmitError(null);
-    setSelectedIds((current) =>
-      selectAttachments(current, memories, MEMORY_LIMIT),
+    attachments.setSelected(
+      attachments.selected.size > 0
+        ? []
+        : attachments.options.slice(0, ATTACHMENT_LIMIT).map(({ id }) => id),
     );
-  };
-
-  const clearMemories = () => {
-    setSubmitError(null);
-    setSelectedIds([]);
-  };
-
-  const toggleSkill = (id: string) => {
-    setSubmitError(null);
-    setSelectedSkillIds((current) => {
-      if (current.includes(id)) return current.filter((item) => item !== id);
-      return current.length < SKILL_LIMIT ? [...current, id] : current;
-    });
-  };
-
-  const selectAllSkills = () => {
-    setSubmitError(null);
-    setSelectedSkillIds((current) =>
-      selectAttachments(current, skills, SKILL_LIMIT),
-    );
-  };
-
-  const clearSkills = () => {
-    setSubmitError(null);
-    setSelectedSkillIds([]);
   };
 
   const submit = async () => {
@@ -638,6 +665,16 @@ export function BrowserHandoffDialog({
     const startedService = serviceOrigin;
     setSubmitting(true);
     setSubmitError(null);
+    let linkReady: (url: string) => void = () => {};
+    let linkFailed: () => void = () => {};
+    const link = new Promise<string>((resolve, reject) => {
+      linkReady = resolve;
+      linkFailed = () => reject(new Error("No link was created."));
+    });
+    const copying = copyWhenReady(link).then(
+      () => true,
+      () => false,
+    );
     try {
       const result = await invoke<CreateHandoffReceipt>("create_handoff", {
         input: {
@@ -647,7 +684,7 @@ export function BrowserHandoffDialog({
           memoryVersions: Object.fromEntries(
             selectedMemories.map((memory) => [memory.id, memory.version]),
           ),
-          handoffNote: trimmedNote || null,
+          handoffNote: null,
           includeToolCalls: effectiveIncludeTools,
           ...(projectChosen && { projectId: audience.projectId }),
           ...(selectedSkills.length > 0 && {
@@ -687,10 +724,20 @@ export function BrowserHandoffDialog({
       setReceipt({
         ...result,
         url: validatedUrl,
-        projectName: projectChosen ? project?.name || "this project" : null,
+        team: projectChosen,
+        memoryRedactions: selectedMemories.reduce(
+          (total, memory) => total + memory.redactionCount,
+          0,
+        ),
       });
-      setCopyStatus("");
-      setReceiptError("");
+      setCopied(false);
+      setReceiptError(null);
+      linkReady(validatedUrl);
+      void copying.then((written) => {
+        if (!activeRef.current) return;
+        setCopied(written);
+        if (!written) setReceiptError({ label: "Couldn’t copy the link." });
+      });
     } catch (failure: unknown) {
       if (
         !activeRef.current ||
@@ -721,114 +768,161 @@ export function BrowserHandoffDialog({
       }
       setSubmitError({ kind: parsed.kind, message: parsed.message });
     } finally {
+      linkFailed();
       if (activeRef.current) setSubmitting(false);
     }
   };
 
   const copyLink = async () => {
     if (!receipt || scopeChanged) return;
+    setReceiptError(null);
     try {
       await navigator.clipboard.writeText(receipt.url);
-      setCopyStatus("Link copied.");
-      setReceiptError("");
+      if (activeRef.current) setCopied(true);
     } catch {
-      setCopyStatus("");
-      setReceiptError("Couldn’t copy the link. Select it and copy it.");
+      if (!activeRef.current) return;
+      setCopied(false);
+      setReceiptError({ label: "Couldn’t copy the link." });
     }
   };
 
-  const sessionTitle = candidates?.session.title || resource.title;
-  const source = candidates?.session.source ?? resource.source;
-  const sessionSource = handoffSourceLabel(source);
-  const localHandoff = Boolean(sessionSelection?.localContentRevision);
-  const toolCallsRead = !localHandoff && readsToolCalls(resource.source);
-  const expiresLabel = formatHandoffDate(receipt?.expiresAt);
+  const revokeLink = async () => {
+    if (!receipt || scopeChanged || revocation !== "none") return;
+    setRevocation("pending");
+    setReceiptError(null);
+    try {
+      await invoke("revoke_handoff", {
+        id: receipt.id,
+        accountId,
+        serviceOrigin,
+      });
+      if (activeRef.current) setRevocation("done");
+    } catch (failure: unknown) {
+      if (!activeRef.current) return;
+      const { message: detail } = parseHandoffFailure(failure);
+      if (/Handoff unavailable/.test(detail)) {
+        setRevocation("done");
+        return;
+      }
+      setRevocation("none");
+      setReceiptError({ label: "Couldn’t revoke the link.", detail });
+    }
+  };
 
-  const footer = showReceipt ? (
+  const revoked = revocation === "done";
+  const busy = submitting || revocation === "pending";
+  const blocked =
+    showStale || Boolean(loadError) || Boolean(candidates && !hasMessages);
+  const failure =
+    submitError && failureLabel(submitError.kind, submitError.message);
+  const access = projectNotice && projectChosen ? null : audience;
+
+  const message = showReceipt ? (
+    receiptError ? (
+      <HandoffMessage {...receiptError} />
+    ) : receipt && !receipt.team && !revoked ? (
+      <HandoffMessage
+        label="Save this link. You won’t see it again."
+        alert={false}
+      />
+    ) : null
+  ) : blocked ? null : submitError && failure ? (
+    <HandoffMessage label={failure} detail={submitError.message} />
+  ) : projectNotice && audience !== "unlisted" ? (
+    <HandoffMessage
+      messageRef={projectAlertRef}
+      label={projectChanged ? "Project unavailable" : "View-only role"}
+      detail={projectNotice}
+      alert={projectChosen}
+    />
+  ) : (
+    <span className="browser-handoff-expiry">Expires 7 days</span>
+  );
+
+  const actions = showReceipt ? (
     <>
-      {onOpenHandoffs && (
+      {!revoked && (
         <Button
           size="sm"
           variant="tertiary"
-          onClick={() => {
-            openingHandoffsRef.current = true;
-            onClose();
-            onOpenHandoffs();
-          }}
+          disabled={busy}
+          onClick={() => void revokeLink()}
         >
-          Manage links
+          {revocation === "pending" ? "Revoking…" : "Revoke"}
         </Button>
       )}
-      <Button size="sm" onClick={onClose}>
+      <Button
+        ref={doneButtonRef}
+        size="sm"
+        variant="primary"
+        disabled={busy}
+        onClick={onClose}
+      >
         Done
       </Button>
     </>
-  ) : showStale ? (
-    <Button
-      size="sm"
-      variant="tertiary"
-      disabled={submitting}
-      onClick={onClose}
-    >
+  ) : showStale || (candidates && !hasMessages) ? (
+    <Button size="sm" onClick={onClose}>
       Close
     </Button>
-  ) : loadError && !candidates ? (
-    <>
-      <Button size="sm" variant="tertiary" onClick={onClose}>
-        Cancel
-      </Button>
-      <Button
-        size="sm"
-        variant="primary"
-        onClick={() => setLoadAttempt((value) => value + 1)}
-      >
-        Try again
-      </Button>
-    </>
+  ) : loadError ? (
+    <Button
+      size="sm"
+      variant="primary"
+      onClick={() => setLoadAttempt((value) => value + 1)}
+    >
+      Try again
+    </Button>
+  ) : failure === LINK_LIMIT_REACHED && onOpenHandoffs ? (
+    <Button
+      size="sm"
+      variant="primary"
+      onClick={() => {
+        openingHandoffsRef.current = true;
+        onClose();
+        onOpenHandoffs();
+      }}
+    >
+      Manage links
+    </Button>
   ) : (
-    <>
-      <Button
-        size="sm"
-        variant="tertiary"
-        disabled={submitting}
-        onClick={onClose}
-      >
-        Cancel
-      </Button>
-      <Button
-        size="sm"
-        variant="primary"
-        disabled={!canCreate}
-        onClick={() => void submit()}
-      >
-        {submitting && <ActivityIndicator />}
-        {submitting
-          ? "Creating link…"
-          : submitError
-            ? "Try again"
-            : "Create handoff link"}
-      </Button>
-    </>
+    <Button
+      size="sm"
+      variant="primary"
+      disabled={!canCreate}
+      onClick={() => void submit()}
+    >
+      {submitting && <ActivityIndicator />}
+      {submitting
+        ? "Creating link…"
+        : submitError
+          ? "Try again"
+          : "Create link"}
+    </Button>
   );
 
   return (
     <Modal
       title={showReceipt ? "Handoff link ready" : "Share handoff link"}
-      size="wide"
-      className="browser-handoff-dialog"
-      closeDisabled={submitting}
-      error={
-        !showReceipt && !showStale && submitError?.kind === "general"
-          ? submitError.message
+      heading={candidates?.session.title || resource.title}
+      headingMeta={
+        candidates && !showReceipt
+          ? countLabel(candidates.session.messageCount, "message", "messages")
           : undefined
       }
-      fullWidthError
-      footer={footer}
+      className="browser-handoff-dialog"
+      closeDisabled={busy}
+      footer={
+        <>
+          <div className="browser-handoff-note">{message}</div>
+          {actions}
+        </>
+      }
       onClose={() => {
-        if (!submitting) onClose();
+        if (!busy) onClose();
       }}
       onEscapeKeyDown={(event) => {
-        if (submitting) event.preventDefault();
+        if (busy) event.preventDefault();
       }}
       onCloseAutoFocus={(event) => {
         if (openingHandoffsRef.current) {
@@ -839,380 +933,265 @@ export function BrowserHandoffDialog({
         onCloseAutoFocus?.(event);
       }}
     >
-      <section className="browser-handoff-session" aria-label="Session summary">
-        <span className="browser-handoff-session-icon" aria-hidden="true">
-          <Icon icon={MessagesSquareIcon} size="md" variant="secondary" />
-        </span>
-        <div className="browser-handoff-session-meta">
-          <p className="browser-handoff-session-title" title={sessionTitle}>
-            {sessionTitle}
-          </p>
-          <div className="browser-handoff-session-facts">
-            <span className="browser-handoff-badge">{sessionSource}</span>
-            {candidates && (
-              <span aria-live="polite" aria-atomic="true">
-                Includes{" "}
-                {countLabel(
-                  candidates.session.messageCount,
-                  "message",
-                  "messages",
-                )}
-                {effectiveIncludeTools &&
-                  ` · ${countLabel(candidates.session.toolCallCount, "tool call", "tool calls")}`}
-                {selectedMemories.length > 0 &&
-                  ` · ${countLabel(selectedMemories.length, "memory", "memories")}`}
-                {selectedSkills.length > 0 &&
-                  ` · ${countLabel(selectedSkills.length, "skill", "skills")}`}
-                {trimmedNote && " · Note"}
-              </span>
-            )}
-          </div>
-        </div>
-      </section>
-
       {showReceipt && receipt ? (
-        <div className="browser-handoff-receipt">
-          <div className="browser-handoff-address">
-            <TextField
-              label="Handoff link"
-              value={receipt.url}
-              readOnly
-              spellCheck={false}
-              onFocus={(event) => event.currentTarget.select()}
-            />
-            <Button
-              ref={copyButtonRef}
-              variant="primary"
-              onClick={() => void copyLink()}
-            >
-              <Icon icon={copyStatus ? CheckIcon : CopyIcon} size="sm" />
-              Copy link
-            </Button>
-          </div>
-          <div className="browser-handoff-disclosure">
-            <Icon icon={GlobeIcon} size="sm" variant="secondary" />
-            <p>
-              {receipt.projectName
-                ? `Only current members of ${receipt.projectName} can open this link.`
-                : PUBLIC_ACCESS}
-            </p>
-          </div>
-          <div>
-            <Button
-              size="sm"
-              onClick={() => {
-                setReceiptError("");
-                void invoke("open_web_link", { url: receipt.url }).catch(() =>
-                  setReceiptError(
-                    "Couldn’t open your browser. Copy the link to open it manually.",
-                  ),
-                );
-              }}
-            >
-              Preview in browser
-            </Button>
-          </div>
-          <dl className="browser-handoff-summary" aria-label="Handoff contents">
-            <div>
-              <dt>Conversation</dt>
-              <dd>
-                {countLabel(receipt.messageCount, "message", "messages")}
-                {receipt.toolCallCount > 0
-                  ? ` · ${countLabel(receipt.toolCallCount, "tool call", "tool calls")}`
-                  : ""}
-              </dd>
+        <>
+          <span className="sr-only" role="status">
+            {revoked ? "Link revoked." : copied ? "Link copied." : ""}
+          </span>
+          <div className="browser-handoff-card">
+            <div className="browser-handoff-row browser-handoff-row--control">
+              <Icon
+                icon={revoked ? UnlinkIcon : LinkIcon}
+                size="sm"
+                variant="secondary"
+              />
+              {revoked ? (
+                <span className="browser-handoff-revoked">Link revoked</span>
+              ) : (
+                <>
+                  <input
+                    className="browser-handoff-url"
+                    aria-label="Handoff link"
+                    value={receipt.url}
+                    readOnly
+                    spellCheck={false}
+                    onFocus={(event) => event.currentTarget.select()}
+                  />
+                  <Button
+                    size="sm"
+                    aria-label="Preview in browser"
+                    disabled={busy}
+                    onClick={() => {
+                      setReceiptError(null);
+                      void invoke("open_web_link", { url: receipt.url }).catch(
+                        () =>
+                          setReceiptError({
+                            label: "Couldn’t open your browser.",
+                          }),
+                      );
+                    }}
+                  >
+                    Preview
+                  </Button>
+                  <Button
+                    ref={copyButtonRef}
+                    size="sm"
+                    className="browser-handoff-copy"
+                    disabled={busy}
+                    onClick={() => void copyLink()}
+                  >
+                    {copied ? "Copied" : "Copy link"}
+                  </Button>
+                </>
+              )}
             </div>
-            <div>
+            <div
+              className="browser-handoff-row"
+              data-revoked={revoked || undefined}
+            >
+              <span>Access</span>
+              <span className="browser-handoff-value">
+                <AccessLabel team={receipt.team} />
+              </span>
+            </div>
+          </div>
+          <dl
+            className="browser-handoff-card browser-handoff-card--fill"
+            aria-label="Handoff contents"
+            data-revoked={revoked || undefined}
+          >
+            <div className="browser-handoff-row">
+              <dt>Messages</dt>
+              <dd className="browser-handoff-value">{receipt.messageCount}</dd>
+            </div>
+            <div className="browser-handoff-row">
               <dt>Memories</dt>
-              <dd>{countLabel(receipt.memoryCount, "memory", "memories")}</dd>
+              <dd className="browser-handoff-value">
+                {receipt.memoryRedactions > 0 && (
+                  <RedactionTag count={receipt.memoryRedactions} />
+                )}
+                {receipt.memoryCount || "None"}
+              </dd>
             </div>
             {supportsSkills && receipt.skillCount !== undefined && (
-              <div>
+              <div className="browser-handoff-row">
                 <dt>Skills</dt>
-                <dd>{countLabel(receipt.skillCount, "skill", "skills")}</dd>
+                <dd className="browser-handoff-value">
+                  {receipt.skillCount || "None"}
+                </dd>
               </div>
             )}
-            <div>
-              <dt>Redactions</dt>
-              <dd>
-                {countLabel(receipt.redactionCount, "redaction", "redactions")}
+            <div className="browser-handoff-row">
+              <dt>Tool calls</dt>
+              <dd className="browser-handoff-value">
+                {receipt.toolCallCount || (hasTools ? "Off" : "None")}
               </dd>
             </div>
-            <div>
+            <div className="browser-handoff-row">
               <dt>Expires</dt>
-              <dd>{expiresLabel ?? "In 7 days"}</dd>
+              <dd className="browser-handoff-value">
+                {formatHandoffDate(receipt.expiresAt) ?? "In 7 days"}
+              </dd>
             </div>
           </dl>
-          {receiptError && (
-            <p className="browser-handoff-alert" role="alert">
-              {receiptError}
-            </p>
-          )}
-          <p className="browser-handoff-status" role="status">
-            {copyStatus ||
-              (!receipt.projectName &&
-                "Copy this link before closing. Thencee cannot show it again.")}
-          </p>
-        </div>
+        </>
       ) : showStale ? (
-        <p className="browser-handoff-alert" role="alert">
-          {scopeChanged
-            ? "Account or service changed. Open the handoff again."
-            : snapshotChanged
-              ? sessionSelection && snapshotChanged === SNAPSHOT_CHANGED
-                ? "The content changed. Reopen the session to review it before sharing."
-                : snapshotChanged
-              : "This session is no longer available. Close this dialog to continue."}
-        </p>
-      ) : loading ? (
-        <div className="browser-handoff-loading" aria-busy="true">
-          <p className="browser-handoff-status" role="status">
-            Loading handoff options…
-          </p>
-          <div className="browser-handoff-skeleton" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-          </div>
-        </div>
-      ) : loadError ? (
-        <p className="browser-handoff-alert" role="alert">
-          {loadError}
-        </p>
-      ) : candidates ? (
-        <div className="browser-handoff-form">
-          <div className="browser-handoff-form-scroll">
-            {!hasMessages && (
-              <p className="browser-handoff-alert" role="alert">
-                This session has no readable conversation to hand off.
-              </p>
-            )}
-            <div className="browser-handoff-attachments">
-              <section
-                className="browser-handoff-memories"
-                aria-label="Project memories"
-              >
-                <HandoffAttachmentHeader
-                  title="Project memories"
-                  count={memories.length}
-                  selectedCount={orderedMemoryIds.length}
-                  limit={MEMORY_LIMIT}
-                  disabled={submitting}
-                  onSelectAll={selectAllMemories}
-                  onClear={clearMemories}
-                />
-                {memories.length === 0 ? (
-                  <p className="browser-handoff-empty">
-                    No project memories available to attach.
-                  </p>
-                ) : (
-                  <div
-                    className="browser-handoff-memory-list"
-                    role="group"
-                    aria-label="Project memories to attach"
-                  >
-                    {memories.map((memory) => {
-                      const checked = selectedSet.has(memory.id);
-                      const disabled =
-                        submitting || (!checked && selectionFull);
-                      return (
-                        <label
-                          key={memory.id}
-                          className="browser-handoff-memory-row"
-                          data-disabled={disabled || undefined}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            disabled={disabled}
-                            onChange={() => toggleMemory(memory.id)}
-                          />
-                          <span
-                            className="browser-handoff-memory-title"
-                            title={memory.title}
-                          >
-                            {memory.title}
-                          </span>
-                          <span className="browser-handoff-memory-meta">
-                            <span className="browser-handoff-badge">
-                              {memory.scope === "shared" ? "Shared" : "Local"}
-                            </span>
-                            <span className="browser-handoff-size">
-                              {fileSize(memory.byteSize)}
-                            </span>
-                            {memory.redactionCount > 0 && (
-                              <span
-                                className="browser-handoff-redactions"
-                                title={`${countLabel(memory.redactionCount, "secret", "secrets")} will be redacted`}
-                              >
-                                {memory.redactionCount} redacted
-                              </span>
-                            )}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                )}
-                {memories.length > 0 && (
-                  <p className="browser-handoff-status">
-                    {orderedMemoryIds.length} of {memories.length} selected
-                  </p>
-                )}
-                {memories.length > MEMORY_LIMIT && (
-                  <p className="browser-handoff-status">
-                    {selectionFull
-                      ? "50 memories selected. Uncheck one to choose another."
-                      : "Choose up to 50 memories per handoff."}
-                  </p>
-                )}
-              </section>
-              <HandoffSkillOptions
-                supported={supportsSkills}
-                skills={skills}
-                selected={selectedSkillSet}
-                disabled={submitting}
-                onSelectAll={selectAllSkills}
-                onClear={clearSkills}
-                onToggleSkill={toggleSkill}
-              />
-            </div>
-
-            <TextField
-              label="Handoff note (optional)"
-              placeholder="What should the next person focus on?"
-              value={handoffNote}
-              disabled={submitting}
-              hint={
-                handoffNote.length > 0 && !noteTooLong
-                  ? `${noteChars} / ${NOTE_LIMIT} characters`
-                  : undefined
-              }
-              error={
-                noteTooLong
-                  ? `Keep the handoff note to ${NOTE_LIMIT} characters or fewer.`
-                  : undefined
-              }
-              onChange={(event) => {
-                setSubmitError(null);
-                setHandoffNote(event.currentTarget.value);
-              }}
+        scopeChanged ? (
+          <HandoffBlocked
+            title="Account or service changed"
+            action="Open the handoff again"
+          />
+        ) : snapshotChanged ? (
+          sessionSelection && snapshotChanged === SNAPSHOT_CHANGED ? (
+            <HandoffBlocked
+              title="This session changed"
+              action="Reopen the session to review it"
             />
-
-            <div className="browser-handoff-tools">
-              <div className="browser-handoff-tools-copy">
-                <label htmlFor={toolsSwitchId}>Include tool calls</label>
-                <p id={toolsHintId}>
-                  {hasTools
-                    ? `${countLabel(candidates.session.toolCallCount, "tool call", "tool calls")} available. Inputs and outputs are redacted and size-capped.`
-                    : localHandoff
-                      ? "This handoff includes conversation text only."
-                      : toolCallsRead
-                        ? "This session has no tool calls."
-                        : `Handoffs don’t include tool calls from ${sessionSource} sessions.`}
-                </p>
-              </div>
-              <Switch
-                id={toolsSwitchId}
-                checked={effectiveIncludeTools}
-                disabled={submitting || !hasTools}
-                aria-describedby={toolsHintId}
-                onChange={(event) => {
+          ) : (
+            <HandoffBlocked
+              title="This session changed"
+              action="Reopen to review it"
+              detail={snapshotChanged}
+            />
+          )
+        ) : (
+          <HandoffBlocked title="This session is no longer available" />
+        )
+      ) : loading ? (
+        <HandoffLoading />
+      ) : loadError ? (
+        <HandoffBlocked title="Couldn’t load this session" detail={loadError} />
+      ) : candidates && !hasMessages ? (
+        <HandoffBlocked title="No messages to share" />
+      ) : candidates ? (
+        <div
+          className="browser-handoff-form"
+          data-busy={submitting || undefined}
+        >
+          <div className="browser-handoff-card">
+            <div className="browser-handoff-row browser-handoff-row--control">
+              <span>Access</span>
+              <SegmentedControl<"team" | "everyone" | "">
+                label="Access"
+                className="browser-handoff-access"
+                value={
+                  access === "unlisted" ? "everyone" : access ? "team" : ""
+                }
+                disabled={submitting}
+                options={[
+                  ...(project || projectChosen
+                    ? [
+                        {
+                          value: "team" as const,
+                          label: <AccessLabel team />,
+                          disabled: Boolean(projectNotice),
+                          title:
+                            projectNotice ??
+                            `Members of ${project?.name}, after they sign in`,
+                        },
+                      ]
+                    : []),
+                  {
+                    value: "everyone",
+                    label: <AccessLabel team={false} />,
+                    title: "Anyone with the link, without signing in",
+                  },
+                ]}
+                onChange={(value) => {
+                  if (value === "team" && !project) return;
                   setSubmitError(null);
-                  setIncludeToolCalls(event.currentTarget.checked);
+                  setAudience(
+                    value === "team" ? { projectId: project!.id } : "unlisted",
+                  );
                 }}
               />
             </div>
-
-            {submitError?.kind === "secret" && (
-              <div
-                ref={secretAlertRef}
-                className="browser-handoff-alert browser-handoff-alert--secret"
-                role="alert"
-              >
-                <Icon icon={ShieldAlertIcon} size="sm" />
-                <div>
-                  <strong>Secret blocked this handoff</strong>
-                  <p>{submitError.message}</p>
-                  <p>
-                    {trimmedNote ||
-                    selectedSkills.length ||
-                    selectedMemories.length ||
-                    effectiveIncludeTools
-                      ? "Check your selections for sensitive information, then try again."
-                      : "Review the conversation for sensitive information before sharing."}
-                  </p>
-                </div>
+            {hasTools && (
+              <div className="browser-handoff-row">
+                <label htmlFor={toolsSwitchId}>Include tool calls</label>
+                <span className="browser-handoff-value">
+                  {candidates.session.toolCallCount}
+                </span>
+                <Switch
+                  id={toolsSwitchId}
+                  checked={includeToolCalls}
+                  disabled={submitting}
+                  onChange={(event) => {
+                    setSubmitError(null);
+                    setIncludeToolCalls(event.currentTarget.checked);
+                  }}
+                />
               </div>
             )}
           </div>
-
-          <div
-            className="browser-handoff-disclosure browser-handoff-audience"
-            role="radiogroup"
-            aria-labelledby={audienceId}
-            aria-required="true"
+          <section
+            className="browser-handoff-card browser-handoff-card--fill"
+            aria-label={attachments.region}
           >
-            <div className="browser-handoff-audience-header">
-              <span className="browser-handoff-section-label" id={audienceId}>
-                Who can view and download this redacted copy?
-              </span>
-              <p>Expires in 7 days</p>
-            </div>
-            <div className="browser-handoff-options">
-              {(project || projectChosen) && (
-                <label>
-                  <input
-                    type="radio"
-                    tabIndex={0}
-                    name={projectNotice ? undefined : audienceId}
-                    checked={projectChosen}
-                    disabled={submitting || !!projectNotice}
-                    aria-labelledby={`${audienceId}-project`}
-                    aria-describedby={projectHintId}
-                    onChange={() => {
-                      if (!project) return;
-                      setSubmitError(null);
-                      setAudience({ projectId: project.id });
-                    }}
-                  />
-                  <span id={`${audienceId}-project`}>Project members</span>
-                  {!projectNotice && (
-                    <span id={projectHintId} title={project?.name}>
-                      Sign in to {project?.name}
-                    </span>
-                  )}
-                </label>
-              )}
-              <label>
-                <input
-                  type="radio"
-                  tabIndex={0}
-                  name={audienceId}
-                  checked={audience === "unlisted"}
+            <div className="browser-handoff-row browser-handoff-row--tabs">
+              <SegmentedControl
+                label="Attachments"
+                className="browser-handoff-tabs"
+                value={tab}
+                disabled={submitting}
+                options={[
+                  {
+                    value: "memories",
+                    label: (
+                      <AttachmentTab
+                        label="Memories"
+                        count={selectedMemories.length}
+                        full={
+                          selectedMemories.length === ATTACHMENT_LIMIT &&
+                          memories.length > ATTACHMENT_LIMIT
+                        }
+                      />
+                    ),
+                  },
+                  ...(supportsSkills
+                    ? [
+                        {
+                          value: "skills" as const,
+                          label: (
+                            <AttachmentTab
+                              label="Skills"
+                              count={selectedSkills.length}
+                              full={
+                                selectedSkills.length === ATTACHMENT_LIMIT &&
+                                skills.length > ATTACHMENT_LIMIT
+                              }
+                            />
+                          ),
+                        },
+                      ]
+                    : []),
+                ]}
+                onChange={setTab}
+              />
+              {attachments.options.length > 0 && (
+                <Button
+                  size="sm"
                   disabled={submitting}
-                  aria-labelledby={`${audienceId}-unlisted`}
-                  aria-describedby={unlistedHintId}
-                  onChange={() => {
-                    setSubmitError(null);
-                    setAudience("unlisted");
-                  }}
-                />
-                <span id={`${audienceId}-unlisted`}>Anyone with the link</span>
-                <span id={unlistedHintId}>Unlisted · No sign-in required</span>
-              </label>
+                  onClick={toggleAllAttachments}
+                >
+                  {attachments.selected.size > 0
+                    ? "Clear all"
+                    : attachments.options.length > ATTACHMENT_LIMIT
+                      ? `Select up to ${ATTACHMENT_LIMIT}`
+                      : "Select all"}
+                </Button>
+              )}
             </div>
-            {projectNotice && (
-              <p
-                id={projectHintId}
-                role={projectChosen ? "alert" : undefined}
-                tabIndex={-1}
-                ref={projectAlertRef}
-              >
-                {projectNotice}
-              </p>
-            )}
-          </div>
+            <HandoffAttachments
+              key={tab}
+              label={`${attachments.region} to attach`}
+              options={attachments.options}
+              selected={attachments.selected}
+              disabled={submitting}
+              emptyLabel={attachments.empty}
+              onToggle={toggleAttachment}
+            />
+          </section>
         </div>
       ) : null}
     </Modal>

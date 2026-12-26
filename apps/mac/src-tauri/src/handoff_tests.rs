@@ -946,6 +946,40 @@ fn handoff_skill_selection_exports_redacted_project_text_and_rechecks_local_vers
 }
 
 #[test]
+fn handoff_memory_review_names_the_repository_without_sending_it() {
+    let mut f = Fixture::new();
+    let source = uuid::Uuid::new_v4().to_string();
+    f.project["sources"] =
+        json!([{"id": source, "name": "API", "repository": {"fullName": "example/api"}}]);
+    let project = f.project["id"].as_str().unwrap().to_owned();
+    db::upsert(&f.db, "projects", &project, "", &f.project).unwrap();
+    let (_, records) = claude_records(&[user(json!("Continue the fixture task"))]);
+    let (session, _) = stored_session(&f, "claude", &records);
+    let named = shared_memory(&f, "release.md", "Release steps\n");
+    let unplaced = shared_memory(&f, "style.md", "Style rules\n");
+    let mut row = crate::governance::resource(&f.db, &named).unwrap();
+    row["sourceId"] = json!(source);
+    db::upsert(&f.db, "resources", &named, &project, &row).unwrap();
+
+    let candidates = handoffs::candidates_with(&f.db, &session, None, false).unwrap();
+    let find = |id: &str| {
+        candidates["memories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|memory| memory["id"] == id)
+            .unwrap()
+    };
+    assert_eq!(find(&named)["sourceLabel"], "example/api");
+    assert!(find(&unplaced).get("sourceLabel").is_none());
+
+    let mut input = json!({"sessionId": session, "memoryIds": [named]});
+    select_preview(&mut input, &candidates);
+    let handoff = handoffs::prepare_with(&f.db, &input).unwrap();
+    assert!(handoff.body["memories"][0].get("sourceLabel").is_none());
+}
+
+#[test]
 fn handoff_skill_review_identifies_sources_and_omits_ineligible_packages() {
     let mut f = Fixture::new();
     let first_source = uuid::Uuid::new_v4().to_string();

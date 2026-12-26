@@ -148,53 +148,43 @@ test("renders loading state, populated active links without copy buttons, and re
 
   expect(await screen.findByText("Investigate webhook retries")).toBeTruthy();
   expect(screen.getByText("Untitled session")).toBeTruthy();
-  expect(screen.getByText("Claude Code")).toBeTruthy();
-  expect(screen.getByText("Pi")).toBeTruthy();
   expect(
     screen.getByText(/14 messages · 2 memories · 5 tool calls/),
   ).toBeTruthy();
   // Must NOT render fake copy buttons since url is null on list
   expect(screen.queryByRole("button", { name: /copy/i })).toBeNull();
 
-  const rows = screen.getAllByRole("listitem");
+  const rows = screen.getAllByRole("row").slice(1);
   expect(rows).toHaveLength(2);
 
   // Open confirm modal and cancel
   fireEvent.click(within(rows[0]).getByRole("button", { name: "Revoke" }));
   const modal = await screen.findByRole("dialog", {
-    name: "Revoke handoff link?",
+    name: "Revoke link?",
   });
   fireEvent.click(within(modal).getByRole("button", { name: "Cancel" }));
   await waitFor(() =>
-    expect(
-      screen.queryByRole("dialog", { name: "Revoke handoff link?" }),
-    ).toBeNull(),
+    expect(screen.queryByRole("dialog", { name: "Revoke link?" })).toBeNull(),
   );
-  expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  expect(screen.getAllByRole("row").slice(1)).toHaveLength(2);
 
   // Open confirm modal, fail once, then retry and succeed
   fireEvent.click(within(rows[0]).getByRole("button", { name: "Revoke" }));
   const confirmModal = await screen.findByRole("dialog", {
-    name: "Revoke handoff link?",
+    name: "Revoke link?",
   });
-  fireEvent.click(
-    within(confirmModal).getByRole("button", { name: "Revoke link" }),
-  );
+  fireEvent.click(within(confirmModal).getByRole("button", { name: "Revoke" }));
 
   expect(
     (await within(confirmModal).findByRole("alert")).textContent,
   ).toContain("Service temporarily unavailable");
 
-  fireEvent.click(
-    within(confirmModal).getByRole("button", { name: "Revoke link" }),
-  );
+  fireEvent.click(within(confirmModal).getByRole("button", { name: "Revoke" }));
 
   await waitFor(() =>
-    expect(
-      screen.queryByRole("dialog", { name: "Revoke handoff link?" }),
-    ).toBeNull(),
+    expect(screen.queryByRole("dialog", { name: "Revoke link?" })).toBeNull(),
   );
-  expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  expect(screen.getAllByRole("row").slice(1)).toHaveLength(1);
   expect(screen.queryByText("Investigate webhook retries")).toBeNull();
   expect(screen.getByRole("status").textContent).toBe("Handoff link revoked.");
 
@@ -239,11 +229,9 @@ test("renders empty, unsupported, error+retry, and signed-out states cleanly", a
   );
 
   const alert = await screen.findByRole("alert");
-  expect(alert.textContent).toContain(
-    "Couldn’t load handoff links: Sign in required",
-  );
-  fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
-  expect(await screen.findByText(/No active handoff links\./)).toBeTruthy();
+  expect(alert.textContent).toContain("Sign in required");
+  fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("No active links")).toBeTruthy();
 });
 
 test.each(["404: Handoff not found", "Connection lost"])(
@@ -269,19 +257,17 @@ test.each(["404: Handoff not found", "Connection lost"])(
     expect(await screen.findByText("Investigate webhook retries")).toBeTruthy();
 
     fireEvent.click(
-      within(screen.getAllByRole("listitem")[0]).getByRole("button", {
+      within(screen.getAllByRole("row").slice(1)[0]).getByRole("button", {
         name: "Revoke",
       }),
     );
     const modal = await screen.findByRole("dialog", {
-      name: "Revoke handoff link?",
+      name: "Revoke link?",
     });
-    fireEvent.click(within(modal).getByRole("button", { name: "Revoke link" }));
+    fireEvent.click(within(modal).getByRole("button", { name: "Revoke" }));
 
     await waitFor(() =>
-      expect(
-        screen.queryByRole("dialog", { name: "Revoke handoff link?" }),
-      ).toBeNull(),
+      expect(screen.queryByRole("dialog", { name: "Revoke link?" })).toBeNull(),
     );
     expect(listCalls).toBe(2);
     expect(screen.getByRole("status").textContent).toBe(
@@ -290,7 +276,7 @@ test.each(["404: Handoff not found", "Connection lost"])(
     await waitFor(() =>
       expect(screen.queryByText("Investigate webhook retries")).toBeNull(),
     );
-    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getAllByRole("row").slice(1)).toHaveLength(1);
   },
 );
 
@@ -339,22 +325,20 @@ test("ignores stale revoke completion when account switches mid-revoke", async (
   expect(await screen.findByText("Investigate webhook retries")).toBeTruthy();
 
   fireEvent.click(
-    within(screen.getAllByRole("listitem")[0]).getByRole("button", {
+    within(screen.getAllByRole("row").slice(1)[0]).getByRole("button", {
       name: "Revoke",
     }),
   );
   const modal = await screen.findByRole("dialog", {
-    name: "Revoke handoff link?",
+    name: "Revoke link?",
   });
-  fireEvent.click(within(modal).getByRole("button", { name: "Revoke link" }));
+  fireEvent.click(within(modal).getByRole("button", { name: "Revoke" }));
 
   // Switch account to bob while alice's revoke is still in flight
   rerender(ui("bob"));
   expect(await screen.findByText("Bob’s active handoff")).toBeTruthy();
   expect(screen.queryByText("Investigate webhook retries")).toBeNull();
-  expect(
-    screen.queryByRole("dialog", { name: "Revoke handoff link?" }),
-  ).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "Revoke link?" })).toBeNull();
 
   // Complete alice's stale revoke -> must NOT clobber bob's list or show alice's notice
   await act(async () => {
