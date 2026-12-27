@@ -1,0 +1,104 @@
+name: Monitor desktop update policy
+on:
+  schedule:
+    - cron: "11 */2 * * *"
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Publish macOS update policy]
+    branches: [main]
+    types: [completed]
+permissions: {}
+jobs:
+  check:
+    if: github.repository_id == '1440041279' && github.ref == 'refs/heads/main' && github.event_name != 'workflow_run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      fresh: ${{ steps.feed.outputs.fresh }}
+      checked_at: ${{ steps.feed.outputs.checked_at }}
+      key_error: ${{ steps.feed.outputs.key_error }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - name: Check signed policy at the public feed
+        id: feed
+        env:
+          ORKA_UPDATE_MONITOR_PUBLIC_KEY: ${{ vars.ORKA_UPDATE_MONITOR_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 15 --retry 2 --retry-max-time 45 \
+            --max-filesize 65536 \
+            --header 'Cache-Control: no-cache' \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/desktop-updates/macos.json?check=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            --output "$RUNNER_TEMP/macos.json"
+          node scripts/check-desktop-update-policy.mjs "$RUNNER_TEMP/macos.json"
+  alert:
+    needs: check
+    if: >-
+      always() && github.repository_id == '1440041279' && github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion != 'success' &&
+      (github.event.workflow_run.event == 'schedule' ||
+      (github.event.workflow_run.event == 'workflow_dispatch' && startsWith(github.event.workflow_run.display_title, 'macOS update · renew')))))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    concurrency:
+      group: desktop-update-policy-alerts
+      queue: max
+    steps:
+      - name: Notify the release maintainer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK_RESULT: ${{ needs.check.result }}
+          POLICY_FRESH: ${{ needs.check.outputs.fresh }}
+          CHECKED_AT: ${{ needs.check.outputs.checked_at }}
+          KEY_ERROR: ${{ needs.check.outputs.key_error }}
+          RENEWAL_URL: ${{ github.event.workflow_run.html_url }}
+          RENEWAL_RESULT: ${{ github.event.workflow_run.conclusion }}
+          ALERT_ASSIGNEE: ${{ vars.DESKTOP_UPDATE_ALERT_ASSIGNEE || 'whysosaket' }}
+        run: |
+          set -euo pipefail
+          title='Desktop update policy needs attention'
+          endpoint="repos/$GITHUB_REPOSITORY/issues"
+          incident=$(gh api --paginate "$endpoint?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq '.[] | select(.title == "Desktop update policy needs attention") | [.number, .updated_at] | @tsv' | sed -n '1p')
+          IFS=$'\t' read -r issue updated_at <<< "$incident"
+          if [[ "$GITHUB_EVENT_NAME" != workflow_run && "$CHECK_RESULT" == success ]]; then
+            # A check in the renewal window is healthy enough to wait for the
+            # next attempt, but cannot resolve a failed renewal incident.
+            if [[ -n "$issue" && "$POLICY_FRESH" == true && "$updated_at" < "$CHECKED_AT" ]]; then
+              gh issue close "$issue" --repo "$GITHUB_REPOSITORY" \
+                --comment "The public feed has a valid signature and more than 42 hours left. [Health check]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+            fi
+            exit 0
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            body="A desktop update policy renewal concluded with **$RENEWAL_RESULT**. [Renewal run]($RENEWAL_URL)."
+          elif [[ -n "$KEY_ERROR" ]]; then
+            body="$KEY_ERROR [Health check]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+          else
+            body="The independent health check could not confirm a valid signed desktop policy with more than 30 hours left. [Health check]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+          fi
+          if [[ -z "$KEY_ERROR" ]]; then
+            body+=$'\n\nInspect the linked run, then dispatch **Publish macOS update policy** on `main` with `operation=renew`. Confirm the public feed is healthy before closing this issue.'
+          fi
+          if [[ -z "$issue" ]]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body" --assignee "$ALERT_ASSIGNEE"
+          elif [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
+          elif [[ -n "$KEY_ERROR" ]]; then
+            existing=$(gh issue view "$issue" --repo "$GITHUB_REPOSITORY" --json body,comments --jq '[.body, .comments[].body] | join("\n")')
+            if [[ "$existing" != *"$KEY_ERROR"* ]]; then
+              gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
+            fi
+          else
+            echo "The policy alert is already open in issue #$issue."
+          fi
