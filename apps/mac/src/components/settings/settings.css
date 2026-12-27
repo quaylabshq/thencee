@@ -707,6 +707,9 @@
   .settings-handoffs {
     @apply flex min-w-0 flex-col gap-7;
   }
+  .settings-handoffs .settings-group {
+    border-radius: var(--radius-surface);
+  }
   .settings-handoff-table {
     width: 100%;
     border-collapse: collapse;
