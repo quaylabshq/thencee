@@ -1125,3 +1125,17 @@
   font-size: var(--body-xs-font-size);
   line-height: var(--body-xs-line-height);
 }
+
+.large-file-notice,
+.large-file-version .source-card-header {
+  font-family: var(--font-body);
+}
+
+.large-file-version .source-plain {
+  max-height: 30vh;
+  overflow: auto;
+}
+
+.large-file-chunk {
+  display: block;
+}

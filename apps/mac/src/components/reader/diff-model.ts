@@ -1,4 +1,4 @@
-import { diffLines } from "diff";
+import { diffLines, type ChangeObject } from "diff";
 
 export interface DiffSummary {
   additions: number;
@@ -31,8 +31,35 @@ export function formatRanges(numbers: number[]): string {
   return `${single ? "Line" : "Lines"} ${parts.join(", ")}`;
 }
 
-export function summarizeDiff(oldText: string, newText: string): DiffSummary {
-  const parts = diffLines(oldText, newText);
+export function previewDiff(
+  before: string,
+  after: string,
+  context = 2,
+): ChangeObject<string>[] | undefined {
+  const parts = diffLines(before, after, {
+    timeout: 250,
+    maxEditLength: 4_000,
+  });
+  if (!parts) return undefined;
+  let visibleLines = 0;
+  let changedChars = 0;
+  for (const part of parts) {
+    if (part.added || part.removed) {
+      visibleLines += part.count;
+      changedChars += part.value.length;
+    } else {
+      visibleLines += Math.min(part.count, context * 2);
+    }
+  }
+  if (visibleLines > 4_000 || changedChars > 128 * 1024) return undefined;
+  return parts;
+}
+
+export function summarizeDiff(
+  oldText: string,
+  newText: string,
+  parts = diffLines(oldText, newText),
+): DiffSummary {
   const changed: number[] = [];
   const lastLine = Math.max(1, splitLines(newText).length);
   let line = 1;

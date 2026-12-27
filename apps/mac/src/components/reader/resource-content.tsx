@@ -1,6 +1,6 @@
 import React from "react";
 import Markdown, { type Components } from "react-markdown";
-import { diffLines } from "diff";
+import { previewDiff } from "./diff-model.js";
 import type { Inspection } from "../../types.js";
 import { Button } from "../ui/button.js";
 import {
@@ -14,6 +14,12 @@ import {
 } from "./markdown-blocks.js";
 import { LoadingRegion } from "../ui/loading-region.js";
 import { WebLink } from "../ui/web-link.js";
+import {
+  isLargeFile,
+  LargeFilePreview,
+  LargeFileChunks,
+  LargeFileComparison,
+} from "./large-file-preview.js";
 
 const sampleInspection: Inspection = {
   content:
@@ -121,8 +127,9 @@ function LoadedResourceContent({
     );
   }
   const content = inspection.content;
-  if (!markdown) return <pre className="content">{content}</pre>;
-  return <FormattedFileMarkdown content={content} />;
+  if (markdown) return <FormattedFileMarkdown content={content} />;
+  if (isLargeFile(content)) return <LargeFilePreview content={content} />;
+  return <pre className="content">{content}</pre>;
 }
 
 const FileChanges = React.memo(function FileChanges({
@@ -132,28 +139,32 @@ const FileChanges = React.memo(function FileChanges({
   before: string;
   after: string;
 }) {
+  const parts = previewDiff(before, after);
+  if (!parts) return <LargeFileComparison before={before} after={after} />;
   return (
     <pre className="content" aria-label="File changes">
-      {diffLines(before, after).map((part, i) => (
+      {parts.map((part, i) => (
         <span
           key={i}
           className={part.added ? "addition" : part.removed ? "deletion" : ""}
         >
-          {part.added || part.removed
-            ? (part.value.match(/[^\n]*\n|[^\n]+$/g) ?? []).map(
-                (line, index) => (
-                  <span className="block" key={index}>
-                    <span
-                      className="diff-marker"
-                      aria-label={part.added ? "Added" : "Removed"}
-                    >
-                      {part.added ? "+" : "−"}
-                    </span>
-                    {line}
-                  </span>
-                ),
-              )
-            : part.value}
+          {part.added || part.removed ? (
+            (part.value.match(/[^\n]*\n|[^\n]+$/g) ?? []).map((line, index) => (
+              <span className="block" key={index}>
+                <span
+                  className="diff-marker"
+                  aria-label={part.added ? "Added" : "Removed"}
+                >
+                  {part.added ? "+" : "−"}
+                </span>
+                {line}
+              </span>
+            ))
+          ) : isLargeFile(part.value) ? (
+            <LargeFileChunks content={part.value} />
+          ) : (
+            part.value
+          )}
         </span>
       ))}
     </pre>
@@ -166,6 +177,19 @@ export const FormattedFileMarkdown = React.memo(function FormattedFileMarkdown({
 }: {
   content: string;
   showProperties?: boolean;
+}) {
+  if (isLargeFile(content)) return <LargeFilePreview content={content} />;
+  return (
+    <FormattedMarkdown content={content} showProperties={showProperties} />
+  );
+});
+
+function FormattedMarkdown({
+  content,
+  showProperties,
+}: {
+  content: string;
+  showProperties: boolean;
 }) {
   const frontmatter = React.useMemo(
     () => (showProperties ? readMarkdownProperties(content) : null),
@@ -182,4 +206,4 @@ export const FormattedFileMarkdown = React.memo(function FormattedFileMarkdown({
       </Markdown>
     </article>
   );
-});
+}

@@ -6,6 +6,7 @@ import { Icon } from "../ui/icon.js";
 import { SegmentedControl } from "../ui/segmented-control.js";
 import { LoadingRegion } from "../ui/loading-region.js";
 import { FormattedFileMarkdown } from "./resource-content.js";
+import { isLargeFile, LargeFilePreview } from "./large-file-preview.js";
 import { readSkillMarkdown } from "../skills/skill-markdown.js";
 import { FileDiffCard, SourceCard, fileKind } from "./file-diff.js";
 import { ReaderState } from "../skills/skill-state.js";
@@ -47,6 +48,7 @@ export function fileState(
     missing: !listed || /file not found/i.test(view.inspectionError),
     pending: !view.inspection && !view.inspectionError,
     kind: fileKind(view.file),
+    large: isLargeFile(view.inspection?.content),
     others: paths.some((path) => path !== view.file),
   };
 }
@@ -111,6 +113,8 @@ const FileDocument = React.memo(function FileDocument({
   }
   if (inspection.content === null || kind.language !== "markdown")
     return <SourceCard path={file} content={inspection.content} />;
+  if (isLargeFile(inspection.content))
+    return <LargeFilePreview content={inspection.content} />;
   const document = skillFile ? readSkillMarkdown(inspection.content) : null;
   if (document?.invalid || rawMarkdown)
     return (
@@ -214,13 +218,19 @@ export function MarkdownModeControl({
   return (
     <SegmentedControl
       label="Markdown view"
-      value={view.rawMarkdown || forced ? "markdown" : "formatted"}
+      value={
+        view.rawMarkdown || forced || state.large ? "markdown" : "formatted"
+      }
       options={[
         { value: "formatted", label: "Formatted" },
         { value: "markdown", label: "Markdown" },
       ]}
       disabled={
-        forced || state.pending || !state.listed || !!view.inspectionError
+        forced ||
+        state.large ||
+        state.pending ||
+        !state.listed ||
+        !!view.inspectionError
       }
       onChange={(mode) => {
         view.setRawMarkdown(mode === "markdown");

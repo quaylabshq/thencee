@@ -332,6 +332,35 @@ test("R02 new memory", async ({ page }) => {
     "Topic and scope are rows in the details panel.",
   );
 });
+test("a one-word change in a 1 MB memory is highlighted beside Approve", async ({
+  page,
+}) => {
+  const before =
+    "Keep the original wording.\n" +
+    "Keep the shared focus ring and review the current result.\n".repeat(
+      18_000,
+    );
+  await start(page, {
+    ...owner,
+    detail: "memory",
+    memoryPreview: { before, after: before.replace("original", "updated") },
+  });
+  await toReviews(page);
+  await openRow(page, /Desktop interaction/);
+  await expect(
+    detail(page).getByRole("button", { name: "Approve" }),
+  ).toBeEnabled();
+  const diff = detail(page).locator("diffs-container");
+  await expect(
+    diff.locator('[data-line][data-line-type="change-deletion"]'),
+  ).toHaveText(/original wording/);
+  await expect(
+    diff.locator('[data-line][data-line-type="change-addition"]'),
+  ).toHaveText(/updated wording/);
+  await expect(
+    detail(page).getByText(/Changes aren’t highlighted/),
+  ).toHaveCount(0);
+});
 const memoryConflict = req("m1", "Desktop interaction guidelines", {
   decisionKind: "memory_conflict",
   author: "owner",

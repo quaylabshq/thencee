@@ -36,6 +36,11 @@ import {
   type FileManifestEntry,
 } from "../reader/diff-model.js";
 import { FileDiffCard, SourceCard, fileKind } from "../reader/file-diff.js";
+import {
+  isLargeFile,
+  LargeFileNotice,
+  LargeFileText,
+} from "../reader/large-file-preview.js";
 import { Icon } from "../ui/icon.js";
 import { LoadingRegion } from "../ui/loading-region.js";
 import type {
@@ -470,13 +475,20 @@ export function RequestReview({
             ).map(([label, content]) => (
               <section
                 key={label}
-                className="source-card source-card--plain"
+                className={`source-card source-card--plain${isLargeFile(content) ? " large-file-version" : ""}`}
                 aria-label={label}
               >
                 <header className="source-card-header">
                   <h3 className="diff-card-path">{label}</h3>
                 </header>
-                <pre className="source-plain">{content}</pre>
+                {isLargeFile(content) ? (
+                  <>
+                    <LargeFileNotice />
+                    <LargeFileText content={content} label={label} />
+                  </>
+                ) : (
+                  <pre className="source-plain">{content}</pre>
+                )}
               </section>
             ))}
           </>
