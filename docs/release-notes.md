@@ -1,5 +1,15 @@
 # Release notes
 
+## 0.3.67
+
+- Handing off a session takes one small window. Choose Team or Everyone, pick
+  memories and skills from one list, and the new link is copied for you.
+  Revoke ends it from the same window. The note field is gone.
+- Settings → Handoff links is now a table, where you can still revoke any link.
+- Very large sessions, and sessions with missing or damaged history, stay in
+  your list. Thencee keeps a private, read-only copy of the recent conversation
+  on this Mac. That copy can’t be shared, exported or resumed.
+
 ## 0.3.66
 
 - Shared Canvas sessions stay connected when the agent takes longer than
