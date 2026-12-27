@@ -1,0 +1,6 @@
+[advisories]
+ignore = [
+  # zbus 4.4.0 is in Cargo.lock through an optional keyring 3 backend that no
+  # build enables. Remove this once keyring no longer locks it.
+  "RUSTSEC-2026-0724",
+]
