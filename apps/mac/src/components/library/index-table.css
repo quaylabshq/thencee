@@ -275,12 +275,12 @@
   text-align: right;
 }
 
-.index-table-actions .ui-icon-button {
+.index-table-actions .th-button--icon {
   color: var(--text-tertiary);
 }
 
-.index-table tbody tr:hover .index-table-actions .ui-icon-button,
-.index-table-actions .ui-icon-button[data-state="open"] {
+.index-table tbody tr:hover .index-table-actions .th-button--icon,
+.index-table-actions .th-button--icon[data-state="open"] {
   color: var(--text-primary);
 }
 

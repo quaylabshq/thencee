@@ -86,29 +86,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.browser-handoff-access.segmented-control {
-  gap: var(--space-half);
-  padding: var(--space-1);
-}
-
-.browser-handoff-access.segmented-control .ui-button {
-  --control-height: 24px;
-  --control-padding-y: var(--space-half);
-  --control-padding-x: var(--space-2);
-  --control-icon-container: var(--icon-sm);
-}
-
-.browser-handoff-tabs.segmented-control {
-  gap: var(--space-half);
-  padding: 0;
-  background: transparent;
-}
-
-.browser-handoff-tabs.segmented-control .ui-button[aria-pressed="true"] {
-  background: var(--state-pressed);
-  color: var(--text-primary);
-}
-
 .browser-handoff-count {
   color: var(--text-secondary);
   font-weight: var(--font-weight-regular);
@@ -246,7 +223,7 @@
   text-overflow: ellipsis;
 }
 
-.browser-handoff-copy.ui-button {
+.browser-handoff-copy.th-button {
   min-width: 80px;
 }
 

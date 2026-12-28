@@ -1,5 +1,8 @@
 @import "@thencee/ui/fonts.css";
 @import "@thencee/ui/tokens.css";
+@import "@thencee/ui/components/button.css";
+@import "@thencee/ui/components/segmented.css";
+@import "@thencee/ui/components/spinner.css";
 @import "./design-system.css";
 @import "./components/settings/settings.css";
 @import "./components/connectors/plugin-connections.css";
@@ -251,7 +254,7 @@
 
 @layer components {
   [data-window-controls="standalone"] {
-    --window-controls-height: var(--button-lg-height);
+    --window-controls-height: 40px;
     --app-viewport-height: calc(100vh - var(--window-controls-height));
   }
   .desktop-window-controls {
@@ -286,7 +289,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: var(--button-sm-gap);
+    gap: var(--space-1);
     transition:
       opacity var(--duration-base) var(--ease-out),
       filter var(--duration-base) var(--ease-out),
@@ -698,7 +701,7 @@
     @apply flex flex-col;
     gap: var(--space-1);
   }
-  .session-launcher-popover .ui-button {
+  .session-launcher-popover .th-button {
     justify-content: flex-start;
     border-radius: var(--radius-control);
     text-align: left;
@@ -718,7 +721,7 @@
     @apply flex items-center;
     padding-inline: var(--space-3);
     gap: var(--space-2);
-    height: var(--control-height-sm, 32px);
+    height: var(--control-md);
   }
   .session-launcher-skeleton span[aria-hidden]::before,
   .session-launcher-skeleton span[aria-hidden]::after {
@@ -758,8 +761,8 @@
     gap: var(--space-3);
   }
   [data-theme="light"]
-    img[src$="source-icons/codex.svg"]:not(.ui-button--primary *),
-  [data-theme="dark"] .ui-button--primary .resume-source-icon--codex {
+    img[src$="source-icons/codex.svg"]:not(.th-button--primary *),
+  [data-theme="dark"] .th-button--primary .resume-source-icon--codex {
     filter: invert(1);
   }
   .resource-detail {
@@ -769,23 +772,6 @@
     width: 100%;
     max-width: var(--resource-detail-max-width);
     align-self: center;
-  }
-  .segmented-control {
-    @apply inline-flex;
-    padding: var(--space-half);
-    border-radius: var(--radius-control);
-    background: var(--surface-tertiary);
-  }
-  .segmented-control .ui-button {
-    --control-height: 28px;
-    --control-padding-y: 5px;
-    --control-padding-x: 10px;
-    color: var(--text-secondary);
-  }
-  .segmented-control .ui-button[aria-pressed="true"],
-  .segmented-control .ui-button[aria-selected="true"] {
-    background: var(--action-solid);
-    color: var(--text-on-solid);
   }
   .resource-index {
     @apply relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden;
@@ -937,14 +923,14 @@
     border-radius: var(--radius-block);
     padding: var(--space-1);
   }
-  .resource-actions-popover .ui-button {
+  .resource-actions-popover .th-button {
     @apply w-full justify-start;
     border-radius: var(--radius-field);
     background: transparent;
     box-shadow: none;
     transform: none;
   }
-  .resource-actions-popover .ui-button:hover:not(:disabled) {
+  .resource-actions-popover .th-button:hover:not(:disabled) {
     background: var(--state-hover);
     transform: none;
   }
@@ -1226,9 +1212,6 @@
     @apply flex flex-col;
     gap: var(--space-3);
   }
-  .service-connection .segmented-control {
-    @apply self-start;
-  }
   .service-connection .service-help {
     @apply text-body-xs text-secondary;
     margin: 0;
@@ -1344,7 +1327,7 @@
     display: grid;
     gap: var(--space-4);
   }
-  .project-invite-fields > .segmented-control {
+  .project-invite-fields > .th-segmented {
     justify-self: start;
   }
   .project-invite-fields p {
@@ -1867,15 +1850,14 @@ body:has(.modal[data-state="open"]) .permission-select-menu {
 }
 .workspace-header .sync-status {
   width: auto;
-  min-height: var(--button-sm-height);
-  height: var(--button-sm-height);
-  padding: var(--button-sm-padding-y) var(--space-3);
+  height: var(--control-sm);
+  padding: 0 var(--space-3);
   gap: var(--space-1);
   border: 0;
   border-radius: var(--radius-md);
   background: var(--surface-tertiary);
-  font-size: var(--button-sm-font-size);
-  line-height: var(--button-sm-line-height);
+  font-size: 12px;
+  line-height: 18px;
   color: var(--text-primary);
 }
 .workspace-header .sync-status:hover {

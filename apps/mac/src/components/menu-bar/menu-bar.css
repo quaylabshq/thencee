@@ -140,11 +140,11 @@ html[data-system-tray] {
 .menu-bar-footer > :last-child {
   margin-inline-start: auto;
 }
-.menu-bar-footer .ui-button {
+.menu-bar-footer .th-button {
   padding-inline: 0;
   background: transparent;
 }
-.menu-bar-footer .ui-button:hover:not(:disabled) {
+.menu-bar-footer .th-button:hover:not(:disabled) {
   color: var(--text-primary);
 }
 .menu-bar-error {

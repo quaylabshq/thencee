@@ -1,4 +1,4 @@
-/* Segmented control. Radix ToggleGroup sets data-state="on" on the chosen item; a radio group sets aria-checked. */
+/* Segmented control. The chosen item carries data-state="on", aria-checked, aria-pressed or aria-selected, whichever its role uses. */
 
 .th-segmented {
   display: inline-flex;
@@ -43,7 +43,12 @@
 }
 
 /* The chosen segment takes the primary button's colors. */
-.th-segmented__item:is([data-state="on"], [aria-checked="true"]) {
+.th-segmented__item:is(
+  [data-state="on"],
+  [aria-checked="true"],
+  [aria-pressed="true"],
+  [aria-selected="true"]
+) {
   background: var(--bg-inverse);
   color: var(--fg-inverse);
 }
@@ -60,4 +65,8 @@
 .th-segmented:is([data-disabled], [aria-disabled="true"]) {
   opacity: var(--opacity-disabled);
   pointer-events: none;
+}
+
+.th-segmented__item:disabled {
+  opacity: var(--opacity-disabled);
 }

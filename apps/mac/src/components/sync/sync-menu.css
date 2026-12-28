@@ -177,8 +177,8 @@
   color: var(--fg-warning);
 }
 
-.sync-menu .ui-button.sync-now-action,
-.sync-menu .ui-button.sync-row-action {
+.sync-menu .th-button.sync-now-action,
+.sync-menu .th-button.sync-row-action {
   background: var(--bg-tint);
 }
 
@@ -299,14 +299,14 @@
   margin-top: var(--space-1);
 }
 
-.sync-needs-project.ui-button {
+.sync-needs-project.th-button {
   width: 100%;
   justify-content: flex-start;
   border-radius: var(--radius-control);
   background: var(--state-hover);
 }
 
-.sync-needs-project.ui-button:hover {
+.sync-needs-project.th-button:hover {
   background: var(--state-pressed);
 }
 
@@ -439,8 +439,8 @@
   line-height: var(--body-caption-line-height);
 }
 
-.sync-next-cancel.ui-button {
-  --control-height: 24px;
+.sync-next-cancel.th-button {
+  height: 24px;
   width: 0;
   flex: 0 0 0;
   margin-left: calc(var(--space-2) * -1);
@@ -448,7 +448,7 @@
   opacity: 0;
 }
 
-.sync-next-row:is(:hover, :focus-within) .sync-next-cancel.ui-button {
+.sync-next-row:is(:hover, :focus-within) .sync-next-cancel.th-button {
   width: 24px;
   flex-basis: 24px;
   margin-left: 0;
@@ -551,7 +551,7 @@
   border-top: 1px solid var(--border-subtle);
 }
 
-.session-recovery-result .ui-button {
+.session-recovery-result .th-button {
   justify-self: start;
 }
 

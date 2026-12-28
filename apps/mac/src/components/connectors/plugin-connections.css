@@ -120,7 +120,7 @@
     margin-top: var(--space-3);
   }
   .connector-add-integrations > summary {
-    min-height: var(--button-sm-height);
+    min-height: var(--control-sm);
   }
   .connector-add-integrations > .connector-plugin-update-status {
     padding-top: var(--space-3);
@@ -132,10 +132,7 @@
     gap: var(--space-3);
   }
   .connector-plugin-update-status dd {
-    min-height: max(
-      var(--button-sm-height),
-      calc(2 * var(--body-sm-line-height))
-    );
+    min-height: max(var(--control-sm), calc(2 * var(--body-sm-line-height)));
     display: flex;
     flex-wrap: wrap;
     align-items: center;

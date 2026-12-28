@@ -68,7 +68,7 @@ main[data-inbox] .workspace-header .sync-status-count {
   @apply flex-1;
 }
 
-.inbox-list-scroll > .ui-button {
+.inbox-list-scroll > .th-button {
   @apply shrink-0;
   margin-inline: var(--space-1);
 }
@@ -77,10 +77,6 @@ main[data-inbox] .workspace-header .sync-status-count {
   @apply shrink-0 border-t border-edge text-body-xs text-muted;
   padding-block: var(--space-2);
   padding-inline: var(--index-inline-inset);
-}
-
-.inbox-toolbar .inbox-status-filter .ui-button {
-  border-radius: var(--radius-sm);
 }
 
 .inbox-list {
@@ -426,7 +422,7 @@ main[data-inbox] .workspace-header .sync-status-count {
   margin: 0;
 }
 
-.inbox-thread > .ui-button {
+.inbox-thread > .th-button {
   @apply justify-self-start;
   margin-bottom: var(--space-2);
 }
@@ -561,7 +557,7 @@ main[data-inbox] .workspace-header .sync-status-count {
   @apply flex-1;
 }
 
-.inbox-reply-actions > .ui-button {
+.inbox-reply-actions > .th-button {
   @apply shrink-0;
   margin-left: auto;
 }
@@ -598,7 +594,7 @@ main[data-inbox] .workspace-header .sync-status-count {
   @apply min-w-0 truncate;
 }
 
-.inbox-image-picker li > .ui-button {
+.inbox-image-picker li > .th-button {
   @apply shrink-0;
 }
 

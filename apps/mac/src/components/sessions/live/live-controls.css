@@ -21,7 +21,7 @@
 }
 .session-dock
   :is(.session-line, .session-editor)
-  button:where(:not(.ui-button)) {
+  button:where(:not(.th-button)) {
   font: inherit;
   letter-spacing: inherit;
   background: none;
@@ -39,11 +39,11 @@
 }
 .session-dock
   :is(.session-line, .session-editor)
-  button:where(:not(.ui-button)):hover:enabled {
+  button:where(:not(.th-button)):hover:enabled {
   background: var(--state-hover);
   color: var(--text-primary);
 }
-.session-dock button:where(:not(.ui-button)):disabled {
+.session-dock button:where(:not(.th-button)):disabled {
   cursor: default;
   opacity: var(--opacity-disabled);
 }
@@ -390,7 +390,7 @@
 .session-options svg {
   flex: none;
 }
-.session-options .ui-button {
+.session-options .th-button {
   justify-content: flex-start;
   text-align: left;
 }
@@ -432,7 +432,7 @@
   border: none;
   border-radius: var(--radius-md);
 }
-.session-dock .session-editor .session-pop button:where(:not(.ui-button)) {
+.session-dock .session-editor .session-pop button:where(:not(.th-button)) {
   min-height: 33px;
   justify-content: flex-start;
   gap: 9px;

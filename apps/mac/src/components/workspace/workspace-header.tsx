@@ -35,7 +35,7 @@ export function WorkspaceHeader({
     >
       <div className="workspace-heading" data-tauri-drag-region>
         <Button
-          className="ui-icon-button sidebar-toggle"
+          className="th-button--icon sidebar-toggle"
           aria-label={`${collapsed ? "Expand" : "Collapse"} ${panel}`}
           title={`${collapsed ? "Expand" : "Collapse"} ${panel}`}
           aria-expanded={!collapsed}

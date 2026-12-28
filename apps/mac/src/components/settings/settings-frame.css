@@ -30,13 +30,13 @@
   line-height: var(--label-caption-line-height);
 }
 
-.settings-frame-close.ui-button {
+.settings-frame-close.th-button {
   position: absolute;
   top: var(--space-3);
   right: var(--space-3);
 }
 
-.settings-frame-close.ui-button:not(:focus-visible) {
+.settings-frame-close.th-button:not(:focus-visible) {
   opacity: 0;
   pointer-events: none;
 }

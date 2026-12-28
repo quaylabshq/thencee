@@ -163,7 +163,7 @@
 .live-heading > div > strong {
   font-size: var(--body-lg-font-size);
 }
-.live-back.ui-button {
+.live-back.th-button {
   display: none;
 }
 .live-transcript {
@@ -273,7 +273,7 @@
   .live-page > .live-empty {
     display: none;
   }
-  .live-back.ui-button {
+  .live-back.th-button {
     display: inline-flex;
   }
   .live-heading {
@@ -323,7 +323,7 @@
     .live-page > .live-empty {
       display: none;
     }
-    .live-back.ui-button {
+    .live-back.th-button {
       display: inline-flex;
     }
   }
@@ -340,7 +340,7 @@
   align-items: center;
   gap: var(--space-1);
 }
-.live-turn-tools .ui-button {
+.live-turn-tools .th-button {
   color: var(--text-secondary);
 }
 .live-turn:has([data-role="user"]) .live-turn-tools {
@@ -524,7 +524,7 @@
 .live-transcript {
   gap: var(--space-4);
 }
-.live-continue.ui-button {
+.live-continue.th-button {
   align-self: center;
   min-inline-size: 150px;
   margin-block-end: var(--space-6);
@@ -944,7 +944,7 @@
   gap: var(--space-2);
   margin-top: var(--space-8);
 }
-.canvas-setup-actions .ui-button {
+.canvas-setup-actions .th-button {
   gap: var(--space-2);
 }
 @container (max-width:800px) {
@@ -1069,16 +1069,16 @@
   align-items: center;
   gap: var(--space-2);
 }
-.canvas-header-button.ui-button {
+.canvas-header-button.th-button {
   position: relative;
   gap: calc(var(--space-half) * 3);
   border-radius: var(--radius-full);
   background: var(--bg-tint);
 }
-.canvas-header-button.ui-button[aria-pressed="true"] {
+.canvas-header-button.th-button[aria-pressed="true"] {
   background: var(--state-pressed);
 }
-.canvas-gear.ui-button {
+.canvas-gear.th-button {
   width: 32px;
   padding: 0;
   justify-content: center;
@@ -1110,7 +1110,7 @@
   display: flex;
   gap: var(--space-1);
 }
-.canvas-panel-head [role="tab"].ui-button {
+.canvas-panel-head [role="tab"].th-button {
   min-height: 0;
   letter-spacing: inherit;
   height: 30px;
@@ -1321,7 +1321,7 @@
   color: var(--text-secondary);
   font-size: var(--body-sm-font-size);
 }
-.canvas-danger.ui-button {
+.canvas-danger.th-button {
   color: var(--fg-danger);
 }
 .canvas-notes {
@@ -1350,24 +1350,6 @@
 }
 .canvas-settings-label small {
   font-size: var(--body-xs-font-size);
-}
-.canvas-visibility.segmented-control {
-  align-self: flex-start;
-  gap: calc(var(--space-half) * 3);
-  padding: var(--space-1);
-  border-radius: var(--radius-full);
-  background: var(--bg-tint);
-}
-.canvas-visibility.segmented-control .ui-button {
-  --control-height: 32px;
-  gap: calc(var(--space-half) * 3);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-full);
-  font-size: var(--body-xs-font-size);
-  font-weight: var(--font-weight-medium);
-}
-.canvas-visibility.segmented-control .ui-button:not([aria-pressed="true"]) {
-  color: var(--text-primary);
 }
 .canvas-settings-card {
   display: flex;
@@ -1447,7 +1429,7 @@
   font-size: var(--body-xs-font-size);
   line-height: 14px;
 }
-.canvas-option .canvas-danger.ui-button {
+.canvas-option .canvas-danger.th-button {
   flex: none;
   border-radius: var(--radius-full);
   background: var(--bg-tint);

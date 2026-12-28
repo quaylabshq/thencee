@@ -5,7 +5,7 @@
   justify-content: space-between;
   gap: var(--sidebar-item-gap);
   min-width: 0;
-  min-height: var(--button-sm-height);
+  min-height: var(--control-sm);
   box-sizing: content-box;
   padding: var(--index-top-inset) var(--index-inline-inset) 0;
 }

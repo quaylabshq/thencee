@@ -342,7 +342,7 @@ function MessageReader({
               className={
                 focused
                   ? "inbox-reader-back"
-                  : "ui-icon-button inbox-reader-back"
+                  : "th-button--icon inbox-reader-back"
               }
               ref={back}
               size="sm"

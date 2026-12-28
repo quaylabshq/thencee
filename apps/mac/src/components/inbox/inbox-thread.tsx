@@ -294,7 +294,7 @@ export function InboxReplyComposer({
             )}
             <Button
               ref={send}
-              className="ui-icon-button"
+              className="th-button--icon"
               size="sm"
               variant="primary"
               type="submit"

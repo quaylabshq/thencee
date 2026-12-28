@@ -46,9 +46,6 @@
   gap: var(--space-3);
   margin-bottom: var(--space-5);
 }
-.reviews-views .ui-button {
-  --control-gap: 6px;
-}
 .reviews-error {
   margin: 0 0 var(--space-4);
   color: var(--fg-danger);

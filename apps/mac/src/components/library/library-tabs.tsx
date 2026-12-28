@@ -1,6 +1,6 @@
 import type React from "react";
 import type { ProjectResource } from "../../types.js";
-import { Button } from "../ui/button.js";
+import { SegmentedItem } from "../ui/segmented-control.js";
 import { groupSkillCopies } from "./resource-catalog.js";
 import "./library-tabs.css";
 
@@ -72,21 +72,18 @@ export function LibraryTabs({
   };
   return (
     <div
-      className="segmented-control library-tabs"
+      className="th-segmented library-tabs"
       role="tablist"
       aria-label="Library"
     >
       {libraryTabs.map((tab, index) => (
-        <Button
+        <SegmentedItem
           key={tab.kind}
           id={libraryTabId(tab.kind)}
           role="tab"
           aria-selected={tab.kind === kind}
           aria-controls={libraryPanelId}
           tabIndex={tab.kind === kind ? 0 : -1}
-          size="sm"
-          variant="tertiary"
-          className="segmented-control-option"
           onClick={() => onSelect(tab.kind)}
           onKeyDown={(event) => move(event, index)}
         >
@@ -94,7 +91,7 @@ export function LibraryTabs({
           {counts[tab.kind] !== undefined && (
             <span className="library-tab-count">{counts[tab.kind]}</span>
           )}
-        </Button>
+        </SegmentedItem>
       ))}
     </div>
   );

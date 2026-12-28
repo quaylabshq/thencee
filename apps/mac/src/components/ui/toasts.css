@@ -68,7 +68,7 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  .toast-action.ui-button {
+  .toast-action.th-button {
     position: relative;
     flex-shrink: 0;
     min-width: 80px;

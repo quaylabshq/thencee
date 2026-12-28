@@ -8,7 +8,7 @@
     @apply flex flex-wrap;
     gap: var(--space-2);
   }
-  .repository-requests > .ui-button {
+  .repository-requests > .th-button {
     @apply self-start;
   }
   .repository-panel p {
@@ -214,7 +214,7 @@
   }
   .repository-picker-field .permission-select-trigger {
     @apply w-full min-w-0 text-body-sm;
-    min-height: var(--button-lg-height);
+    min-height: 40px;
   }
   .repository-picker-field .permission-select-trigger > span:first-child {
     @apply truncate;
@@ -318,7 +318,7 @@
   .settings-heading {
     @apply flex items-center justify-between;
     gap: var(--space-5);
-    min-height: var(--button-md-height);
+    min-height: var(--control-md);
     margin-bottom: calc(var(--settings-heading-gap) - var(--space-6));
   }
   .settings-heading > div {
@@ -457,7 +457,7 @@
   .settings-project-name > .ui-field {
     @apply min-w-0 flex-1;
   }
-  .settings-project-name > .ui-button {
+  .settings-project-name > .th-button {
     margin-top: var(--space-8);
   }
   .settings-panel .ui-field__control > .ui-icon {
@@ -689,16 +689,6 @@
   .settings-sync-group > .settings-row:has(> div:first-child > p + p) {
     height: auto;
   }
-  .settings-sync-group .segmented-control {
-    padding: var(--space-1);
-    gap: var(--space-1);
-  }
-  .settings-sync-group .segmented-control .ui-button {
-    --control-height: 32px;
-    --control-padding-x: 12px;
-    --control-padding-y: 7px;
-    color: var(--text-primary);
-  }
   .settings-private-cloud {
     @apply p-px;
   }
@@ -760,9 +750,6 @@
   }
   .settings-account-rows .settings-row p {
     @apply text-body-caption;
-  }
-  .settings-service-action {
-    --control-icon-container: 16px;
   }
   .settings-sign-out {
     color: var(--fg-danger);
@@ -876,7 +863,7 @@
   .settings-handoff-failure > .ui-icon {
     color: var(--fg-warning);
   }
-  .settings-handoff-failure > .ui-button {
+  .settings-handoff-failure > .th-button {
     margin-left: auto;
   }
   .settings-handoff-target {
@@ -1155,9 +1142,7 @@
     padding-block: 0;
     margin: 0;
     gap: var(--space-3);
-    --control-height: 40px;
-    --control-icon-container: 16px;
-    --control-icon-size: 16px;
+    height: 40px;
   }
   .settings-source-list .settings-add-folder:hover:not(:disabled),
   .settings-source-list .settings-add-folder:active:not(:disabled) {

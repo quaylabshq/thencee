@@ -48,7 +48,7 @@ export function FilterMenu({
         <Button
           size="sm"
           variant="secondary"
-          className="ui-icon-button index-menu-trigger"
+          className="th-button--icon index-menu-trigger"
           aria-label={count ? `Filter, ${count} applied` : "Filter"}
           title={count ? `Filter: ${count} applied` : "Filter"}
         >

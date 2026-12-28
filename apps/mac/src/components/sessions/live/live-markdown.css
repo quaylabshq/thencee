@@ -134,13 +134,14 @@
   overflow-wrap: anywhere;
 }
 
-.live-image-status .ui-button {
+.live-image-status .th-button {
   margin-inline-start: var(--space-2);
 }
 
-.live-image-button.ui-button {
+.live-image-button.th-button {
   display: block;
-  min-width: var(--control-height);
+  min-width: var(--control-md);
+  height: auto;
   max-width: 100%;
   padding: 0;
   border-radius: var(--radius-md);

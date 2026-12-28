@@ -49,7 +49,7 @@ function Edges({ mode }: { mode: "standard" | "more" }) {
   return (
     <div className="g-theme g-edges" data-contrast={mode}>
       <span className="g-specimen__title">
-        {mode === "more" ? "More contrast" : "Standard"}
+        {mode === "more" ? "With Increase contrast on in macOS" : "Standard"}
       </span>
       <div className="g-inline">
         <label className="th-input">
@@ -150,7 +150,7 @@ export function Surfaces() {
         ))}
       </div>
 
-      <h3 className="g-subtitle">More contrast</h3>
+      <h3 className="g-subtitle">When macOS has Increase contrast on</h3>
       <p className="g-muted">
         When the person turns on Increase contrast, prefers-contrast: more draws
         the edges that tone carries by default, and focus becomes a solid 2px

@@ -195,15 +195,15 @@
   inset: 0;
 }
 
-.ob-button--wide.ui-button {
+.ob-button--wide.th-button {
   width: 100%;
 }
-.ob-button.ui-button--secondary {
+.ob-button:not(.th-button--primary, .th-button--ghost) {
   border-color: transparent;
   background: var(--surface-secondary);
   color: var(--text-primary);
 }
-.ob-modal .ob-button.ui-button--secondary {
+.ob-modal .ob-button:not(.th-button--primary, .th-button--ghost) {
   background: var(--surface-tertiary);
   color: var(--text-secondary);
 }
@@ -258,7 +258,7 @@
   background: var(--onboarding-panel-wash), var(--surface-tertiary);
   color: var(--text-primary);
 }
-.ob-button--dimmed.ui-button {
+.ob-button--dimmed.th-button {
   opacity: 0.4;
 }
 .ob-back {

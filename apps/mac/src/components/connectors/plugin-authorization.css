@@ -47,7 +47,7 @@
   @apply sr-only;
 }
 
-.plugin-authorization--consent .ui-modal-header .ui-icon-button {
+.plugin-authorization--consent .ui-modal-header .th-button--icon {
   background: var(--bg-panel);
 }
 
@@ -205,7 +205,7 @@
   color: var(--text-tertiary);
 }
 
-.connector-consent-trigger.ui-button {
+.connector-consent-trigger.th-button {
   @apply w-full justify-between text-left;
   border-radius: var(--radius-control);
 }
