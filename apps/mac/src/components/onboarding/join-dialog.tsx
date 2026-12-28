@@ -168,7 +168,7 @@ export function JoinLink({
             Joining
           </>
         ) : name ? (
-          `Join ${name}`
+          <span className="truncate">{`Join ${name}`}</span>
         ) : (
           "Join"
         )}
