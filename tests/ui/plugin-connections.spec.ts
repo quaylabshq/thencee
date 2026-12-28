@@ -262,6 +262,14 @@ test("a verified first connection opens consent from Home", async ({
     "/connector-consent/codex.png",
   );
   await expect(dialog).toHaveCSS("color-scheme", "light");
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .include(".plugin-authorization")
+        .withRules(["color-contrast"])
+        .analyze()
+    ).violations,
+  ).toEqual([]);
   await expect(
     dialog.getByRole("button", { name: "Allow connection" }),
   ).toBeEnabled();
@@ -278,6 +286,14 @@ test("a verified first connection opens consent from Home", async ({
   });
   await expect(confirmation).toBeInViewport({ ratio: 1 });
   await expect(confirmation).toHaveCSS("color-scheme", "light");
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .include(".plugin-authorization")
+        .withRules(["color-contrast"])
+        .analyze()
+    ).violations,
+  ).toEqual([]);
   await capture(page, "consent-approved-first-connection");
   await confirmation.getByRole("button", { name: "Close connection" }).click();
   await expect(confirmation).toHaveCount(0);

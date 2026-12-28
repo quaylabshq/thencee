@@ -228,6 +228,26 @@ test("the sync panel selects the Thencee lockup for the current appearance", asy
   }
 });
 
+test("the footer buttons answer the pointer, and light focus stays dark under more contrast", async ({
+  page,
+}) => {
+  const quit = page.getByRole("button", { name: "Quit Thencee" });
+  await expect(quit).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await quit.hover();
+  await expect(quit).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await page.emulateMedia({ colorScheme: "light", contrast: "more" });
+  await quit.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(quit).toBeFocused();
+  await expect(quit).toHaveCSS("outline-width", "2px");
+  const outline = await quit.evaluate(
+    (element) => getComputedStyle(element).outlineColor,
+  );
+  const [red] = outline.match(/\d+/g)!.map(Number);
+  expect(red).toBeLessThan(140);
+});
+
 test("failed sync requests show an error and allow retry", async ({ page }) => {
   await page.evaluate(() => {
     window.menuBarFixture.failure = "Unable to request sync. Try again.";

@@ -37,6 +37,19 @@ test("a primary button has distinct press feedback with reduced motion", async (
   await expect(dialog).toBeVisible();
 });
 
+test("Sync now answers the pointer", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await settingsFixture(page, { openSettings: false });
+  await page.locator(".workspace-header .sync-status").click();
+  const sync = page.getByRole("button", { name: "Sync now", exact: true });
+  await expect(sync).toBeEnabled();
+  const fill = () =>
+    sync.evaluate((element) => getComputedStyle(element).backgroundColor);
+  const resting = await fill();
+  await sync.hover();
+  await expect.poll(fill).not.toBe(resting);
+});
+
 test("a field hover deepens its fill without drawing an edge", async ({
   page,
 }) => {

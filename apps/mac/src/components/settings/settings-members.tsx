@@ -521,6 +521,7 @@ export function SettingsMembers({
               <Button
                 size="sm"
                 variant="primary"
+                data-danger
                 disabled={Boolean(busy)}
                 onClick={() => revoke(revoking)}
               >
@@ -559,6 +560,9 @@ export function SettingsMembers({
               <Button
                 size="sm"
                 variant="primary"
+                data-danger={
+                  confirmation.action === "remove-member" || undefined
+                }
                 disabled={Boolean(busy)}
                 onClick={() =>
                   void mutate(

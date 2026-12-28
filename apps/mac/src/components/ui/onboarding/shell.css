@@ -200,11 +200,11 @@
 }
 .ob-button:not(.th-button--primary, .th-button--ghost) {
   border-color: transparent;
-  background: var(--bg-content);
+  --_bg: var(--bg-content);
   color: var(--fg-default);
 }
 .ob-modal .ob-button:not(.th-button--primary, .th-button--ghost) {
-  background: var(--bg-tint);
+  --_bg: var(--bg-tint);
   color: var(--fg-muted);
 }
 

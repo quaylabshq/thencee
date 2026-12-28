@@ -16,9 +16,10 @@
   .plugin-authorization {
     color-scheme: light;
     --bg-content: var(--consent-light-surface);
+    --bg-panel: var(--consent-light-surface);
     --bg-tint: var(--consent-light-raised);
     --border-strong: var(--consent-light-focus);
-    --focus-ring: 1px solid var(--consent-light-focus);
+    --focus-ring: var(--focus-width) solid var(--consent-light-focus);
     --fg-default: var(--consent-light-text);
     --fg-muted: var(--consent-light-secondary);
     --text-tertiary: var(--consent-light-muted);

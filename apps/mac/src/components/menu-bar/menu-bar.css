@@ -135,14 +135,11 @@ html[data-system-tray] {
   display: flex;
   align-items: center;
   flex-shrink: 0;
+  margin-inline: calc((var(--space-2) + var(--curve-inset)) * -1);
   padding-top: var(--space-1);
 }
 .menu-bar-footer > :last-child {
   margin-inline-start: auto;
-}
-.menu-bar-footer .th-button {
-  padding-inline: 0;
-  background: transparent;
 }
 .menu-bar-footer .th-button:hover:not(:disabled) {
   color: var(--fg-default);
@@ -166,12 +163,16 @@ html[data-system-tray] {
 }
 
 @media (prefers-color-scheme: light) {
+  :root.menu-bar-window:not([data-contrast="standard"]) {
+    --focus-ring: var(--focus-width) solid var(--consent-light-focus);
+  }
+
   html.menu-bar-window {
     color-scheme: light;
     --bg-content: var(--consent-light-surface);
     --bg-tint: var(--consent-light-raised);
     --border-strong: var(--consent-light-focus);
-    --focus-ring: 1px solid var(--consent-light-focus);
+    --focus-ring: var(--focus-width) solid var(--consent-light-focus);
     --fg-default: var(--consent-light-text);
     --text-tertiary: var(--consent-light-muted);
     --text-disabled: var(--consent-light-focus);

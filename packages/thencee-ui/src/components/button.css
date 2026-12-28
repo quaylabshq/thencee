@@ -55,6 +55,10 @@
 .th-button:is(:disabled, [data-disabled], [aria-disabled="true"]) {
   --_bg-hover: var(--_bg);
   --_bg-pressed: var(--_bg);
+}
+
+/* aria-disabled keeps a busy button focusable, so it holds its look. */
+.th-button:is(:disabled, [data-disabled]) {
   opacity: var(--opacity-disabled);
 }
 

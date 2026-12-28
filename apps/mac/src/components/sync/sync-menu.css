@@ -179,7 +179,7 @@
 
 .sync-menu .th-button.sync-now-action,
 .sync-menu .th-button.sync-row-action {
-  background: var(--bg-tint);
+  --_bg: var(--bg-tint);
 }
 
 .sync-menu .sync-row-action:focus-visible,

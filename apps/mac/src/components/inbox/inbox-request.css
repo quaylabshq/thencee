@@ -146,6 +146,15 @@
   max-width: 100%;
   white-space: normal;
 }
+:is(.request-main, .request-panel) .th-button:not(.th-button--icon) {
+  height: auto;
+  min-height: var(--control-md);
+  padding-block: var(--space-1);
+}
+:is(.request-main, .request-panel) .th-button--sm:not(.th-button--icon) {
+  min-height: var(--control-sm);
+  padding-block: var(--space-half);
+}
 .request-actions .th-button .ui-icon {
   width: var(--icon-md);
   height: var(--icon-md);
