@@ -282,4 +282,8 @@ test("a long choice wraps inside its button", async ({ page }) => {
   expect(room.wraps).toBe(true);
   expect(room.top).toBeGreaterThanOrEqual(4);
   expect(room.bottom).toBeGreaterThanOrEqual(4);
+  for (const link of await page
+    .locator(".request-main :is(.request-link, .request-section-link)")
+    .all())
+    expect((await link.boundingBox())!.height).toBeLessThan(24);
 });
