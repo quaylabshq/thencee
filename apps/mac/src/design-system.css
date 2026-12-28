@@ -704,7 +704,6 @@
 }
 
 @layer components {
-  /* The one badge: a short status or fact on one line, never a control. */
   .ui-badge {
     display: inline-flex;
     align-items: center;

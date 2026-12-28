@@ -878,13 +878,19 @@
 .review-files > .ui-badge {
   align-self: flex-start;
 }
+.detail-facts .ui-badge--quiet {
+  font-weight: inherit;
+}
 
-/* Type and icon size kept until the type scale is decided. */
-.skill-access-badge {
+.review-versions > .ui-badge {
+  font-size: inherit;
+}
+
+.ui-badge.skill-access-badge {
   font-size: 13px;
 }
 
-.skill-access-badge > .ui-icon {
+.ui-badge.skill-access-badge > .ui-icon {
   --icon-container: 14px;
   --icon-size: 14px;
 }

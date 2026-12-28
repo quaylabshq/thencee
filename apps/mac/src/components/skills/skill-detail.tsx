@@ -234,7 +234,13 @@ export function SkillDetail({
           )}
         </>
       }
-      titleBadge={resource.global && <Badge variant="sm">Global</Badge>}
+      titleBadge={
+        resource.global && (
+          <Badge variant="sm" className="ui-badge--quiet">
+            Global
+          </Badge>
+        )
+      }
       summary={
         <>
           {description && (
