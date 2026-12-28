@@ -315,6 +315,7 @@
 }
 .canvas-new-option.th-button {
   display: flex;
+  height: auto;
   justify-content: flex-start;
   min-height: 0;
   border-radius: 0;

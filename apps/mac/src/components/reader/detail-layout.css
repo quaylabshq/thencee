@@ -62,6 +62,9 @@
   .toast-action.th-button {
   background: var(--bg-tint);
 }
+:is(.workspace-header--detail, .detail-layout) .th-button .ui-icon {
+  --icon-container: 14px;
+}
 .detail-title-card {
   display: flex;
   flex-direction: column;

@@ -267,7 +267,9 @@
 .request-rail .th-button,
 .request-main :is(.request-link, .request-section-link, .request-resource),
 .request-row.th-button {
+  height: auto;
   min-height: 0;
+  border: 0;
   min-width: 0;
   max-width: 100%;
   white-space: normal;

@@ -142,8 +142,10 @@
   display: block;
   min-width: var(--control-md);
   height: auto;
+  min-height: var(--control-md);
   max-width: 100%;
   padding: 0;
+  border: 0;
   border-radius: var(--radius-md);
   cursor: zoom-in;
 }

@@ -99,8 +99,10 @@
   align-items: stretch;
 }
 .ob-projects__actions .ob-button.th-button {
+  height: auto;
   min-height: 36px;
   padding: var(--space-2) var(--space-5);
+  border: 0;
 }
 .ob-projects__actions .ob-button:not(.th-button--primary, .th-button--ghost) {
   background: var(--bg-tint);

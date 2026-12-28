@@ -342,9 +342,6 @@
     height: var(--icon-size);
     display: block;
   }
-  svg.lucide {
-    stroke-width: var(--icon-stroke, 1.75);
-  }
   .ui-icon--lg {
     --icon-container: calc(var(--icon-lg) + 4px);
     --icon-size: var(--icon-lg);
@@ -353,21 +350,28 @@
     --icon-container: 18px;
     --icon-size: var(--icon-sm);
   }
+  :is(.th-button, .th-segmented__item) {
+    font-family: inherit;
+  }
   .th-button {
     font-size: 14px;
     line-height: 20px;
     letter-spacing: -0.005em;
+  }
+  .th-button--lg {
+    height: 40px;
   }
   .th-button--sm,
   .th-segmented__item {
     font-size: 12px;
     letter-spacing: 0;
   }
-  :is(.th-button, .th-segmented__item) > .ui-icon {
+  .th-button .ui-icon {
+    --icon-container: 20px;
     --icon-size: var(--icon-md);
-    display: contents;
   }
-  :is(.th-button--sm, .th-segmented__item) > .ui-icon {
+  :is(.th-button--sm, .th-segmented__item) .ui-icon {
+    --icon-container: 18px;
     --icon-size: var(--icon-sm);
   }
 }

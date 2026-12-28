@@ -751,6 +751,9 @@
   .settings-account-rows .settings-row p {
     @apply text-body-caption;
   }
+  :is(.settings-service-action, .settings-add-folder) .ui-icon {
+    --icon-container: 16px;
+  }
   .settings-sign-out {
     color: var(--fg-danger);
     background: var(--bg-danger-subtle);
