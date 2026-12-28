@@ -23,7 +23,7 @@ body {
   height: var(--layout-toolbar-height);
   padding: 0 var(--space-6);
   border-bottom: 1px solid var(--border-edge);
-  background: var(--bg-subtle);
+  background: var(--bg-app);
 }
 
 .g-header__choice {
@@ -80,8 +80,8 @@ body {
   margin: 0;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-block);
-  border: 1px solid var(--border-card);
-  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-content);
   color: var(--fg-muted);
 }
 
@@ -172,7 +172,7 @@ body {
 
 .g-scales__role {
   padding-top: var(--space-1);
-  border-top: 2px solid var(--border-default);
+  border-top: 2px solid var(--border-strong);
 }
 
 .g-swatch {
@@ -489,15 +489,15 @@ body {
   height: calc(var(--space-16) * 4.5);
   overflow: hidden;
   border-radius: var(--radius-lg);
-  border: 1px solid var(--border-card);
-  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-content);
   transform: translateZ(0);
 }
 
 .g-reserved {
   display: grid;
   place-items: center;
-  border: 1px dashed var(--border-default);
+  border: 1px dashed var(--border-strong);
   border-radius: var(--radius-block);
 }
 
@@ -513,8 +513,8 @@ body {
   gap: var(--space-3);
   padding: var(--space-4);
   border-radius: var(--radius-lg);
-  border: 1px solid var(--border-card);
-  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-content);
 }
 
 .g-loading__row {
@@ -526,8 +526,8 @@ body {
   justify-self: stretch;
   overflow: hidden;
   border-radius: var(--radius-lg);
-  border: 1px solid var(--border-card);
-  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-content);
 }
 
 /* A table sits on the page, as it does in a window. */

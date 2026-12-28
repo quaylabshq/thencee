@@ -60,7 +60,7 @@
   .toast-icon {
     display: flex;
     flex: 0 0 16px;
-    color: var(--text-secondary);
+    color: var(--fg-muted);
   }
   .toast-title {
     @apply text-label-sm text-foreground;
@@ -81,7 +81,7 @@
   .toast-timer {
     position: absolute;
     inset: 0;
-    background: var(--state-pressed);
+    background: var(--bg-tint-strong);
     transform-origin: left center;
     pointer-events: none;
   }

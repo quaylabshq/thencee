@@ -25,7 +25,7 @@
   box-sizing: border-box;
   min-width: 0;
   padding: var(--space-half);
-  border: 1px solid var(--border-card);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-block);
   background: none;
 }
@@ -47,7 +47,7 @@
 }
 
 .th-choice[aria-invalid="true"] > .th-choice__options {
-  border-color: var(--border-danger);
+  border-color: var(--bg-danger);
 }
 
 .th-choice__legend {

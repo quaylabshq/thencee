@@ -31,8 +31,8 @@
 
 .collection-skeleton-rows {
   overflow: hidden;
-  border: 1px solid var(--border-card);
-  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-content);
   border-radius: var(--radius-block);
 }
 
@@ -138,7 +138,7 @@
   color: var(--text-tertiary);
 }
 .source-scan-message {
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 
 @layer base {
@@ -171,7 +171,7 @@
   input:focus-visible,
   select:focus-visible,
   summary:focus-visible {
-    outline: var(--focus-width) solid var(--border-focus);
+    outline: var(--focus-ring);
     outline-offset: var(--focus-offset);
   }
   input:not([type="checkbox"]),
@@ -183,26 +183,26 @@
   }
   select {
     border-radius: var(--radius-field);
-    background: var(--surface-tertiary);
-    color: var(--text-primary);
+    background: var(--bg-tint);
+    color: var(--fg-default);
     transition: box-shadow 120ms ease;
   }
   select:hover:not(:disabled) {
     background: var(--bg-tint-strong);
   }
   select:focus-visible {
-    outline: var(--focus-width) solid var(--border-focus);
+    outline: var(--focus-ring);
     outline-offset: var(--focus-offset);
   }
   select:disabled {
-    background: var(--surface-secondary);
+    background: var(--bg-content);
     color: var(--text-disabled);
   }
   input::placeholder {
     @apply text-muted;
   }
   input[type="checkbox"] {
-    accent-color: var(--text-primary);
+    accent-color: var(--fg-default);
     @apply h-4 w-4 shrink-0;
   }
   label {
@@ -261,7 +261,7 @@
     @apply flex items-center;
     padding-inline: var(--space-2);
     height: var(--window-controls-height);
-    background: var(--surface-primary);
+    background: var(--bg-app);
   }
   .desktop-window-drag-region {
     @apply flex-1 self-stretch;
@@ -367,7 +367,7 @@
     overflow: hidden;
     white-space: nowrap;
     background: var(--bg-tint);
-    color: var(--text-primary);
+    color: var(--fg-default);
   }
   .project-selector-copy {
     @apply grid min-w-0 flex-1 text-left;
@@ -472,7 +472,7 @@
     margin-left: auto;
     border-radius: var(--radius-full);
     background: var(--bg-tint-strong);
-    color: var(--text-primary);
+    color: var(--fg-default);
   }
   .sidebar.sidebar-collapsed .project-section {
     justify-content: center;
@@ -502,7 +502,7 @@
     @apply bg-selected text-foreground;
   }
   .project-menu-item:focus-visible {
-    outline: var(--focus-width) solid var(--border-focus);
+    outline: var(--focus-ring);
     outline-offset: calc(var(--focus-width) * -1);
   }
   .sidebar .project-selector:disabled {
@@ -557,7 +557,7 @@
   .sidebar-update-progress progress {
     @apply block h-1 w-full overflow-hidden;
     border-radius: var(--radius-full);
-    accent-color: var(--text-primary);
+    accent-color: var(--fg-default);
   }
   .sidebar-update-changelog {
     @apply justify-self-center text-xs text-secondary underline-offset-4;
@@ -600,7 +600,7 @@
     @apply relative flex flex-row items-center bg-transparent;
     padding-inline: var(--space-6);
     padding-block: 0;
-    border-bottom: 1px solid var(--border-card);
+    border-bottom: 1px solid var(--border-subtle);
     height: var(--shell-header-height);
     min-height: var(--shell-header-height);
     padding-left: var(--space-6);
@@ -667,9 +667,9 @@
     gap: var(--space-1);
     padding-inline: var(--space-3);
     width: 100%;
-    border: 1px solid var(--border-card);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
-    background: var(--bg-card);
+    background: var(--bg-content);
   }
   .session-launcher-handoff-label {
     @apply inline-flex items-center;
@@ -678,7 +678,7 @@
   .session-launcher-handoff-route {
     @apply whitespace-nowrap;
     padding-left: var(--space-5);
-    color: var(--text-primary);
+    color: var(--fg-default);
     font-weight: 500;
   }
   .session-launcher .session-launcher-open {
@@ -790,7 +790,7 @@
     display: block;
     height: var(--index-top-inset);
     margin-top: calc(-1 * var(--index-top-inset));
-    background: var(--surface-secondary);
+    background: var(--bg-content);
   }
   .resource-index--floating-action .resource-index-body {
     @apply pb-20;
@@ -844,11 +844,7 @@
     cursor: pointer;
   }
   .resource-table tbody tr:hover > * {
-    background: color-mix(
-      in srgb,
-      var(--surface-tertiary) 60%,
-      var(--surface-secondary)
-    );
+    background: color-mix(in srgb, var(--bg-tint) 60%, var(--bg-content));
   }
   .resource-table tbody tr:first-child > :first-child {
     border-top-left-radius: calc(0.75rem - 1px);
@@ -931,7 +927,7 @@
     transform: none;
   }
   .resource-actions-popover .th-button:hover:not(:disabled) {
-    background: var(--state-hover);
+    background: var(--bg-tint);
     transform: none;
   }
   .content {
@@ -1006,11 +1002,11 @@
     @apply text-foreground underline underline-offset-4;
   }
   .markdown-content a:hover {
-    color: var(--text-secondary);
+    color: var(--fg-muted);
   }
   .markdown-content a:focus-visible,
   .markdown-content :is(pre, .markdown-table, .mermaid-diagram):focus-visible {
-    outline: var(--focus-width) solid var(--border-focus);
+    outline: var(--focus-ring);
     outline-offset: var(--focus-offset);
   }
   .markdown-content :not(pre) > code {
@@ -1095,8 +1091,8 @@
     margin-block: var(--space-4);
     border-radius: var(--radius-block);
     --table-rule: var(--border-subtle);
-    border-color: var(--border-card);
-    background: var(--bg-card);
+    border-color: var(--border-subtle);
+    background: var(--bg-content);
   }
   .markdown-table table {
     @apply w-full border-collapse text-left text-body-md;
@@ -1145,7 +1141,7 @@
     @apply inline-block h-3.5 w-3.5 align-middle;
     padding: 0;
     margin-right: var(--space-2);
-    accent-color: var(--text-primary);
+    accent-color: var(--fg-default);
   }
   .markdown-image-note {
     @apply block bg-tint text-xs text-muted;
@@ -1236,7 +1232,7 @@
   }
   .overlay-backdrop {
     @apply fixed inset-0 z-10;
-    background: var(--state-scrim);
+    background: var(--scrim);
   }
   .modal {
     @apply fixed left-1/2 top-1/2 z-20 max-h-[90vh] w-[440px] max-w-[calc(100vw-48px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto border border-edge bg-panel;
@@ -1256,7 +1252,7 @@
   }
   .modal.ui-modal.session-launch-dialog .session-launch-title {
     @apply line-clamp-2;
-    color: var(--text-primary);
+    color: var(--fg-default);
   }
   .modal.session-launch-dialog .session-launch-alert {
     color: var(--fg-danger);
@@ -1280,7 +1276,7 @@
   .source-folder-list {
     @apply overflow-hidden bg-card;
     border-radius: var(--radius-block);
-    box-shadow: inset 0 0 0 1px var(--border-card);
+    box-shadow: inset 0 0 0 1px var(--border-subtle);
   }
   .source-folder-row {
     @apply flex min-h-12 items-center text-sm;
@@ -1353,7 +1349,7 @@
   .project-sharing-choice input:not(.ui-switch) {
     @apply h-4 w-4 shrink-0;
     margin: 0;
-    accent-color: var(--text-primary);
+    accent-color: var(--fg-default);
   }
   .project-sharing-copy {
     @apply flex min-w-0 flex-1 flex-col;
@@ -1535,8 +1531,8 @@
 }
 .governance-dialog select {
   width: 100%;
-  color: var(--text-primary);
-  background: var(--surface-tertiary);
+  color: var(--fg-default);
+  background: var(--bg-tint);
   border: 1px solid var(--border-edge);
   border-radius: var(--radius-md);
   padding: var(--space-2);
@@ -1609,14 +1605,14 @@
   margin-top: 0;
 }
 .reviews-page .permission-card p {
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   margin-block: var(--space-2);
 }
 .permission-card {
   padding: var(--space-5);
-  border: 1px solid var(--border-card);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  background: var(--bg-card);
+  background: var(--bg-content);
 }
 .permission-select-trigger {
   display: flex;
@@ -1626,8 +1622,8 @@
   justify-content: space-between;
   gap: var(--space-3);
   padding: 0 var(--space-3);
-  background: var(--surface-tertiary);
-  color: var(--text-primary);
+  background: var(--bg-tint);
+  color: var(--fg-default);
   border: 0;
   border-radius: var(--radius-field);
   cursor: pointer;
@@ -1642,7 +1638,7 @@
 }
 .permission-select-trigger > svg {
   flex: none;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 .permission-select-value {
   display: flex;
@@ -1660,7 +1656,7 @@
   cursor: default;
 }
 .project-menu {
-  --permission-select-surface: var(--bg-subtle);
+  --permission-select-surface: var(--bg-app);
   --permission-select-fade: calc(var(--space-10) + var(--space-1));
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
@@ -1669,7 +1665,7 @@
     var(--permission-select-surface);
 }
 .permission-select-menu {
-  --permission-select-surface: var(--surface-secondary);
+  --permission-select-surface: var(--bg-content);
   width: max-content;
   min-width: var(--radix-select-trigger-width);
   max-width: min(320px, var(--radix-select-content-available-width));
@@ -1696,7 +1692,7 @@ body:has(.modal[data-state="open"]) .permission-select-menu {
 .project-menu .project-menu-item[data-highlighted],
 .project-menu .project-menu-item:focus-visible {
   background: var(--bg-tint);
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 .project-menu .project-menu-item:focus-visible {
   outline: none;
@@ -1756,7 +1752,7 @@ body:has(.modal[data-state="open"]) .permission-select-menu {
   top: 0;
   left: 0;
   pointer-events: none;
-  background: var(--state-hover);
+  background: var(--bg-tint);
 }
 .project-menu-options {
   min-height: 0;
@@ -1777,7 +1773,7 @@ body:has(.modal[data-state="open"]) .permission-select-menu {
 }
 .project-menu-recent {
   flex: none;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 .inactive-project {
   display: flex;
@@ -1805,8 +1801,8 @@ body:has(.modal[data-state="open"]) .permission-select-menu {
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-block);
-  background: var(--surface-tertiary);
-  color: var(--text-secondary);
+  background: var(--bg-tint);
+  color: var(--fg-muted);
 }
 .inactive-project-copy {
   display: grid;
@@ -1815,7 +1811,7 @@ body:has(.modal[data-state="open"]) .permission-select-menu {
 }
 .inactive-project-copy h2 {
   margin: 0;
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-size: var(--heading-xs-font-size);
   line-height: var(--heading-xs-line-height);
   font-weight: var(--heading-xs-font-weight);
@@ -1823,7 +1819,7 @@ body:has(.modal[data-state="open"]) .permission-select-menu {
 }
 .inactive-project-copy p {
   margin: 0;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: var(--body-sm-font-size);
   line-height: var(--body-sm-line-height);
   overflow-wrap: anywhere;
@@ -1843,7 +1839,7 @@ body:has(.modal[data-state="open"]) .permission-select-menu {
 }
 .inactive-project-banner > .project-lifecycle-feedback {
   width: 100%;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: var(--body-sm-font-size);
   line-height: var(--body-sm-line-height);
   overflow-wrap: anywhere;
@@ -1855,10 +1851,10 @@ body:has(.modal[data-state="open"]) .permission-select-menu {
   gap: var(--space-1);
   border: 0;
   border-radius: var(--radius-md);
-  background: var(--surface-tertiary);
-  font-size: 12px;
+  background: var(--bg-tint);
+  font-size: var(--body-xs-font-size);
   line-height: 18px;
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 .workspace-header .sync-status:hover {
   background: var(--bg-tint-strong);

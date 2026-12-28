@@ -42,7 +42,7 @@
 }
 
 .th-table__row:is([aria-selected="true"], [data-state="selected"]) {
-  background: var(--bg-selected);
+  background: var(--bg-accent-subtle);
 }
 
 /* Hover lays the tint over the selected fill, as it does over any other surface. */

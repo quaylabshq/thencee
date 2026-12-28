@@ -3,8 +3,8 @@ export function codeTheme() {
     name: "orka-dark",
     type: "dark" as const,
     colors: {
-      "editor.foreground": "var(--text-primary)",
-      "editor.background": "var(--surface-tertiary)",
+      "editor.foreground": "var(--fg-default)",
+      "editor.background": "var(--bg-tint)",
       "terminal.ansiRed": "var(--fg-danger)",
       "terminal.ansiGreen": "var(--fg-success)",
     },

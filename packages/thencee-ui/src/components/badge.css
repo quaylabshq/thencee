@@ -28,7 +28,7 @@
   border-color: transparent;
   border-radius: var(--radius-full);
   background: var(--bg-unread);
-  color: var(--fg-on-unread);
+  color: var(--fg-on-accent);
   font-variant-numeric: tabular-nums;
 }
 
@@ -42,11 +42,11 @@
 }
 
 .th-badge--success {
-  background: var(--bg-success);
+  background: var(--fg-success);
 }
 
 .th-badge--warning {
-  background: var(--bg-warning);
+  background: var(--fg-warning);
 }
 
 .th-badge--danger {
@@ -54,7 +54,7 @@
 }
 
 .th-badge--info {
-  background: var(--bg-info);
+  background: var(--fg-info);
 }
 
 .th-badge--live {

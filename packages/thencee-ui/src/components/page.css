@@ -38,6 +38,6 @@
 }
 
 .th-page__body:is(:focus-visible, [data-force~="focus"]) {
-  outline: var(--focus-width) solid var(--border-focus);
+  outline: var(--focus-ring);
   outline-offset: calc(var(--focus-width) * -1);
 }

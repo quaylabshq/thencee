@@ -4,7 +4,7 @@
 }
 
 .index-menu-trigger[data-state="open"] {
-  background: var(--state-pressed);
+  background: var(--bg-tint-strong);
 }
 
 .index-menu-trigger > .index-menu-count {
@@ -22,8 +22,8 @@
   justify-content: center;
   padding-inline: var(--space-1);
   border-radius: var(--radius-sm);
-  background: var(--action-solid);
-  color: var(--text-on-solid);
+  background: var(--bg-inverse);
+  color: var(--fg-inverse);
   font-size: 10px;
   font-weight: var(--font-weight-medium);
   line-height: 16px;
@@ -60,7 +60,7 @@
   gap: var(--space-1);
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
   border-radius: var(--radius-md);
-  background: var(--surface-tertiary);
+  background: var(--bg-tint);
   color: var(--text-tertiary);
   font-size: 12px;
   line-height: 20px;
@@ -73,7 +73,7 @@
 .index-filter-chip-value {
   @apply truncate;
   min-width: 0;
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-weight: var(--font-weight-medium);
 }
 
@@ -91,8 +91,8 @@
 }
 
 .index-filter-chip-remove:hover {
-  background: var(--state-hover);
-  color: var(--text-primary);
+  background: var(--bg-tint);
+  color: var(--fg-default);
 }
 
 .index-filter-clear {
@@ -100,13 +100,13 @@
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: 12px;
   line-height: 20px;
 }
 
 .index-filter-clear:hover {
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 
 .index-head {
@@ -114,7 +114,7 @@
   z-index: 10;
   top: 0;
   display: flow-root;
-  background: var(--surface-secondary);
+  background: var(--bg-content);
 }
 
 .ui-badge.index-access-pill {
@@ -131,7 +131,7 @@
 }
 
 .index-access-pill:focus-visible {
-  outline: var(--focus-width) solid var(--border-focus);
+  outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
 
@@ -155,7 +155,7 @@
   align-items: center;
   gap: var(--space-2);
   margin: 0;
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-size: 14px;
   font-weight: var(--font-weight-medium);
   line-height: 20px;
@@ -168,7 +168,7 @@
 
 .index-access-description {
   margin: 0 0 var(--space-1);
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: 13px;
   line-height: 20px;
 }
@@ -185,7 +185,7 @@
 
 .index-access-section > svg {
   margin-top: var(--space-half);
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 
 .index-access-section-body {
@@ -223,7 +223,7 @@
   display: grid;
   gap: var(--space-1);
   margin: 0;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: var(--label-xs-font-size);
   line-height: var(--label-xs-line-height);
 }
@@ -255,7 +255,7 @@
 
 .index-toolbar-actions p.resource-access-request,
 .index-access-panel p.resource-access-request {
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: 12px;
   line-height: 20px;
 }

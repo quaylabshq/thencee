@@ -43,15 +43,15 @@
 }
 
 .live-markdown.markdown-content :not(pre) > code {
-  background: var(--state-hover);
-  border-color: var(--state-hover);
+  background: var(--bg-tint);
+  border-color: var(--bg-tint);
   padding-inline: var(--space-1);
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
 
 .live-markdown .markdown-table {
-  border-color: var(--border-card);
+  border-color: var(--border-subtle);
 }
 
 .live-markdown .markdown-code-block {
@@ -129,7 +129,7 @@
 }
 
 .live-image-status {
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: var(--body-sm-font-size);
   overflow-wrap: anywhere;
 }
@@ -153,13 +153,13 @@
   max-height: 50vh;
   width: auto;
   height: auto;
-  border: 1px solid var(--border-card);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   object-fit: contain;
 }
 
 .live-image-button:hover .live-image {
-  border-color: var(--border-focus);
+  border-color: var(--border-strong);
 }
 
 .live-equation {

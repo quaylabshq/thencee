@@ -211,19 +211,11 @@ type Token = {
 export const semanticTokens = {
   "bg-app": {
     ref: { light: ["gray", 2], dark: ["gray", 1] },
-    use: "App background: the window frame behind the sidebar and the content sheet. The darker tone in both themes: a soft gray in light, the darkest tone in dark",
+    use: "The window frame and the sidebar on it. The darker tone in both themes",
   },
   "bg-content": {
     ref: { light: ["gray", 1], dark: ["gray", 2] },
-    use: "The content sheet, where lists, detail and editors sit. The lighter tone in both themes, resting on the frame: white in light, one step above the frame in dark",
-  },
-  "bg-subtle": {
-    ref: { light: ["gray", 2], dark: ["gray", 1] },
-    use: "Panels: the sidebar. One with the frame in both themes",
-  },
-  "bg-card": {
-    ref: { light: ["gray", 1], dark: ["gray", 2] },
-    use: "Cards, tables and grouped blocks on the content sheet. Open in both themes: the sheet shows through inside --border-card",
+    use: "The content sheet, and the cards, tables and dialogs that share its tone. The lighter tone in both themes",
   },
   "bg-panel": {
     ref: { light: ["gray", 1], dark: ["gray", 4] },
@@ -237,81 +229,49 @@ export const semanticTokens = {
     ref: { tint: { light: 0.09, dark: 0.1 } },
     use: "Pressed, and hover on anything that already rests on the tint",
   },
-  "bg-selected": { ref: ["verdigris", 4], use: "Selected rows" },
   "bg-accent": { ref: ["verdigris", 9], use: "Switch on, progress, sync" },
-  "bg-accent-hover": { ref: ["verdigris", 10], use: "Accent fill on hover" },
-  "bg-accent-subtle": { ref: ["verdigris", 3], use: "Accent badge" },
+  "bg-accent-subtle": {
+    ref: ["verdigris", 4],
+    use: "Accent badge, selected rows",
+  },
   "bg-inverse": { ref: ["gray", 12], use: "Primary button" },
   "bg-unread": { ref: ["copper", 9], use: "Unread dot and count" },
   "bg-success-subtle": { ref: ["green", 3], use: "Success banner" },
-  "bg-success": { ref: ["green", 9], use: "Success dot" },
   "bg-warning-subtle": { ref: ["amber", 3], use: "Warning banner" },
-  "bg-warning": { ref: ["amber", 9], use: "Warning dot" },
   "bg-danger-subtle": { ref: ["red", 3], use: "Danger banner" },
-  "bg-danger": { ref: ["red", 9], use: "Danger button" },
-  "bg-danger-hover": { ref: ["red", 10], use: "Danger button on hover" },
+  "bg-danger": {
+    ref: ["red", 9],
+    use: "Danger button, and the error edge of a control",
+  },
   "bg-info-subtle": { ref: ["blue", 3], use: "Info banner" },
-  "bg-info": { ref: ["blue", 9], use: "Info dot" },
 
   "fg-default": { ref: ["gray", 12], use: "Primary text" },
   "fg-muted": { ref: ["gray", 11], use: "Secondary text, placeholders" },
   "fg-inverse": { ref: ["gray", 1], use: "Text on the primary button" },
   "fg-accent": { ref: ["verdigris", 11], use: "Links, accent text" },
-  "fg-on-accent": { ref: ["verdigris", "contrast"], use: "Text on accent" },
-  "fg-on-unread": { ref: ["copper", "contrast"], use: "Unread count" },
-  "fg-success": { ref: ["green", 11], use: "Success text" },
-  "fg-on-success": { ref: ["green", "contrast"], use: "Text on success" },
-  "fg-warning": { ref: ["amber", 11], use: "Warning text" },
-  "fg-on-warning": { ref: ["amber", "contrast"], use: "Text on warning" },
+  "fg-on-accent": {
+    ref: ["verdigris", "contrast"],
+    use: "Text on the accent and on the unread count",
+  },
+  "fg-success": { ref: ["green", 11], use: "Success text and dot" },
+  "fg-warning": { ref: ["amber", 11], use: "Warning text and dot" },
   "fg-danger": { ref: ["red", 11], use: "Errors" },
   "fg-on-danger": { ref: ["red", "contrast"], use: "Danger button label" },
-  "fg-info": { ref: ["blue", 11], use: "Info text" },
-  "fg-on-info": { ref: ["blue", "contrast"], use: "Text on info" },
+  "fg-info": { ref: ["blue", 11], use: "Info text and dot" },
 
   "border-subtle": {
     ref: { tint: { light: 0.06, dark: 0.08 } },
-    use: "A line at standard contrast, a tint like the fills: a table header rule, and a divider inside a card, panel or menu. Fields, dialogs and menus have no outline; tone separates them",
-    more: ["gray", 8],
-  },
-  "border-default": {
-    ref: ["gray", 7],
-    use: "A stronger line, when one is allowed",
-  },
-  "border-strong": {
-    ref: ["gray", 8],
-    use: "The strongest line, when one is allowed",
+    use: "The one quiet line: the edge of a card, table or dialog, and the dividers inside them. Stronger when macOS has Increase contrast on",
+    more: ["gray", 10],
   },
   "border-edge": {
     ref: "transparent",
     use: "The edge of a control, banner, overlay or panel. None by default, since tone separates them; drawn when the person asks for more contrast, at 3:1 or more on the frame and the sheet",
     more: ["gray", 10],
   },
-  "border-overlay": {
-    ref: { tint: { light: 0.08, dark: 0.08 } },
-    use: "The edge of a dialog. A dialog takes the content sheet's tone, --bg-content, so this line and --shadow-lg, not a lighter fill, separate it from the dimmed page. Stronger under more contrast",
-    more: ["gray", 10],
-  },
-  "border-card": {
-    ref: { tint: { light: 0.06, dark: 0.08 } },
-    use: "The edge of a card, table or grouped block: the 6% line in both themes, since the card is open on the sheet. Stronger under more contrast",
-    more: ["gray", 10],
-  },
-  "border-success": {
-    ref: ["green", 7],
-    use: "Success edge, when one is allowed",
-  },
-  "border-warning": {
-    ref: ["amber", 7],
-    use: "Warning edge, when one is allowed",
-  },
-  "border-danger": {
-    ref: ["red", 8],
-    use: "Error edge on fields and controls",
-  },
-  "border-info": { ref: ["blue", 7], use: "Info edge, when one is allowed" },
-  "border-focus": {
+  "border-strong": {
     ref: ["gray", 9],
-    use: "Neutral focus color as one opaque step, for code that needs a single color. Components draw focus from the --focus-* tokens",
+    use: "The one visible line: a selected card, a quote, a link underline. Focus uses the --focus-* tokens",
   },
 } as const satisfies Record<string, Token>;
 
@@ -394,32 +354,25 @@ export const contrastPairs: readonly {
 }[] = [
   { fg: "fg-default", bg: "bg-app", min: 4.5 },
   { fg: "fg-default", bg: "bg-content", min: 4.5 },
-  { fg: "fg-default", bg: "bg-subtle", min: 4.5 },
   { fg: "fg-default", bg: "bg-panel", min: 4.5 },
   { fg: "fg-default", bg: "bg-tint", min: 4.5 },
-  { fg: "fg-default", bg: "bg-tint", on: "bg-subtle", min: 4.5 },
+  { fg: "fg-default", bg: "bg-tint", on: "bg-app", min: 4.5 },
   { fg: "fg-default", bg: "bg-tint-strong", min: 4.5 },
-  { fg: "fg-default", bg: "bg-tint-strong", on: "bg-card", min: 4.5 },
   { fg: "fg-default", bg: "bg-tint-strong", on: "bg-content", min: 4.5 },
   { fg: "fg-default", bg: "bg-tint-strong", on: "bg-panel", min: 4.5 },
-  { fg: "fg-default", bg: "bg-selected", min: 4.5 },
+  { fg: "fg-default", bg: "bg-accent-subtle", min: 4.5 },
   { fg: "fg-muted", bg: "bg-app", min: 4.5 },
   { fg: "fg-muted", bg: "bg-content", min: 4.5 },
-  { fg: "fg-muted", bg: "bg-subtle", min: 4.5 },
-  { fg: "fg-muted", bg: "bg-card", min: 4.5 },
   { fg: "fg-muted", bg: "bg-panel", min: 4.5 },
   { fg: "fg-muted", bg: "bg-tint", min: 4.5 },
   { fg: "fg-muted", bg: "bg-tint", on: "bg-content", min: 4.5 },
-  { fg: "fg-muted", bg: "bg-tint", on: "bg-subtle", min: 4.5 },
-  { fg: "fg-muted", bg: "bg-tint", on: "bg-card", min: 4.5 },
+  { fg: "fg-muted", bg: "bg-tint", on: "bg-app", min: 4.5 },
   { fg: "fg-muted", bg: "bg-tint", on: "bg-panel", min: 4.5 },
   { fg: "fg-muted", bg: "bg-tint-strong", min: 4.5 },
-  { fg: "fg-muted", bg: "bg-tint-strong", on: "bg-card", min: 4.5 },
   { fg: "fg-muted", bg: "bg-tint-strong", on: "bg-content", min: 4.5 },
   { fg: "fg-muted", bg: "bg-tint-strong", on: "bg-panel", min: 4.5 },
-  { fg: "fg-muted", bg: "bg-selected", min: 4.5 },
+  { fg: "fg-muted", bg: "bg-accent-subtle", min: 4.5 },
   { fg: "fg-accent", bg: "bg-app", min: 4.5 },
-  { fg: "fg-accent", bg: "bg-subtle", min: 4.5 },
   { fg: "fg-accent", bg: "bg-accent-subtle", min: 4.5 },
   { fg: "fg-default", bg: "bg-info-subtle", min: 4.5 },
   { fg: "fg-default", bg: "bg-warning-subtle", min: 4.5 },
@@ -433,12 +386,8 @@ export const contrastPairs: readonly {
   { fg: "fg-danger", bg: "bg-tint", min: 4.5 },
   { fg: "fg-inverse", bg: "bg-inverse", min: 4.5 },
   { fg: "fg-on-accent", bg: "bg-accent", min: 4.5 },
-  { fg: "fg-on-unread", bg: "bg-unread", min: 4.5 },
-  { fg: "fg-on-success", bg: "bg-success", min: 4.5 },
-  { fg: "fg-on-warning", bg: "bg-warning", min: 4.5 },
+  { fg: "fg-on-accent", bg: "bg-unread", min: 4.5 },
   { fg: "fg-on-danger", bg: "bg-danger", min: 4.5 },
-  { fg: "fg-on-danger", bg: "bg-danger-hover", min: 4.5 },
-  { fg: "fg-on-info", bg: "bg-info", min: 4.5 },
 ];
 
 /** A scale step at an opacity. */
@@ -528,10 +477,10 @@ export const surfaceLadder: readonly {
   on?: SemanticName;
 }[] = [
   { rung: "App background: the frame", token: "bg-app" },
-  { rung: "Sidebar", token: "bg-subtle" },
+  { rung: "Sidebar", token: "bg-app" },
   { rung: "Content sheet", token: "bg-content" },
-  { rung: "Card: open, outlined in both themes", token: "bg-card" },
-  { rung: "Raised: selected rows", token: "bg-selected" },
+  { rung: "Card: open, outlined in both themes", token: "bg-content" },
+  { rung: "Raised: selected rows", token: "bg-accent-subtle" },
   { rung: "Overlay: menus, popovers, toasts", token: "bg-panel" },
   {
     rung: "Tint: fields, controls at rest, hover",
@@ -573,7 +522,7 @@ export const surfaceSteps: readonly {
 }[] = [
   {
     label: "Sidebar, content sheet",
-    a: "bg-subtle",
+    a: "bg-app",
     b: "bg-content",
     kind: "region",
     exempt: {
@@ -610,20 +559,20 @@ export const surfaceSteps: readonly {
   },
   {
     label: "Dialog edge, dialog",
-    a: ["border-overlay", "bg-content"],
+    a: ["border-subtle", "bg-content"],
     b: "bg-content",
     kind: "region",
   },
   {
     label: "Overlay, frame and sidebar",
     a: "bg-panel",
-    b: "bg-subtle",
+    b: "bg-app",
     kind: "region",
   },
   {
     label: "Overlay, card",
     a: "bg-panel",
-    b: "bg-card",
+    b: "bg-content",
     kind: "region",
     exempt: { theme: "light", why: "shadow is the edge" },
   },
@@ -647,14 +596,14 @@ export const surfaceSteps: readonly {
   },
   {
     label: "Tint (current or hovered item), sidebar",
-    a: ["bg-tint", "bg-subtle"],
-    b: "bg-subtle",
+    a: ["bg-tint", "bg-app"],
+    b: "bg-app",
     kind: "affordance",
   },
   {
     label: "Tint, card",
-    a: ["bg-tint", "bg-card"],
-    b: "bg-card",
+    a: ["bg-tint", "bg-content"],
+    b: "bg-content",
     kind: "affordance",
   },
   {
@@ -677,8 +626,8 @@ export const surfaceSteps: readonly {
   },
   {
     label: "Strong tint, tint, card",
-    a: ["bg-tint-strong", "bg-card"],
-    b: ["bg-tint", "bg-card"],
+    a: ["bg-tint-strong", "bg-content"],
+    b: ["bg-tint", "bg-content"],
     kind: "state",
   },
   {
@@ -689,26 +638,26 @@ export const surfaceSteps: readonly {
   },
   {
     label: "Strong tint, tint (current item hovered), sidebar",
-    a: ["bg-tint-strong", "bg-subtle"],
-    b: ["bg-tint", "bg-subtle"],
+    a: ["bg-tint-strong", "bg-app"],
+    b: ["bg-tint", "bg-app"],
     kind: "state",
   },
   {
     label: "Selected row, content sheet",
-    a: "bg-selected",
+    a: "bg-accent-subtle",
     b: "bg-content",
     kind: "state",
   },
   {
     label: "Selected row, hovered row",
-    a: "bg-selected",
+    a: "bg-accent-subtle",
     b: ["bg-tint", "bg-content"],
     kind: "state",
   },
   {
     label: "Selected row hovered, selected",
-    a: ["bg-tint", "bg-selected"],
-    b: "bg-selected",
+    a: ["bg-tint", "bg-accent-subtle"],
+    b: "bg-accent-subtle",
     kind: "state",
   },
 ];

@@ -15,7 +15,7 @@
       rgb(251 191 36 / 7%),
       transparent 70%
     ),
-    var(--surface-primary);
+    var(--bg-app);
 }
 
 .share-dialog-card {
@@ -42,7 +42,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: var(--body-xs-font-size);
   line-height: var(--body-xs-line-height);
 }
@@ -53,7 +53,7 @@
 }
 
 .modal.share-dialog .share-dialog-title {
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-size: var(--label-sm-font-size);
   font-weight: var(--label-sm-font-weight);
   line-height: var(--label-sm-line-height);
@@ -92,7 +92,7 @@
   align-items: center;
   gap: var(--space-2);
   margin: 0 auto 0 0;
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-size: var(--body-xs-font-size);
   line-height: var(--body-xs-line-height);
 }
@@ -106,7 +106,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   margin: 0;
-  border: 1px solid var(--border-card);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   font-size: var(--body-xs-font-size);
   line-height: var(--body-xs-line-height);
@@ -130,7 +130,7 @@
   flex-shrink: 0;
   align-items: center;
   gap: var(--space-2);
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   white-space: nowrap;
 }
 
@@ -138,7 +138,7 @@
   @apply truncate;
   min-width: 0;
   margin: 0;
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-weight: var(--font-weight-medium);
 }
 
@@ -147,7 +147,7 @@
     background: linear-gradient(
         90deg,
         var(--fg-info) 30%,
-        var(--text-primary) 50%,
+        var(--fg-default) 50%,
         var(--fg-info) 70%
       )
       0 0 / 300% 100%;

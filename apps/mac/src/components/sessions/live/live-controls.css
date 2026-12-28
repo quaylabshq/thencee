@@ -40,8 +40,8 @@
 .session-dock
   :is(.session-line, .session-editor)
   button:where(:not(.th-button)):hover:enabled {
-  background: var(--state-hover);
-  color: var(--text-primary);
+  background: var(--bg-tint);
+  color: var(--fg-default);
 }
 .session-dock button:where(:not(.th-button)):disabled {
   cursor: default;
@@ -53,7 +53,7 @@
 }
 .session-dock :is(button, input):focus-visible,
 .session-group summary:focus-visible {
-  outline: var(--focus-width) solid var(--border-focus);
+  outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
 .session-dock .session-tray {
@@ -101,7 +101,7 @@
   min-width: 32px;
   justify-content: flex-start;
   font-size: var(--body-sm-font-size);
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 .session-line-text span,
 .session-buttons span,
@@ -123,7 +123,7 @@
   overflow-wrap: anywhere;
   max-height: 90px;
   overflow: auto;
-  color: var(--text-primary);
+  color: var(--fg-default);
   user-select: text;
 }
 .session-editor {
@@ -155,7 +155,7 @@
   background: transparent;
   border: none;
   resize: none;
-  color: var(--text-primary);
+  color: var(--fg-default);
   box-shadow: none;
   outline: none;
   width: 100%;
@@ -219,7 +219,7 @@
   color: var(--session-reference);
 }
 .session-dock .session-editor textarea::placeholder {
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 .session-buttons,
 .session-edit,
@@ -234,7 +234,7 @@
   margin-top: 5px;
 }
 .session-buttons .session-plus {
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 .session-buttons .session-permission {
   max-width: 40%;
@@ -245,10 +245,10 @@
 .session-dock .session-buttons .session-model {
   margin-left: auto;
   min-width: 0;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 .session-model b {
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-weight: 460;
 }
 .session-buttons .session-send {
@@ -270,7 +270,7 @@
 }
 .session-edit {
   justify-content: space-between;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 .session-warning {
   padding: 0 5px 8px;
@@ -305,7 +305,7 @@
   border: 1px solid var(--border-edge);
   box-shadow: var(--shadow-md);
   background: var(--bg-panel);
-  color: var(--text-primary);
+  color: var(--fg-default);
   border-radius: var(--radius-lg);
   padding: 6px;
   width: min(282px, 96%);
@@ -342,7 +342,7 @@
   flex: 1;
   min-width: 0;
   padding: var(--space-2) 0;
-  color: var(--text-primary);
+  color: var(--fg-default);
   background: transparent;
 }
 .session-pop .session-reference-search input::-webkit-search-cancel-button {
@@ -441,12 +441,12 @@
 }
 .session-pop :is(kbd, svg:not(:first-child)) {
   margin-left: auto;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 .session-pop strong,
 .session-pop small {
   padding: 6px 9px;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: var(--body-xs-font-size);
 }
 .session-calls {
@@ -499,7 +499,7 @@
   color: var(--session-quiet);
   font-size: var(--body-sm-font-size);
   overflow-wrap: anywhere;
-  background: var(--bg-card);
+  background: var(--bg-content);
   border: 1px solid var(--bg-tint);
   margin: 4px 0 10px;
   padding: 12px 14px;
@@ -608,7 +608,7 @@
   padding: var(--space-half);
   border-radius: var(--radius-full);
   background: var(--bg-tint);
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 .session-preview {
   display: block;
@@ -657,7 +657,7 @@
 }
 .session-effort-value {
   margin-left: auto;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 .session-pop .session-effort > button > svg {
   margin-left: 0;

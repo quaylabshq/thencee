@@ -6,9 +6,9 @@
   width: 100%;
   height: calc(63vh + 21px);
   overflow: hidden;
-  border: 1px solid var(--border-card);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  background: var(--surface-secondary);
+  background: var(--bg-content);
 }
 .ob-projects__header {
   display: flex;
@@ -32,7 +32,7 @@
   line-height: 1.3;
   letter-spacing: -0.16px;
   font-weight: var(--font-weight-medium);
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 .ob-projects__count {
   margin: 0;
@@ -43,7 +43,7 @@
   color: var(--text-tertiary);
 }
 .ob-projects__row input:focus-visible + .ob-check {
-  outline: var(--focus-width) solid var(--border-focus);
+  outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
 .ob-projects__state {
@@ -103,8 +103,8 @@
   padding: var(--space-2) var(--space-5);
 }
 .ob-projects__actions .ob-button:not(.th-button--primary, .th-button--ghost) {
-  background: var(--surface-tertiary);
-  color: var(--text-secondary);
+  background: var(--bg-tint);
+  color: var(--fg-muted);
 }
 .ob-projects__actions .ob-button > span {
   text-align: left;
@@ -163,7 +163,7 @@
   height: 20px;
   border: 1.25px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  color: var(--text-on-solid);
+  color: var(--fg-inverse);
 }
 .ob-check > svg {
   display: none;
@@ -217,9 +217,9 @@
   justify-content: center;
   width: 34px;
   height: 34px;
-  border: 2px solid var(--surface-secondary);
+  border: 2px solid var(--bg-content);
   border-radius: var(--radius-full);
-  background: var(--surface-tertiary);
+  background: var(--bg-tint);
 }
 .ob-projects__agents > span + span {
   margin-left: -11px;
@@ -274,7 +274,7 @@
   overflow: hidden;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  background: var(--surface-primary);
+  background: var(--bg-app);
   font-family: inherit;
   font-size: var(--onboarding-item-font-size);
   line-height: var(--onboarding-item-line-height);
@@ -291,7 +291,7 @@
 }
 .ob-modal.ob-create input:focus-visible,
 .ob-create__place:focus-visible {
-  border-color: var(--border-focus);
+  border-color: var(--border-strong);
   outline: none;
 }
 
@@ -311,9 +311,9 @@
   gap: 14px;
   height: 126px;
   padding: var(--space-4);
-  border: 1px solid var(--border-card);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-block);
-  background: var(--surface-secondary);
+  background: var(--bg-content);
 }
 .ob-folders__body > div:nth-child(n + 3) {
   opacity: 0.75;
@@ -328,8 +328,8 @@
   width: 36px;
   height: 36px;
   border-radius: var(--radius-full);
-  background: var(--surface-tertiary);
-  color: var(--text-secondary);
+  background: var(--bg-tint);
+  color: var(--fg-muted);
 }
 .ob-folders__body p {
   display: flex;
@@ -342,7 +342,7 @@
   width: 96px;
   height: 10px;
   border-radius: var(--radius-full);
-  background: var(--surface-tertiary);
+  background: var(--bg-tint);
 }
 .ob-folders__body i + i {
   width: 148px;

@@ -35,12 +35,12 @@
   place-items: center;
   border: 1px solid var(--border-edge);
   border-radius: var(--radius-block);
-  background: var(--surface-tertiary);
+  background: var(--bg-tint);
 }
 
 .empty-state .empty-state-title {
   margin: 0;
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-size: var(--heading-xs-font-size);
   font-weight: var(--heading-xs-font-weight);
   line-height: var(--heading-xs-line-height);
@@ -64,7 +64,7 @@
 .empty-state .empty-state-description {
   max-width: 36ch;
   margin: var(--space-1) auto 0;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: var(--body-sm-font-size);
   line-height: var(--body-sm-line-height);
   letter-spacing: var(--body-sm-letter-spacing);
@@ -92,7 +92,7 @@
   align-items: center;
   gap: var(--space-1);
   border-radius: var(--radius-md);
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   cursor: pointer;
   list-style: none;
 }

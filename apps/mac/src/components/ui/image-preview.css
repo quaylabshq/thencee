@@ -19,6 +19,6 @@
 }
 
 .ui-image-preview:focus-visible {
-  outline: var(--focus-width) solid var(--border-focus);
+  outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }

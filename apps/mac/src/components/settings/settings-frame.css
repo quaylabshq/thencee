@@ -9,7 +9,7 @@
   grid-template-columns: 204px minmax(0, 1fr);
   overflow: hidden;
   outline: none;
-  border: 1px solid var(--border-overlay);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xl);
   background: var(--bg-content);
   box-shadow: var(--shadow-lg);
@@ -25,7 +25,7 @@
 .settings-frame-sidebar > p {
   margin: 0;
   padding: var(--space-2) var(--space-6) var(--space-4);
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: var(--label-caption-font-size);
   line-height: var(--label-caption-line-height);
 }

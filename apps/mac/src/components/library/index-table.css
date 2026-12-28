@@ -2,8 +2,8 @@
   --index-cell-padding: 16px;
   width: 100%;
   table-layout: fixed;
-  border: 1px solid var(--border-card);
-  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-content);
   border-radius: var(--radius-block);
   border-collapse: separate;
   border-spacing: 0;
@@ -60,7 +60,7 @@
   font-size: 12px;
   font-weight: var(--font-weight-regular);
   line-height: 20px;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 
 .index-table thead th {
@@ -69,7 +69,7 @@
   top: var(--index-head-bottom, 0px);
   height: 36px;
   overflow: visible;
-  background: var(--bg-card);
+  background: var(--bg-content);
   color: var(--text-tertiary);
 }
 
@@ -77,24 +77,24 @@
   content: "";
   position: absolute;
   inset: -1px 0 0;
-  border-top: 1px solid var(--border-card);
+  border-top: 1px solid var(--border-subtle);
   pointer-events: none;
 }
 
 .index-table thead th:first-child::before {
   left: -1px;
-  border-left: 1px solid var(--border-card);
+  border-left: 1px solid var(--border-subtle);
   border-top-left-radius: var(--radius-block);
   box-shadow: calc(-1 * var(--radius-block)) calc(-1 * var(--radius-block)) 0
-    var(--surface-secondary);
+    var(--bg-content);
 }
 
 .index-table thead th:last-child::before {
   right: -1px;
-  border-right: 1px solid var(--border-card);
+  border-right: 1px solid var(--border-subtle);
   border-top-right-radius: var(--radius-block);
   box-shadow: var(--radius-block) calc(-1 * var(--radius-block)) 0
-    var(--surface-secondary);
+    var(--bg-content);
 }
 
 .index-table tbody :is(tr, button) {
@@ -113,7 +113,7 @@
 
 .index-table tbody tr:hover > *,
 .index-table tbody tr:focus-within > * {
-  background: var(--state-hover);
+  background: var(--bg-tint);
 }
 
 .index-table tbody .index-table-spacer {
@@ -174,7 +174,7 @@
   padding: var(--space-half) 0;
   border: 0;
   background: transparent;
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-size: 14px;
   font-weight: var(--font-weight-medium);
   line-height: 20px;
@@ -197,7 +197,7 @@
   min-width: 0;
   max-width: 50%;
   flex-shrink: 0;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: var(--body-xs-font-size);
 }
 
@@ -212,7 +212,7 @@
   min-width: 0;
   align-items: center;
   gap: var(--space-1);
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 
 .index-table-repository-label > svg {
@@ -250,8 +250,8 @@
   justify-content: center;
   overflow: hidden;
   border-radius: var(--radius-full);
-  background: var(--surface-tertiary);
-  color: var(--text-secondary);
+  background: var(--bg-tint);
+  color: var(--fg-muted);
   font-size: 10px;
   font-weight: var(--font-weight-medium);
   line-height: 1;
@@ -281,7 +281,7 @@
 
 .index-table tbody tr:hover .index-table-actions .th-button--icon,
 .index-table-actions .th-button--icon[data-state="open"] {
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 
 .index-table-peek {

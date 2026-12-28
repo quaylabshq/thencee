@@ -188,7 +188,7 @@
 .request-action {
   padding: var(--space-5);
   border-radius: var(--radius-block);
-  border: 1px solid var(--border-card);
+  border: 1px solid var(--border-subtle);
 }
 .request-action h2 {
   font: var(--text-heading);

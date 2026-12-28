@@ -1,6 +1,6 @@
 .modal.toast-host-modal.ui-modal.plugin-authorization {
   background: var(--bg-panel);
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 
 .modal.toast-host-modal.ui-modal.plugin-authorization--consent {
@@ -15,19 +15,17 @@
 @media (prefers-color-scheme: light) {
   .plugin-authorization {
     color-scheme: light;
-    --surface-secondary: var(--consent-light-surface);
-    --surface-tertiary: var(--consent-light-raised);
-    --border-default: var(--consent-light-border);
-    --border-focus: var(--consent-light-focus);
-    --text-primary: var(--consent-light-text);
-    --text-secondary: var(--consent-light-secondary);
+    --bg-content: var(--consent-light-surface);
+    --bg-tint: var(--consent-light-raised);
+    --border-strong: var(--consent-light-focus);
+    --focus-ring: 1px solid var(--consent-light-focus);
+    --fg-default: var(--consent-light-text);
+    --fg-muted: var(--consent-light-secondary);
     --text-tertiary: var(--consent-light-muted);
     --text-disabled: var(--consent-light-focus);
-    --action-solid: var(--consent-light-action);
-    --action-solid-hover: var(--consent-light-action-hover);
-    --text-on-solid: var(--consent-light-on-action);
-    --state-hover: var(--consent-light-hover);
-    --state-pressed: var(--consent-light-pressed);
+    --bg-inverse: var(--consent-light-action);
+    --fg-inverse: var(--consent-light-on-action);
+    --bg-tint-strong: var(--consent-light-pressed);
   }
 
   .modal.toast-host-modal.ui-modal.plugin-authorization--consent {
@@ -74,7 +72,7 @@
 
 .plugin-authorization-content:focus-visible,
 .connector-feedback:focus-visible {
-  outline: var(--focus-width) solid var(--border-focus);
+  outline: var(--focus-ring);
   outline-offset: calc(var(--focus-width) * -1);
 }
 
@@ -89,16 +87,16 @@
   padding-right: var(--space-12);
   margin: var(--space-2);
   border-radius: var(--radius-md);
-  background: var(--surface-tertiary);
-  color: var(--text-primary);
+  background: var(--bg-tint);
+  color: var(--fg-default);
 }
 
 .connector-consent-art {
   @apply relative isolate grid h-36 shrink-0 place-items-center overflow-hidden;
   margin: var(--space-2);
   border-radius: var(--radius-block);
-  background: var(--surface-tertiary) url("/connector-consent/wave-dark.png")
-    center / cover no-repeat;
+  background: var(--bg-tint) url("/connector-consent/wave-dark.png") center /
+    cover no-repeat;
   image-rendering: pixelated;
 }
 
@@ -224,7 +222,7 @@
   border: 1px solid var(--border-edge);
   border-radius: var(--radius-block);
   background: var(--bg-panel);
-  color: var(--text-primary);
+  color: var(--fg-default);
   box-shadow: var(--shadow-lg);
 }
 
@@ -266,5 +264,5 @@
 .connector-permission input {
   @apply shrink-0;
   margin-top: var(--space-half);
-  accent-color: var(--text-primary);
+  accent-color: var(--fg-default);
 }

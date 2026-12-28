@@ -17,7 +17,7 @@
 .project-picker__section-label {
   font-size: var(--body-xs-font-size);
   font-weight: var(--font-weight-medium);
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 
 .project-picker__header-actions {
@@ -36,7 +36,7 @@
   border: 1px solid var(--border-edge);
   background: var(--bg-tint);
   font-size: var(--body-xs-font-size);
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 
 .project-picker__notice-copy {
@@ -83,7 +83,7 @@ label.project-picker__row > input {
 }
 
 .project-picker__row--selected {
-  border-color: var(--border-focus);
+  border-color: var(--border-strong);
   background: var(--bg-tint-strong);
 }
 
@@ -110,7 +110,7 @@ label.project-picker__row > input {
 .project-picker__name {
   font-size: var(--body-sm-font-size);
   font-weight: var(--font-weight-medium);
-  color: var(--text-primary);
+  color: var(--fg-default);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -145,7 +145,7 @@ label.project-picker__row > input {
 
 .project-picker__row--selected .project-picker__path,
 .project-picker__row--selected .project-picker__activity {
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 
 .project-picker__empty {
@@ -162,7 +162,7 @@ label.project-picker__row > input {
   gap: var(--space-2);
   padding: var(--space-4) var(--space-3);
   font-size: var(--body-sm-font-size);
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 
 .project-picker__footer-actions {
@@ -175,7 +175,7 @@ label.project-picker__row > input {
 .connect-folder-modal__hint {
   margin: 0 0 var(--space-3);
   font-size: var(--body-sm-font-size);
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 
 .connect-folder-modal__footer-actions {

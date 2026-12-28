@@ -193,14 +193,10 @@
     0 24px 56px rgb(0 0 0 / 0.16);
   --bg-app: var(--gray-2);
   --bg-content: var(--gray-1);
-  --bg-subtle: var(--gray-2);
-  --bg-card: var(--gray-1);
   --bg-panel: var(--gray-1);
   --bg-tint: color-mix(in srgb, var(--gray-12) 6%, transparent);
   --bg-tint-strong: color-mix(in srgb, var(--gray-12) 9%, transparent);
   --border-subtle: color-mix(in srgb, var(--gray-12) 6%, transparent);
-  --border-overlay: color-mix(in srgb, var(--gray-12) 8%, transparent);
-  --border-card: color-mix(in srgb, var(--gray-12) 6%, transparent);
   --switch-thumb: var(--gray-1);
   --segmented-thumb: var(--gray-1);
 }
@@ -308,14 +304,10 @@
     0 24px 64px rgb(0 0 0 / 0.6);
   --bg-app: var(--gray-1);
   --bg-content: var(--gray-2);
-  --bg-subtle: var(--gray-1);
-  --bg-card: var(--gray-2);
   --bg-panel: var(--gray-4);
   --bg-tint: color-mix(in srgb, white 6%, transparent);
   --bg-tint-strong: color-mix(in srgb, white 10%, transparent);
   --border-subtle: color-mix(in srgb, white 8%, transparent);
-  --border-overlay: color-mix(in srgb, white 8%, transparent);
-  --border-card: color-mix(in srgb, white 8%, transparent);
   --switch-thumb: var(--gray-12);
   --segmented-thumb: var(--gray-6);
 }
@@ -424,14 +416,10 @@
       0 24px 64px rgb(0 0 0 / 0.6);
     --bg-app: var(--gray-1);
     --bg-content: var(--gray-2);
-    --bg-subtle: var(--gray-1);
-    --bg-card: var(--gray-2);
     --bg-panel: var(--gray-4);
     --bg-tint: color-mix(in srgb, white 6%, transparent);
     --bg-tint-strong: color-mix(in srgb, white 10%, transparent);
     --border-subtle: color-mix(in srgb, white 8%, transparent);
-    --border-overlay: color-mix(in srgb, white 8%, transparent);
-    --border-card: color-mix(in srgb, white 8%, transparent);
     --switch-thumb: var(--gray-12);
     --segmented-thumb: var(--gray-6);
   }
@@ -442,43 +430,27 @@
 :root,
 [data-theme],
 [data-contrast] {
-  --bg-selected: var(--verdigris-4);
   --bg-accent: var(--verdigris-9);
-  --bg-accent-hover: var(--verdigris-10);
-  --bg-accent-subtle: var(--verdigris-3);
+  --bg-accent-subtle: var(--verdigris-4);
   --bg-inverse: var(--gray-12);
   --bg-unread: var(--copper-9);
   --bg-success-subtle: var(--green-3);
-  --bg-success: var(--green-9);
   --bg-warning-subtle: var(--amber-3);
-  --bg-warning: var(--amber-9);
   --bg-danger-subtle: var(--red-3);
   --bg-danger: var(--red-9);
-  --bg-danger-hover: var(--red-10);
   --bg-info-subtle: var(--blue-3);
-  --bg-info: var(--blue-9);
   --fg-default: var(--gray-12);
   --fg-muted: var(--gray-11);
   --fg-inverse: var(--gray-1);
   --fg-accent: var(--verdigris-11);
   --fg-on-accent: var(--verdigris-contrast);
-  --fg-on-unread: var(--copper-contrast);
   --fg-success: var(--green-11);
-  --fg-on-success: var(--green-contrast);
   --fg-warning: var(--amber-11);
-  --fg-on-warning: var(--amber-contrast);
   --fg-danger: var(--red-11);
   --fg-on-danger: var(--red-contrast);
   --fg-info: var(--blue-11);
-  --fg-on-info: var(--blue-contrast);
-  --border-default: var(--gray-7);
-  --border-strong: var(--gray-8);
   --border-edge: transparent;
-  --border-success: var(--green-7);
-  --border-warning: var(--amber-7);
-  --border-danger: var(--red-8);
-  --border-info: var(--blue-7);
-  --border-focus: var(--gray-9);
+  --border-strong: var(--gray-9);
   --focus-width: 1px;
   --focus-offset: 1px;
   --focus-ring: 1px solid color-mix(in srgb, var(--gray-12) 30%, transparent);
@@ -490,10 +462,8 @@
 
 [data-contrast="more"],
 [data-contrast="more"] [data-theme] {
-  --border-subtle: var(--gray-8);
+  --border-subtle: var(--gray-10);
   --border-edge: var(--gray-10);
-  --border-overlay: var(--gray-10);
-  --border-card: var(--gray-10);
   --focus-width: 2px;
   --focus-offset: 1px;
   --focus-ring: 2px solid var(--gray-12);
@@ -504,10 +474,8 @@
 @media (prefers-contrast: more) {
   :root:not([data-contrast="standard"]),
   :root:not([data-contrast="standard"]) [data-theme]:not([data-contrast]) {
-    --border-subtle: var(--gray-8);
+    --border-subtle: var(--gray-10);
     --border-edge: var(--gray-10);
-    --border-overlay: var(--gray-10);
-    --border-card: var(--gray-10);
     --focus-width: 2px;
     --focus-offset: 1px;
     --focus-ring: 2px solid var(--gray-12);

@@ -43,7 +43,7 @@
 }
 
 .th-switch[aria-invalid="true"] {
-  border-color: var(--border-danger);
+  border-color: var(--bg-danger);
 }
 
 .th-switch:is(:disabled, [data-disabled]) {

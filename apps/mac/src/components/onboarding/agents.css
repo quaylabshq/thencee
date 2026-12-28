@@ -6,9 +6,9 @@
   width: 100%;
   height: 525px;
   overflow: hidden;
-  border: 1px solid var(--border-card);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  background: var(--surface-secondary);
+  background: var(--bg-content);
 }
 .ob-agents > header {
   display: flex;
@@ -24,7 +24,7 @@
 }
 .ob-agents__setup {
   margin: 0;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 .ob-agents h2 {
   margin: 0;
@@ -32,7 +32,7 @@
   line-height: var(--onboarding-item-line-height);
   letter-spacing: var(--onboarding-item-letter-spacing);
   font-weight: var(--font-weight-medium);
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 .ob-agents__list {
   flex: 1 1 0;
@@ -74,7 +74,7 @@
   padding: 10px;
   overflow: hidden;
   border-radius: var(--radius-full);
-  background: var(--surface-tertiary);
+  background: var(--bg-tint);
 }
 .ob-agents__logo > img {
   display: block;
@@ -97,7 +97,7 @@
   font-size: var(--onboarding-item-font-size);
   letter-spacing: var(--onboarding-item-letter-spacing);
   font-weight: var(--font-weight-semibold);
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 .ob-agents__button,
 .ob-agents__done {
@@ -115,20 +115,20 @@
   font-size: var(--onboarding-small-font-size);
 }
 .ob-agents__button {
-  background: var(--surface-tertiary);
+  background: var(--bg-tint);
   line-height: 1.2;
   letter-spacing: var(--onboarding-pill-letter-spacing);
   font-weight: var(--font-weight-medium);
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   cursor: pointer;
 }
 .ob-agents__button:hover:not(:disabled) {
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 .ob-agents__button:focus-visible,
 .ob-agents__done:focus-visible,
 .ob-skip:focus-visible {
-  outline: var(--focus-width) solid var(--border-focus);
+  outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
 .ob-agents__button > svg {
@@ -175,7 +175,7 @@
   cursor: pointer;
 }
 .ob-skip:hover {
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 
 .ob-agents-visual {
@@ -194,9 +194,9 @@
   gap: 14px;
   height: 130px;
   padding: var(--space-4);
-  border: 1px solid var(--border-card);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-block);
-  background: var(--surface-secondary);
+  background: var(--bg-content);
 }
 .ob-agents-visual__body > div:nth-child(n + 3) {
   opacity: 0.75;
@@ -210,7 +210,7 @@
   height: 40px;
   padding: 10px;
   border-radius: var(--radius-full);
-  background: var(--surface-tertiary);
+  background: var(--bg-tint);
 }
 .ob-agents-visual__body img {
   display: block;
@@ -228,7 +228,7 @@
   width: 96px;
   height: 10px;
   border-radius: var(--radius-full);
-  background: var(--surface-tertiary);
+  background: var(--bg-tint);
 }
 .ob-agents-visual__body i + i {
   width: 148px;
@@ -265,7 +265,7 @@
   font-size: var(--onboarding-item-font-size);
   line-height: 1.5;
   letter-spacing: var(--onboarding-item-letter-spacing);
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 .ob-prompts__text > span:last-child {
   flex: 1 1 0;
@@ -289,7 +289,7 @@
   display: block;
   width: 16px;
   height: 16px;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 
 .ob-chat {
@@ -300,7 +300,7 @@
 .ob-chat b {
   display: block;
   border-radius: var(--radius-full);
-  background: var(--surface-tertiary);
+  background: var(--bg-tint);
 }
 .ob-chat__greeting {
   position: absolute;
@@ -315,7 +315,7 @@
   height: 48px;
   margin-bottom: 18px;
   padding: var(--space-3);
-  border: 1px solid var(--border-card);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-full);
 }
 .ob-chat__greeting img {
@@ -341,9 +341,9 @@
   width: 569px;
   height: 147px;
   padding: var(--space-5) var(--space-5) var(--space-4);
-  border: 1px solid var(--border-card);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  background: var(--surface-secondary);
+  background: var(--bg-content);
 }
 .ob-chat__composer > p {
   display: flex;
@@ -385,7 +385,7 @@
   height: 28px;
   padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2);
   border-radius: var(--radius-full);
-  background: var(--surface-tertiary);
+  background: var(--bg-tint);
 }
 .ob-chat__composer > div > span > i {
   width: 40px;
@@ -395,7 +395,7 @@
 .ob-chat__composer > div > span > svg {
   width: 12px;
   height: 12px;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   opacity: 0.7;
 }
 

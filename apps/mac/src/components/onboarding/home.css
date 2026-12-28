@@ -3,7 +3,7 @@
   flex-direction: column;
   gap: 17px;
   min-width: 0;
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 .ob-home__header {
   display: flex;
@@ -38,7 +38,7 @@
   flex-shrink: 0;
 }
 .ob-ring__track {
-  fill: var(--surface-tertiary);
+  fill: var(--bg-tint);
 }
 .ob-ring__done {
   fill: var(--bg-accent);
@@ -49,9 +49,9 @@
   margin: 0;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--border-card);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-block);
-  background: var(--onboarding-checklist-wash), var(--surface-secondary);
+  background: var(--onboarding-checklist-wash), var(--bg-content);
   list-style: none;
 }
 .ob-home__step {
@@ -93,7 +93,7 @@ img.ob-home__status {
 }
 .ob-home__step[data-state="locked"] .ob-home__title,
 .ob-home__step[data-state="done"] .ob-home__title {
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 .ob-home-toast {
   position: absolute;
@@ -128,7 +128,7 @@ img.ob-home__status {
   border-radius: var(--radius-lg);
   background: var(--bg-panel);
   box-shadow: none;
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-family: var(--font-display);
   font-optical-sizing: auto;
   translate: none;
@@ -142,7 +142,7 @@ img.ob-home__status {
   height: 316px;
   overflow: hidden;
   border-radius: var(--radius-block);
-  background: var(--onboarding-background-visual), var(--surface-primary);
+  background: var(--onboarding-background-visual), var(--bg-app);
 }
 .ob-background__window {
   position: absolute;
@@ -208,7 +208,7 @@ img.ob-home__status {
   margin: 0;
   padding: 0 var(--space-1);
   border-radius: var(--radius-sm);
-  background: var(--surface-tertiary);
+  background: var(--bg-tint);
   list-style: none;
 }
 .ob-background__popover li {
@@ -216,7 +216,7 @@ img.ob-home__status {
   align-items: center;
   gap: 7.26px;
   height: 23.067px;
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 .ob-background__popover li + li {
   border-top: 0.5px solid var(--border-subtle);
@@ -233,7 +233,7 @@ img.ob-home__status {
   width: 13.067px;
   height: 13.067px;
   border-radius: var(--radius-full);
-  background: var(--state-hover);
+  background: var(--bg-tint);
 }
 .ob-background__popover li > span:last-child {
   margin-left: auto;
@@ -262,7 +262,7 @@ img.ob-home__status {
   line-height: var(--onboarding-modal-title-line-height);
   letter-spacing: var(--onboarding-modal-title-letter-spacing);
   font-weight: var(--font-weight-semibold);
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 .ob-background__lines {
   display: flex;
@@ -279,7 +279,7 @@ img.ob-home__status {
   font-size: var(--onboarding-body-font-size);
   line-height: var(--onboarding-body-line-height);
   letter-spacing: var(--onboarding-body-letter-spacing);
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 .ob-background__lines li > span {
   display: flex;
@@ -289,7 +289,7 @@ img.ob-home__status {
   width: 28px;
   height: 28px;
   border-radius: var(--radius-full);
-  background: var(--surface-tertiary);
+  background: var(--bg-tint);
 }
 .ob-background__actions {
   display: flex;
@@ -304,16 +304,16 @@ img.ob-home__status {
   padding: 7px 12px;
   border: 0;
   border-radius: var(--radius-full);
-  background: var(--surface-tertiary);
+  background: var(--bg-tint);
   font-size: var(--onboarding-small-font-size);
   line-height: 18px;
   font-weight: var(--font-weight-medium);
-  color: var(--text-primary);
+  color: var(--fg-default);
   white-space: nowrap;
 }
 .ob-background__button--primary {
-  background: var(--action-solid);
-  color: var(--text-on-solid);
+  background: var(--bg-inverse);
+  color: var(--fg-inverse);
 }
 .ob-background__button:hover:not(:disabled) {
   box-shadow: var(--onboarding-hover-overlay);
@@ -323,7 +323,7 @@ img.ob-home__status {
   opacity: var(--opacity-hover);
 }
 .ob-background__button:focus-visible {
-  outline: var(--focus-width) solid var(--border-focus);
+  outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
 .ob-background__button:disabled {

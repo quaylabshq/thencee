@@ -11,7 +11,7 @@
   border: 1px solid var(--border-edge);
   border-radius: var(--radius-md);
   background: var(--bg-panel);
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-size: 13px;
   line-height: 1.5;
   user-select: none;
@@ -36,7 +36,7 @@
 
 .item-menu-action[data-highlighted],
 .item-menu-action[data-state="open"] {
-  background: var(--surface-tertiary);
+  background: var(--bg-tint);
   transition: none;
 }
 
@@ -57,7 +57,7 @@
 .item-menu-icon {
   flex: 0 0 16px;
   width: 16px;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 
 .item-menu-action[data-disabled] .item-menu-icon,
@@ -100,7 +100,7 @@
   min-width: 0;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
-  background: var(--surface-tertiary);
+  background: var(--bg-tint);
 }
 
 .artifact-link-item-icon {
@@ -115,7 +115,7 @@
 .artifact-link-item-name {
   min-width: 0;
   font-size: var(--body-2xs-font-size);
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 
 .modal.artifact-link-dialog p {
@@ -127,7 +127,7 @@
 
 .artifact-link-dialog .artifact-link-item-name p {
   @apply truncate;
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-size: var(--label-sm-font-size);
   font-weight: var(--label-sm-font-weight);
 }
@@ -151,7 +151,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-size: var(--label-xs-font-size);
   font-weight: var(--label-xs-font-weight);
   line-height: var(--label-xs-line-height);
@@ -222,14 +222,14 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-size: var(--label-sm-font-size);
   font-weight: var(--label-sm-font-weight);
   line-height: var(--label-sm-line-height);
 }
 .modal.resource-command-dialog .resource-command-note {
   flex-shrink: 0;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 
 .resource-command-workspace {
@@ -264,15 +264,15 @@
   justify-content: space-between;
   gap: var(--space-1) var(--space-3);
   padding: var(--space-2) var(--space-3);
-  background: var(--surface-tertiary);
-  color: var(--text-secondary);
+  background: var(--bg-tint);
+  color: var(--fg-muted);
   font-size: var(--body-2xs-font-size);
   line-height: var(--body-xs-line-height);
 }
 
 .modal.resource-command-dialog h3 {
   margin: 0;
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-size: var(--label-xs-font-size);
   font-weight: var(--label-xs-font-weight);
   line-height: var(--label-xs-line-height);
@@ -301,7 +301,7 @@
 .resource-command-files:focus-visible,
 .resource-command-paths ul:focus-visible,
 .resource-command-workspace:focus-visible {
-  outline: var(--focus-width) solid var(--border-focus);
+  outline: var(--focus-ring);
   outline-offset: calc(var(--focus-width) * -1);
 }
 
@@ -313,7 +313,7 @@
   @apply truncate;
   min-width: 0;
   flex: 1;
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 
 .resource-command-filesize {
@@ -334,7 +334,7 @@
   border: 1px solid var(--border-edge);
   background: var(--bg-tint);
   border-radius: var(--radius-md);
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: var(--body-xs-font-size);
   line-height: var(--body-xs-line-height);
   list-style: none;
@@ -409,7 +409,7 @@
   padding: var(--space-3);
   border: 1px solid var(--border-edge);
   border-radius: var(--radius-md);
-  background: var(--surface-tertiary);
+  background: var(--bg-tint);
 }
 
 .resource-command-progress-status {
@@ -417,7 +417,7 @@
   align-items: flex-start;
   gap: var(--space-2);
   height: 40px;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: var(--body-xs-font-size);
   line-height: var(--body-xs-line-height);
 }
@@ -430,14 +430,14 @@
 .resource-command-progress-status strong {
   @apply truncate;
   display: block;
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-weight: var(--label-xs-font-weight);
 }
 
 .modal.resource-command-dialog .resource-command-progress-status p {
   @apply truncate;
   margin-top: var(--space-1);
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 
 .resource-command-progress-count {
@@ -460,7 +460,7 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--text-primary);
+  background: var(--fg-default);
   transition: width 160ms var(--ease-out);
 }
 
@@ -502,6 +502,6 @@
 }
 
 [data-item-menu-open]:not(.resource-detail, tr) {
-  outline: var(--focus-width) solid var(--border-focus);
+  outline: var(--focus-ring);
   outline-offset: calc(var(--focus-width) * -1);
 }

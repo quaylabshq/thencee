@@ -14,7 +14,7 @@
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-family: var(--font-display);
   font-size: var(--heading-settings-font-size);
   font-weight: var(--heading-settings-font-weight);
@@ -60,14 +60,14 @@
 }
 
 .page-heading-warning-title {
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-size: var(--body-sm-font-size);
   font-weight: var(--font-weight-medium);
   line-height: var(--body-sm-line-height);
 }
 
 .page-heading-warning-hint {
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: var(--body-xs-font-size);
   line-height: var(--body-xs-line-height);
 }

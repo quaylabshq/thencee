@@ -102,9 +102,9 @@ function measure(theme: Theme) {
     ["Button or field, on the content sheet", edge(paint(theme, "bg-content"))],
     ["Button or field, on the frame", edge(paint(theme, "bg-app"))],
     ["Row", tone(paint(theme, "bg-content"))],
-    ["Selected row", tone(paint(theme, "bg-selected"))],
-    ["Sidebar item", tone(paint(theme, "bg-subtle"))],
-    ["Current sidebar item", tone(paint(theme, "bg-tint", "bg-subtle"))],
+    ["Selected row", tone(paint(theme, "bg-accent-subtle"))],
+    ["Sidebar item", tone(paint(theme, "bg-app"))],
+    ["Current sidebar item", tone(paint(theme, "bg-tint", "bg-app"))],
   ] as const;
 }
 

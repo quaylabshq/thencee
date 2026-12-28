@@ -10,7 +10,7 @@ html.menu-bar-window,
 }
 
 .menu-bar-panel {
-  --text-secondary: #e0e0e0;
+  --fg-muted: #e0e0e0;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -19,7 +19,7 @@ html.menu-bar-window,
   border: 1px solid rgb(255 255 255 / 14%);
   border-radius: var(--radius-lg);
   background: linear-gradient(145deg, rgb(38 38 38 / 10%), rgb(18 18 18 / 18%));
-  color: var(--text-primary);
+  color: var(--fg-default);
   -webkit-backdrop-filter: blur(24px) saturate(125%);
   backdrop-filter: blur(24px) saturate(125%);
   outline: none;
@@ -76,7 +76,7 @@ html[data-system-tray] {
 .menu-bar-progress p,
 .menu-bar-progress-label > span {
   margin: 0;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: 12px;
   line-height: 18px;
 }
@@ -97,13 +97,13 @@ html[data-system-tray] {
   border-radius: 2px;
   overflow: hidden;
   background: rgb(255 255 255 / 12%);
-  accent-color: var(--text-primary);
+  accent-color: var(--fg-default);
 }
 .menu-bar-status progress::-webkit-progress-bar {
   background: rgb(255 255 255 / 12%);
 }
 .menu-bar-status progress::-webkit-progress-value {
-  background: var(--text-primary);
+  background: var(--fg-default);
 }
 
 .menu-bar-counts {
@@ -119,7 +119,7 @@ html[data-system-tray] {
   min-height: 28px;
 }
 .menu-bar-counts dt {
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: 12px;
   line-height: 18px;
 }
@@ -145,7 +145,7 @@ html[data-system-tray] {
   background: transparent;
 }
 .menu-bar-footer .th-button:hover:not(:disabled) {
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 .menu-bar-error {
   min-height: 0;
@@ -167,7 +167,7 @@ html[data-system-tray] {
 }
 @media (prefers-reduced-transparency: reduce) {
   .menu-bar-panel {
-    background: var(--surface-secondary);
+    background: var(--bg-content);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -176,24 +176,22 @@ html[data-system-tray] {
 @media (prefers-color-scheme: light) {
   html.menu-bar-window {
     color-scheme: light;
-    --surface-secondary: var(--consent-light-surface);
-    --surface-tertiary: var(--consent-light-raised);
-    --border-default: var(--consent-light-border);
-    --border-focus: var(--consent-light-focus);
-    --text-primary: var(--consent-light-text);
+    --bg-content: var(--consent-light-surface);
+    --bg-tint: var(--consent-light-raised);
+    --border-strong: var(--consent-light-focus);
+    --focus-ring: 1px solid var(--consent-light-focus);
+    --fg-default: var(--consent-light-text);
     --text-tertiary: var(--consent-light-muted);
     --text-disabled: var(--consent-light-focus);
-    --action-solid: var(--consent-light-action);
-    --action-solid-hover: var(--consent-light-action-hover);
-    --text-on-solid: var(--consent-light-on-action);
-    --state-hover: var(--consent-light-hover);
-    --state-pressed: var(--consent-light-pressed);
+    --bg-inverse: var(--consent-light-action);
+    --fg-inverse: var(--consent-light-on-action);
+    --bg-tint-strong: var(--consent-light-pressed);
   }
 
   .menu-bar-panel {
-    --text-secondary: var(--consent-light-secondary);
+    --fg-muted: var(--consent-light-secondary);
     border-color: var(--border-subtle);
-    background: var(--surface-secondary);
+    background: var(--bg-content);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -208,6 +206,6 @@ html[data-system-tray] {
   }
 
   .menu-bar-error {
-    color: var(--text-primary);
+    color: var(--fg-default);
   }
 }

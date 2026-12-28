@@ -4,7 +4,7 @@
   flex-direction: column;
   overflow: hidden;
   padding: 0;
-  border-color: var(--border-overlay);
+  border-color: var(--border-subtle);
   border-radius: var(--radius-xl);
   background: var(--bg-content);
   box-shadow: var(--shadow-lg);
@@ -68,7 +68,7 @@
 
 .modal.ui-modal .ui-modal-body > p {
   margin: 0;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: var(--body-xs-font-size);
   line-height: var(--body-xs-line-height);
   overflow-wrap: anywhere;
@@ -145,7 +145,7 @@
   flex: 1;
   overflow: hidden;
   margin: 0;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: var(--body-xs-font-size);
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -164,5 +164,5 @@
 }
 
 .ui-modal .ui-field[data-readonly] .ui-field__control {
-  background: var(--surface-tertiary);
+  background: var(--bg-tint);
 }

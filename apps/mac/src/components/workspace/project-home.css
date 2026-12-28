@@ -40,11 +40,11 @@
   height: 76px;
   align-items: center;
   gap: var(--space-3);
-  border: 1px solid var(--border-card);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-block);
   padding: var(--space-4);
-  background: var(--bg-card);
-  color: var(--text-primary);
+  background: var(--bg-content);
+  color: var(--fg-default);
   text-align: left;
   transition: box-shadow var(--duration-base) var(--ease-out);
 }
@@ -57,7 +57,7 @@
   width: 36px;
   height: 36px;
   border-radius: var(--radius-full);
-  background: var(--surface-tertiary);
+  background: var(--bg-tint);
   color: var(--text-tertiary);
 }
 
@@ -134,11 +134,11 @@
 .home-updates-list {
   margin: 0;
   overflow: hidden;
-  border: 1px solid var(--border-card);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   padding: 0;
   list-style: none;
-  background: var(--bg-card);
+  background: var(--bg-content);
 }
 
 .home-updates-list > li + li {
@@ -154,7 +154,7 @@
   border: 0;
   padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
   background: transparent;
-  color: var(--text-primary);
+  color: var(--fg-default);
   text-align: left;
   transition: background-color var(--duration-base) var(--ease-out);
 }
@@ -176,7 +176,7 @@
   justify-content: center;
   border-radius: var(--radius-sm);
   background: var(--home-kind-surface);
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 
 .home-update-description {
@@ -230,12 +230,12 @@
   justify-content: center;
   border-radius: var(--radius-md);
   padding: var(--space-2) var(--space-3);
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 
 .home-updates-empty {
-  border: 1px solid var(--border-card);
-  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-content);
   border-radius: var(--radius-block);
 }
 

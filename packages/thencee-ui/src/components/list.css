@@ -51,7 +51,7 @@
 }
 
 .th-list__item:is([aria-selected="true"], [data-state="selected"]) {
-  background: var(--bg-selected);
+  background: var(--bg-accent-subtle);
 }
 
 /* Focus draws inside the row: a tone over its own fill, and an inset line. */

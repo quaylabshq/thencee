@@ -24,8 +24,8 @@
   flex-basis: 84px;
   align-items: flex-end;
   border-radius: var(--radius-block);
-  background: var(--surface-tertiary) url("/connector-consent/wave-dark.png")
-    center 42% / cover;
+  background: var(--bg-tint) url("/connector-consent/wave-dark.png") center
+    42% / cover;
 }
 .live-cover .ui-modal-header::before {
   position: absolute;
@@ -73,7 +73,7 @@
   max-width: 70%;
 }
 .live-folder {
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 .live-setting svg {
   flex: none;
@@ -85,7 +85,7 @@
   white-space: nowrap;
 }
 .live-setting .permission-select-trigger > svg {
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 
 .live-session-name,
@@ -103,7 +103,7 @@
 }
 .live-session-name .source-label {
   flex: none;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   padding-right: var(--space-3);
   border-right: 1px solid var(--border-subtle);
 }
@@ -111,7 +111,7 @@
   margin-top: var(--space-1);
   padding: var(--space-3) var(--space-3);
   border-radius: var(--radius-block);
-  background: var(--surface-tertiary);
+  background: var(--bg-tint);
   gap: var(--space-2);
   font-weight: var(--font-weight-medium);
 }
@@ -133,11 +133,11 @@
   display: none;
 }
 .live-disclosure summary:hover {
-  background: var(--state-hover);
+  background: var(--bg-tint);
 }
 .live-disclosure summary > svg,
 .live-sharing-option > svg {
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   flex: none;
 }
 .live-disclosure summary > svg:last-child {
@@ -184,13 +184,13 @@
 }
 .live-questions .live-question > label {
   border-color: transparent;
-  background: var(--surface-tertiary);
+  background: var(--bg-tint);
 }
 .live-questions .live-question > label:hover {
-  background: var(--state-pressed);
+  background: var(--bg-tint-strong);
 }
 .live-questions .live-question > label:has(:checked) {
-  border-color: var(--border-focus);
+  border-color: var(--border-strong);
 }
 .live-preview .ui-modal-header {
   border: 0;
@@ -218,21 +218,21 @@
   box-shadow: none;
 }
 .live-dialog .ui-switch:not(:checked) + .ui-switch-track {
-  background: var(--state-pressed);
+  background: var(--bg-tint-strong);
 }
 .live-setting small {
   display: block;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: var(--body-xs-font-size);
 }
 @media (forced-colors: none) {
   .live-question input[type="radio"] {
     appearance: none;
-    border: 1px solid var(--text-secondary);
+    border: 1px solid var(--fg-muted);
     background: transparent;
   }
   .live-question input[type="radio"]:checked {
-    border: 5px solid var(--action-solid);
+    border: 5px solid var(--bg-inverse);
   }
 }
 
@@ -259,7 +259,7 @@
   height: 14px;
 }
 .canvas-new-form .ui-field .ui-field__label {
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-size: var(--label-sm-font-size);
 }
 .canvas-new-form .ui-field .ui-field__control {
@@ -278,7 +278,7 @@
   gap: var(--space-2);
 }
 .canvas-new-label {
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-size: var(--label-sm-font-size);
   font-weight: var(--label-xs-font-weight);
   line-height: var(--label-xs-line-height);
@@ -301,16 +301,16 @@
 }
 .canvas-new-field .permission-select-value > svg {
   flex: none;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 .canvas-new-field[data-field="folder"] .permission-select-trigger {
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 .canvas-new-access {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--border-card);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
 }
 .canvas-new-option.th-button {
@@ -326,7 +326,7 @@
   padding: var(--space-3);
   border: 0;
   background: transparent;
-  color: var(--text-primary);
+  color: var(--fg-default);
   font: inherit;
   text-align: left;
   transition: background-color var(--duration-base) var(--ease-out);
@@ -335,14 +335,14 @@
   border-top: 1px solid var(--border-subtle);
 }
 .canvas-new-option:hover:not(:disabled, [aria-checked="true"]) {
-  background: var(--state-hover);
+  background: var(--bg-tint);
 }
 .canvas-new-option[aria-checked="true"],
 .canvas-new-option.th-button[aria-checked="true"]:hover:not(:disabled) {
   background: var(--bg-tint);
 }
 .canvas-new-option:focus-visible {
-  outline: var(--focus-width) solid var(--border-focus);
+  outline: var(--focus-ring);
   outline-offset: calc(var(--focus-width) * -1);
 }
 .canvas-new-option:disabled {
@@ -351,7 +351,7 @@
 .canvas-new-option-check {
   flex: none;
   margin-left: auto;
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 .canvas-new-option-mark {
   display: flex;
@@ -362,29 +362,29 @@
   height: 32px;
   border-radius: var(--radius-full);
   background: var(--bg-tint);
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 .canvas-new-option[aria-checked="true"] .canvas-new-option-mark {
   background: var(--bg-tint-strong);
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 .canvas-new-option-text {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: var(--body-xs-font-size);
   line-height: var(--body-xs-line-height);
 }
 .canvas-new-option-title {
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-size: var(--label-sm-font-size);
   font-weight: var(--font-weight-semibold);
   line-height: var(--label-sm-line-height);
 }
 .canvas-new-note {
   margin: 0;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: var(--body-xs-font-size);
   line-height: var(--body-xs-line-height);
 }

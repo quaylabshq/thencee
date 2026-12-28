@@ -18,7 +18,7 @@
 .signin-or::after {
   flex: 1;
   height: 1px;
-  background: var(--surface-tertiary);
+  background: var(--bg-tint);
   content: "";
 }
 .signin-switch {
@@ -41,18 +41,18 @@
   padding: 0;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  background: var(--surface-secondary);
+  background: var(--bg-content);
   font-family: inherit;
   font-size: var(--onboarding-centred-title-font-size);
   line-height: var(--onboarding-centred-title-line-height);
   font-weight: var(--font-weight-medium);
-  color: var(--text-primary);
+  color: var(--fg-default);
   text-align: center;
-  caret-color: var(--text-primary);
+  caret-color: var(--fg-default);
   outline: none;
 }
 .ob-shell .signin-code input:focus-visible {
-  border-color: var(--border-focus);
+  border-color: var(--border-strong);
 }
 .signin-code-actions {
   display: flex;
@@ -80,17 +80,17 @@
   width: 667px;
   height: 660px;
   overflow: hidden;
-  border: 1px solid var(--border-card);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   background: linear-gradient(
     to bottom,
-    var(--surface-secondary) 0%,
-    var(--surface-secondary) 72%,
+    var(--bg-content) 0%,
+    var(--bg-content) 72%,
     transparent 100%
   );
   font-size: var(--onboarding-body-font-size);
   letter-spacing: var(--onboarding-body-letter-spacing);
-  color: var(--text-primary);
+  color: var(--fg-default);
   transform: scale(var(--signin-visual-scale));
   transform-origin: 0 0;
 }
@@ -114,7 +114,7 @@
   width: 10px;
   height: 10px;
   border-radius: var(--radius-full);
-  background: var(--surface-tertiary);
+  background: var(--bg-tint);
 }
 .signin-visual__bar span {
   position: relative;
@@ -136,7 +136,7 @@
 .signin-visual__bubble {
   padding: 10px 14px;
   border-radius: var(--radius-md);
-  background: var(--surface-tertiary);
+  background: var(--bg-tint);
   line-height: var(--signin-visual-bubble-line);
 }
 .signin-visual__bubble--prompt {
@@ -214,7 +214,7 @@
   line-height: var(--onboarding-small-line-height);
   letter-spacing: 0;
   font-weight: var(--font-weight-medium);
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   white-space: nowrap;
 }
 .signin-visual__pill img {
@@ -222,7 +222,7 @@
 }
 .signin-visual__pill strong {
   font-weight: var(--font-weight-medium);
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 .signin-visual__pill em {
   font-style: normal;

@@ -59,7 +59,7 @@
 }
 
 .th-segmented[aria-invalid="true"] {
-  border-color: var(--border-danger);
+  border-color: var(--bg-danger);
 }
 
 .th-segmented:is([data-disabled], [aria-disabled="true"]) {

@@ -384,7 +384,7 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-image-thumbnail:focus-visible {
-  outline: var(--focus-width) solid var(--border-focus);
+  outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
 
@@ -522,7 +522,7 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-reply-form:focus-within {
-  border-color: var(--border-focus);
+  border-color: var(--border-strong);
 }
 
 .inbox-reply-form .ui-field .ui-field__control {

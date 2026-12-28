@@ -1,7 +1,7 @@
 .ob-join .ob-button.ob-join__busy.th-button:disabled {
   border-color: transparent;
-  background: var(--action-solid);
-  color: var(--text-on-solid);
+  background: var(--bg-inverse);
+  color: var(--fg-inverse);
   opacity: 0.6;
 }
 .ob-join__busy {

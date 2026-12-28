@@ -133,7 +133,7 @@
     margin: 0;
     font-size: var(--body-xs-font-size);
     line-height: var(--body-xs-line-height);
-    color: var(--text-secondary);
+    color: var(--fg-muted);
   }
   .repository-folder-option .ui-switch-control,
   .repository-connection-folder > button {
@@ -532,7 +532,7 @@
     gap: var(--space-2);
   }
   .settings-folder-reconnect {
-    background: var(--state-hover);
+    background: var(--bg-tint);
   }
   .settings-folder-name {
     @apply min-w-0 truncate;
@@ -546,7 +546,7 @@
   }
   .settings-folder-hint {
     @apply shrink-0 text-xs;
-    color: var(--text-secondary);
+    color: var(--fg-muted);
   }
   .settings-folder-icon {
     --icon-container: 16px;
@@ -814,7 +814,7 @@
     overflow: hidden;
     height: 44px;
     padding: 0 var(--space-3);
-    color: var(--text-secondary);
+    color: var(--fg-muted);
     font-weight: var(--font-weight-regular);
     font-variant-numeric: tabular-nums;
     text-align: left;
@@ -838,7 +838,7 @@
     border-top: 1px solid var(--border-subtle);
   }
   .settings-handoff-table td:first-child {
-    color: var(--text-primary);
+    color: var(--fg-default);
     font-weight: var(--font-weight-medium);
   }
   .settings-handoff-table td:last-child {
@@ -857,7 +857,7 @@
     align-items: center;
     gap: var(--space-2);
     padding: 0 var(--space-2) 0 var(--space-3);
-    color: var(--text-primary);
+    color: var(--fg-default);
     font: var(--text-small);
   }
   .settings-handoff-failure > .ui-icon {
@@ -869,7 +869,7 @@
   .settings-handoff-target {
     padding-right: var(--space-3);
     border-radius: var(--radius-block);
-    background: var(--surface-tertiary);
+    background: var(--bg-tint);
   }
   .settings-handoff-target > strong {
     overflow: hidden;
@@ -881,7 +881,7 @@
   }
   .settings-handoff-target > span:last-child {
     flex: none;
-    color: var(--text-secondary);
+    color: var(--fg-muted);
   }
   .settings-handoff-status:empty {
     display: none;
@@ -900,7 +900,7 @@
     width: 34%;
     height: 8px;
     border-radius: var(--radius-full);
-    background: var(--state-pressed);
+    background: var(--bg-tint-strong);
   }
   .settings-handoff-skeleton span:last-child {
     width: 56px;
@@ -948,7 +948,7 @@
     @apply inline-flex min-w-[7.5rem] justify-end text-body-xs;
   }
   .settings-add-member {
-    background: var(--state-hover);
+    background: var(--bg-tint);
   }
   .settings-fixed-access {
     @apply inline-flex items-center text-body-caption text-muted;
@@ -968,7 +968,7 @@
     flex-shrink: 0;
   }
   .settings-panel .ui-field[data-readonly] .ui-field__control {
-    background: var(--surface-tertiary);
+    background: var(--bg-tint);
     color: var(--text-tertiary);
   }
   .settings-panel .ui-field[data-readonly] .ui-field__input {
@@ -1153,7 +1153,7 @@
   }
   .settings-add-folder:hover:not(:disabled) .settings-add-folder-label,
   .settings-add-folder:focus-visible .settings-add-folder-label {
-    color: var(--text-primary);
+    color: var(--fg-default);
   }
   .settings-source-list > .settings-add-folder-row:first-child {
     @apply border-t-0;

@@ -63,10 +63,10 @@
 }
 
 /* Gray 12 has no hover step, so the primary button fades instead. */
-.th-button--primary:is(:hover, [data-force~="hover"]):not(
-    :disabled,
-    [aria-disabled="true"]
-  ) {
+:is(.th-button--primary, .th-button--danger):is(
+    :hover,
+    [data-force~="hover"]
+  ):not(:disabled, [aria-disabled="true"]) {
   opacity: var(--opacity-hover);
 }
 
@@ -85,8 +85,8 @@
 
 .th-button--danger {
   --_bg: var(--bg-danger);
-  --_bg-hover: var(--bg-danger-hover);
-  --_bg-pressed: var(--bg-danger-hover);
+  --_bg-hover: var(--bg-danger);
+  --_bg-pressed: var(--bg-danger);
   --_fg: var(--fg-on-danger);
   --_border: transparent;
 }

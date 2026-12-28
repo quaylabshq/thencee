@@ -6,11 +6,11 @@ const LoadingScope = createContext("");
 const theme = {
   light: {
     base: "var(--border-subtle)",
-    highlight: "var(--state-pressed)",
+    highlight: "var(--bg-tint-strong)",
   },
   dark: {
     base: "var(--border-subtle)",
-    highlight: "var(--state-pressed)",
+    highlight: "var(--bg-tint-strong)",
   },
   radius: "var(--radius-sm)",
   animation: "pulse" as const,

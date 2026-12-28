@@ -64,13 +64,13 @@ const samples: {
     file: "apps/mac/src/components/sample/sample.css",
     violation: ".sample { color: #123456; }\n",
     allowed:
-      ".sample { color: var(--text-primary); border-radius: var(--radius-control); }\n",
+      ".sample { color: var(--fg-default); border-radius: var(--radius-control); }\n",
   },
   {
     check: "design-literal",
     file: "apps/mac/src/components/sample/sample.tsx",
     violation: 'export const a = "#123456";\n',
-    allowed: 'export const b = "var(--text-primary)";\n',
+    allowed: 'export const b = "var(--fg-default)";\n',
   },
   {
     check: "spacing-literal",
@@ -197,8 +197,7 @@ await test("pruning records a check that has no baseline yet", () => {
 });
 
 await test("token sources may hold raw values", () => {
-  const tokens =
-    ":root { --text-primary: #123456; } .token { padding: 13px; }\n";
+  const tokens = ":root { --fg-default: #123456; } .token { padding: 13px; }\n";
   const checked = run(
     {
       "apps/mac/src/design-system.css": tokens,
