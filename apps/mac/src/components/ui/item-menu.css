@@ -9,7 +9,7 @@
   overflow-y: auto;
 }
 
-[inert] > :is(.th-menu, .resource-actions-popover) {
+[inert] > :is(.th-menu:not(.project-menu), .resource-actions-popover) {
   animation: overlay-fade-out var(--duration-fast) var(--ease-out) forwards;
   pointer-events: none;
 }
