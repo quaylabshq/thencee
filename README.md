@@ -32,6 +32,12 @@ Thencee is an open-source macOS app for developers on fast-moving software teams
 - **Choose what is shared.** Set automatic team sharing by item type for each project and account on this Mac. **Only me** saving has separate account settings.
 - **Work in parallel.** A frontend developer and a backend developer can work on separate tasks in the same project and build on the same decisions.
 
+For a second Mac or a change of coding tool, see the walkthrough for your setup:
+
+- [Sync Codex across Macs](https://www.thencee.com/guides/sync-codex-across-devices)
+- [Sync Claude Code across Macs](https://www.thencee.com/guides/sync-claude-code-across-devices)
+- [Use Claude Code and Codex together](https://www.thencee.com/guides/sync-claude-code-and-codex)
+
 ## Get started
 
 1. [Download the universal DMG](https://www.thencee.com/download), open it, and drag Thencee into **Applications**. It runs on Apple Silicon and Intel Macs with macOS 12 or later.
