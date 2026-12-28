@@ -1,44 +1,50 @@
-/* Menu content for dropdown and context menus. Radix marks the keyboard or pointer item with data-highlighted.
-   Items are one-line pills, and --radius-lg is their half height plus the menu padding, so the corners stay concentric. */
+/* A list of choices over the page: dropdown menus, context menus and the list a select opens. Radix marks
+   the keyboard or pointer item with data-highlighted. Rows take field corners inside the menu's padding. */
 
 .th-menu {
   box-sizing: border-box;
   min-width: calc(var(--space-16) * 3);
   padding: var(--space-1);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--bg-content);
-  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--border-edge);
+  border-radius: var(--radius-md);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-md);
   color: var(--fg-default);
   font: var(--text-body);
   letter-spacing: var(--text-body-tracking);
+  user-select: none;
 }
 
 .th-menu__item {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  height: var(--control-sm);
-  padding: 0 calc(var(--space-2) + var(--curve-inset));
-  border-radius: var(--radius-control);
+  box-sizing: border-box;
+  min-height: var(--control-md);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-field);
   outline: none;
   cursor: default;
-  user-select: none;
+  transition: background-color var(--duration-base) var(--ease-out);
 }
 
-.th-menu__item svg {
+.th-menu__item > svg {
   flex: none;
+}
+
+:where(.th-menu__item > svg[width="24"]) {
   width: var(--icon-md);
   height: var(--icon-md);
+}
+
+.th-menu__icon {
   color: var(--fg-muted);
-  stroke-width: var(--icon-stroke);
 }
 
 .th-menu__label {
   flex: 1;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .th-menu__shortcut {
@@ -46,67 +52,46 @@
   font: var(--text-small);
 }
 
-.th-menu__item:is([data-highlighted], [data-force~="hover"], :focus-visible) {
+/* Keyboard and pointer share one highlight. The ring joins it only under more contrast. */
+.th-menu__item:is(
+  [data-highlighted],
+  [data-state="open"],
+  [data-force~="hover"],
+  :focus-visible
+) {
   background: var(--bg-tint);
+  transition: none;
 }
 
-/* Keyboard focus is the highlight, so an item focused without Radix still shows it. */
 .th-menu__item:focus-visible {
   outline: none;
   box-shadow: var(--focus-row);
 }
 
-.th-menu__item--danger,
-.th-menu__item--danger svg {
+.th-menu__item:is([data-disabled], [aria-disabled="true"]) {
+  color: var(--fg-muted);
+  opacity: var(--opacity-disabled);
+}
+
+.th-menu__item[data-danger]:not([data-disabled]) {
   color: var(--fg-danger);
 }
 
-.th-menu__item:is([data-disabled], [aria-disabled="true"]) {
-  opacity: var(--opacity-disabled);
-  pointer-events: none;
+.th-menu__item:is([data-disabled], [data-danger]) .th-menu__icon {
+  color: inherit;
 }
 
-/* Groups inside one overlay share its tone, so a hairline separates them. */
+/* Groups inside one menu share its tone, so a hairline separates them. */
 .th-menu__separator {
   height: 1px;
   border: 0;
-  margin: var(--space-1) calc(var(--space-1) * -1);
+  margin: var(--space-1);
   background: var(--border-subtle);
 }
 
 .th-menu__heading {
-  padding: var(--space-1) calc(var(--space-2) + var(--curve-inset));
+  padding: var(--space-1) var(--space-3);
   color: var(--fg-muted);
   font: var(--text-caption);
   letter-spacing: var(--text-caption-tracking);
-}
-
-/* The list a select opens. It takes the select's own fill over the sheet, and its rows take field corners,
-   so with the menu padding the two curves run parallel. The chosen row shows only its check. */
-.th-menu[role="listbox"] {
-  border-color: var(--border-subtle);
-  border-radius: var(--radius-md);
-  background:
-    linear-gradient(var(--bg-tint), var(--bg-tint)), var(--bg-content);
-}
-
-.th-dialog .th-menu[role="listbox"] {
-  border-radius: var(--radius-field);
-}
-
-.th-menu[role="listbox"] > .th-menu__item {
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-field);
-}
-
-.th-menu[role="listbox"]
-  > .th-menu__item:is(:hover, :focus-visible, [data-highlighted]) {
-  background: var(--bg-tint);
-  box-shadow: none;
-}
-
-.th-menu[role="listbox"] > .th-menu__item > svg:last-child {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  color: var(--fg-default);
 }

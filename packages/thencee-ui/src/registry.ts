@@ -50,7 +50,7 @@ export const radiusRoles: Record<
 > = {
   control: {
     step: "full",
-    use: "One line at control height: buttons, segmented controls, badges, and one-line sidebar items, menu items and list rows",
+    use: "One line at control height: buttons, segmented controls, badges, and one-line sidebar items and list rows",
   },
   block: {
     step: "md",
@@ -136,9 +136,9 @@ export const foundations = {
   /** Extra inline padding inside rounded controls and items, so content clears the curve. */
   curveInset: 4,
   /**
-   * Small shapes to large: sm for tooltips and inline marks, md for blocks, lg for menus
-   * and toasts, xl for dialogs. lg is half of --control-sm plus a menu's 4px padding, so
-   * pill menu items sit concentric inside it.
+   * Small shapes to large: sm for tooltips and inline marks, md for blocks and
+   * menus, lg for toasts, xl for dialogs. md is the field corner plus a menu's 4px padding,
+   * so menu rows sit concentric inside it.
    */
   radius: {
     sm: 6,

@@ -303,13 +303,13 @@ function Specimen({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Dropdown menu: a rounded container around one-line pill items. */
+/** Dropdown menu: a rounded container around one-line rows. */
 export function MemoryMenu() {
   return (
     <div className="th-menu" role="menu" aria-label="Memory actions">
       <div className="th-menu__heading">Memory</div>
       <div className="th-menu__item" role="menuitem" tabIndex={-1}>
-        <Pencil />
+        <Pencil className="th-menu__icon" />
         <span className="th-menu__label">Rename…</span>
         <span className="th-menu__shortcut">⌘R</span>
       </div>
@@ -319,7 +319,7 @@ export function MemoryMenu() {
         tabIndex={-1}
         data-highlighted=""
       >
-        <Copy />
+        <Copy className="th-menu__icon" />
         <span className="th-menu__label">Copy link</span>
         <span className="th-menu__shortcut">⇧⌘C</span>
       </div>
@@ -330,16 +330,17 @@ export function MemoryMenu() {
         aria-disabled="true"
         data-disabled=""
       >
-        <Share />
+        <Share className="th-menu__icon" />
         <span className="th-menu__label">Share with team…</span>
       </div>
       <hr className="th-menu__separator" />
       <div
-        className="th-menu__item th-menu__item--danger"
+        className="th-menu__item"
+        data-danger=""
         role="menuitem"
         tabIndex={-1}
       >
-        <Trash2 />
+        <Trash2 className="th-menu__icon" />
         <span className="th-menu__label">Delete memory…</span>
       </div>
     </div>

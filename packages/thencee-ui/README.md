@@ -40,11 +40,11 @@ Tone separates regions and shows what is a control. A border is the exception, a
 
 Every component takes its radius from what it is, never from taste. New components follow the same rule.
 
-- **Pill**, `--radius-control`: one line at control height. Buttons, icon buttons, segmented controls, badges, and one-line sidebar items, menu items and list rows.
-- **Rounded**, `--radius-block` (12px): anything taller than one line or holding content. Two-line list rows, cards, code blocks and banners. Tooltips and inline marks take `--radius-sm`, menus and toasts `--radius-lg`, dialogs `--radius-xl`.
-- **Field**, `--radius-field` (8px): text inputs, search, select triggers and text areas, at every height. The list a select opens takes the same corners on its rows. A select beside its label in a settings row takes `th-select--fit`: as wide as its longest option, at the row’s end. A button inside a field takes `--radius-field-inset`, so the two corners stay concentric. A field or select trigger shows an error with its message only and fades whole with its label when disabled. A text area never resizes: it scrolls, with a scrollbar that shows on hover and focus.
+- **Pill**, `--radius-control`: one line at control height. Buttons, icon buttons, segmented controls, badges, and one-line sidebar items and list rows.
+- **Rounded**, `--radius-block` (12px): anything taller than one line or holding content. Two-line list rows, cards, code blocks and banners. Tooltips and inline marks take `--radius-sm`, menus `--radius-md`, toasts `--radius-lg`, dialogs `--radius-xl`.
+- **Field**, `--radius-field` (8px): text inputs, search, select triggers and text areas, at every height. Every menu row, and the list a select opens, takes the same corners. A select beside its label in a settings row takes `th-select--fit`: as wide as its longest option, at the row’s end. A button inside a field takes `--radius-field-inset`, so the two corners stay concentric. A field or select trigger shows an error with its message only and fades whole with its label when disabled. A text area never resizes: it scrolls, with a scrollbar that shows on hover and focus.
 - A component that can be either defaults to one line and takes a modifier for more, as `.th-list__item--multiline` does. A pill never holds two lines.
-- Nested shapes stay concentric: the outer radius is the inner radius plus the gap. That is why a menu's `--radius-lg` is half of `--control-sm` plus its padding.
+- Nested shapes stay concentric: the outer radius is the inner radius plus the gap. That is why a menu's `--radius-md` is the field corner plus its 4px padding.
 
 ## Spacing
 

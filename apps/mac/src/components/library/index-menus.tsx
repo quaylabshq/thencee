@@ -62,20 +62,20 @@ export function FilterMenu({
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
-          className="item-menu-content index-menu-content"
+          className="th-menu index-menu-content"
           align="start"
           sideOffset={6}
           collisionPadding={10}
         >
           {categories.map((category) => (
             <DropdownMenu.Sub key={category.id}>
-              <DropdownMenu.SubTrigger className="item-menu-action">
+              <DropdownMenu.SubTrigger className="th-menu__item">
                 <category.icon
-                  className="item-menu-icon"
+                  className="th-menu__icon"
                   size={16}
                   aria-hidden
                 />
-                <span className="item-menu-label">{category.label}</span>
+                <span className="th-menu__label">{category.label}</span>
                 {category.selected.length > 0 && (
                   <span className="index-menu-count" aria-hidden="true">
                     {category.selected.length}
@@ -85,7 +85,7 @@ export function FilterMenu({
               </DropdownMenu.SubTrigger>
               <DropdownMenu.Portal>
                 <DropdownMenu.SubContent
-                  className="item-menu-content index-menu-options"
+                  className="th-menu index-menu-options"
                   sideOffset={4}
                   alignOffset={-5}
                   collisionPadding={10}
@@ -94,10 +94,10 @@ export function FilterMenu({
                     <React.Fragment key={option.value}>
                       {index > 0 &&
                         option.group !== category.options[index - 1].group && (
-                          <DropdownMenu.Separator className="item-menu-separator" />
+                          <DropdownMenu.Separator className="th-menu__separator" />
                         )}
                       <DropdownMenu.CheckboxItem
-                        className="item-menu-action"
+                        className="th-menu__item"
                         checked={category.selected.includes(option.value)}
                         onCheckedChange={() =>
                           onToggle(category.id, option.value)
@@ -106,12 +106,12 @@ export function FilterMenu({
                       >
                         {option.icon && (
                           <option.icon
-                            className="item-menu-icon"
+                            className="th-menu__icon"
                             size={16}
                             aria-hidden
                           />
                         )}
-                        <span className="item-menu-label">{option.label}</span>
+                        <span className="th-menu__label">{option.label}</span>
                         <DropdownMenu.ItemIndicator>
                           <CheckIcon size={14} aria-hidden="true" />
                         </DropdownMenu.ItemIndicator>
@@ -124,13 +124,10 @@ export function FilterMenu({
           ))}
           {count > 0 && (
             <>
-              <DropdownMenu.Separator className="item-menu-separator" />
-              <DropdownMenu.Item
-                className="item-menu-action"
-                onSelect={onClear}
-              >
-                <XIcon className="item-menu-icon" size={16} aria-hidden />
-                <span className="item-menu-label">Clear all filters</span>
+              <DropdownMenu.Separator className="th-menu__separator" />
+              <DropdownMenu.Item className="th-menu__item" onSelect={onClear}>
+                <XIcon className="th-menu__icon" size={16} aria-hidden />
+                <span className="th-menu__label">Clear all filters</span>
               </DropdownMenu.Item>
             </>
           )}
@@ -240,7 +237,7 @@ export function SortButton<T extends string>({
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
-          className="item-menu-content index-menu-content"
+          className="th-menu index-menu-content"
           align="start"
           sideOffset={6}
           collisionPadding={10}
@@ -253,10 +250,10 @@ export function SortButton<T extends string>({
               <DropdownMenu.RadioItem
                 key={option.value}
                 value={option.value}
-                className="item-menu-action"
+                className="th-menu__item"
               >
-                <option.icon className="item-menu-icon" size={16} aria-hidden />
-                <span className="item-menu-label">{option.label}</span>
+                <option.icon className="th-menu__icon" size={16} aria-hidden />
+                <span className="th-menu__label">{option.label}</span>
                 <DropdownMenu.ItemIndicator>
                   <CheckIcon size={14} aria-hidden="true" />
                 </DropdownMenu.ItemIndicator>
@@ -265,7 +262,7 @@ export function SortButton<T extends string>({
           </DropdownMenu.RadioGroup>
           {current && (
             <>
-              <DropdownMenu.Separator className="item-menu-separator" />
+              <DropdownMenu.Separator className="th-menu__separator" />
               <DropdownMenu.RadioGroup
                 value={direction}
                 onValueChange={(next) => onChange(value, next as SortDirection)}
@@ -274,9 +271,9 @@ export function SortButton<T extends string>({
                   <DropdownMenu.RadioItem
                     key={item}
                     value={item}
-                    className="item-menu-action"
+                    className="th-menu__item"
                   >
-                    <span className="item-menu-label">
+                    <span className="th-menu__label">
                       {current.directions[index]}
                     </span>
                     <DropdownMenu.ItemIndicator>

@@ -146,9 +146,9 @@ export function Shape() {
               <div className="g-shape__nested">
                 <MemoryMenu />
                 <p className="g-muted">
-                  A rounded container around pill items. The menu’s --radius-lg
-                  is the items’ half height plus its 4px padding, so the corners
-                  stay concentric.
+                  A rounded container around field-cornered rows. The menu’s
+                  --radius-md is the row’s corner plus its 4px padding, so the
+                  corners stay concentric.
                 </p>
               </div>
             </td>
