@@ -371,7 +371,7 @@ for (const { kind, label } of kinds) {
       await expect(
         page.getByRole("article", { name: "Rendered Markdown" }),
       ).toContainText("Local content remains readable offline");
-    await expect(page.locator(".detail-title-card .ui-badge")).toContainText(
+    await expect(page.locator(".detail-title-card .th-badge")).toContainText(
       "On this Mac",
     );
     await page

@@ -159,7 +159,7 @@ function HeadingWarnings({
       <button
         ref={pill}
         type="button"
-        className="ui-badge index-access-pill page-heading-pill"
+        className="th-badge index-access-pill page-heading-pill"
         data-tone="warning"
         data-state={open ? "open" : "closed"}
         aria-haspopup="dialog"

@@ -841,7 +841,7 @@ test("first approval shows one pending pill and only local skill actions", async
   });
   const view = detail(page);
   const info = rail(page);
-  await expect(view.locator(".ui-badge")).toHaveText(["Awaiting approval"]);
+  await expect(view.locator(".th-badge")).toHaveText(["Awaiting approval"]);
   await expect(info.locator(".detail-facts dt")).toHaveText([
     "Updated by",
     "Updated at",
@@ -942,7 +942,7 @@ test("review entries follow bindings and drafts independently", async ({
 }) => {
   await skillFixture(page, { installation: "update" });
   const info = rail(page);
-  await expect(detail(page).locator(".ui-badge")).toHaveText("Review needed");
+  await expect(detail(page).locator(".th-badge")).toHaveText("Review needed");
   await expect(
     info.getByRole("button", { name: "Review local update", exact: true }),
   ).toBeVisible();
@@ -963,7 +963,7 @@ test("local drafts show the outgoing entry and pending drafts show their status"
   await expect(
     info.getByRole("button", { name: /Review local update/ }),
   ).toHaveCount(0);
-  await expect(detail(page).locator(".ui-badge")).toHaveCount(0);
+  await expect(detail(page).locator(".th-badge")).toHaveCount(0);
 });
 
 test("pending suggestions hide the outgoing entry and announce approval", async ({
@@ -975,7 +975,7 @@ test("pending suggestions hide the outgoing entry and announce approval", async 
     access: "suggest",
     role: "member",
   });
-  await expect(detail(page).locator(".ui-badge")).toHaveText(
+  await expect(detail(page).locator(".th-badge")).toHaveText(
     "Awaiting approval",
   );
   await expect(
@@ -1007,7 +1007,7 @@ test("local edits that block an approved update show both entries and the blue d
   await expect(
     info.getByRole("button", { name: "Review local edits", exact: true }),
   ).toBeVisible();
-  await expect(detail(page).locator(".ui-badge")).toHaveText("Review needed");
+  await expect(detail(page).locator(".th-badge")).toHaveText("Review needed");
   await expect(info.locator(".detail-facts")).toContainText(
     "3 shared · 2 on this Mac",
   );
@@ -1032,7 +1032,7 @@ test("suggesting changes sends the exact reviewed draft for approval", async ({
     name: "Review local edits",
     exact: true,
   });
-  await expect(dialog.locator(".review-versions .ui-badge")).toHaveText([
+  await expect(dialog.locator(".review-versions .th-badge")).toHaveText([
     "Version 3",
     "This Mac",
   ]);
@@ -1066,7 +1066,7 @@ test("suggesting changes sends the exact reviewed draft for approval", async ({
   ]);
   await expect(dialog).toHaveCount(0);
   await expect(toast(page)).toHaveText("Suggestion sent for review");
-  await expect(detail(page).locator(".ui-badge")).toHaveText(
+  await expect(detail(page).locator(".th-badge")).toHaveText(
     "Awaiting approval",
   );
   await expect(
@@ -1339,7 +1339,7 @@ test("reviewing an incoming update installs it with the reviewed token", async (
     name: "Review local update",
     exact: true,
   });
-  await expect(dialog.locator(".review-versions .ui-badge")).toHaveText([
+  await expect(dialog.locator(".review-versions .th-badge")).toHaveText([
     "This Mac",
     "Version 3",
   ]);

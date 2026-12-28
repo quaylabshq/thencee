@@ -157,14 +157,6 @@ html[data-system-tray] {
   line-height: 18px;
   overflow-wrap: anywhere;
 }
-.menu-bar-spinning {
-  animation: menu-bar-spin 1.5s linear infinite;
-}
-@keyframes menu-bar-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 @media (prefers-reduced-transparency: reduce) {
   .menu-bar-panel {
     background: var(--bg-content);

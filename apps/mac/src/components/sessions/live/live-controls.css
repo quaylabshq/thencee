@@ -522,16 +522,6 @@
   margin: 10px 0;
   color: var(--session-ink);
 }
-@media (prefers-reduced-motion: no-preference) {
-  .session-spin {
-    animation: session-rotate var(--duration-spin) linear infinite;
-  }
-}
-@keyframes session-rotate {
-  to {
-    transform: rotate(1turn);
-  }
-}
 @container (max-width:450px) {
   .session-buttons {
     font-size: var(--body-xs-font-size);

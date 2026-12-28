@@ -225,7 +225,7 @@
     transparent calc(100% - 2px),
     black calc(100% - 2px)
   );
-  animation: sync-activity-spin 1s linear infinite;
+  animation: th-spin var(--duration-spin) linear infinite;
 }
 
 .sync-tabs {

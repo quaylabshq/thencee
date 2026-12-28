@@ -435,9 +435,6 @@
   background: var(--bg-danger-subtle);
   color: var(--fg-danger);
 }
-.ob-spin {
-  animation: ob-spin var(--duration-spin) linear infinite;
-}
 .ob-shimmer {
   background: linear-gradient(
     90deg,
@@ -452,11 +449,6 @@
   background-clip: text;
   -webkit-text-fill-color: transparent;
   animation: ob-shimmer var(--onboarding-shimmer-duration) linear infinite;
-}
-@keyframes ob-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 @keyframes ob-shimmer {
   from {
@@ -479,7 +471,7 @@
   background-clip: text;
   -webkit-text-fill-color: transparent;
 }
-[data-ob-still] .ob-spin,
+[data-ob-still] .th-spinner,
 [data-ob-still] .ob-shimmer {
   animation: none;
 }
@@ -488,7 +480,6 @@
   -webkit-text-fill-color: currentcolor;
 }
 @media (prefers-reduced-motion: reduce) {
-  .ob-spin,
   .ob-shimmer {
     animation: none;
   }

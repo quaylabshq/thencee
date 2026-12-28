@@ -236,7 +236,7 @@ export function SkillDetail({
       }
       titleBadge={
         resource.global && (
-          <Badge variant="sm" className="ui-badge--quiet">
+          <Badge variant="sm" className="th-badge--quiet">
             Global
           </Badge>
         )

@@ -484,73 +484,26 @@
 }
 
 @layer components {
-  .ui-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    min-width: 0;
-    max-width: 100%;
-    height: var(--space-5);
-    padding: 0 var(--space-2);
-    border: 1px solid var(--border-edge);
-    border-radius: var(--radius-control);
-    background: var(--bg-tint);
-    color: var(--fg-muted);
+  .th-badge {
+    font-family: inherit;
     font-size: var(--label-caption-font-size);
-    font-weight: var(--label-caption-font-weight);
     line-height: 18px;
-    white-space: nowrap;
+    letter-spacing: inherit;
   }
-  .ui-badge > svg {
-    flex: none;
-  }
-  .ui-badge > .ui-icon {
+  .th-badge > .ui-icon {
     --icon-container: 12px;
     --icon-size: 12px;
   }
-  .ui-badge > span:not(.sr-only, .ui-icon) {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .ui-badge[data-tone="info"] {
-    background: var(--bg-info-subtle);
-    color: var(--fg-info);
-  }
-  .ui-badge[data-tone="success"] {
-    background: var(--bg-success-subtle);
-    color: var(--fg-success);
-  }
-  .ui-badge[data-tone="warning"] {
-    background: var(--bg-warning-subtle);
-    color: var(--fg-warning);
-  }
-  .ui-badge[data-tone="danger"] {
-    background: var(--bg-danger-subtle);
-    color: var(--fg-danger);
-  }
-  .ui-badge--sm {
+  .th-badge--sm {
     flex-shrink: 0;
     font-size: var(--label-badge-font-size);
   }
-  .ui-badge--quiet {
+  .th-badge--quiet {
     font-weight: var(--font-weight-regular);
   }
 }
 
 @layer components {
-  .activity-indicator {
-    animation: orka-activity var(--duration-spin) linear infinite;
-  }
-  @keyframes orka-activity {
-    to {
-      transform: rotate(1turn);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .activity-indicator {
-      animation-duration: calc(var(--duration-spin) * 3);
-    }
-  }
   .ui-preview-card {
     display: flex;
     flex-direction: column;

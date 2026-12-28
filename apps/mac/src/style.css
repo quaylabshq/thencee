@@ -1,5 +1,6 @@
 @import "@thencee/ui/fonts.css";
 @import "@thencee/ui/tokens.css";
+@import "@thencee/ui/components/badge.css";
 @import "@thencee/ui/components/button.css";
 @import "@thencee/ui/components/segmented.css";
 @import "@thencee/ui/components/spinner.css";
@@ -568,7 +569,7 @@
     @apply text-foreground underline;
   }
   .sync-activity-icon svg {
-    animation: sync-activity-spin 1.2s linear infinite;
+    animation: th-spin var(--duration-spin) linear infinite;
   }
   .navigation-action {
     @apply relative z-10 inline-flex h-9 w-full shrink-0 items-center justify-start overflow-hidden bg-transparent text-label-sm text-foreground;
@@ -1494,11 +1495,6 @@
   pointer-events: none;
   left: -100000px;
   top: 0;
-}
-@keyframes sync-activity-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 @keyframes overlay-fade-out {
   to {

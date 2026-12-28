@@ -41,7 +41,7 @@
 }
 
 .page-heading-refresh[aria-busy="true"] svg {
-  animation: sync-activity-spin var(--duration-spin) linear infinite;
+  animation: th-spin var(--duration-spin) linear infinite;
 }
 
 .page-heading-warnings {

@@ -7,7 +7,7 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
   variant?: "sm" | "quiet";
 }
 
-const variants = { sm: "ui-badge--sm", quiet: "ui-badge--quiet" };
+const variants = { sm: "th-badge--sm", quiet: "th-badge--quiet" };
 export function Badge({
   tone = "neutral",
   variant,
@@ -18,7 +18,7 @@ export function Badge({
     <span
       {...props}
       data-tone={tone}
-      className={`ui-badge ${variant ? variants[variant] : ""} ${className}`
+      className={`th-badge ${variant ? variants[variant] : ""} ${className}`
         .replace(/\s+/g, " ")
         .trim()}
     />

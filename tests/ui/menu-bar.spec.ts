@@ -75,7 +75,7 @@ test("sync button owns the only moving icon and shows live phase counts below", 
   await page.getByRole("button", { name: "Sync now", exact: true }).click();
   const sync = page.getByRole("button", { name: "Syncing…" });
   await expect(sync).toBeDisabled();
-  await expect(sync.locator(".menu-bar-spinning")).toHaveCount(1);
+  await expect(sync.locator(".th-spinner")).toHaveCount(1);
   await expect(page.getByRole("status")).toHaveText("Checking local files");
   await expect(page.getByRole("progressbar")).toHaveCount(0);
   await page.evaluate(() => {
@@ -308,7 +308,7 @@ test("compact list stays within its window and supports keyboard and reduced mot
     height: document.documentElement.scrollHeight,
     footer: document.querySelector(".menu-bar-footer")!.getBoundingClientRect()
       .bottom,
-    animation: getComputedStyle(document.querySelector(".menu-bar-spinning")!)
+    animation: getComputedStyle(document.querySelector(".th-spinner")!)
       .animationName,
   }));
   expect(bounds.width).toBe(360);

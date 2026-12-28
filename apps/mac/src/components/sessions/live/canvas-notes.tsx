@@ -406,7 +406,7 @@ export function NotesTab({
             >
               {saving ? (
                 <LoaderCircle
-                  className="session-spin"
+                  className="th-spinner"
                   size={16}
                   aria-hidden="true"
                 />

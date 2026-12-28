@@ -862,23 +862,23 @@
   @apply truncate;
   min-width: 0;
 }
-.detail-title-card > .ui-badge,
-.review-files > .ui-badge {
+.detail-title-card > .th-badge,
+.review-files > .th-badge {
   align-self: flex-start;
 }
-.detail-facts .ui-badge--quiet {
+.detail-facts .th-badge--quiet {
   font-weight: inherit;
 }
 
-.review-versions > .ui-badge {
+.review-versions > .th-badge {
   font-size: inherit;
 }
 
-.ui-badge.skill-access-badge {
+.th-badge.skill-access-badge {
   font-size: 13px;
 }
 
-.ui-badge.skill-access-badge > .ui-icon {
+.th-badge.skill-access-badge > .ui-icon {
   --icon-container: 14px;
   --icon-size: 14px;
 }

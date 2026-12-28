@@ -5,6 +5,8 @@
   align-items: center;
   gap: var(--space-1);
   box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
   height: var(--space-5);
   padding: 0 var(--space-2);
   border: 1px solid var(--border-edge);
@@ -14,6 +16,36 @@
   font: var(--text-caption);
   letter-spacing: var(--text-caption-tracking);
   white-space: nowrap;
+}
+
+.th-badge > svg {
+  flex: none;
+}
+
+.th-badge > span:not(.sr-only, .ui-icon) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A status. Its words say what happened; the tone repeats it. */
+.th-badge[data-tone="info"] {
+  background: var(--bg-info-subtle);
+  color: var(--fg-info);
+}
+
+.th-badge[data-tone="success"] {
+  background: var(--bg-success-subtle);
+  color: var(--fg-success);
+}
+
+.th-badge[data-tone="warning"] {
+  background: var(--bg-warning-subtle);
+  color: var(--fg-warning);
+}
+
+.th-badge[data-tone="danger"] {
+  background: var(--bg-danger-subtle);
+  color: var(--fg-danger);
 }
 
 .th-badge--accent {
@@ -41,19 +73,19 @@
   border-radius: var(--radius-full);
 }
 
-.th-badge--success {
+.th-badge--dot[data-tone="success"] {
   background: var(--fg-success);
 }
 
-.th-badge--warning {
+.th-badge--dot[data-tone="warning"] {
   background: var(--fg-warning);
 }
 
-.th-badge--danger {
+.th-badge--dot[data-tone="danger"] {
   background: var(--bg-danger);
 }
 
-.th-badge--info {
+.th-badge--dot[data-tone="info"] {
   background: var(--fg-info);
 }
 

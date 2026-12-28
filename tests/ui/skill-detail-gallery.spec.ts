@@ -188,7 +188,7 @@ test("outgoing review as suggest changes", async ({ page }) => {
   await dialog
     .getByRole("button", { name: "Send for approval", exact: true })
     .click();
-  await expect(detail(page).locator(".ui-badge")).toHaveText(
+  await expect(detail(page).locator(".th-badge")).toHaveText(
     "Awaiting approval",
   );
   await shot(page, "19-suggestion-pending");
