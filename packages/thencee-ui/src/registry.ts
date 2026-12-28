@@ -462,10 +462,8 @@ export const surfaceLadder: readonly {
   token: SemanticName;
   on?: SemanticName;
 }[] = [
-  { rung: "App background: the frame", token: "bg-app" },
-  { rung: "Sidebar", token: "bg-app" },
-  { rung: "Content sheet", token: "bg-content" },
-  { rung: "Card: open, outlined in both themes", token: "bg-content" },
+  { rung: "Frame and sidebar", token: "bg-app" },
+  { rung: "Content sheet, and the open cards on it", token: "bg-content" },
   { rung: "Raised: selected rows", token: "bg-accent-subtle" },
   { rung: "Overlay: menus, popovers, toasts", token: "bg-panel" },
   {
@@ -507,7 +505,7 @@ export const surfaceSteps: readonly {
   exempt?: { theme: Theme | "both"; why: string };
 }[] = [
   {
-    label: "Sidebar, content sheet",
+    label: "Sidebar and frame, content sheet",
     a: "bg-app",
     b: "bg-content",
     kind: "region",
@@ -517,17 +515,7 @@ export const surfaceSteps: readonly {
     },
   },
   {
-    label: "Content sheet, frame",
-    a: "bg-content",
-    b: "bg-app",
-    kind: "region",
-    exempt: {
-      theme: "dark",
-      why: "the earlier #0a0a0a frame under the #121212 sheet; the sheet's rounded edge and shadow carry it",
-    },
-  },
-  {
-    label: "Overlay, content sheet",
+    label: "Overlay, content sheet and card",
     a: "bg-panel",
     b: "bg-content",
     kind: "region",
@@ -556,40 +544,21 @@ export const surfaceSteps: readonly {
     kind: "region",
   },
   {
-    label: "Overlay, card",
-    a: "bg-panel",
-    b: "bg-content",
-    kind: "region",
-    exempt: { theme: "light", why: "shadow is the edge" },
-  },
-  {
     label: "Banner, content sheet",
     a: "bg-warning-subtle",
     b: "bg-content",
     kind: "region",
   },
   {
-    label: "Tint (field, button, hovered row), content sheet",
+    label: "Tint (field, button, hovered row), content sheet and card",
     a: ["bg-tint", "bg-content"],
     b: "bg-content",
     kind: "affordance",
   },
   {
-    label: "Tint, frame",
+    label: "Tint (current or hovered item), sidebar and frame",
     a: ["bg-tint", "bg-app"],
     b: "bg-app",
-    kind: "affordance",
-  },
-  {
-    label: "Tint (current or hovered item), sidebar",
-    a: ["bg-tint", "bg-app"],
-    b: "bg-app",
-    kind: "affordance",
-  },
-  {
-    label: "Tint, card",
-    a: ["bg-tint", "bg-content"],
-    b: "bg-content",
     kind: "affordance",
   },
   {
@@ -605,13 +574,8 @@ export const surfaceSteps: readonly {
     kind: "affordance",
   },
   {
-    label: "Strong tint, tint (control hover, row pressed), content sheet",
-    a: ["bg-tint-strong", "bg-content"],
-    b: ["bg-tint", "bg-content"],
-    kind: "state",
-  },
-  {
-    label: "Strong tint, tint, card",
+    label:
+      "Strong tint, tint (control hover, row pressed), content sheet and card",
     a: ["bg-tint-strong", "bg-content"],
     b: ["bg-tint", "bg-content"],
     kind: "state",

@@ -196,7 +196,7 @@ function BriefEditor({
           <Field id={id} label="Agent" disabled={busy}>
             <select
               id={id}
-              className="ui-field__input inbox-destination"
+              className="th-field__input inbox-destination"
               disabled={busy}
               value={selected?.id ?? ""}
               onChange={(event) => setWorker(event.target.value)}

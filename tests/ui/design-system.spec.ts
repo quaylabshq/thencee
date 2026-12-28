@@ -44,7 +44,7 @@ test("a field hover deepens its fill without drawing an edge", async ({
   await page.getByRole("button", { name: "Inbox", exact: true }).click();
   await page.getByRole("button", { name: "New message", exact: true }).click();
   const composer = page.getByRole("dialog", { name: "New message" });
-  const field = composer.locator(".ui-field__control").filter({
+  const field = composer.locator(".th-field__control").filter({
     has: page.getByRole("textbox", { name: "Title" }),
   });
   const look = () =>

@@ -2,6 +2,7 @@
 @import "@thencee/ui/tokens.css";
 @import "@thencee/ui/components/badge.css";
 @import "@thencee/ui/components/button.css";
+@import "@thencee/ui/components/field.css";
 @import "@thencee/ui/components/segmented.css";
 @import "@thencee/ui/components/spinner.css";
 @import "@thencee/ui/components/switch.css";
@@ -387,7 +388,7 @@
   }
   .project-selector-symbol {
     @apply grid h-8 w-8 shrink-0 place-items-center bg-tint;
-    border-radius: var(--field-trailing-radius);
+    border-radius: var(--radius-field-inset);
   }
   .project-selector-chevron {
     @apply shrink-0 text-secondary;
@@ -812,7 +813,7 @@
     column-gap: var(--space-3);
     row-gap: var(--space-2);
   }
-  .index-toolbar > .ui-field {
+  .index-toolbar > .th-field {
     @apply min-w-0;
     flex: 1 1 144px;
     max-width: 240px;
@@ -1262,7 +1263,7 @@
   .create-project-form {
     @apply flex flex-col;
   }
-  .create-project-fields .ui-field__support p {
+  .create-project-fields .th-field__support p {
     margin: 0;
   }
   .source-folders-heading {
@@ -1334,7 +1335,7 @@
   .project-invite-role [data-placeholder] {
     @apply text-muted;
   }
-  .create-project-fields > .ui-field + .ui-field {
+  .create-project-fields > .th-field + .th-field {
     margin-top: var(--space-4);
   }
   .project-sharing-choices {
@@ -1484,7 +1485,7 @@
   .resource-table {
     --resource-cell-padding: 12px;
   }
-  .index-toolbar > .ui-field {
+  .index-toolbar > .th-field {
     max-width: 200px;
   }
 }
@@ -1511,7 +1512,7 @@
 }
 
 @layer components {
-  .drawer form > .ui-field {
+  .drawer form > .th-field {
     margin-bottom: var(--space-5);
   }
 }
@@ -1614,7 +1615,7 @@
 .permission-select-trigger {
   display: flex;
   width: 100%;
-  min-height: var(--field-md-height);
+  min-height: var(--control-lg);
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);

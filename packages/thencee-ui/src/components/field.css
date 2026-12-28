@@ -1,188 +1,206 @@
-/* Field: label, control and a message slot that is always reserved, so errors never move the form. */
-
+/* Field: label, control and support line. The control is a filled well with no outline: hover and focus
+   lighten the fill, and an error is said by its message alone. The edge shows only under more contrast.
+   When a hint or an error can appear, .th-field__support holds its line so the form never moves. */
 .th-field {
-  display: grid;
-  gap: var(--space-1);
+  --field-height: var(--control-lg);
+  --field-padding-y: var(--space-2);
+  --field-padding-x: var(--space-3);
+  --field-gap: var(--space-3);
   min-width: 0;
+  width: 100%;
 }
 
-.th-field__label {
-  color: var(--fg-default);
+.th-field--sm {
+  --field-height: var(--control-md);
+  --field-padding-y: var(--space-1);
+  --field-gap: var(--space-2);
+}
+
+.th-field .th-field__label {
+  display: block;
+  margin: 0 0 var(--space-2);
+  color: var(--fg-muted);
   font: var(--text-label);
   letter-spacing: var(--text-label-tracking);
 }
 
-.th-field__message {
-  overflow: hidden;
-  height: var(--layout-field-message);
-  color: var(--fg-muted);
-  font: var(--text-small);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.th-field:has([aria-invalid="true"]) .th-field__message {
-  color: var(--fg-danger);
-}
-
-/* Text input. Put the class on an <input>, or on a wrapper around an icon, .th-input__control and a
-   trailing button. A field is a filled well with no outline: hover and focus lighten the fill, and an
-   error is said by its message alone. The edge shows only under more contrast. */
-.th-input,
-.th-textarea {
+.th-field__control {
   box-sizing: border-box;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--field-gap);
+  min-height: var(--field-height);
+  padding: var(--field-padding-y) var(--field-padding-x);
+  border: 0;
+  border-radius: var(--radius-field);
+  background: var(--bg-tint);
+  box-shadow: inset 0 0 0 1px var(--border-edge);
+  color: var(--fg-muted);
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.th-field:not([data-disabled]):not([data-readonly])
+  .th-field__control:is(:hover, [data-force~="hover"]) {
+  background: var(--bg-tint-strong);
+}
+
+.th-field:not([data-disabled])
+  .th-field__control:is(:focus-within, [data-force~="focus"]) {
+  outline: none;
+  background: var(--bg-tint-strong);
+  box-shadow: var(--focus-row);
+}
+
+.th-field .th-field__input {
+  appearance: none;
+  display: block;
+  flex: 1;
   width: 100%;
   min-width: 0;
-  border: 1px solid var(--border-edge);
-  border-radius: var(--radius-field);
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
   outline: none;
-  background-color: var(--bg-tint);
+  box-shadow: none;
+  background: transparent;
   color: var(--fg-default);
   font: var(--text-body);
   letter-spacing: var(--text-body-tracking);
-  transition-property: background-color, opacity;
-  transition-duration: var(--duration-fast);
-  transition-timing-function: var(--ease-out);
 }
 
-.th-input {
-  --_height: var(--control-md);
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  height: var(--_height);
-  padding: 0 calc(var(--space-2) + var(--curve-inset));
+.th-field .th-field__input:focus-visible {
+  outline: none;
 }
 
-/* The scrollbar sits a trailing-button inset from the edge and keeps its gutter, so text never shifts.
-   It shows only while the field is hovered or focused. */
-.th-textarea {
-  display: block;
-  min-height: calc(var(--control-md) * 3);
-  padding: var(--space-2) calc(var(--space-2) + var(--curve-inset));
-  border-width: 0;
-  border-inline-end: var(--space-1) solid transparent;
-  box-shadow: inset 0 0 0 1px var(--border-edge);
+.th-field__input::placeholder {
+  color: var(--fg-muted);
+  opacity: 1;
+}
+
+.th-field__input::selection {
+  background: var(--bg-tint-strong);
+  color: var(--fg-default);
+}
+
+.th-field__input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  display: none;
+}
+
+.th-field[data-readonly] .th-field__control {
+  background: var(--bg-content);
+}
+
+.th-field[data-disabled] {
+  opacity: var(--opacity-disabled);
+}
+
+.th-field[data-disabled] .th-field__control,
+.th-field[data-disabled] .th-field__input {
+  cursor: not-allowed;
+}
+
+/* A leading icon takes a square slot as wide as the field is tall, closed by a short divider. */
+.th-field__control > .th-field__icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 var(--field-height);
+  align-self: stretch;
+  width: var(--field-height);
+  height: auto;
+  margin-block: calc(var(--field-padding-y) * -1);
+  margin-left: calc(var(--field-padding-x) * -1);
+}
+
+:where(.th-field__icon > svg[width="24"]) {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.th-field__icon::after {
+  content: "";
+  position: absolute;
+  top: 20%;
+  right: 0;
+  width: 1px;
+  height: 60%;
+  background: var(--border-subtle);
+}
+
+.th-field__control--trailing {
+  padding-right: var(--field-height);
+}
+
+/* A trailing button, such as clear on search, sits inset on three sides with a concentric corner. */
+.th-field__trailing {
+  position: absolute;
+  right: var(--space-1);
+  top: var(--space-1);
+}
+
+.th-field__trailing > .th-button {
+  height: calc(var(--field-height) - var(--space-1) * 2);
+  border-radius: var(--radius-field-inset);
+}
+
+.th-field__control--multiline {
+  align-items: flex-start;
+}
+
+/* A text area scrolls and never resizes. Its scrollbar shows on hover and focus and keeps its gutter. */
+.th-field .th-field__textarea {
+  min-height: 1lh;
   resize: none;
+  margin-right: calc(var(--space-1) - var(--field-padding-x));
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
   scrollbar-gutter: stable;
 }
 
-.th-textarea:is(
-  :hover,
-  :focus-visible,
-  [data-force~="hover"],
-  [data-force~="focus"]
-) {
+.th-field__control:hover .th-field__textarea,
+.th-field__control:focus-within .th-field__textarea {
   scrollbar-color: var(--bg-tint-strong) transparent;
 }
 
-.th-input__control {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  letter-spacing: inherit;
+.th-field__support {
+  margin-top: var(--space-2);
+  min-height: var(--layout-field-message);
 }
 
-.th-input svg {
+.th-field .th-field__hint,
+.th-field .th-field__error {
+  margin: 0;
+  font: var(--text-small);
+  letter-spacing: var(--text-small-tracking);
+}
+
+.th-field .th-field__hint {
+  color: var(--fg-muted);
+}
+
+.th-field__error > svg {
   flex: none;
   width: var(--icon-sm);
   height: var(--icon-sm);
-  color: var(--fg-muted);
-  stroke-width: var(--icon-stroke);
 }
 
-/* A leading icon takes a square slot as wide as the field is tall, closed by a short divider. */
-.th-input:has(> svg:first-child) {
-  gap: var(--space-3);
-  padding-inline-start: 0;
-  background-image: linear-gradient(var(--border-subtle), var(--border-subtle));
-  background-repeat: no-repeat;
-  background-position: calc(var(--_height) - 2px) 50%;
-  background-size: 1px 60%;
+.th-field .th-field__error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--fg-danger);
 }
 
-.th-input > svg:first-child {
-  margin-inline: calc((var(--_height) - var(--icon-sm)) / 2 - 1px);
+.th-field__error:empty {
+  display: none;
 }
 
-/* A trailing button, such as clear on search, sits inset on three sides with a concentric corner. */
-.th-input:has(> .th-button:last-child) {
-  padding-inline-end: calc(var(--space-1) - 1px);
-}
-
-.th-input > .th-button:last-child {
-  flex: none;
-  height: calc(var(--_height) - var(--space-1) * 2);
-  border-radius: var(--radius-field-inset);
-}
-
-.th-input > .th-button--icon:last-child {
-  width: calc(var(--_height) - var(--space-1) * 2);
-}
-
-.th-input > .th-button svg {
-  color: inherit;
-}
-
-:is(.th-input, .th-textarea, .th-input__control)::placeholder {
-  color: var(--fg-muted);
-  opacity: 1;
-}
-
-/* Hover and focus look the same on purpose. A wrapper shows focus when its input does. Under more
-   contrast the fill is joined by an inset ring. */
-:is(.th-input, .th-textarea):is(
-  :hover,
-  :focus-visible,
-  :has(.th-input__control:focus-visible),
-  [data-force~="hover"],
-  [data-force~="focus"]
-) {
-  background-color: var(--bg-tint-strong);
-}
-
-.th-input:is(
-  :focus-visible,
-  :has(.th-input__control:focus-visible),
-  [data-force~="focus"]
-) {
-  box-shadow: var(--focus-row);
-}
-
-.th-textarea:is(:focus-visible, [data-force~="focus"]) {
-  box-shadow:
-    inset 0 0 0 1px var(--border-edge),
-    var(--focus-row);
-}
-
-/* Read only keeps its place in the form with the sheet's own tone, and is not faded. */
-:is(input.th-input, .th-textarea):read-only:not(:disabled),
-.th-input:has(> .th-input__control:read-only:not(:disabled)) {
-  background-color: var(--bg-content);
-}
-
-/* Disabled fades the whole field, label and message included. A control outside a field fades alone. */
-:is(.th-input, .th-textarea):is(:disabled, [data-disabled], :has(:disabled)) {
-  opacity: var(--opacity-disabled);
-  pointer-events: none;
-}
-
-.th-field:has(
-  :is(.th-input, .th-textarea):is(:disabled, [data-disabled], :has(:disabled))
-) {
-  opacity: var(--opacity-disabled);
-  cursor: not-allowed;
-}
-
-.th-field
-  :is(.th-input, .th-textarea):is(:disabled, [data-disabled], :has(:disabled)) {
-  opacity: 1;
+@media (prefers-reduced-motion: reduce) {
+  .th-field__control {
+    transition: none;
+  }
 }

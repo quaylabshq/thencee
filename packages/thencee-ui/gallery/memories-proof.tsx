@@ -31,6 +31,7 @@ import {
 } from "./memory-content.js";
 import { addSection } from "./sections.js";
 import { Switch } from "./switch.js";
+import { Field } from "./field.js";
 
 type State = "default" | "banner" | "loading" | "empty" | "error" | "long";
 type Size = "min" | "large";
@@ -107,15 +108,13 @@ function Toolbars({ state }: { state: State }) {
   return (
     <div className="th-page__header th-split">
       <div className="th-toolbar">
-        <label className="th-input">
-          <Search />
-          <input
-            className="th-input__control"
-            placeholder="Search memories"
-            aria-label="Search memories"
-            disabled={idle}
-          />
-        </label>
+        <Field
+          icon={<Search />}
+          small
+          placeholder="Search memories"
+          aria-label="Search memories"
+          disabled={idle}
+        />
         <button
           type="button"
           className="th-button th-button--ghost th-button--icon"

@@ -27,17 +27,6 @@
     --consent-light-brand-tile: #f4f2ed;
     --consent-light-art-scrim: #e8e7e540;
     --shadow-consent-tile-light: 0 7px 19px #2824203b;
-    --field-trailing-inset: var(--space-1);
-    --field-trailing-radius: calc(
-      var(--radius-field) - var(--field-trailing-inset)
-    );
-    --field-lg-icon-gap: var(--space-3);
-    --field-md-icon-gap: var(--space-3);
-    --field-md-height: var(--control-lg);
-    --field-md-padding-y: var(--space-2);
-    --field-sm-height: var(--control-md);
-    --field-sm-padding-y: var(--space-1);
-    --field-sm-icon-gap: var(--space-2);
     --font-weight-regular: 400;
     --font-weight-medium: 500;
     --font-weight-semibold: 600;
@@ -301,185 +290,50 @@
 }
 
 @layer components {
-  .ui-field {
-    --field-height: var(--field-md-height);
+  .th-field {
     --field-line: 20px;
     --field-font: 14px;
     --field-tracking: -0.005em;
-    --field-padding-y: var(--field-md-padding-y);
-    --field-padding-x: var(--space-3);
-    --field-gap: var(--field-md-icon-gap);
-    min-width: 0;
-    width: 100%;
   }
-  .ui-field--lg {
-    --field-gap: var(--field-lg-icon-gap);
+  .th-field--lg {
     --field-height: 40px;
-    --field-line: 20px;
-    --field-font: 14px;
-    --field-tracking: -0.005em;
-    --field-padding-y: var(--space-2);
-    --field-padding-x: var(--space-3);
   }
-  .ui-field--sm {
-    --field-height: var(--field-sm-height);
+  .th-field--sm {
     --field-line: 18px;
     --field-font: 12px;
     --field-tracking: 0em;
-    --field-padding-y: var(--field-sm-padding-y);
-    --field-padding-x: var(--space-3);
-    --field-gap: var(--field-sm-icon-gap);
   }
-  .ui-field .ui-field__label {
-    display: block;
-    margin: 0 0 var(--space-2);
-    color: var(--fg-muted);
+  .th-field__control,
+  .th-field__input::placeholder,
+  .th-field .th-field__hint {
+    color: var(--text-tertiary);
+  }
+  .th-field .th-field__input {
+    font-family: inherit;
+    font-size: var(--field-font);
+    line-height: var(--field-line);
+    letter-spacing: var(--field-tracking);
+  }
+  .th-field .th-field__textarea {
+    min-height: var(--field-line);
+  }
+  .th-field .th-field__label {
+    font-family: inherit;
     font-size: var(--label-xs-font-size);
     font-weight: var(--label-xs-font-weight);
     line-height: var(--label-xs-line-height);
     letter-spacing: var(--label-xs-letter-spacing);
   }
-  .ui-field__control {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: var(--field-gap);
-    min-height: var(--field-height);
-    padding: var(--field-padding-y) var(--field-padding-x);
-    border: 0;
-    border-radius: var(--radius-field);
-    background: var(--bg-tint);
-    color: var(--text-tertiary);
-    transition: background-color 120ms ease;
-  }
-  .ui-field:not([data-disabled]):not([data-readonly]) .ui-field__control:hover {
-    background: var(--bg-tint-strong);
-  }
-  .ui-field:not([data-disabled]) .ui-field__control:focus-within {
-    outline: none;
-    background: var(--focus-fill);
-  }
-  .ui-field .ui-field__input {
-    appearance: none;
-    display: block;
-    flex: 1;
-    width: 100%;
-    min-width: 0;
-    min-height: 0;
-    padding: 0;
-    margin: 0;
-    border: 0;
-    border-radius: 0;
-    outline: none;
-    box-shadow: none;
-    background: transparent;
-    color: var(--fg-default);
-    font-family: inherit;
-    font-size: var(--field-font);
-    line-height: var(--field-line);
-    letter-spacing: var(--field-tracking);
-    font-weight: var(--font-weight-regular);
-  }
-  .ui-field .ui-field__input:focus-visible {
-    outline: none;
-  }
-  .ui-field__input::placeholder {
-    color: var(--text-tertiary);
-    opacity: 1;
-  }
-  .ui-field__input::selection {
-    background: var(--bg-tint-strong);
-    color: var(--fg-default);
-  }
-  .ui-field__input[type="search"]::-webkit-search-cancel-button {
-    -webkit-appearance: none;
-    display: none;
-  }
-  .ui-field[data-readonly] .ui-field__control {
-    background: var(--bg-content);
-  }
-  .ui-field[data-disabled] {
-    opacity: var(--opacity-disabled);
-  }
-  .ui-field[data-disabled] .ui-field__control,
-  .ui-field[data-disabled] .ui-field__input {
-    cursor: not-allowed;
-  }
-  .ui-field__control > .ui-icon {
-    position: relative;
-    flex: 0 0 var(--field-height);
-    align-self: stretch;
-    width: var(--field-height);
-    height: auto;
-    margin-block: calc(var(--field-padding-y) * -1);
-    margin-left: calc(var(--field-padding-x) * -1);
-  }
-  .ui-field__control > .ui-icon::after {
-    content: "";
-    position: absolute;
-    top: 20%;
-    right: 0;
-    width: 1px;
-    height: 60%;
-    background: var(--border-subtle);
-  }
-  .ui-field__control--trailing {
-    padding-right: var(--field-height);
-  }
-  .ui-field__trailing {
-    position: absolute;
-    right: var(--field-trailing-inset);
-    top: var(--field-trailing-inset);
-  }
-  .ui-field__trailing > .th-button {
-    height: calc(var(--field-height) - var(--field-trailing-inset) * 2);
-    border-radius: var(--field-trailing-radius);
-  }
-  .ui-field__control--multiline {
-    align-items: flex-start;
-  }
-  .ui-field .ui-field__textarea {
-    resize: none;
-    margin-right: calc(var(--field-trailing-inset) - var(--field-padding-x));
-    scrollbar-width: thin;
-    scrollbar-color: transparent transparent;
-    scrollbar-gutter: stable;
-  }
-  .ui-field__control:hover .ui-field__textarea,
-  .ui-field__control:focus-within .ui-field__textarea {
-    scrollbar-color: var(--bg-tint-strong) transparent;
-  }
-  .ui-field .ui-field__textarea {
-    min-height: var(--field-line);
-  }
-  .ui-field__support {
-    margin-top: var(--space-2);
+  .th-field__support {
     min-height: var(--body-xs-line-height);
   }
-  .ui-field .ui-field__hint,
-  .ui-field .ui-field__error {
-    margin: 0;
+  .th-field .th-field__hint,
+  .th-field .th-field__error {
+    font-family: inherit;
     font-size: var(--body-xs-font-size);
     line-height: var(--body-xs-line-height);
     letter-spacing: var(--body-xs-letter-spacing);
     font-weight: var(--body-xs-font-weight);
-  }
-  .ui-field .ui-field__hint {
-    color: var(--text-tertiary);
-  }
-  .ui-field .ui-field__error {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-2);
-    color: var(--fg-danger);
-  }
-  .ui-field__error:empty {
-    display: none;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .ui-field__control {
-      transition: none;
-    }
   }
 }
 

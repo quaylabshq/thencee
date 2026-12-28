@@ -252,11 +252,11 @@
   width: 14px;
   height: 14px;
 }
-.canvas-new-form .ui-field .ui-field__label {
+.canvas-new-form .th-field .th-field__label {
   color: var(--fg-default);
   font-size: var(--label-sm-font-size);
 }
-.canvas-new-form .ui-field .ui-field__control {
+.canvas-new-form .th-field .th-field__control {
   min-height: 36px;
   border-radius: var(--radius-field);
   background: var(--bg-tint);

@@ -345,17 +345,17 @@
     margin-top: 0;
     margin-bottom: var(--space-3);
   }
-  .settings-panel .ui-field__label {
+  .settings-panel .th-field__label {
     @apply text-label-sm text-muted;
     margin-bottom: var(--space-3);
   }
-  .settings-panel .ui-field--lg {
+  .settings-panel .th-field--lg {
     --field-font: var(--body-md-font-size);
     --field-line: 20px;
     --field-padding-y: var(--space-2);
     --field-gap: var(--space-2);
   }
-  .settings-panel .ui-field__input {
+  .settings-panel .th-field__input {
     @apply min-w-0;
   }
   .settings-group {
@@ -454,13 +454,13 @@
     @apply flex min-w-0 items-start;
     gap: var(--space-2);
   }
-  .settings-project-name > .ui-field {
+  .settings-project-name > .th-field {
     @apply min-w-0 flex-1;
   }
   .settings-project-name > .th-button {
     margin-top: var(--space-8);
   }
-  .settings-panel .ui-field__control > .ui-icon {
+  .settings-panel .th-field__control > .ui-icon {
     --icon-container: 16px;
     --icon-size: 16px;
   }
@@ -642,7 +642,7 @@
   .modal.settings-migration p {
     @apply text-body-sm text-secondary;
   }
-  .modal.project-lifecycle-confirm .ui-field__support p {
+  .modal.project-lifecycle-confirm .th-field__support p {
     @apply text-body-xs text-muted;
   }
   .project-lifecycle-target {
@@ -970,11 +970,11 @@
     line-height: 18px;
     flex-shrink: 0;
   }
-  .settings-panel .ui-field[data-readonly] .ui-field__control {
+  .settings-panel .th-field[data-readonly] .th-field__control {
     background: var(--bg-tint);
     color: var(--text-tertiary);
   }
-  .settings-panel .ui-field[data-readonly] .ui-field__input {
+  .settings-panel .th-field[data-readonly] .th-field__input {
     color: var(--text-tertiary);
   }
   .settings-panel .project-sharing {

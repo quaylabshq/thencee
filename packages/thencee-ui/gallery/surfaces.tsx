@@ -13,6 +13,7 @@ import { contrast } from "../src/color.js";
 import { ChevronsUpDown, Ellipsis, Search, TriangleAlert } from "lucide-react";
 import { DividedCard, RowsCard } from "./specimens.js";
 import { Switch } from "./switch.js";
+import { Field } from "./field.js";
 
 const themeLabel = { light: "Light", dark: "Dark" } as const;
 
@@ -53,14 +54,12 @@ function Edges({ mode }: { mode: "standard" | "more" }) {
         {mode === "more" ? "With Increase contrast on in macOS" : "Standard"}
       </span>
       <div className="g-inline">
-        <label className="th-input">
-          <Search />
-          <input
-            className="th-input__control"
-            placeholder="Search memories"
-            aria-label="Search memories"
-          />
-        </label>
+        <Field
+          icon={<Search />}
+          small
+          placeholder="Search memories"
+          aria-label="Search memories"
+        />
         <button type="button" className="th-select g-edges__select">
           <span className="th-select__value">Thencee desktop</span>
           <ChevronsUpDown />
@@ -128,9 +127,8 @@ export function Surfaces() {
 
       <h3 className="g-subtitle">Cards</h3>
       <p className="g-muted">
-        In light a card is open: no fill, the white sheet inside a 6% line. In
-        dark it keeps the lighter fill and draws no line. Neither theme wraps
-        cards in a gray area.
+        A card is open in both themes: no fill of its own, the sheet inside a
+        thin line. Never wrap cards in a gray area.
       </p>
       <div className="g-columns">
         {themes.map((theme) => (

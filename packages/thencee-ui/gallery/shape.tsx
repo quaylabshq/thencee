@@ -2,6 +2,7 @@
 import { Ellipsis, Plus, Search, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { MemoryMenu } from "./specimens.js";
+import { Field, TextArea } from "./field.js";
 
 const rows = [
   {
@@ -88,18 +89,14 @@ export function Shape() {
           <Pair
             label="Field"
             pill={
-              <label className="th-input">
-                <Search />
-                <input
-                  className="th-input__control"
-                  placeholder="Search memories"
-                  aria-label="Search memories"
-                />
-              </label>
+              <Field
+                icon={<Search />}
+                placeholder="Search memories"
+                aria-label="Search memories"
+              />
             }
             block={
-              <textarea
-                className="th-textarea"
+              <TextArea
                 aria-label="Note"
                 defaultValue="Run the native smoke test before tagging, and attach its log to the release."
               />

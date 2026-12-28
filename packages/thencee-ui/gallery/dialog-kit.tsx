@@ -2,7 +2,6 @@
 // alone can build the dialog.
 import { Check, ChevronDown, CircleAlert, LoaderCircle, X } from "lucide-react";
 import {
-  type ComponentProps,
   type ComponentType,
   type ReactNode,
   useEffect,
@@ -83,36 +82,6 @@ export function Fact({
     <div>
       <dt className="th-dl__term">{term}</dt>
       <dd className="th-dl__value">{children}</dd>
-    </div>
-  );
-}
-
-/** A labeled text input, with an icon slot and a message when it needs them. */
-export function Field({
-  label,
-  icon: Glyph,
-  message,
-  ...input
-}: { label: string; icon?: Icon; message?: string } & ComponentProps<"input">) {
-  const id = useId();
-  return (
-    <div className="th-field">
-      <label className="th-field__label" htmlFor={id}>
-        {label}
-      </label>
-      {Glyph ? (
-        <span className="th-input">
-          <Glyph aria-hidden="true" />
-          <input id={id} className="th-input__control" {...input} />
-        </span>
-      ) : (
-        <input id={id} className="th-input" {...input} />
-      )}
-      {message && (
-        <span className="th-field__message" data-one-line>
-          {message}
-        </span>
-      )}
     </div>
   );
 }

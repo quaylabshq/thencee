@@ -403,7 +403,7 @@
   justify-items: start;
 }
 .request-panel
-  :is(.ui-field, .request-record, .request-fact, pre, details, .request-event) {
+  :is(.th-field, .request-record, .request-fact, pre, details, .request-event) {
   width: 100%;
 }
 .request-panel pre {

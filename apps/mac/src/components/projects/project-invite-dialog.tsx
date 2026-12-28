@@ -145,8 +145,8 @@ export function ProjectInviteDialog({
         : message;
 
   const roleField = rolesOffered && (
-    <div className="ui-field ui-field--md project-invite-role">
-      <span className="ui-field__label">Role</span>
+    <div className="th-field th-field--md project-invite-role">
+      <span className="th-field__label">Role</span>
       <PermissionSelect
         label="Role"
         required

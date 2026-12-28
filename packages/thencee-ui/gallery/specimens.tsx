@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { Field, TextArea } from "./field.js";
 import { Switch } from "./switch.js";
 
 type ButtonState =
@@ -134,42 +135,33 @@ const overflowingNote =
 
 function TextField({ state }: { state: string }) {
   return (
-    <div className="th-field">
-      <label className="th-field__label" htmlFor={`title-${state}`}>
-        Title
-      </label>
-      <input
-        id={`title-${state}`}
-        className="th-input"
-        defaultValue={state === "default" ? "" : "Release checklist"}
-        placeholder="Name this memory"
-        disabled={state === "disabled"}
-        readOnly={state === "readonly"}
-        {...invalid(state)}
-        {...force(state)}
-      />
-      <span className="th-field__message">
-        {failed(state) ? "A memory with this title already exists." : ""}
-      </span>
-    </div>
+    <Field
+      label="Title"
+      message={failed(state) ? "A memory with this title already exists." : ""}
+      force={state}
+      defaultValue={state === "default" ? "" : "Release checklist"}
+      placeholder="Name this memory"
+      disabled={state === "disabled"}
+      readOnly={state === "readonly"}
+      {...invalid(state)}
+    />
   );
 }
 
 function SearchField({ state }: { state: string }) {
   return (
-    <div className="th-field">
-      <label className="th-input" {...force(state)}>
-        <Search />
-        <input
-          className="th-input__control"
-          placeholder="Search memories"
-          aria-label="Search memories"
-          defaultValue={state === "default" ? "" : "release"}
-          disabled={state === "disabled"}
-          readOnly={state === "readonly"}
-          {...invalid(state)}
-        />
-        {state !== "default" && (
+    <Field
+      icon={<Search />}
+      message={failed(state) ? "Search is unavailable offline." : ""}
+      force={state}
+      placeholder="Search memories"
+      aria-label="Search memories"
+      defaultValue={state === "default" ? "" : "release"}
+      disabled={state === "disabled"}
+      readOnly={state === "readonly"}
+      {...invalid(state)}
+      trailing={
+        state !== "default" && (
           <button
             type="button"
             className="th-button th-button--ghost th-button--icon"
@@ -178,35 +170,24 @@ function SearchField({ state }: { state: string }) {
           >
             <X />
           </button>
-        )}
-      </label>
-      <span className="th-field__message">
-        {failed(state) ? "Search is unavailable offline." : ""}
-      </span>
-    </div>
+        )
+      }
+    />
   );
 }
 
-function TextArea({ state }: { state: string }) {
+function NoteField({ state }: { state: string }) {
   return (
-    <div className="th-field">
-      <label className="th-field__label" htmlFor={`note-${state}`}>
-        Note
-      </label>
-      <textarea
-        id={`note-${state}`}
-        className="th-textarea"
-        placeholder="What should teammates know?"
-        defaultValue={state === "default" ? "" : overflowingNote}
-        disabled={state === "disabled"}
-        readOnly={state === "readonly"}
-        {...invalid(state)}
-        {...force(state)}
-      />
-      <span className="th-field__message">
-        {failed(state) ? "Keep notes under 2,000 characters." : ""}
-      </span>
-    </div>
+    <TextArea
+      label="Note"
+      message={failed(state) ? "Keep notes under 2,000 characters." : ""}
+      force={state}
+      placeholder="What should teammates know?"
+      defaultValue={state === "default" ? "" : overflowingNote}
+      disabled={state === "disabled"}
+      readOnly={state === "readonly"}
+      {...invalid(state)}
+    />
   );
 }
 
@@ -228,9 +209,14 @@ function SelectTrigger({ state }: { state: string }) {
         </span>
         <ChevronsUpDown />
       </button>
-      <span className="th-field__message">
-        {failed(state) ? "Choose a project to share with." : ""}
-      </span>
+      <div className="th-field__support">
+        {failed(state) && (
+          <p className="th-field__error">
+            <TriangleAlert aria-hidden="true" />
+            <span>Choose a project to share with.</span>
+          </p>
+        )}
+      </div>
     </div>
   );
 }
@@ -292,7 +278,7 @@ const inputRows: readonly (readonly [string, (state: string) => ReactNode])[] =
   [
     ["Text field", (state) => <TextField state={state} />],
     ["Search field", (state) => <SearchField state={state} />],
-    ["Textarea", (state) => <TextArea state={state} />],
+    ["Textarea", (state) => <NoteField state={state} />],
     ["Select", (state) => <SelectTrigger state={state} />],
     ["Switch", (state) => <SwitchField state={state} />],
     ["Segmented", (state) => <Segmented state={state} />],
@@ -394,14 +380,12 @@ export function RowsCard() {
           <span className="th-badge">Draft</span>
         </div>
       </div>
-      <label className="th-input">
-        <Search />
-        <input
-          className="th-input__control"
-          placeholder="Search memories"
-          aria-label="Search memories"
-        />
-      </label>
+      <Field
+        icon={<Search />}
+        small
+        placeholder="Search memories"
+        aria-label="Search memories"
+      />
     </div>
   );
 }
@@ -423,8 +407,7 @@ export function Specimens() {
 
       <h3 className="g-subtitle">Cards</h3>
       <p className="g-muted">
-        Open in light, the white sheet inside a 6% line. A lighter fill with no
-        line in dark.
+        Open in both themes: the sheet inside a thin line.
       </p>
       <div className="g-grid">
         <Specimen title="Card with a divider">
@@ -667,14 +650,13 @@ export function Specimens() {
             <div className="th-toolbar">
               <h4 className="th-toolbar__title">Sessions</h4>
               <span className="th-toolbar__spacer" />
-              <label className="th-input g-toolbar-search">
-                <Search />
-                <input
-                  className="th-input__control"
-                  placeholder="Search"
-                  aria-label="Search sessions"
-                />
-              </label>
+              <Field
+                icon={<Search />}
+                small
+                className="g-toolbar-search"
+                placeholder="Search"
+                aria-label="Search sessions"
+              />
               <span className="th-toolbar__divider" />
               <button
                 type="button"

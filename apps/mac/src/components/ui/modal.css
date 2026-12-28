@@ -118,7 +118,7 @@
 .ui-modal-footer {
   display: flex;
   box-sizing: content-box;
-  min-height: var(--field-sm-height);
+  min-height: var(--control-md);
   flex-shrink: 0;
   align-items: center;
   justify-content: flex-end;
@@ -163,6 +163,6 @@
   overflow-wrap: anywhere;
 }
 
-.ui-modal .ui-field[data-readonly] .ui-field__control {
+.ui-modal .th-field[data-readonly] .th-field__control {
   background: var(--bg-tint);
 }
