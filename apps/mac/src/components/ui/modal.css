@@ -1,5 +1,4 @@
 .modal.toast-host-modal.th-dialog {
-  z-index: 20;
   max-width: calc(100vw - 48px);
   max-height: calc(100vh - 48px);
   overflow: hidden;
