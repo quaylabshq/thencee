@@ -178,16 +178,16 @@ Same-tool resume uses native history. A cross-tool handoff exports a Markdown tr
 
 Use **Share handoff link** from a session’s menu to give someone a browser link. It works for Claude Code, Codex, Pi, OpenCode and Antigravity sessions; OpenCode and Antigravity links need an updated service and don’t include tool calls.
 
-Review the included message count at the top. Only the conversation is selected initially. You can add a note, include supported tool calls, or attach up to 50 memories and 50 skills. The summary updates as you choose. The handoff prompt lists the selected skills, and **Download ZIP** includes their redacted `SKILL.md` and supporting text files under `skills/`.
+The message count is at the top. Only the conversation is included at first. You can include supported tool calls or attach up to 50 memories and 50 skills. The handoff prompt lists the selected skills, and **Download ZIP** includes their redacted `SKILL.md` and supporting text files under `skills/`.
 
 A session can keep running while you create a handoff, fork it, or share it with the team. The action captures complete records at one point in time. Handoff links and Team shares include the reviewed snapshot. Later turns stay outside that copy.
 
-Choose who can view and download the copy before selecting **Create handoff link**.
+Choose who has **Access** before selecting **Create link**.
 
-- On eligible projects, choose **Project members** to require sign-in and current membership in the named project. If your access changes, the dialog blocks creation until you review the audience.
-- Choose **Anyone with the link** to create an unlisted link that anyone can open without signing in. Copy it before closing the dialog.
+- On eligible projects, **Team** is selected. It requires sign-in and current membership in the project. If your access changes, the dialog blocks creation until you choose again.
+- **Everyone** creates an unlisted link that anyone can open without signing in. Save it before closing the dialog. Thencee can’t show it again.
 
-Links expire in seven days. You can revoke them sooner in **Settings → Handoff links**.
+The new link is copied to your clipboard. Links expire in seven days. To end one sooner, choose **Revoke** in the same dialog or in **Settings → Handoff links**.
 
 Project/resource links require project membership after sign-in. Invites are owner-issued, single-use, and expire after 24 hours. ZIP bundles contain a manifest, hashed file blobs, and an exported transcript for sessions. Import verifies paths, hashes, sizes, and modes before queuing changes.
 

@@ -28,6 +28,7 @@ Thencee is an open-source macOS app for developers on fast-moving software teams
 - **Stop explaining the same project.** Teammates with access can use shared memories and instructions in their connected tools.
 - **Reuse what works.** Share a skill with its whole folder. Teammates with access can use it. Shared scripts can require approval before they run.
 - **See why a decision was made.** Read a shared session you have access to, or continue it in a compatible tool.
+- **Hand off a conversation.** Send a reviewed copy as a browser link, or continue it in a new Claude Code or Codex conversation. Links need Thencee Cloud and expire after seven days. [How handoffs work](docs/usage.md#native-resources)
 - **Choose what is shared.** Set automatic team sharing by item type for each project and account on this Mac. **Only me** saving has separate account settings.
 - **Work in parallel.** A frontend developer and a backend developer can work on separate tasks in the same project and build on the same decisions.
 

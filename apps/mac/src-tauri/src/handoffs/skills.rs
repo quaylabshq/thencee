@@ -281,7 +281,7 @@ fn source_display_name(source: &Value) -> Option<&str> {
         .or_else(|| source["path"].as_str())
 }
 
-fn source_label<'a>(project: &'a Value, source_id: Option<&str>) -> Option<&'a str> {
+pub(super) fn source_label<'a>(project: &'a Value, source_id: Option<&str>) -> Option<&'a str> {
     let source_id = source_id?;
     let sources = project["sources"].as_array()?;
     let source = sources

@@ -2,11 +2,13 @@
 
 ## 0.3.67
 
-- If a session is too large or incomplete, you can read a private copy of
-  recent messages on this Mac. The original stays intact.
-- Invited Inbox testers can follow an agent’s checklist, answer questions
-  and review the next step from the same request. Everyone else keeps
-  the existing Inbox.
+- Handing off a session takes one small window. Choose Team or Everyone, pick
+  memories and skills from one list, and the new link is copied for you.
+  Revoke ends it from the same window. The note field is gone.
+- Settings → Handoff links is now a table, where you can still revoke any link.
+- Very large sessions, and sessions with missing or damaged history, stay in
+  your list. Thencee keeps a private, read-only copy of the recent conversation
+  on this Mac. That copy can’t be shared, exported or resumed.
 
 ## 0.3.66
 

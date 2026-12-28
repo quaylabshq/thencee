@@ -27,17 +27,15 @@ test("Settings -> Handoff links lists active links, confirms revoke, and handles
   await expect(
     settings.getByRole("heading", { name: "Handoff links", exact: true }),
   ).toBeVisible();
-  const rows = settings.getByRole("listitem");
+  const rows = settings.locator("tbody tr");
   await expect(rows).toHaveCount(2);
   page.off("console", collectWarning);
   expect(skulletWarnings).toEqual([]);
   await expect(rows.nth(0)).toContainText("Investigate webhook retry backoff");
-  await expect(rows.nth(0)).toContainText("Claude Code");
   await expect(rows.nth(0)).toContainText(
     "14 messages · 2 memories · 5 tool calls",
   );
   await expect(rows.nth(1)).toContainText("Refactor session pagination");
-  await expect(rows.nth(1)).toContainText("Codex");
   // No fake copy button on listed handoffs
   await expect(settings.getByRole("button", { name: /copy/i })).toHaveCount(0);
 
@@ -46,7 +44,7 @@ test("Settings -> Handoff links lists active links, confirms revoke, and handles
     .nth(0)
     .getByRole("button", { name: "Revoke", exact: true })
     .click();
-  const modal = page.getByRole("dialog", { name: "Revoke handoff link?" });
+  const modal = page.getByRole("dialog", { name: "Revoke link?" });
   await expect(modal).toBeVisible();
   await modal.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(modal).toBeHidden();
@@ -58,11 +56,11 @@ test("Settings -> Handoff links lists active links, confirms revoke, and handles
     .getByRole("button", { name: "Revoke", exact: true })
     .click();
   await expect(modal).toBeVisible();
-  await modal.getByRole("button", { name: "Revoke link", exact: true }).click();
+  await modal.getByRole("button", { name: "Revoke", exact: true }).click();
   await expect(modal.getByRole("alert")).toContainText(
     "Temporary network interruption",
   );
-  await modal.getByRole("button", { name: "Revoke link", exact: true }).click();
+  await modal.getByRole("button", { name: "Revoke", exact: true }).click();
   await expect(modal).toBeHidden();
   await expect(rows).toHaveCount(1);
   await expect(settings.getByRole("status")).toHaveText(
@@ -94,9 +92,7 @@ test("Settings -> Handoff links shows empty, unsupported, and error-retry states
     handoffs: "empty",
     section: "Handoff links",
   });
-  await expect(
-    emptySettings.getByText(/No active handoff links\./),
-  ).toBeVisible();
+  await expect(emptySettings.getByText("No active links")).toBeVisible();
 
   // Unsupported service (must not emit Skullet height-jump warnings)
   const skulletWarnings: string[] = [];
@@ -122,16 +118,16 @@ test("Settings -> Handoff links shows empty, unsupported, and error-retry states
     handoffs: "unavailable",
     section: "Handoff links",
   });
-  await expect(errorSettings.getByRole("alert")).toContainText(
-    "Couldn’t load handoff links: Couldn’t reach your Thencee service.",
-  );
+  const failure = errorSettings.getByRole("alert");
+  await expect(failure).toContainText("Couldn’t load your links.");
+  await expect(failure).toContainText("Couldn’t reach your Thencee service.");
   await errorSettings
-    .getByRole("button", { name: "Retry", exact: true })
+    .getByRole("button", { name: "Try again", exact: true })
     .click();
-  await expect(errorSettings.getByRole("listitem")).toHaveCount(2);
+  await expect(errorSettings.locator("tbody tr")).toHaveCount(2);
 });
 
-test("Manage links from receipt opens Settings -> Handoff links", async ({
+test("Manage links at the link limit opens Settings -> Handoff links", async ({
   page,
 }) => {
   await resourceLibraryFixture(page, { browserHandoffs: true });
@@ -163,18 +159,7 @@ test("Manage links from receipt opens Settings -> Handoff links", async ({
         };
       }
       if (command === "create_handoff") {
-        const input = args.input as { requestId: string };
-        return {
-          id: "44444444-4444-4444-8444-444444444444",
-          url: "https://dashboard.example/handoff/" + "c".repeat(64),
-          createdAt: "2026-11-28T00:00:00Z",
-          expiresAt: "2026-12-05T00:00:00Z",
-          requestId: input.requestId,
-          redactionCount: 0,
-          messageCount: 6,
-          toolCallCount: 0,
-          memoryCount: 0,
-        };
+        throw "You have 100 active handoffs. Revoke one before sharing another.";
       }
       if (command === "list_handoffs") {
         return {
@@ -212,22 +197,21 @@ test("Manage links from receipt opens Settings -> Handoff links", async ({
     .click();
 
   const dialog = page.getByRole("dialog", { name: "Share handoff link" });
-  await dialog.getByRole("radio", { name: "Anyone with the link" }).check();
-  await dialog.getByRole("button", { name: "Create handoff link" }).click();
+  await dialog.getByRole("button", { name: "Everyone" }).click();
+  await dialog.getByRole("button", { name: "Create link" }).click();
 
-  const ready = page.getByRole("dialog", { name: "Handoff link ready" });
-  await expect(ready).toBeVisible();
-  await ready
+  await expect(dialog.getByRole("alert")).toContainText("Link limit reached");
+  await dialog
     .getByRole("button", { name: "Manage links", exact: true })
     .click();
-  await expect(ready).toBeHidden();
+  await expect(dialog).toBeHidden();
 
   const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   await expect(
     settings.getByRole("heading", { name: "Handoff links", exact: true }),
   ).toBeVisible();
-  await expect(settings.getByRole("listitem")).toHaveCount(1);
-  await expect(settings.getByRole("listitem").first()).toContainText(
+  await expect(settings.locator("tbody tr")).toHaveCount(1);
+  await expect(settings.locator("tbody tr").first()).toContainText(
     "My shared session",
   );
 });
@@ -268,7 +252,7 @@ for (const viewport of [
       section: "Handoff links",
     });
     await expect(settings.locator("[skullet-own]")).toBeVisible();
-    await expect(settings.getByRole("listitem")).toHaveCount(1);
+    await expect(settings.locator("tbody tr")).toHaveCount(1);
     await expect(settings.locator("[skullet-own]")).toHaveCount(0);
     await settings
       .locator("[skullet-reveal]")
@@ -277,11 +261,7 @@ for (const viewport of [
           el.getAnimations({ subtree: true }).map((anim) => anim.finished),
         ),
       );
-    await expect(settings.locator(".settings-handoff-row strong")).toHaveCSS(
-      "opacity",
-      "1",
-    );
-    await expect(settings.locator(".settings-handoff-badge")).toHaveCSS(
+    await expect(settings.locator("tbody td").first()).toHaveCSS(
       "opacity",
       "1",
     );
@@ -302,7 +282,7 @@ for (const viewport of [
 
     // Also audit the Revoke confirmation modal
     await settings.getByRole("button", { name: "Revoke", exact: true }).click();
-    const modal = page.getByRole("dialog", { name: "Revoke handoff link?" });
+    const modal = page.getByRole("dialog", { name: "Revoke link?" });
     await expect(modal).toBeVisible();
     await expect(modal).toHaveCSS("opacity", "1");
     const modalAxe = await new AxeBuilder({ page })
@@ -320,14 +300,14 @@ test("closes revoke confirmation when the refreshed list confirms the link is in
     loseRevokeResponse: true,
     section: "Handoff links",
   });
-  const rows = settings.getByRole("listitem");
+  const rows = settings.locator("tbody tr");
   await expect(rows).toHaveCount(2);
   await rows
     .first()
     .getByRole("button", { name: "Revoke", exact: true })
     .click();
-  const modal = page.getByRole("dialog", { name: "Revoke handoff link?" });
-  await modal.getByRole("button", { name: "Revoke link", exact: true }).click();
+  const modal = page.getByRole("dialog", { name: "Revoke link?" });
+  await modal.getByRole("button", { name: "Revoke", exact: true }).click();
   await expect(modal).toBeHidden();
   await expect(rows).toHaveCount(1);
   await expect(settings.getByRole("status")).toHaveText(
