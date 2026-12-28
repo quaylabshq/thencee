@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.3.68
+
+- Invited Inbox testers can follow an agent’s checklist, answer questions
+  and review the next step from the same request. Everyone else keeps
+  the existing Inbox.
+
 ## 0.3.67
 
 - Handing off a session takes one small window. Choose Team or Everyone, pick
