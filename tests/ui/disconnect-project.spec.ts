@@ -104,7 +104,7 @@ test("a member can cancel, retry a failed disconnect, and keep other projects ac
   await confirm.click();
   await expect(confirm).toBeDisabled();
   await expect(confirm).toHaveAttribute("aria-busy", "true");
-  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeDisabled();
   await page.evaluate(() => {
     const controls = (window as any).settingsControls;
     controls.disconnectError =

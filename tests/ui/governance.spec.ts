@@ -619,7 +619,7 @@ for (const publisher of [true, false]) {
       await expect(dialog.getByText(reviewNote, { exact: true })).toBeVisible();
     }
     await expect(
-      dialog.getByRole("button", { name: "Cancel", exact: true }),
+      dialog.getByRole("button", { name: "Close review changes", exact: true }),
     ).toHaveClass(/th-button--ghost/);
     await action.click();
     await expect(dialog).toHaveCount(0);
@@ -781,7 +781,9 @@ test("a removed source keeps its saved preview readable and private", async ({
     dialog.getByRole("button", { name: "Publish update", exact: true }),
   ).toBeDisabled();
   expect(await calls(page, "submit-draft")).toEqual([]);
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog
+    .getByRole("button", { name: "Close review changes", exact: true })
+    .click();
   await expect(dialog).toHaveCount(0);
   expect(await calls(page, "dismiss")).toEqual([]);
 });
@@ -859,7 +861,7 @@ test("an in-flight local publication keeps the review open and prevents duplicat
     .getByRole("button", { name: "Publish update", exact: true })
     .click();
   await expect(
-    dialog.getByRole("button", { name: "Cancel", exact: true }),
+    dialog.getByRole("button", { name: "Close review changes", exact: true }),
   ).toBeDisabled();
   await expect(
     dialog.getByRole("button", { name: "Publish update", exact: true }),
@@ -1312,7 +1314,7 @@ test("instruction previews load directly, recover from failures, and require a f
   await expect
     .poll(() => bar.evaluate((element) => element.getAnimations().length))
     .toBeGreaterThan(0);
-  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeEnabled();
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeEnabled();
   await page.evaluate(() => (window as any).finishInstallPreview());
   await expect(dialog.getByRole("alert")).toContainText(
     "Could not prepare the comparison",
@@ -1364,7 +1366,7 @@ test("instruction previews load directly, recover from failures, and require a f
     .click();
   await expect(install).toBeVisible();
   expect(await calls(page, "preview-install")).toHaveLength(3);
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(trigger).toBeFocused();
 });
 

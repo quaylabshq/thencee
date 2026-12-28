@@ -1500,15 +1500,8 @@ function ResourceCommandDialog({
           )}
           <Button
             size="sm"
-            variant="tertiary"
-            disabled={busy}
-            onClick={onClose}
-          >
-            Cancel
-          </Button>
-          <Button
-            size="sm"
             variant={moving ? "primary" : "secondary"}
+            data-danger={!moving || undefined}
             className={
               moving
                 ? "resource-command-confirm"

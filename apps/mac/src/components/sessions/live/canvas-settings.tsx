@@ -124,10 +124,11 @@ export function CanvasSettings({
         footer={
           <>
             <Button disabled={busy} onClick={() => confirm(undefined)}>
-              Cancel
+              Back
             </Button>
             <Button
               className="canvas-danger"
+              data-danger
               disabled={busy}
               onClick={() => void save()}
             >
@@ -181,9 +182,6 @@ export function CanvasSettings({
         owner ? (
           <>
             {note && <span className="canvas-settings-note">{note}</span>}
-            <Button disabled={busy} onClick={close}>
-              Cancel
-            </Button>
             <Button
               variant="primary"
               disabled={busy || !title.trim() || !changed || !!disabledReason}

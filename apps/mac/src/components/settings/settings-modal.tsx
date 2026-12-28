@@ -1393,16 +1393,19 @@ export const SettingsModal = forwardRef<
           }}
           footer={
             <>
-              <Button
-                size="sm"
-                disabled={busy || folderBusy}
-                onClick={() => setConfirmation(null)}
-              >
-                {disconnecting ? "Cancel" : "Stay"}
-              </Button>
+              {!disconnecting && (
+                <Button
+                  size="sm"
+                  disabled={busy || folderBusy}
+                  onClick={() => setConfirmation(null)}
+                >
+                  Stay
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="primary"
+                data-danger={Boolean(disconnecting) || undefined}
                 aria-busy={saving || folderBusy}
                 disabled={
                   busy ||

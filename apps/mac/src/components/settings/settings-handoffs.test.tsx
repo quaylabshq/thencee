@@ -162,7 +162,7 @@ test("renders loading state, populated active links without copy buttons, and re
   const modal = await screen.findByRole("dialog", {
     name: "Revoke link?",
   });
-  fireEvent.click(within(modal).getByRole("button", { name: "Cancel" }));
+  fireEvent.click(within(modal).getByRole("button", { name: "Close" }));
   await waitFor(() =>
     expect(screen.queryByRole("dialog", { name: "Revoke link?" })).toBeNull(),
   );

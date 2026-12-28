@@ -46,7 +46,7 @@ test("Settings -> Handoff links lists active links, confirms revoke, and handles
     .click();
   const modal = page.getByRole("dialog", { name: "Revoke link?" });
   await expect(modal).toBeVisible();
-  await modal.getByRole("button", { name: "Cancel", exact: true }).click();
+  await modal.getByRole("button", { name: "Close", exact: true }).click();
   await expect(modal).toBeHidden();
   await expect(rows).toHaveCount(2);
 

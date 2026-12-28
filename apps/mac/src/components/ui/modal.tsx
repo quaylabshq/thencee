@@ -185,11 +185,16 @@ function focusModalContent(event: Event) {
     ),
   ];
   for (const candidate of candidates) {
-    if (candidate.tabIndex < 0 || candidate.matches(":disabled")) continue;
+    if (candidate.tabIndex < 0 || candidate.matches(":disabled, [data-danger]"))
+      continue;
     candidate.focus();
     if (document.activeElement === candidate) return;
   }
-  frame.focus();
+  (
+    frame.querySelector<HTMLElement>(
+      ".th-dialog__header button:not(:disabled)",
+    ) ?? frame
+  ).focus();
 }
 
 export function DialogTitle({ children }: { children: string }) {

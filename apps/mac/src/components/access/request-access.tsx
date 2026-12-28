@@ -207,19 +207,7 @@ export function RequestAccess({
           className="access-request-dialog"
           error={error}
           fullWidthError
-          footer={
-            <>
-              <Button
-                size="sm"
-                variant="tertiary"
-                disabled={busy}
-                onClick={() => setOpen(false)}
-              >
-                Cancel
-              </Button>
-              {send("primary")}
-            </>
-          }
+          footer={send("primary")}
         >
           {permission}
         </Modal>

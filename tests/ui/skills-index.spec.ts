@@ -481,7 +481,7 @@ test("each repository offers its own actions and returns focus to the grouped sk
   await expect(dialog).toContainText(
     "/test/desktop/.agents/skills/code-review",
   );
-  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await dialog.getByRole("button", { name: "Close" }).click();
   await expect(names(page).first()).toBeFocused();
   await page.keyboard.press("Shift+F10");
   await page.getByRole("menuitem", { name: "desktop", exact: true }).focus();

@@ -92,14 +92,6 @@ export function ProjectChangeReview({
             )}
             <Button
               size="sm"
-              variant="tertiary"
-              disabled={busy}
-              onClick={onClose}
-            >
-              Cancel
-            </Button>
-            <Button
-              size="sm"
               variant="primary"
               disabled={busy || !canSubmit}
               aria-busy={busy}

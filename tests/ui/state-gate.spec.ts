@@ -2140,7 +2140,7 @@ const referencedStates: [string, (page: Page) => Promise<Locator>, State][] = [
           await bar.evaluate((element) => element.getAnimations()),
         ).toEqual([]);
         await expect(
-          dialog.getByRole("button", { name: "Cancel" }),
+          dialog.getByRole("button", { name: "Close" }),
         ).toBeEnabled();
         return dialog;
       },

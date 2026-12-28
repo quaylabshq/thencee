@@ -203,9 +203,6 @@ export function InboxComposer({
       fullWidthError
       footer={
         <>
-          <Button size="sm" onClick={close} disabled={busy}>
-            Cancel
-          </Button>
           <Button
             size="sm"
             variant="primary"

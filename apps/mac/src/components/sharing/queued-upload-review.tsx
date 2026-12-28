@@ -54,7 +54,7 @@ export function QueuedUploadReview({
   const [attempt, setAttempt] = useState(0);
   const mounted = useRef(true);
   const submitting = useRef(false);
-  const dismiss = useRef<HTMLButtonElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const current = useRef(!stale);
   current.current = !stale;
   const { accountId, serviceOrigin, projectId, resourceId, uploadId } = input;
@@ -120,8 +120,11 @@ export function QueuedUploadReview({
   const retryable = !loading && !preview && !stale;
   const keepable = preview?.kind === "memory";
   const besideAnAction = retryable || keepable || !consumer;
-  const reloadWithFocusOnDismiss = () => {
-    dismiss.current?.focus();
+  const reload = () => {
+    body.current
+      ?.closest('[role="dialog"]')
+      ?.querySelector<HTMLElement>(".th-dialog__header button")
+      ?.focus();
     setAttempt((value) => value + 1);
   };
   return (
@@ -151,23 +154,15 @@ export function QueuedUploadReview({
       footer={
         <>
           {retryable && (
-            <Button
-              size="sm"
-              disabled={busy || parentBusy}
-              onClick={reloadWithFocusOnDismiss}
-            >
+            <Button size="sm" disabled={busy || parentBusy} onClick={reload}>
               Review latest version
             </Button>
           )}
-          <Button
-            ref={dismiss}
-            size="sm"
-            variant={besideAnAction ? "tertiary" : "secondary"}
-            disabled={busy}
-            onClick={onClose}
-          >
-            {besideAnAction ? "Cancel" : "Close"}
-          </Button>
+          {!besideAnAction && (
+            <Button size="sm" disabled={busy} onClick={onClose}>
+              Close
+            </Button>
+          )}
           {keepable && (
             <Button
               size="sm"
@@ -195,7 +190,7 @@ export function QueuedUploadReview({
         </>
       }
     >
-      <div className="changes-review-body">
+      <div ref={body} className="changes-review-body">
         {consumer && <p>{consumerNotice}</p>}
         {preview?.kind !== "memory" && (
           <div className="review-versions" aria-label="Compared versions">
