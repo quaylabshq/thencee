@@ -7,6 +7,7 @@ import {
   inboxAgents,
   inboxChart,
   inboxFixture,
+  waitingForAnswer,
   type InboxFixture,
 } from "./fixtures/inbox.js";
 import { listsIndexFixture, type ListsScene } from "./fixtures/lists-index.js";
@@ -713,6 +714,17 @@ const states: Record<string, State> = {
       await expect(error).toBeVisible();
       await picker.click({ trial: true });
       return error;
+    },
+  },
+  "inbox: private agent question": {
+    kind: "inline",
+    open: async (page) => {
+      await inboxFixture(page, { workers: waitingForAnswer });
+      await page.getByRole("button", { name: "Inbox", exact: true }).click();
+      await page
+        .getByRole("button", { name: /^Review the onboarding copy/ })
+        .click();
+      return page.getByRole("region", { name: "Private agent work" });
     },
   },
   "inbox: empty": {
