@@ -3,7 +3,6 @@
 
 .th-menu {
   box-sizing: border-box;
-  min-width: calc(var(--space-16) * 3);
   padding: var(--space-1);
   border: 1px solid var(--border-edge);
   border-radius: var(--radius-md);
@@ -13,6 +12,10 @@
   font: var(--text-body);
   letter-spacing: var(--text-body-tracking);
   user-select: none;
+}
+
+:where(.th-menu) {
+  min-width: calc(var(--space-16) * 3);
 }
 
 .th-menu__item {

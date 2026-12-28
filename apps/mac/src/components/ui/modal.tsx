@@ -184,17 +184,21 @@ function focusModalContent(event: Event) {
       ":is(.th-dialog__body, .th-dialog__footer) :is(input, select, textarea, button, a[href], [tabindex])",
     ),
   ];
-  for (const candidate of candidates) {
-    if (candidate.tabIndex < 0 || candidate.matches(":disabled, [data-danger]"))
-      continue;
+  const usable = candidates.filter(
+    (candidate) => candidate.tabIndex >= 0 && !candidate.matches(":disabled"),
+  );
+  const safe = usable.filter(
+    (candidate) => !candidate.matches("[data-danger]"),
+  );
+  if (safe.length < usable.length)
+    safe.push(
+      ...frame.querySelectorAll<HTMLElement>(".th-dialog__header button"),
+    );
+  for (const candidate of safe) {
     candidate.focus();
     if (document.activeElement === candidate) return;
   }
-  (
-    frame.querySelector<HTMLElement>(
-      ".th-dialog__header button:not(:disabled)",
-    ) ?? frame
-  ).focus();
+  frame.focus();
 }
 
 export function DialogTitle({ children }: { children: string }) {

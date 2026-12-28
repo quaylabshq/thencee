@@ -1013,18 +1013,19 @@ test("the revert flow works from the keyboard and keeps focus while busy", async
   await opener.focus();
   await page.keyboard.press("Enter");
   const dialog = review(page);
-  const close = dialog.getByRole("button", { name: "Close" });
-  await expect(close).toBeFocused();
+  await expect(dialog).toBeFocused();
   await expect(dialog.getByRole("status")).toHaveText(
     "5 changes can be reverted · 2 skipped",
   );
-  // The last change in the list comes just before the footer.
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
+  // Going back from the first control wraps to the footer, just after the last change in the list.
+  await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Shift+Tab");
   const last = dialog.getByRole("checkbox", { name: /Website copy/ });
   await expect(last).toBeFocused();
   await page.keyboard.press("Space");
   await expect(last).not.toBeChecked();
-  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   const next = dialog.getByRole("button", { name: "Revert 4 changes…" });
   await expect(next).toBeFocused();
