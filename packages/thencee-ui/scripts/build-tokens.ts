@@ -3,7 +3,6 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
-  componentTokens,
   contrastPairs,
   focusCss,
   focusStyle,
@@ -121,7 +120,7 @@ function fixed() {
   ];
 }
 
-const allTokens = Object.entries({ ...semanticTokens, ...componentTokens });
+const allTokens = Object.entries(semanticTokens);
 
 /** Color scales, elevation, scrim, and the few tokens that flip with the theme. */
 const themed = (theme: Theme) => [

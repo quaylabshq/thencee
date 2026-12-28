@@ -30,6 +30,7 @@ import {
   type Memory,
 } from "./memory-content.js";
 import { addSection } from "./sections.js";
+import { Switch } from "./switch.js";
 
 type State = "default" | "banner" | "loading" | "empty" | "error" | "long";
 type Size = "min" | "large";
@@ -379,18 +380,12 @@ function BannerToggle() {
   return (
     <>
       <div className="g-inline">
-        <button
-          type="button"
-          role="switch"
-          className="th-switch"
-          aria-checked={shown}
+        <Switch
           aria-label="Show banner"
-          data-state={shown ? "checked" : "unchecked"}
+          checked={shown}
           data-proof-toggle
-          onClick={() => setShown(!shown)}
-        >
-          <span className="th-switch__thumb" />
-        </button>
+          onChange={() => setShown(!shown)}
+        />
         <span>Show the banner. Nothing else in the frame moves.</span>
       </div>
       <Frame id="banner-min" size="min">

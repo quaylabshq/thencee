@@ -20,7 +20,7 @@ The gallery header switches the theme and the contrast mode. `?theme=dark` and `
 - Radius has a scale (`--radius-sm` to `--radius-xl`, plus `--radius-full`) and two roles mapped onto it, `--radius-control` and `--radius-block`. [Shape](#shape) says which one a component takes. `--curve-inset` adds inline padding inside pills so labels clear the curve.
 - Tier 2 holds semantic tokens such as `--bg-app` and `--fg-muted`. Each one points at a raw step. A few, such as `--bg-app` and `--bg-panel`, point at a different step in dark.
 - Focus is four tokens from `focusStyle` in the registry: `--focus-ring` and `--focus-offset` outside controls, and `--focus-fill` and `--focus-row` inside rows and sidebar items. Rows and sidebar items lay `--bg-tint-strong` over their own fill, a step above hover and the current item; buttons take a soft 1px ring, and text inputs and text areas lighten their fill to `--bg-tint-strong` with no ring, the same as their hover. Components draw focus only for `:focus-visible`, and only with outline, background and box-shadow, so it never moves layout.
-- Tier 3 holds component tokens such as `--switch-thumb`. Add one only when a component cannot use a semantic token.
+- There are no component tokens. A component uses a semantic token.
 
 Tokens live on `:root`. The theme follows `prefers-color-scheme` and the contrast mode follows `prefers-contrast`. Set `data-theme="light"` or `data-theme="dark"`, or `data-contrast="more"` or `data-contrast="standard"`, on the root or on any element to override them for its subtree.
 

@@ -141,34 +141,6 @@
 .ob-chooser__option[data-chosen] > svg {
   opacity: 1;
 }
-.ob-share .ob-toggle {
-  position: relative;
-  flex-shrink: 0;
-  width: 40px;
-  height: 24px;
-  padding: 0;
-  border-radius: var(--radius-md);
-  background:
-    linear-gradient(var(--bg-tint-strong), var(--bg-tint-strong)),
-    var(--bg-tint);
-}
-.ob-toggle > i {
-  position: absolute;
-  top: 4px;
-  left: 4px;
-  width: 16px;
-  height: 16px;
-  border-radius: var(--radius-full);
-  background: var(--fg-muted);
-  transition: transform var(--duration-base) var(--ease-out);
-}
-.ob-share .ob-toggle[aria-checked="true"] {
-  background: var(--bg-inverse);
-}
-.ob-toggle[aria-checked="true"] > i {
-  background: var(--fg-inverse);
-  transform: translateX(16px);
-}
 .ob-share .ob-share__mode {
   display: inline-flex;
   flex-shrink: 0;

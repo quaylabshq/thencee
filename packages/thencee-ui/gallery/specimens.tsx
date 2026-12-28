@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { Switch } from "./switch.js";
 
 type ButtonState =
   "default" | "hover" | "focus" | "active" | "disabled" | "loading";
@@ -238,19 +239,13 @@ function SwitchField({ state }: { state: string }) {
   const checked = state === "focus" || state === "disabled";
   return (
     <div className="g-inline">
-      <button
-        type="button"
-        role="switch"
-        className="th-switch"
-        aria-checked={checked}
+      <Switch
         aria-label="Sync sessions"
-        data-state={checked ? "checked" : "unchecked"}
+        defaultChecked={checked}
         disabled={state === "disabled"}
         {...invalid(state)}
         {...force(state)}
-      >
-        <span className="th-switch__thumb" />
-      </button>
+      />
       <span>Sync sessions</span>
     </div>
   );

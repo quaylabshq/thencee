@@ -3,6 +3,7 @@
 @import "@thencee/ui/components/button.css";
 @import "@thencee/ui/components/segmented.css";
 @import "@thencee/ui/components/spinner.css";
+@import "@thencee/ui/components/switch.css";
 @import "./design-system.css";
 @import "./components/settings/settings.css";
 @import "./components/connectors/plugin-connections.css";
@@ -1346,7 +1347,7 @@
     margin-bottom: 0;
     gap: var(--space-3);
   }
-  .project-sharing-choice input:not(.ui-switch) {
+  .project-sharing-choice input:not(.th-switch__input) {
     @apply h-4 w-4 shrink-0;
     margin: 0;
     accent-color: var(--fg-default);

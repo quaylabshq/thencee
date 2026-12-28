@@ -12,6 +12,7 @@ import {
 import { contrast } from "../src/color.js";
 import { ChevronsUpDown, Ellipsis, Search, TriangleAlert } from "lucide-react";
 import { DividedCard, RowsCard } from "./specimens.js";
+import { Switch } from "./switch.js";
 
 const themeLabel = { light: "Light", dark: "Dark" } as const;
 
@@ -89,16 +90,7 @@ function Edges({ mode }: { mode: "standard" | "more" }) {
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          role="switch"
-          className="th-switch"
-          aria-checked="false"
-          aria-label="Sync sessions"
-          data-state="unchecked"
-        >
-          <span className="th-switch__thumb" />
-        </button>
+        <Switch aria-label="Sync sessions" />
         <span className="th-badge">Draft</span>
       </div>
       <div className="th-banner-slot">

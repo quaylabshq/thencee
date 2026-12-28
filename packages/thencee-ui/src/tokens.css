@@ -197,8 +197,6 @@
   --bg-tint: color-mix(in srgb, var(--gray-12) 6%, transparent);
   --bg-tint-strong: color-mix(in srgb, var(--gray-12) 9%, transparent);
   --border-subtle: color-mix(in srgb, var(--gray-12) 6%, transparent);
-  --switch-thumb: var(--gray-1);
-  --segmented-thumb: var(--gray-1);
 }
 
 [data-theme="dark"] {
@@ -308,8 +306,6 @@
   --bg-tint: color-mix(in srgb, white 6%, transparent);
   --bg-tint-strong: color-mix(in srgb, white 10%, transparent);
   --border-subtle: color-mix(in srgb, white 8%, transparent);
-  --switch-thumb: var(--gray-12);
-  --segmented-thumb: var(--gray-6);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -420,8 +416,6 @@
     --bg-tint: color-mix(in srgb, white 6%, transparent);
     --bg-tint-strong: color-mix(in srgb, white 10%, transparent);
     --border-subtle: color-mix(in srgb, white 8%, transparent);
-    --switch-thumb: var(--gray-12);
-    --segmented-thumb: var(--gray-6);
   }
 }
 

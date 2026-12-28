@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  componentTokens,
   foundations,
   isThemed,
   isTint,
@@ -79,11 +78,7 @@ function Scales({ theme }: { theme: Theme }) {
   );
 }
 
-function TokenTable({
-  tokens,
-}: {
-  tokens: typeof semanticTokens | typeof componentTokens;
-}) {
+function TokenTable({ tokens }: { tokens: typeof semanticTokens }) {
   return (
     <table className="g-table">
       <thead>
@@ -165,9 +160,6 @@ export function Foundations({ theme }: { theme: Theme }) {
 
       <h3 className="g-subtitle">Semantic tokens</h3>
       <TokenTable tokens={semanticTokens} />
-
-      <h3 className="g-subtitle">Component tokens</h3>
-      <TokenTable tokens={componentTokens} />
 
       <div className="g-columns">
         <div>

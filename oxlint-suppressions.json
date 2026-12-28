@@ -324,6 +324,11 @@
       "count": 1
     }
   },
+  "packages/thencee-ui/gallery/switch.tsx": {
+    "jsx-a11y/role-has-required-aria-props": {
+      "count": 1
+    }
+  },
   "scripts/desktop-update-policy.mjs": {
     "typescript/require-array-sort-compare": {
       "count": 1

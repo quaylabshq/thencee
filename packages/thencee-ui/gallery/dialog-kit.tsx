@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Switch } from "./switch.js";
 
 export type Mode =
   "default" | "error" | "loading" | "long" | "done" | "options";
@@ -271,16 +272,7 @@ export function Setting({
         </span>
         {hint && <span className="th-choice__hint">{hint}</span>}
       </span>
-      <button
-        type="button"
-        role="switch"
-        className="th-switch"
-        aria-checked={on ? "true" : "false"}
-        aria-label={title}
-        disabled={disabled}
-      >
-        <span className="th-switch__thumb" />
-      </button>
+      <Switch aria-label={title} defaultChecked={on} disabled={disabled} />
     </label>
   );
 }

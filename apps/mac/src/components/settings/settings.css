@@ -135,7 +135,7 @@
     line-height: var(--body-xs-line-height);
     color: var(--fg-muted);
   }
-  .repository-folder-option .ui-switch-control,
+  .repository-folder-option .th-switch,
   .repository-connection-folder > button {
     @apply shrink-0;
   }
@@ -1011,7 +1011,7 @@
   #settings-sharing > h3 {
     @apply text-muted;
   }
-  .settings-panel .project-sharing-choice--switch .ui-switch-control {
+  .settings-panel .project-sharing-choice--switch .th-switch {
     @apply order-1;
   }
   .settings-migration-ack {

@@ -214,12 +214,6 @@
 .live-dialog .live-setting select[aria-hidden="true"] {
   display: none;
 }
-.live-dialog .ui-switch-track {
-  box-shadow: none;
-}
-.live-dialog .ui-switch:not(:checked) + .ui-switch-track {
-  background: var(--bg-tint-strong);
-}
 .live-setting small {
   display: block;
   color: var(--fg-muted);

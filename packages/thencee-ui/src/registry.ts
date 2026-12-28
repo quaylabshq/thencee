@@ -229,7 +229,7 @@ export const semanticTokens = {
     ref: { tint: { light: 0.09, dark: 0.1 } },
     use: "Pressed, and hover on anything that already rests on the tint",
   },
-  "bg-accent": { ref: ["verdigris", 9], use: "Switch on, progress, sync" },
+  "bg-accent": { ref: ["verdigris", 9], use: "Progress, sync" },
   "bg-accent-subtle": {
     ref: ["verdigris", 4],
     use: "Accent badge, selected rows",
@@ -275,19 +275,8 @@ export const semanticTokens = {
   },
 } as const satisfies Record<string, Token>;
 
-export const componentTokens = {
-  "switch-thumb": {
-    ref: { light: ["gray", 1], dark: ["gray", 12] },
-    use: "Switch knob stays light in both themes, as on macOS",
-  },
-  "segmented-thumb": {
-    ref: { light: ["gray", 1], dark: ["gray", 6] },
-    use: "Selected segment sits above its track: white in light, two steps lighter in dark",
-  },
-} as const satisfies Record<string, Token>;
-
 export type SemanticName = keyof typeof semanticTokens;
-export type TokenName = SemanticName | keyof typeof componentTokens;
+export type TokenName = SemanticName;
 
 export const isThemed = (
   value: TokenValue,
@@ -311,10 +300,7 @@ export function resolve(theme: Theme, ref: Ref): Hex {
   return ref[1] === "contrast" ? scale.contrast : scale.steps[ref[1] - 1];
 }
 
-const allTokenDefs: Record<TokenName, Token> = {
-  ...semanticTokens,
-  ...componentTokens,
-};
+const allTokenDefs: Record<TokenName, Token> = semanticTokens;
 
 /** The value a token holds, which is translucent for the tints. */
 export function resolveToken(theme: Theme, name: TokenName): Hex {
@@ -554,7 +540,7 @@ export const surfaceSteps: readonly {
     kind: "region",
     exempt: {
       theme: "both",
-      why: "a dialog takes the sheet's tone; --border-overlay and the shadow are its edge over the dimmed page",
+      why: "a dialog takes the sheet's tone; --border-subtle and the shadow are its edge over the dimmed page",
     },
   },
   {

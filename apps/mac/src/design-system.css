@@ -227,92 +227,16 @@
 }
 
 @layer components {
-  .ui-switch-control {
-    position: relative;
-    display: inline-block;
-    flex-shrink: 0;
-    width: 40px;
-    height: 24px;
-  }
-  .ui-switch[type="checkbox"] {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    width: 40px;
-    height: 24px;
-    margin: 0;
-    padding: 0;
-    appearance: none;
-    border: 0;
-    opacity: 0;
-    cursor: pointer;
-    touch-action: none;
-  }
-  .ui-switch-track {
-    position: absolute;
-    inset: 0;
-    border: 0;
-    border-radius: var(--radius-full);
-    background: var(--bg-tint-strong);
-    pointer-events: none;
-    transition: background-color var(--switch-color-duration) ease-out;
-  }
-  .ui-switch-thumb {
-    position: absolute;
-    top: 2px;
-    left: 2px;
-    width: 20px;
-    height: 20px;
-    border-radius: var(--radius-full);
-    background: var(--fg-default);
-    transition: background-color var(--switch-color-duration) ease-out;
-  }
-  .ui-switch:checked + .ui-switch-track {
-    background: var(--bg-inverse);
-  }
-  .ui-switch:checked + .ui-switch-track .ui-switch-thumb {
-    background: var(--fg-inverse);
-  }
-  .ui-switch:disabled {
-    cursor: not-allowed;
-  }
-  .ui-switch:disabled + .ui-switch-track,
   :is(label, .repository-folder-option, .project-sharing-choice):has(
-    > .ui-switch-control > .ui-switch:disabled
+    > .th-switch > .th-switch__input:disabled
   ) {
     opacity: var(--opacity-disabled);
   }
   :is(label, .repository-folder-option, .project-sharing-choice)
-    > .ui-switch-control
-    > .ui-switch:disabled
-    + .ui-switch-track {
+    > .th-switch
+    > .th-switch__input:disabled
+    + .th-switch__track {
     opacity: 1;
-  }
-  .ui-switch:focus-visible + .ui-switch-track {
-    outline: var(--focus-ring);
-    outline-offset: var(--focus-offset);
-  }
-  .ui-switch:focus-visible + .ui-switch-track,
-  .ui-switch:focus-visible + .ui-switch-track .ui-switch-thumb {
-    transition: none;
-  }
-  .ui-switch:disabled + .ui-switch-track .ui-switch-thumb {
-    transform: none !important;
-  }
-  .ui-switch:disabled:checked + .ui-switch-track .ui-switch-thumb {
-    transform: translateX(16px) !important;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .ui-switch-track,
-    .ui-switch-thumb {
-      transition: none;
-    }
-    .ui-switch-thumb {
-      transform: none !important;
-    }
-    .ui-switch:checked + .ui-switch-track .ui-switch-thumb {
-      transform: translateX(16px) !important;
-    }
   }
   .ui-icon {
     --icon-container: 20px;
