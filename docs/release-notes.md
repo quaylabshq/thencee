@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.3.68
+
+- This release includes the same app changes as 0.3.67.
+
 ## 0.3.67
 
 - Handing off a session takes one small window. Choose Team or Everyone, pick
