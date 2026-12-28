@@ -443,23 +443,21 @@ export function Specimens() {
         </Specimen>
 
         <Specimen title="Toast">
-          <div className="th-toast th-toast--success g-toast" role="status">
-            <CircleCheck />
-            <div>
-              <div className="th-toast__title">Shared with Thencee desktop</div>
-              <div className="th-toast__description">
-                Teammates see it the next time they sync.
-              </div>
-            </div>
-            <div className="th-toast__actions">
-              <button
-                type="button"
-                className="th-button th-button--ghost th-button--icon th-button--sm"
-                aria-label="Dismiss"
-              >
-                <X />
-              </button>
-            </div>
+          <div className="th-toast g-toast" role="status">
+            <span className="th-toast__icon">
+              <CircleCheck aria-hidden="true" />
+            </span>
+            <span className="th-toast__title">Shared with Thencee desktop</span>
+            <button
+              type="button"
+              className="th-button th-button--sm th-toast__action"
+            >
+              <span
+                className="th-toast__timer"
+                style={{ transform: "scaleX(0.4)" }}
+              />
+              <span className="th-toast__action-label">Dismiss</span>
+            </button>
           </div>
         </Specimen>
 
@@ -572,7 +570,9 @@ export function Specimens() {
       <div className="g-grid">
         <Specimen title="Empty state">
           <div className="th-empty">
-            <WandSparkles />
+            <span className="th-empty__icon">
+              <WandSparkles aria-hidden="true" />
+            </span>
             <h4 className="th-empty__title">No skills yet</h4>
             <p className="th-empty__description">
               Skills you save from a session appear here for the whole team.

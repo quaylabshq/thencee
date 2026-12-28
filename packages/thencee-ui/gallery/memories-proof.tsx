@@ -305,7 +305,9 @@ function List({ state }: { state: State }) {
   if (state === "empty")
     return (
       <div className="th-empty">
-        <NotebookText />
+        <span className="th-empty__icon">
+          <NotebookText aria-hidden="true" />
+        </span>
         <h3 className="th-empty__title">No memories yet</h3>
         <p className="th-empty__description">
           Thencee finds AGENTS.md, CLAUDE.md and other memory files in connected

@@ -6,6 +6,12 @@ import "./empty-state.css";
 type EmptyIllustration =
   "project" | "updates" | "session" | "memory" | "plan" | "skill" | "search";
 
+const sizes = {
+  collection: "",
+  compact: "th-empty--sm",
+  workspace: "th-empty--lg",
+};
+
 export function EmptyState({
   title,
   description,
@@ -28,10 +34,10 @@ export function EmptyState({
   details?: ReactNode;
 }) {
   return (
-    <div className={`empty-state empty-state--${size}`}>
+    <div className={`th-empty ${sizes[size]}`.trim()}>
       {illustration && (
         <img
-          className="empty-state-art"
+          className="th-empty__art"
           src={`/empty-states/${illustration}.svg`}
           width={192}
           height={128}
@@ -40,17 +46,15 @@ export function EmptyState({
         />
       )}
       {icon && (
-        <span className="empty-state-icon">
+        <span className="th-empty__icon">
           <Icon icon={icon} variant="secondary" />
         </span>
       )}
-      <div className="empty-state-copy" role={announce ? "status" : undefined}>
-        <Heading className="empty-state-title">{title}</Heading>
-        {description && (
-          <p className="empty-state-description">{description}</p>
-        )}
+      <div role={announce ? "status" : undefined}>
+        <Heading className="th-empty__title">{title}</Heading>
+        {description && <p className="th-empty__description">{description}</p>}
       </div>
-      {actions && <div className="empty-state-actions">{actions}</div>}
+      {actions && <div className="th-empty__actions">{actions}</div>}
       {details}
     </div>
   );

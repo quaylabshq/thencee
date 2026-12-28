@@ -826,7 +826,7 @@ test("empty discovery failures explain the error and offer a retry", async ({
   await expect(
     plans.getByRole("heading", { name: "Couldn’t load plans" }),
   ).toBeVisible();
-  await expect(plans.locator(".empty-state").getByRole("status")).toContainText(
+  await expect(plans.locator(".th-empty").getByRole("status")).toContainText(
     "Thencee couldn’t check this Mac for plans.",
   );
   await plans.getByText("Details", { exact: true }).click();

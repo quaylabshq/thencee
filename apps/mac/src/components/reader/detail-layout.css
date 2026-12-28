@@ -51,15 +51,15 @@
   > .toast-viewport {
   bottom: 16px;
 }
-.app[data-detail-kind]:not([data-detail-kind="session"]) .orka-toast {
+.app[data-detail-kind]:not([data-detail-kind="session"]) .th-toast {
   border-radius: var(--radius-md);
 }
-.app[data-detail-kind]:not([data-detail-kind="session"]) .toast-title {
+.app[data-detail-kind]:not([data-detail-kind="session"]) .th-toast__title {
   font-size: 13px;
   line-height: 20px;
 }
 .app[data-detail-kind]:not([data-detail-kind="session"])
-  .toast-action.th-button {
+  .th-toast__action.th-button {
   background: var(--bg-tint);
 }
 :is(.workspace-header--detail, .detail-layout) .th-button .ui-icon {

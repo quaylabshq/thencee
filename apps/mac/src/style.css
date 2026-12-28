@@ -3,11 +3,13 @@
 @import "@thencee/ui/components/badge.css";
 @import "@thencee/ui/components/button.css";
 @import "@thencee/ui/components/dialog.css";
+@import "@thencee/ui/components/empty-state.css";
 @import "@thencee/ui/components/field.css";
 @import "@thencee/ui/components/menu.css";
 @import "@thencee/ui/components/segmented.css";
 @import "@thencee/ui/components/spinner.css";
 @import "@thencee/ui/components/switch.css";
+@import "@thencee/ui/components/toast.css";
 @import "./design-system.css";
 @import "./components/settings/settings.css";
 @import "./components/connectors/plugin-connections.css";
@@ -803,7 +805,7 @@
   .resource-index--floating-action .resource-index-action {
     @apply absolute bottom-5 right-7 z-[5];
   }
-  .resource-index--inline-action .empty-state {
+  .resource-index--inline-action .th-empty {
     padding-bottom: var(--space-4);
   }
   .resource-index--inline-action .resource-index-action {

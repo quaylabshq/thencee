@@ -338,6 +338,39 @@
 }
 
 @layer components {
+  .th-toast__title {
+    font-family: inherit;
+    font-size: var(--label-sm-font-size);
+    font-weight: var(--label-sm-font-weight);
+    line-height: var(--label-sm-line-height);
+    letter-spacing: var(--label-sm-letter-spacing);
+  }
+  .th-empty .th-empty__title {
+    font-family: inherit;
+    font-size: var(--heading-xs-font-size);
+    font-weight: var(--heading-xs-font-weight);
+    line-height: var(--heading-xs-line-height);
+    letter-spacing: var(--heading-xs-letter-spacing);
+  }
+  .th-empty--sm .th-empty__title {
+    font-size: var(--label-md-font-size);
+    font-weight: var(--label-md-font-weight);
+    line-height: var(--label-md-line-height);
+    letter-spacing: var(--label-md-letter-spacing);
+  }
+  .th-empty--lg .th-empty__title {
+    font-size: var(--heading-sm-font-size);
+    font-weight: var(--heading-sm-font-weight);
+    line-height: var(--heading-sm-line-height);
+    letter-spacing: var(--heading-sm-letter-spacing);
+  }
+  .th-empty .th-empty__description {
+    font-family: inherit;
+    font-size: var(--body-sm-font-size);
+    font-weight: var(--body-sm-font-weight);
+    line-height: var(--body-sm-line-height);
+    letter-spacing: var(--body-sm-letter-spacing);
+  }
   .th-menu {
     font-family: inherit;
     line-height: 1.5;

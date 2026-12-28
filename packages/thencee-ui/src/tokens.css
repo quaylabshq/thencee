@@ -52,13 +52,12 @@
   --layout-dialog-width-sm: 380px;
   --layout-dialog-width: 440px;
   --layout-dialog-width-lg: 640px;
-  --layout-toast-width: 360px;
+  --layout-toast-width: 440px;
   --z-base: 0;
   --z-sticky: 10;
   --z-dropdown: 100;
   --z-scrim: 200;
   --z-dialog: 210;
-  --z-toast: 300;
   --z-tooltip: 400;
   --opacity-disabled: 0.4;
   --opacity-hover: 0.88;

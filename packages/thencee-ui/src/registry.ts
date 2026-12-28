@@ -115,7 +115,7 @@ export const foundations = {
     "dialog-width-sm": 380,
     "dialog-width": 440,
     "dialog-width-lg": 640,
-    "toast-width": 360,
+    "toast-width": 440,
   },
   z: {
     base: 0,
@@ -123,7 +123,6 @@ export const foundations = {
     dropdown: 100,
     scrim: 200,
     dialog: 210,
-    toast: 300,
     tooltip: 400,
   },
   /** Solid fills with no hover step (the primary button) fade instead. */

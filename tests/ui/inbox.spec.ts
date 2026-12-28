@@ -531,7 +531,7 @@ test("keeps the Inbox list usable alongside the reading pane", async ({
     (pane) => getComputedStyle(pane).borderLeftColor,
   );
   expect(divider).not.toBe("rgba(0, 0, 0, 0)");
-  const art = reader.locator(".empty-state-art");
+  const art = reader.locator(".th-empty__art");
   await art.evaluate((image: HTMLImageElement) => image.decode());
   const pane = (await reader.boundingBox())!;
   const top = (await art.boundingBox())!.y;

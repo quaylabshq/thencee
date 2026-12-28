@@ -431,7 +431,7 @@ export function ToastViewport({ modal = false }: { modal?: boolean }) {
         {active && (
           <motion.div
             key={active.id}
-            className="toast-stack"
+            className="th-toast-stack"
             initial={reduced ? false : { opacity: 0, y: 4 }}
             animate={{ opacity: context.closing === active.id ? 0 : 1, y: 0 }}
             transition={
@@ -444,15 +444,15 @@ export function ToastViewport({ modal = false }: { modal?: boolean }) {
           >
             {context.queue.length > 2 && (
               <div
-                className="toast-queued toast-queued--back"
+                className="th-toast__queued th-toast__queued--back"
                 aria-hidden="true"
               />
             )}
             {context.queue.length > 1 && (
-              <div className="toast-queued" aria-hidden="true" />
+              <div className="th-toast__queued" aria-hidden="true" />
             )}
             <div
-              className="orka-toast"
+              className="th-toast"
               data-orka-toast=""
               data-kind={active.kind ?? "info"}
               onPointerEnter={() => context.pause("hover", true)}
@@ -470,11 +470,11 @@ export function ToastViewport({ modal = false }: { modal?: boolean }) {
                 }
               }}
             >
-              <span className="toast-icon">
+              <span className="th-toast__icon">
                 <Glyph size={16} aria-hidden="true" />
               </span>
               <span
-                className="toast-title"
+                className="th-toast__title"
                 role={active.kind === "error" ? "alert" : "status"}
                 aria-atomic="true"
               >
@@ -482,7 +482,7 @@ export function ToastViewport({ modal = false }: { modal?: boolean }) {
               </span>
               <Button
                 size="sm"
-                className="toast-action"
+                className="th-toast__action"
                 disabled={context.closing === active.id}
                 onClick={() => {
                   context.dismiss(active.id, true);
@@ -493,7 +493,7 @@ export function ToastViewport({ modal = false }: { modal?: boolean }) {
                   progress={context.progress}
                   reduced={Boolean(reduced)}
                 />
-                <span className="toast-action-label">
+                <span className="th-toast__action-label">
                   {active.action?.label ?? "Dismiss"}
                 </span>
               </Button>
@@ -517,7 +517,7 @@ function TimerFill({
   );
   return (
     <motion.span
-      className="toast-timer"
+      className="th-toast__timer"
       aria-hidden="true"
       style={{ scaleX: scale }}
     />
