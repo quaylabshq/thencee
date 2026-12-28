@@ -89,19 +89,13 @@ function ProjectOption({
         role="option"
         aria-selected={selected}
         tabIndex={selected ? 0 : -1}
-        className="project-menu-item"
+        className="th-menu__item"
         onClick={onChoose}
       >
-        <FolderIcon size={16} aria-hidden="true" />
-        <span>{projectLabel(project)}</span>
+        <FolderIcon className="th-menu__icon" size={16} aria-hidden="true" />
+        <span className="th-menu__label">{projectLabel(project)}</span>
         {recent && <small className="project-menu-recent">Last opened</small>}
-        {selected && (
-          <CheckIcon
-            className="project-menu-selected"
-            size={16}
-            aria-hidden="true"
-          />
-        )}
+        {selected && <CheckIcon size={16} aria-hidden="true" />}
       </button>
     </ItemContextMenu>
   );
@@ -272,7 +266,7 @@ export function ProjectPicker({
       </ItemContextMenu>
       <Popover.Portal>
         <Popover.Content
-          className="project-menu"
+          className="th-menu project-menu"
           side="top"
           align="start"
           sideOffset={6}
