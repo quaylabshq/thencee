@@ -23,7 +23,7 @@
   display: grid;
   width: 236px;
   gap: var(--space-1);
-  padding: 12px 14px;
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--border-edge);
   border-radius: var(--radius-block);
   background: var(--bg-tint);
@@ -41,7 +41,7 @@
 .share-dialog-kind {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1);
   color: var(--text-secondary);
   font-size: var(--body-xs-font-size);
   line-height: var(--body-xs-line-height);
@@ -142,51 +142,8 @@
   font-weight: var(--font-weight-medium);
 }
 
-.share-dialog-pill {
-  display: inline-flex;
-  max-width: 100%;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 10px 2px 8px;
-  border-radius: var(--radius-full);
-  background: var(--state-pressed);
-  color: var(--text-secondary);
-  line-height: 20px;
-  white-space: nowrap;
-}
-
-.share-dialog-pill > .ui-icon {
-  --icon-container: 12px;
-  --icon-size: 12px;
-}
-
-.share-dialog-pill > span:not(.sr-only) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.share-dialog-pill--info {
-  background: var(--bg-info-subtle);
-  color: var(--fg-info);
-}
-
-.share-dialog-pill--warning {
-  background: var(--bg-warning-subtle);
-  color: var(--fg-warning);
-}
-
-.share-dialog-pill--success {
-  background: var(--bg-success-subtle);
-  color: var(--fg-success);
-}
-
-.share-dialog-pill--danger {
-  background: var(--bg-danger-subtle);
-  color: var(--fg-danger);
-}
-
 @media (prefers-reduced-motion: no-preference) {
-  .share-dialog-pill[data-shimmer] > span:not(.sr-only) {
+  .share-dialog-status[data-shimmer] > span:not(.sr-only) {
     background: linear-gradient(
         90deg,
         var(--fg-info) 30%,

@@ -810,9 +810,9 @@ for (const viewport of [
     await expect(
       page.getByRole("heading", { name: "Code review", exact: true }),
     ).toBeVisible();
-    await expect(
-      page.locator(".detail-title-card .skill-origin-badge"),
-    ).toHaveText("Global");
+    await expect(page.locator(".detail-title-card .ui-badge")).toHaveText(
+      "Global",
+    );
     await expect(
       page.getByText(
         "This skill will share automatically when permissions allow. Sync retries while offline.",
@@ -1035,7 +1035,7 @@ test("first approval keeps one status pill and the local editor action", async (
   page,
 }) => {
   await fixture(page, "approval");
-  await expect(rows(page).locator(".index-status-pill")).toHaveText([
+  await expect(rows(page).locator(".ui-badge")).toHaveText([
     "Awaiting approval",
   ]);
   await rows(page)
@@ -1043,9 +1043,7 @@ test("first approval keeps one status pill and the local editor action", async (
     .click();
   const detail = page.getByRole("region", { name: "Skill details" });
   const info = detail.getByRole("region", { name: "Skill info", exact: true });
-  await expect(detail.locator(".detail-status")).toHaveText([
-    "Awaiting approval",
-  ]);
+  await expect(detail.locator(".ui-badge")).toHaveText(["Awaiting approval"]);
   await expect(info.locator(".detail-actions").getByRole("button")).toHaveText([
     "Open in editor",
   ]);
@@ -1060,7 +1058,7 @@ test("first approval keeps one status pill and the local editor action", async (
 for (const mode of ["paused", "blocked"]) {
   test(`import sharing ${mode} has clear status`, async ({ page }) => {
     await fixture(page, mode);
-    await expect(rows(page).locator(".index-status-pill")).toHaveText([
+    await expect(rows(page).locator(".ui-badge")).toHaveText([
       mode === "paused" ? "Sharing paused" : "Sharing blocked",
     ]);
     await rows(page)

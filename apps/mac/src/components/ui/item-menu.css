@@ -7,7 +7,7 @@
     var(--radix-dropdown-menu-content-available-height, calc(100vh - 20px))
   );
   overflow-y: auto;
-  padding: 5px;
+  padding: var(--space-1);
   border: 1px solid var(--border-edge);
   border-radius: var(--radius-md);
   background: var(--bg-panel);
@@ -27,8 +27,8 @@
   align-items: center;
   gap: var(--space-2);
   min-height: 32px;
-  padding: 6px 10px;
-  border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-field);
   outline: none;
   cursor: default;
   transition: background-color var(--duration-base) var(--ease-out);
@@ -67,7 +67,7 @@
 
 .item-menu-separator {
   height: 1px;
-  margin: 5px 4px;
+  margin: var(--space-1) var(--space-1);
   background: var(--border-subtle);
 }
 
@@ -98,7 +98,7 @@
 
 .artifact-link-item {
   min-width: 0;
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
   background: var(--surface-tertiary);
 }
@@ -140,17 +140,17 @@
 
 .artifact-link-details {
   min-height: 86px;
-  gap: 6px;
+  gap: var(--space-1);
 }
 
 .artifact-link-access {
-  gap: 3px;
+  gap: var(--space-1);
 }
 
 .artifact-link-access strong {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1);
   color: var(--text-primary);
   font-size: var(--label-xs-font-size);
   font-weight: var(--label-xs-font-weight);
@@ -189,7 +189,7 @@
 .resource-command-item {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--space-2);
   flex: 0 0 84px;
   overflow: hidden;
   padding: var(--space-3);
@@ -262,8 +262,8 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
-  gap: 6px 12px;
-  padding: 10px 12px;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-3);
   background: var(--surface-tertiary);
   color: var(--text-secondary);
   font-size: var(--body-2xs-font-size);
@@ -292,7 +292,7 @@
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
-  padding: 10px 12px;
+  padding: var(--space-2) var(--space-3);
   border-top: 1px solid var(--border-subtle);
   font-size: var(--body-xs-font-size);
   line-height: var(--body-xs-line-height);
@@ -301,12 +301,12 @@
 .resource-command-files:focus-visible,
 .resource-command-paths ul:focus-visible,
 .resource-command-workspace:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: -2px;
+  outline: var(--focus-width) solid var(--border-focus);
+  outline-offset: calc(var(--focus-width) * -1);
 }
 
 .resource-command-files .ui-icon {
-  margin-top: 3px;
+  margin-top: var(--space-1);
 }
 
 .resource-command-filename {
@@ -330,7 +330,7 @@
   max-height: 120px;
   overflow-y: auto;
   margin: var(--space-2) 0 0;
-  padding: 10px 12px;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border-edge);
   background: var(--bg-tint);
   border-radius: var(--radius-md);
@@ -342,7 +342,7 @@
 }
 
 .resource-command-paths li + li {
-  margin-top: 6px;
+  margin-top: var(--space-1);
 }
 
 .modal.toast-host-modal.ui-modal.skill-command-dialog {
@@ -351,7 +351,7 @@
 
 .skill-command-dialog .resource-command-item {
   flex-basis: auto;
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-3);
 }
 
 .skill-command-dialog .resource-command-item > div {
@@ -386,7 +386,7 @@
 
 .skill-command-dialog .resource-command-progress {
   flex-basis: auto;
-  padding: 10px 12px;
+  padding: var(--space-2) var(--space-3);
 }
 
 .skill-command-dialog .resource-command-progress-status {
@@ -394,14 +394,14 @@
 }
 
 .skill-command-dialog .resource-command-progress-track {
-  margin-top: 10px;
+  margin-top: var(--space-2);
 }
 
 .skill-command-dialog .resource-command-paths ul {
   max-height: none;
   overflow: visible;
   margin-top: var(--space-1);
-  padding: 6px 10px;
+  padding: var(--space-1) var(--space-3);
 }
 
 .resource-command-progress {
@@ -502,6 +502,6 @@
 }
 
 [data-item-menu-open]:not(.resource-detail, tr) {
-  outline: 2px solid var(--border-focus);
-  outline-offset: -2px;
+  outline: var(--focus-width) solid var(--border-focus);
+  outline-offset: calc(var(--focus-width) * -1);
 }

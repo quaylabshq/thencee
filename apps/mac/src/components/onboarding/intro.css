@@ -35,7 +35,7 @@
 .ob-profile__pick {
   height: 36px;
   padding: 7px 13px;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-card);
   border-radius: var(--radius-full);
   background: transparent;
   font-family: inherit;
@@ -52,8 +52,8 @@
 .ob-profile__pick:focus-visible,
 .ob-chip:focus-visible,
 .ob-choice:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 2px;
+  outline: var(--focus-width) solid var(--border-focus);
+  outline-offset: var(--focus-offset);
 }
 .ob-profile__fields {
   display: flex;
@@ -106,7 +106,7 @@
   height: 38px;
   padding: 8px 14px 8px 12px;
   overflow: hidden;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-card);
   border-radius: var(--radius-full);
   background: var(--surface-secondary);
   font-family: inherit;
@@ -178,7 +178,7 @@
   display: none;
 }
 .ob-setup__section--invites .ob-choice:focus-visible {
-  outline-offset: -2px;
+  outline-offset: calc(var(--focus-width) * -1);
 }
 .ob-setup__section > p {
   margin: 0;
@@ -299,7 +299,7 @@
   height: 341px;
   padding: 28px;
   overflow: hidden;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-card);
   border-radius: var(--radius-lg);
   background: var(--surface-secondary);
 }
@@ -411,7 +411,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-card);
   border-radius: var(--radius-block);
 }
 .ob-library__row {

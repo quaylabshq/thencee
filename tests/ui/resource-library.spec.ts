@@ -371,9 +371,9 @@ for (const { kind, label } of kinds) {
       await expect(
         page.getByRole("article", { name: "Rendered Markdown" }),
       ).toContainText("Local content remains readable offline");
-    await expect(
-      page.locator(".detail-title-card .detail-status"),
-    ).toContainText("On this Mac");
+    await expect(page.locator(".detail-title-card .ui-badge")).toContainText(
+      "On this Mac",
+    );
     await page
       .getByRole("button", { name: "More resource actions", exact: true })
       .click();

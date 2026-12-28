@@ -813,7 +813,7 @@ test("an uncertain public-link change can be checked before another attempt", as
 const shareDialog = (page: Page, name = "Share with team") =>
   page.getByRole("dialog", { name, exact: true });
 const statusPill = (dialog: ReturnType<typeof shareDialog>) =>
-  dialog.locator(".share-dialog-pill");
+  dialog.locator(".ui-badge");
 
 async function runningSessionFixture(page: Page) {
   await menuFixture(page, { emptyLocal: true });

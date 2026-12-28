@@ -52,6 +52,7 @@ import {
   skillBinding,
   skillDraft,
 } from "./skill-review-state.js";
+import { Badge, type BadgeTone } from "../ui/badge.js";
 
 export type ReviewMode = "outgoing" | "incoming";
 
@@ -89,6 +90,13 @@ const accessIcons: Record<AccessMode, IconGlyph> = {
   suggest: MessageSquareIcon,
   read: EyeIcon,
   hidden: EyeIcon,
+};
+
+const accessTones: Record<AccessMode, BadgeTone> = {
+  publish: "neutral",
+  suggest: "info",
+  read: "warning",
+  hidden: "neutral",
 };
 
 const stalePattern = /review the update again/i;
@@ -552,19 +560,19 @@ export function SkillReviewOverlay({
             <div className="review-versions" aria-label="Compared versions">
               {mode === "outgoing" ? (
                 <>
-                  <span className="version-pill">{versionLabel}</span>
+                  <Badge variant="quiet">{versionLabel}</Badge>
                   <span aria-hidden="true">to</span>
                   <span className="sr-only">compared with</span>
-                  <span className="version-pill">This Mac</span>
+                  <Badge variant="quiet">This Mac</Badge>
                 </>
               ) : removal ? (
-                <span className="version-pill">This Mac</span>
+                <Badge variant="quiet">This Mac</Badge>
               ) : (
                 <>
-                  <span className="version-pill">This Mac</span>
+                  <Badge variant="quiet">This Mac</Badge>
                   <span aria-hidden="true">to</span>
                   <span className="sr-only">compared with</span>
-                  <span className="version-pill">{versionLabel}</span>
+                  <Badge variant="quiet">{versionLabel}</Badge>
                 </>
               )}
             </div>
@@ -652,19 +660,19 @@ export function SkillReviewOverlay({
                 ) : (
                   <div className="review-files">
                     {mode === "outgoing" && (
-                      <span className={`access-pill access-pill--${access}`}>
+                      <Badge
+                        className="skill-access-badge"
+                        tone={accessTones[access]}
+                      >
                         <Icon icon={accessIcons[access]} size="sm" />
                         <span className="sr-only">Skill access: </span>
                         {accessNames[access]}
-                      </span>
+                      </Badge>
                     )}
                     {stale && (
-                      <p
-                        className="detail-status detail-status--warning"
-                        role="status"
-                      >
+                      <Badge tone="warning" role="status">
                         Files changed since this preview.
-                      </p>
+                      </Badge>
                     )}
                     {otherCopies > 0 && (
                       <p className="review-note">

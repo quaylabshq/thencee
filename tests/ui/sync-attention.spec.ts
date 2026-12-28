@@ -137,7 +137,7 @@ test("Needs you covers every project with one row per resource and one action ea
   const waiting = dialog.locator(".sync-next-row");
   await expect(waiting).toHaveCount(1);
   await expect(waiting).toContainText("Proposed team guide");
-  await expect(waiting.locator(".sync-pill")).toHaveText("Waiting on team");
+  await expect(waiting.locator(".ui-badge")).toHaveText("Waiting on team");
   await page.keyboard.press("Escape");
   await page.getByRole("combobox", { name: /Select project/ }).click();
   await page.getByRole("option", { name: "Docs", exact: true }).click();
@@ -172,7 +172,7 @@ test("a held Only me skill says why in its Up next row", async ({ page }) => {
       "This Only me skill has scripts, so Thencee doesn’t install it on this Mac.",
     ),
   ).toBeVisible();
-  await expect(held.locator(".sync-pill")).toHaveText("Not installed");
+  await expect(held.locator(".ui-badge")).toHaveText("Not installed");
   await expect(held.locator("[title]:not(.sync-next-name)")).toHaveCount(0);
   const accessibility = await new AxeBuilder({ page })
     .include(".sync-menu")

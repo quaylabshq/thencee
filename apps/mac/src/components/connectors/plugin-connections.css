@@ -169,7 +169,7 @@
     display: grid;
     gap: var(--space-3);
     margin: 0;
-    padding-left: 18px;
+    padding-left: var(--space-5);
     list-style: decimal;
     color: var(--text-secondary);
     font-size: var(--body-sm-font-size);

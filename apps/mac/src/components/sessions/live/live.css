@@ -57,7 +57,7 @@
   flex: none;
   width: 100%;
   text-align: left;
-  padding: 9px 10px;
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
   color: var(--text-primary);
   min-width: 0;
@@ -105,12 +105,12 @@
   background: var(--bg-tint);
 }
 .live-list h3 {
-  margin: 10px 10px 2px;
+  margin: var(--space-2) var(--space-3) var(--space-half);
   font-weight: var(--font-weight-medium);
 }
 .live-list p,
 .live-notice {
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-3);
   overflow-wrap: anywhere;
 }
 .live-page strong,
@@ -155,7 +155,7 @@
   flex-flow: row nowrap;
   justify-content: flex-end;
   border-bottom: 1px solid var(--border-edge);
-  padding: 14px 18px;
+  padding: var(--space-3) var(--space-4);
 }
 .live-heading > div {
   flex: 1 1 0;
@@ -256,7 +256,7 @@
   background: var(--bg-panel);
   border: 1px solid var(--border-edge);
   color: var(--text-primary);
-  padding: 18px;
+  padding: var(--space-4);
   overflow-wrap: anywhere;
 }
 .live-alerts p {
@@ -277,7 +277,7 @@
     display: inline-flex;
   }
   .live-heading {
-    padding: 10px;
+    padding: var(--space-3);
     gap: var(--space-1);
   }
 }
@@ -306,8 +306,8 @@
   outline: none;
 }
 .live-source:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 3px;
+  outline: var(--focus-width) solid var(--border-focus);
+  outline-offset: var(--focus-offset);
   border-radius: var(--radius-md);
 }
 .live-source:hover {
@@ -366,7 +366,7 @@
   }
 }
 .live-notes {
-  margin-top: 10px;
+  margin-top: var(--space-2);
 
   min-width: 0;
   flex: 0 1 auto;
@@ -418,7 +418,7 @@
 }
 .live-page .live-directory {
   background: var(--surface-secondary);
-  gap: 6px;
+  gap: var(--space-2);
   flex-shrink: 0;
   border-color: var(--bg-tint);
 }
@@ -428,7 +428,7 @@
   }
 }
 .live-directory .live-toolbar {
-  padding: 0 6px 7px;
+  padding: 0 var(--space-2) var(--space-2);
 }
 .live-directory .live-list {
   flex: 1;
@@ -451,7 +451,7 @@
   color: var(--text-primary);
 }
 .live-chat .live-heading {
-  padding: 12px 18px;
+  padding: var(--space-3) var(--space-4);
   border-color: var(--bg-tint);
 }
 .live-turn,
@@ -469,7 +469,7 @@
   min-width: 0;
   border-radius: var(--radius-lg);
   background: var(--bg-tint);
-  padding: 11px 16px;
+  padding: var(--space-3) var(--space-4);
 }
 .live-message[data-role="user"] > .live-markdown {
   max-width: 88%;
@@ -494,8 +494,8 @@
   line-height: var(--body-2xs-line-height);
 }
 .live-sender button:is(:focus-visible, :hover) {
-  outline: 1px solid var(--border-focus);
-  outline-offset: 2px;
+  outline: var(--focus-width) solid var(--border-focus);
+  outline-offset: var(--focus-offset);
 }
 .live-sender img {
   position: absolute;
@@ -512,7 +512,7 @@
   width: max-content;
   max-width: min(280px, 38vw);
   overflow-wrap: anywhere;
-  padding: 5px 9px;
+  padding: var(--space-1) var(--space-2);
   background: var(--bg-tint);
   color: var(--text-primary);
   border: 1px solid var(--border-edge);
@@ -522,7 +522,7 @@
   pointer-events: none;
 }
 .live-transcript {
-  gap: 18px;
+  gap: var(--space-4);
 }
 .live-continue.ui-button {
   align-self: center;
@@ -580,10 +580,10 @@
 .live-file-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
 }
 .live-inspector-head {
-  padding: 8px 10px 0 16px;
+  padding: var(--space-2) var(--space-3) 0 var(--space-4);
   color: var(--text-secondary);
 }
 .live-inspector-head strong {
@@ -601,11 +601,11 @@
 }
 .live-inspector-list {
   overflow: auto;
-  padding: 4px 8px 9px;
+  padding: var(--space-1) var(--space-2) var(--space-2);
   overscroll-behavior: contain;
 }
 .live-inspector-list > p {
-  padding: 10px;
+  padding: var(--space-3);
   color: var(--text-secondary);
 }
 .live-source {
@@ -618,8 +618,8 @@
   text-overflow: ellipsis;
 }
 .live-source-heading {
-  margin: 6px 8px 0;
-  padding: 10px 0 4px;
+  margin: var(--space-1) var(--space-2) 0;
+  padding: var(--space-2) 0 var(--space-1);
   border-top: 1px solid var(--border-subtle);
   color: var(--text-secondary);
   font-weight: var(--font-weight-medium);
@@ -661,17 +661,17 @@
   font-family: var(--font-mono);
   font-size: var(--body-xs-font-size);
   background: var(--bg-tint);
-  padding: 6px 0;
+  padding: var(--space-1) 0;
 }
 .live-code > span {
   display: flex;
   width: max-content;
   min-width: 100%;
-  padding-right: 10px;
+  padding-right: var(--space-3);
 }
 .live-code i {
   width: 4ch;
-  margin-right: 10px;
+  margin-right: var(--space-3);
   text-align: right;
   font-style: normal;
   color: var(--text-secondary);
@@ -690,7 +690,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-2);
   padding: 0;
   margin: 0;
   border: none;
@@ -712,8 +712,8 @@
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   margin: 0;
   border: 1px solid var(--border-edge);
   border-radius: var(--radius-md);
@@ -782,7 +782,7 @@
   transform: rotate(90deg);
 }
 .live-list summary:focus-visible {
-  outline: 2px solid var(--border-focus);
+  outline: var(--focus-width) solid var(--border-focus);
 }
 .live-list details > .live-option {
   margin-top: var(--space-1);
@@ -1215,7 +1215,7 @@
   align-items: center;
   gap: var(--space-half);
   padding: var(--space-half);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-card);
   border-radius: var(--radius-md);
   background: var(--bg-panel);
   box-shadow: var(--shadow-md);
@@ -1252,7 +1252,7 @@
   margin: 0;
   padding: var(--space-1);
   list-style: none;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-card);
   border-radius: var(--radius-md);
   background: var(--bg-panel);
   box-shadow: var(--shadow-md);
@@ -1373,7 +1373,7 @@
   display: flex;
   flex-direction: column;
   padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-card);
   border-radius: var(--radius-md);
 }
 .canvas-person,
@@ -1465,7 +1465,6 @@
   color: var(--text-secondary);
   font-size: var(--body-sm-font-size);
 }
-.canvas-settings .ui-text-field input:disabled,
 .canvas-settings input:disabled {
   color: var(--text-tertiary);
 }

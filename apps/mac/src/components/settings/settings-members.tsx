@@ -36,6 +36,7 @@ import { ActivityIndicator } from "../ui/activity-indicator.js";
 import { SettingsHeading } from "./settings-shared.js";
 import { MemberIdentity } from "./member-identity.js";
 import { ProjectConnectionChanges } from "./settings-connection-changes.js";
+import { Badge } from "../ui/badge.js";
 
 export const sampleMembers: ProjectMember[] = [
   {
@@ -154,9 +155,7 @@ export function MemberRows({
                     onChange={(role) => onRole(member.id, role)}
                   />
                 ) : (
-                  <span className="settings-member-role">
-                    {roleName(member.role)}
-                  </span>
+                  <Badge>{roleName(member.role)}</Badge>
                 )}
                 {actions.length > 0 && (
                   <ItemMenuButton
@@ -433,11 +432,11 @@ export function SettingsMembers({
                     <div className="settings-member-identity">
                       <div className="settings-identity-name">
                         <strong title={invite.email}>{invite.email}</strong>
-                        <span className="settings-device-label">
+                        <Badge variant="sm" tone="info">
                           {unconfirmedDelivery.has(invite.email)
                             ? "Delivery unconfirmed"
                             : "Pending"}
-                        </span>
+                        </Badge>
                       </div>
                       <p>
                         Expires{" "}
@@ -448,11 +447,11 @@ export function SettingsMembers({
                     </div>
                     {busy === `invite:${invite.email}` && <ActivityIndicator />}
                     <div className="settings-member-controls">
-                      <span className="settings-member-role">
+                      <Badge>
                         {invite.knowledgeRole
                           ? knowledgeRoleNames[invite.knowledgeRole]
                           : "Member"}
-                      </span>
+                      </Badge>
                       <ItemMenuButton
                         actions={actions}
                         label={label}

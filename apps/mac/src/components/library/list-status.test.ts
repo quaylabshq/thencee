@@ -113,11 +113,11 @@ const kinds: ListKind[] = ["session", "plan", "memory"];
 describe("listStatuses", () => {
   it("offers seven statuses on each collection, with the size limit only on Sessions", () => {
     const seven = [
-      ["Conflict", "red"],
-      ["Upload failed", "red"],
-      ["Couldn’t read", "red"],
-      ["Upload refused", "amber"],
-      ["Needs review", "amber"],
+      ["Conflict", "danger"],
+      ["Upload failed", "danger"],
+      ["Couldn’t read", "danger"],
+      ["Upload refused", "warning"],
+      ["Needs review", "warning"],
       ["Waiting to sync", "neutral"],
       ["Local edits", "neutral"],
     ];

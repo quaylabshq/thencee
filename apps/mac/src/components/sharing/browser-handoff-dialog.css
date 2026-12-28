@@ -176,7 +176,7 @@
 .browser-handoff-redactions {
   flex: none;
   padding: var(--space-half) var(--space-1);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-block);
   background: var(--bg-warning-subtle);
   color: var(--fg-warning);
   font-weight: var(--font-weight-medium);
@@ -239,7 +239,7 @@
   height: 24px;
   flex: 1;
   padding: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-field);
   background: transparent;
   color: var(--text-primary);
   font: inherit;

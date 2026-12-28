@@ -30,10 +30,10 @@ Tone separates regions and shows what is a control. A border is the exception, a
 
 - **Surfaces are opaque**: `--bg-app` for the window frame, `--bg-subtle` for the sidebar, `--bg-content` for the content sheet, `--bg-card` for cards, `--bg-panel` for menus, popovers, toasts and tooltips. In both themes the frame and sidebar share the darker tone and the content rests on a lighter sheet: a soft gray under white in light, the darkest tone under a step lighter in dark. These small overlays also take `--shadow-md` or `--shadow-lg`. In dark the panel is the lightest surface, so its tone is its edge; in light it is white, so its shadow is.
 - **A dialog is a sheet, not a panel.** It takes `--bg-content`, the same tone as the content sheet in both themes, so it never reads brighter than the page it covers. `--border-overlay` (an 8% tint) and `--shadow-lg` separate it from the dimmed page. Inside it, a block is open (no fill, the `--border-card` line) or one tint; never a block darker than the dialog, and never two tints stacked under muted text.
-- **Fills are two tints**, a flat layer of ink over whatever surface is beneath: white in dark, the gray text color in light. `--bg-tint` (6%) is hover on rows, menu items and ghost buttons, the fill of fields, select triggers and code, the resting fill of secondary buttons, segmented tracks and badges, and the current sidebar item. `--bg-tint-strong` (8% in dark, 9% in light, so the step reads the same) is pressed, and hover on anything that already rests on the tint. A hovered selected row lays `--bg-tint` over `--bg-selected`.
+- **Fills are two tints**, a flat layer of ink over whatever surface is beneath: white in dark, the gray text color in light. `--bg-tint` (6%) is hover on rows, menu items and ghost buttons, the fill of fields, select triggers and code, the resting fill of secondary buttons, segmented tracks and badges, and the current sidebar item. `--bg-tint-strong` (10% in dark, 9% in light, so the step reads the same) is pressed, and hover on anything that already rests on the tint. A hovered selected row lays `--bg-tint` over `--bg-selected`.
 - **Cards are open.** A card, table, list or grouped block (`.th-card`, `.th-dl`, a quote or table in prose) takes `--bg-card` and `--border-card`. In both themes it has no fill of its own, so the sheet shows inside the 6% line. Never wrap cards in a gray area. Code stays a tinted well, like a field.
 - **A control's edge is `--border-edge`.** It is transparent, so the shape keeps its size, and it draws when the person asks for more contrast.
-- **A visible line is allowed only** for focus on a button, for an error on a segmented control (`--border-danger`), as a table header rule, as a divider inside a card, panel or menu, as the edge of a card, as the edge of a dialog, and under more contrast. The header rule and dividers are `--border-subtle` and the card edge is `--border-card`, both a 6% tint of the same ink as the fills; the dialog edge is `--border-overlay`, 8%. Fields and menus have no outline at standard contrast; tone separates them. A thematic break an author wrote in prose stays a line. Name the reason in a comment where you draw a line.
+- **A visible line is allowed only** for focus on a button, for an error on a segmented control (`--border-danger`), as a table header rule, as a divider inside a card, panel or menu, as the edge of a card, as the edge of a dialog, and under more contrast. The header rule and dividers are `--border-subtle` and the card edge is `--border-card`, both a tint of the same ink as the fills, 6% in light and 8% in dark; the dialog edge is `--border-overlay`, 8% in both. Fields and menus have no outline at standard contrast; tone separates them. A thematic break an author wrote in prose stays a line. Name the reason in a comment where you draw a line.
 - `surfaceSteps` in the registry lists every pair of neighbors that tone must separate. Add a new pair there when a component puts two surfaces side by side; the build reports it if the step is too flat.
 
 ## Shape
@@ -45,6 +45,21 @@ Every component takes its radius from what it is, never from taste. New componen
 - **Field**, `--radius-field` (8px): text inputs, search, select triggers and text areas, at every height. The list a select opens takes the same corners on its rows. A select beside its label in a settings row takes `th-select--fit`: as wide as its longest option, at the row’s end. A button inside a field takes `--radius-field-inset`, so the two corners stay concentric. A field or select trigger shows an error with its message only and fades whole with its label when disabled. A text area never resizes: it scrolls, with a scrollbar that shows on hover and focus.
 - A component that can be either defaults to one line and takes a modifier for more, as `.th-list__item--multiline` does. A pill never holds two lines.
 - Nested shapes stay concentric: the outer radius is the inner radius plus the gap. That is why a menu's `--radius-lg` is half of `--control-sm` plus its padding.
+
+## Spacing
+
+Distance says what belongs together, so each distance has one job. Pick the job, not the number.
+
+| Step                | Job                                                            |
+| ------------------- | -------------------------------------------------------------- |
+| `--space-half`, 2px | Inside a stacked pair: a title and its caption                 |
+| `--space-1`, 4px    | Inside one thing: an icon and its label, the padding of a menu |
+| `--space-2`, 8px    | Between neighbors, and above and below the text in a row       |
+| `--space-3`, 12px   | The sides of a row, field or small card                        |
+| `--space-4`, 16px   | The sides of a card, and between groups                        |
+| `--space-6`, 24px   | The sides of a page or dialog, and between sections            |
+
+There is no 6, 10, 14, 18 or 28. A value between two steps means the job is unclear. The larger steps are for empty space around a whole region.
 
 ## Layout
 

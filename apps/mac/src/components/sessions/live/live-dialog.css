@@ -19,8 +19,8 @@
 .live-dialog.live-cover .ui-modal-header {
   position: relative;
   isolation: isolate;
-  margin: 6px 6px 8px;
-  padding: 0 6px 0 14px;
+  margin: var(--space-1) var(--space-2) var(--space-2);
+  padding: 0 var(--space-2) 0 var(--space-4);
   flex-basis: 84px;
   align-items: flex-end;
   border-radius: var(--radius-block);
@@ -36,16 +36,16 @@
   z-index: -1;
 }
 .modal.ui-modal.live-cover .ui-modal-header h2 {
-  margin: 0 0 10px;
+  margin: 0 0 var(--space-2);
 }
 .live-cover .ui-modal-header button {
   align-self: flex-start;
-  margin-top: 6px;
+  margin-top: var(--space-1);
   background: var(--consent-dark-art-scrim);
 }
 .live-dialog .live-form {
   flex: none;
-  gap: 10px;
+  gap: var(--space-2);
   font-size: var(--body-sm-font-size);
 }
 .live-dialog .live-form > p,
@@ -93,7 +93,7 @@
 .live-disclosure summary {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: var(--space-2);
 }
 .live-session-name strong {
   min-width: 0;
@@ -104,15 +104,15 @@
 .live-session-name .source-label {
   flex: none;
   color: var(--text-secondary);
-  padding-right: 10px;
+  padding-right: var(--space-3);
   border-right: 1px solid var(--border-subtle);
 }
 .live-form > .live-sharing-option {
   margin-top: var(--space-1);
-  padding: 11px 12px;
+  padding: var(--space-3) var(--space-3);
   border-radius: var(--radius-block);
   background: var(--surface-tertiary);
-  gap: 9px;
+  gap: var(--space-2);
   font-weight: var(--font-weight-medium);
 }
 .live-sharing-option > span:first-of-type {
@@ -147,10 +147,10 @@
   transform: rotate(90deg);
 }
 .live-disclosure + .live-disclosure {
-  margin-top: -6px;
+  margin-top: calc(var(--space-1) * -1);
 }
 .live-disclosure[open] > :not(summary) {
-  margin: 6px 4px 10px;
+  margin: var(--space-1) var(--space-1) var(--space-2);
 }
 .live-disclosure .live-setting {
   flex-direction: row;
@@ -180,7 +180,7 @@
   margin-top: var(--space-2);
 }
 .live-questions .live-question + .live-question {
-  margin-top: 14px;
+  margin-top: var(--space-3);
 }
 .live-questions .live-question > label {
   border-color: transparent;
@@ -202,7 +202,7 @@
 .live-dialog .live-setting .permission-select-trigger {
   width: auto;
   min-height: 32px;
-  padding: 6px 10px;
+  padding: var(--space-1) var(--space-3);
   font-size: var(--body-sm-font-size);
 }
 .live-dialog .live-setting .permission-select-trigger > span {
@@ -321,7 +321,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-card);
   border-radius: var(--radius-lg);
 }
 .canvas-new-option.ui-button {
@@ -354,7 +354,7 @@
 }
 .canvas-new-option:focus-visible {
   outline: var(--focus-width) solid var(--border-focus);
-  outline-offset: -2px;
+  outline-offset: calc(var(--focus-width) * -1);
 }
 .canvas-new-option:disabled {
   opacity: var(--opacity-disabled);

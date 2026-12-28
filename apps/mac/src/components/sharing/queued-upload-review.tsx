@@ -8,6 +8,7 @@ import { FileReview } from "../reader/file-review.js";
 import type { FileManifestEntry } from "../reader/diff-model.js";
 import { consumerNotice } from "../access/knowledge-roles.js";
 import { handleReviewTab } from "./review-focus.js";
+import { Badge } from "../ui/badge.js";
 
 interface UploadPreview {
   kind?: "memory" | "plan";
@@ -198,14 +199,14 @@ export function QueuedUploadReview({
         {consumer && <p>{consumerNotice}</p>}
         {preview?.kind !== "memory" && (
           <div className="review-versions" aria-label="Compared versions">
-            <span className="version-pill">
+            <Badge variant="quiet">
               {preview
                 ? `Shared version ${preview.revision}`
                 : "Shared version"}
-            </span>
+            </Badge>
             <span aria-hidden="true">to</span>
             <span className="sr-only">compared with</span>
-            <span className="version-pill">Queued snapshot</span>
+            <Badge variant="quiet">Queued snapshot</Badge>
           </div>
         )}
         <h3>{preview?.title ?? title}</h3>

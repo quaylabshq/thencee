@@ -18,6 +18,7 @@ import {
 import { SourceLabel } from "./source-label.js";
 import { SourceScanStatus } from "./source-folders.js";
 import "./project-picker.css";
+import { Badge } from "../ui/badge.js";
 
 export function ProjectPicker({
   projects,
@@ -208,27 +209,27 @@ export function ProjectPicker({
                         {primaryLabel}
                       </span>
                       {project.matchHint && (
-                        <span className="project-picker__badge project-picker__badge--match">
+                        <Badge variant="sm" tone="success">
                           Suggested match
-                        </span>
+                        </Badge>
                       )}
                       {project.alreadyConnected && (
-                        <span className="project-picker__badge">
+                        <Badge variant="sm">
                           {project.connectedProjectName
                             ? `Connected to ${project.connectedProjectName}`
                             : "Connected"}
-                        </span>
+                        </Badge>
                       )}
                       {project.readable === false && (
-                        <span className="project-picker__badge project-picker__badge--warn">
+                        <Badge variant="sm" tone="warning">
                           Needs access
-                        </span>
+                        </Badge>
                       )}
                       {(project.worktrees ?? 0) > 0 && (
-                        <span className="project-picker__badge">
+                        <Badge variant="sm">
                           {project.worktrees}{" "}
                           {project.worktrees === 1 ? "worktree" : "worktrees"}
-                        </span>
+                        </Badge>
                       )}
                     </span>
                     <span className="project-picker__path" title={project.path}>

@@ -32,6 +32,7 @@ import { SkillReviewOverlay, type ReviewMode } from "./skill-review-overlay.js";
 import { reviewStatus, skillReviewState } from "./skill-review-state.js";
 import type { ResourceView } from "../reader/use-resource-view.js";
 import type { ResourceActionHandlers } from "../library/use-resource-actions.js";
+import { Badge } from "../ui/badge.js";
 
 const contentSkeleton = (
   <div className="skill-content-skeleton" aria-hidden="true">
@@ -223,23 +224,17 @@ export function SkillDetail({
       title={title}
       status={
         <>
-          {status && (
-            <span className={`detail-status detail-status--${status.tone}`}>
-              {status.label}
-            </span>
-          )}
+          {status && <Badge tone={status.tone}>{status.label}</Badge>}
           {resource.local && (
-            <span
-              className={`detail-status detail-status--${resource.sharing === "approval" ? "warning" : "neutral"}`}
+            <Badge
+              tone={resource.sharing === "approval" ? "warning" : "neutral"}
             >
               {sharing.label}
-            </span>
+            </Badge>
           )}
         </>
       }
-      titleBadge={
-        resource.global && <span className="skill-origin-badge">Global</span>
-      }
+      titleBadge={resource.global && <Badge variant="sm">Global</Badge>}
       summary={
         <>
           {description && (

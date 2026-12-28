@@ -20,8 +20,8 @@ export function IndexAccessDialog({
       <button
         ref={trigger}
         type="button"
-        className="index-status-pill index-access-pill"
-        data-tone="amber"
+        className="ui-badge index-access-pill"
+        data-tone="warning"
         data-state={open ? "open" : "closed"}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -67,8 +67,8 @@ export function AccessPill({
       <Popover.Trigger asChild>
         <button
           type="button"
-          className="index-status-pill index-access-pill"
-          data-tone="amber"
+          className="ui-badge index-access-pill"
+          data-tone="warning"
         >
           {label}
           <InfoIcon size={12} aria-hidden="true" />

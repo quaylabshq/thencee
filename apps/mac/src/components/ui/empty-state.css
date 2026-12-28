@@ -63,7 +63,7 @@
 
 .empty-state .empty-state-description {
   max-width: 36ch;
-  margin: 6px auto 0;
+  margin: var(--space-1) auto 0;
   color: var(--text-secondary);
   font-size: var(--body-sm-font-size);
   line-height: var(--body-sm-line-height);

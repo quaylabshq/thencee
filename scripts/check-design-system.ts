@@ -161,6 +161,18 @@ function spacingLiterals(text: string, file: string) {
   return found;
 }
 
+const focusOutline = /^outline(?:-width|-offset)?$/;
+
+/** Outlines sized by hand. Zero and tokens are fine. */
+function focusLiterals(text: string, file: string) {
+  let found = 0;
+  sheet(text, file).walkDecls(focusOutline, ({ value }) => {
+    const lengths = value.replace(tokenReference, "").match(rawLength) ?? [];
+    if (lengths.some((length) => parseFloat(length) !== 0)) found++;
+  });
+  return found;
+}
+
 const moduleSpecifier = /\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g;
 
 function iconImports(text: string) {
@@ -265,6 +277,12 @@ const checks: Check[] = [
     description:
       "Take padding, margin, gap and offsets from the spacing scale with var(...), not raw px, rem or em or a Tailwind spacing utility. 0, auto and percentages are fine.",
     count: perFile((file) => css(file) && file !== tokenFile, spacingLiterals),
+  },
+  {
+    id: "focus-literal",
+    description:
+      "Every focus ring is the same: outline: var(--focus-width) solid var(--border-focus), with outline-offset: var(--focus-offset), or calc(var(--focus-width) * -1) inside a clipped area.",
+    count: perFile(css, focusLiterals),
   },
   {
     id: "apply-usage",

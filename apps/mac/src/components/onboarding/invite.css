@@ -12,7 +12,7 @@
   flex-direction: column;
   flex-shrink: 0;
   width: 100%;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-card);
   border-radius: var(--radius-lg);
 }
 .ob-invite__emails {
@@ -73,8 +73,8 @@
 .ob-invite__project:focus-visible,
 .ob-invite__menu button:focus-visible,
 .ob-invite__copy:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 2px;
+  outline: var(--focus-width) solid var(--border-focus);
+  outline-offset: var(--focus-offset);
 }
 .ob-invite__chip svg {
   width: 12px;
@@ -325,7 +325,7 @@ button.ob-invite__project {
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-card);
   border-radius: var(--radius-lg);
 }
 .ob-invited__frame > ul {
@@ -419,7 +419,7 @@ button.ob-invite__project {
   width: 460px;
   height: 299px;
   padding: 28px 28px 64px;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-card);
   border-radius: var(--radius-xl);
   background: linear-gradient(
     180deg,
@@ -506,7 +506,7 @@ button.ob-invite__project {
   place-items: center;
   width: 64px;
   height: 64px;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-card);
   border-radius: var(--radius-full);
   background: var(--surface-secondary);
 }

@@ -2018,7 +2018,7 @@ for (const [width, height] of [
     ];
     await expect(
       page
-        .locator(".index-table .index-status-pill")
+        .locator(".index-table .ui-badge")
         .filter({ hasText: "Local transcript" }),
     ).toHaveCount(2);
     for (const { id, title, shared } of cases) {

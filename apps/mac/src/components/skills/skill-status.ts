@@ -1,3 +1,4 @@
+import type { BadgeTone } from "../ui/badge.js";
 import {
   ArrowDownToLineIcon,
   BanIcon,
@@ -21,8 +22,6 @@ import {
 } from "../sync/sync-attention.js";
 import { isTerminalUploadError } from "../sync/sync-issues.js";
 
-export type SkillStatusTone = "red" | "amber" | "blue" | "neutral";
-
 export type SkillStatusKey =
   | "conflict"
   | "upload-failed"
@@ -41,7 +40,7 @@ export type SkillStatusKey =
 export interface IndexStatus<Key extends string = string> {
   key: Key;
   label: string;
-  tone: SkillStatusTone;
+  tone: BadgeTone;
   icon: IconGlyph;
 }
 
@@ -50,28 +49,28 @@ type SkillStatus = IndexStatus<SkillStatusKey>;
 const status = (
   key: SkillStatusKey,
   label: string,
-  tone: SkillStatusTone,
+  tone: BadgeTone,
   icon: IconGlyph,
 ): SkillStatus => ({ key, label, tone, icon });
 
 export const skillStatuses: SkillStatus[] = [
-  status("conflict", "Conflict", "red", TriangleAlertIcon),
-  status("upload-failed", "Upload failed", "red", CloudAlertIcon),
-  status("could-not-read", "Couldn’t read", "red", FileWarningIcon),
-  status("sync-issue", "Sync issue", "red", CircleAlertIcon),
-  status("sharing-blocked", "Sharing blocked", "amber", BanIcon),
-  status("update-blocked", "Update blocked", "amber", BanIcon),
-  status("awaiting-approval", "Awaiting approval", "amber", HourglassIcon),
-  status("update-available", "Update available", "blue", MonitorDownIcon),
-  status("ready-to-install", "Ready to install", "blue", ArrowDownToLineIcon),
-  status("suggestion", "Suggestion", "blue", MessageSquareIcon),
+  status("conflict", "Conflict", "danger", TriangleAlertIcon),
+  status("upload-failed", "Upload failed", "danger", CloudAlertIcon),
+  status("could-not-read", "Couldn’t read", "danger", FileWarningIcon),
+  status("sync-issue", "Sync issue", "danger", CircleAlertIcon),
+  status("sharing-blocked", "Sharing blocked", "warning", BanIcon),
+  status("update-blocked", "Update blocked", "warning", BanIcon),
+  status("awaiting-approval", "Awaiting approval", "warning", HourglassIcon),
+  status("update-available", "Update available", "info", MonitorDownIcon),
+  status("ready-to-install", "Ready to install", "info", ArrowDownToLineIcon),
+  status("suggestion", "Suggestion", "info", MessageSquareIcon),
   status("sharing-queued", "Sharing queued", "neutral", ClockIcon),
   status("sharing-paused", "Sharing paused", "neutral", PauseIcon),
   status("local-edits", "Local edits", "neutral", PencilIcon),
 ];
 
 const byKey = new Map(skillStatuses.map((item) => [item.key, item]));
-const tones: SkillStatusTone[] = ["red", "amber", "blue", "neutral"];
+const tones: BadgeTone[] = ["danger", "warning", "info", "neutral"];
 
 export const statusRank = (value: IndexStatus | null) =>
   value ? tones.indexOf(value.tone) : tones.length;

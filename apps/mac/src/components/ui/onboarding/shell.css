@@ -112,8 +112,8 @@
 }
 .ob-shell__terms a:focus-visible,
 .ob-link:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 2px;
+  outline: var(--focus-width) solid var(--border-focus);
+  outline-offset: var(--focus-offset);
 }
 .ob-shell__title {
   flex-shrink: 0;
@@ -253,7 +253,7 @@
   width: 52px;
   height: 52px;
   overflow: hidden;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-card);
   border-radius: var(--radius-block);
   background: var(--onboarding-panel-wash), var(--surface-tertiary);
   color: var(--text-primary);
@@ -269,7 +269,7 @@
   width: 40px;
   height: 40px;
   padding: 0;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-card);
   border-radius: var(--radius-full);
   background: transparent;
   color: var(--text-primary);
@@ -283,8 +283,8 @@
 }
 .ob-back:focus-visible,
 .ob-toast__action:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 2px;
+  outline: var(--focus-width) solid var(--border-focus);
+  outline-offset: var(--focus-offset);
 }
 .ob-back:disabled {
   opacity: var(--opacity-disabled);
@@ -377,8 +377,8 @@
   -webkit-user-select: text;
 }
 .ob-toast__selectable-text > textarea:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 2px;
+  outline: var(--focus-width) solid var(--border-focus);
+  outline-offset: var(--focus-offset);
 }
 .ob-toast--actionable .ob-toast__message,
 .ob-toast--neutral .ob-toast__message {
@@ -581,7 +581,7 @@
   width: 667px;
   height: 660px;
   overflow: hidden;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-card);
   border-radius: var(--radius-lg);
   background: linear-gradient(
     to bottom,

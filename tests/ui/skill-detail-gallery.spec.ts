@@ -188,7 +188,7 @@ test("outgoing review as suggest changes", async ({ page }) => {
   await dialog
     .getByRole("button", { name: "Send for approval", exact: true })
     .click();
-  await expect(detail(page).locator(".detail-status")).toHaveText(
+  await expect(detail(page).locator(".ui-badge")).toHaveText(
     "Awaiting approval",
   );
   await shot(page, "19-suggestion-pending");
@@ -231,7 +231,7 @@ test("outgoing review as view only", async ({ page }) => {
   await expect(
     page
       .getByRole("dialog", { name: "Review local edits", exact: true })
-      .locator(".access-pill:not([skullet-covered])", { hasText: "View only" }),
+      .locator(".ui-badge:not([skullet-covered])", { hasText: "View only" }),
   ).toBeVisible();
   await shot(page, "21-outgoing-view-only");
 });
@@ -248,7 +248,7 @@ test("outgoing review as can edit", async ({ page }) => {
   await expect(
     page
       .getByRole("dialog", { name: "Review local edits", exact: true })
-      .locator(".access-pill:not([skullet-covered])"),
+      .locator(".ui-badge:not([skullet-covered])"),
   ).toHaveText(/Can edit/);
   await shot(page, "22-outgoing-can-edit");
 });

@@ -45,7 +45,7 @@
 .live-markdown.markdown-content :not(pre) > code {
   background: var(--state-hover);
   border-color: var(--state-hover);
-  padding-inline: 5px;
+  padding-inline: var(--space-1);
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }

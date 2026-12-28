@@ -24,7 +24,7 @@ const rows = (page: Page) => page.locator(".index-table tbody tr");
 const names = (page: Page) => page.locator(".index-table-open");
 const filter = (page: Page) => page.getByRole("button", { name: /^Filter/ });
 const sort = (page: Page) => page.getByRole("button", { name: /^Sort/ });
-const pills = (page: Page) => page.locator(".index-status-pill");
+const pills = (page: Page) => page.locator(".ui-badge");
 const scrollToEnd = (page: Page) =>
   page.locator(".resource-index-body").evaluate((element) => {
     element.scrollTop = element.scrollHeight;
@@ -75,7 +75,7 @@ for (const viewport of [regular, compact]) {
           if (inner && box(inner).right > box(cell).right + 0.5)
             rowIssues.push(`overflow in ${name.textContent}`);
         }
-        const pill = row.querySelector(".index-status-pill");
+        const pill = row.querySelector(".ui-badge");
         if (pill && pill.scrollWidth > pill.clientWidth)
           rowIssues.push(`status cut: ${pill.textContent}`);
       }
@@ -247,12 +247,12 @@ test("sorting by status puts the most urgent first and the direction reverses it
     page.getByRole("columnheader", { name: "Status" }),
   ).toHaveAttribute("aria-sort", "ascending");
   await expect(pills(page).first()).toHaveText("Conflict");
-  await expect(rows(page).last().locator(".index-status-pill")).toHaveCount(0);
+  await expect(rows(page).last().locator(".ui-badge")).toHaveCount(0);
   await sort(page).click();
   await page
     .getByRole("menuitemradio", { name: "Least urgent first", exact: true })
     .click();
-  await expect(rows(page).first().locator(".index-status-pill")).toHaveCount(0);
+  await expect(rows(page).first().locator(".ui-badge")).toHaveCount(0);
   await scrollToEnd(page);
   await expect(pills(page).last()).toHaveText("Conflict");
   await sort(page).click();
@@ -739,7 +739,7 @@ test("a read failure outranks an available update and appears in the status filt
   const row = rows(page).filter({
     has: page.getByRole("button", { name: "code-review", exact: true }),
   });
-  await expect(row.locator(".index-status-pill")).toHaveText("Couldn’t read");
+  await expect(row.locator(".ui-badge")).toHaveText("Couldn’t read");
   await pick(page, "Status", "Couldn’t read");
   await expect(rows(page)).toHaveCount(1);
   await expect(row).toBeVisible();

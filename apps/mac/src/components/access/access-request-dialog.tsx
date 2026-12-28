@@ -17,6 +17,7 @@ import {
 } from "../sharing/review-presentation.js";
 import { StatusPill } from "../sharing/review-status.js";
 import type { Decision, DecisionFailure } from "../sharing/review-decisions.js";
+import { Badge } from "../ui/badge.js";
 
 export function AccessRequestDialog({
   request,
@@ -123,14 +124,12 @@ export function AccessRequestDialog({
         <div className="access-request-change">
           {current && current !== request.requestedMode && (
             <>
-              <span className="access-request-level">
-                {accessNames[current]}
-              </span>
+              <Badge variant="quiet">{accessNames[current]}</Badge>
               <ArrowRightIcon size={14} aria-hidden="true" />
               <span className="sr-only">to</span>
             </>
           )}
-          <span className="access-request-level">{requested}</span>
+          <Badge variant="quiet">{requested}</Badge>
         </div>
       )}
       {status && (

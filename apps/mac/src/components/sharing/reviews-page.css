@@ -17,7 +17,7 @@
   min-height: 0;
   flex: 1;
   overflow-y: auto;
-  padding: 20px 28px 28px;
+  padding: var(--space-5) var(--space-6) var(--space-6);
   -webkit-mask-image: linear-gradient(
     to bottom,
     var(--reviews-fade-top),
@@ -105,7 +105,7 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1);
   white-space: nowrap;
 }
 .review-column > svg {
@@ -149,7 +149,7 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1);
   color: var(--text-tertiary);
 }
 .review-person {
@@ -185,41 +185,6 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-
-.review-pill {
-  display: inline-flex;
-  max-width: 100%;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 9px 2px 7px;
-  border-radius: var(--radius-full);
-  background: var(--surface-tertiary);
-  color: var(--text-secondary);
-  font-size: var(--body-xs-font-size);
-  line-height: 20px;
-  white-space: nowrap;
-}
-.review-pill > .ui-icon {
-  width: 12px;
-  height: 12px;
-  flex: 0 0 12px;
-}
-.review-pill--info {
-  background: var(--bg-info-subtle);
-  color: var(--fg-info);
-}
-.review-pill--warning {
-  background: var(--bg-warning-subtle);
-  color: var(--fg-warning);
-}
-.review-pill--success {
-  background: var(--bg-success-subtle);
-  color: var(--fg-success);
-}
-.review-pill--danger {
-  background: var(--bg-danger-subtle);
-  color: var(--fg-danger);
 }
 
 @media (max-width: 999px) {
@@ -258,9 +223,6 @@
   min-height: 0;
   flex: 1;
 }
-.resource-detail--review .detail-title-card > .review-pill {
-  align-self: flex-start;
-}
 .resource-detail--review .detail-card-label {
   font-size: var(--label-badge-font-size);
   letter-spacing: 0.06em;
@@ -291,7 +253,7 @@
 .review-skeleton {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-3);
   padding: var(--space-5);
   border: 1px solid var(--border-card);
   background: var(--bg-card);
@@ -329,12 +291,4 @@
   align-items: center;
   gap: var(--space-2);
   color: var(--text-tertiary);
-}
-.access-request-level {
-  padding: 2px 9px;
-  border-radius: var(--radius-full);
-  background: var(--surface-tertiary);
-  color: var(--text-secondary);
-  font-size: var(--body-xs-font-size);
-  line-height: 20px;
 }

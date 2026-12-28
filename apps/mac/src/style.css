@@ -218,7 +218,7 @@
   h3 {
     @apply text-label-sm text-foreground;
     margin-bottom: var(--space-3);
-    @apply mt-7;
+    margin-top: var(--space-6);
   }
   b,
   strong {
@@ -340,7 +340,6 @@
       color 120ms ease;
   }
   .sidebar .project-section > span,
-  .sidebar .project-section-total,
   .sidebar .navigation-action > span:not(.ui-icon),
   .project-selector-copy,
   .project-selector-chevron {
@@ -403,7 +402,6 @@
     transition: none;
   }
   .sidebar-collapsed .project-section > span,
-  .sidebar-collapsed .project-section-total,
   .sidebar-collapsed .project-selector-copy,
   .sidebar-collapsed .project-selector-chevron,
   .sidebar-collapsed .navigation-action > span:not(.ui-icon) {
@@ -445,7 +443,7 @@
     gap: var(--space-2);
     border-radius: var(--radius-control);
     height: var(--sidebar-item-height);
-    padding: 0 10px;
+    padding: 0 var(--space-3);
   }
   .project-section-icon {
     flex-shrink: 0;
@@ -454,7 +452,7 @@
     transform: none;
   }
   .project-section:focus-visible {
-    outline-offset: -2px;
+    outline-offset: calc(var(--focus-width) * -1);
   }
   .project-section:hover:not(:disabled),
   .navigation-action:hover {
@@ -463,10 +461,6 @@
   .project-section[aria-current="page"],
   .navigation-action[aria-current="page"] {
     background: var(--bg-tint-strong);
-  }
-  .project-section-total {
-    @apply font-sans text-body-2xs tabular-nums text-muted;
-    margin-left: auto;
   }
   .project-section-badge {
     @apply text-label-badge tabular-nums;
@@ -505,11 +499,8 @@
     @apply bg-selected text-foreground;
   }
   .project-menu-item:focus-visible {
-    outline: 1px solid var(--border-focus);
-    outline-offset: -1px;
-  }
-  .project-section:hover:not(:disabled) .project-section-total {
-    @apply text-foreground;
+    outline: var(--focus-width) solid var(--border-focus);
+    outline-offset: calc(var(--focus-width) * -1);
   }
   .sidebar .project-selector:disabled {
     color: var(--text-disabled);
@@ -579,7 +570,7 @@
     @apply relative z-10 inline-flex h-9 w-full shrink-0 items-center justify-start overflow-hidden bg-transparent text-label-sm text-foreground;
     padding-block: var(--space-2);
     gap: var(--space-2);
-    @apply px-2.5;
+    padding-inline: var(--space-3);
     border-radius: var(--radius-control);
   }
   main {
@@ -609,7 +600,7 @@
     border-bottom: 1px solid var(--border-card);
     height: var(--shell-header-height);
     min-height: var(--shell-header-height);
-    padding-left: 28px;
+    padding-left: var(--space-6);
     padding-right: var(--space-5);
   }
   .workspace-header-actions {
@@ -636,7 +627,8 @@
     @apply truncate;
   }
   .path {
-    @apply mt-1.5 break-all font-sans text-body-xs text-muted;
+    @apply break-all font-sans text-body-xs text-muted;
+    margin-top: var(--space-1);
     max-width: 650px;
   }
   .actions {
@@ -644,7 +636,8 @@
     gap: var(--space-2);
   }
   .source-label {
-    @apply inline-flex items-center gap-1.5 text-xs font-normal text-secondary;
+    @apply inline-flex items-center text-xs font-normal text-secondary;
+    gap: var(--space-1);
   }
   .source-label > img,
   .source-label > svg {
@@ -669,14 +662,15 @@
     @apply flex flex-col items-start text-body-xs text-secondary;
     padding-block: var(--space-2);
     gap: var(--space-1);
-    @apply px-2.5;
+    padding-inline: var(--space-3);
     width: 100%;
     border: 1px solid var(--border-card);
     border-radius: var(--radius-md);
     background: var(--bg-card);
   }
   .session-launcher-handoff-label {
-    @apply inline-flex items-center gap-1.5;
+    @apply inline-flex items-center;
+    gap: var(--space-1);
   }
   .session-launcher-handoff-route {
     @apply whitespace-nowrap;
@@ -769,7 +763,9 @@
     filter: invert(1);
   }
   .resource-detail {
-    @apply min-h-0 min-w-0 flex-1 overflow-y-auto px-7 pb-7;
+    @apply min-h-0 min-w-0 flex-1 overflow-y-auto;
+    padding-inline: var(--space-6);
+    padding-bottom: var(--space-6);
     width: 100%;
     max-width: var(--resource-detail-max-width);
     align-self: center;
@@ -795,7 +791,8 @@
     @apply relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden;
   }
   .resource-index-body {
-    @apply min-h-0 flex-1 overflow-y-auto pb-7;
+    @apply min-h-0 flex-1 overflow-y-auto;
+    padding-bottom: var(--space-6);
     padding-top: var(--index-top-inset);
     padding-inline: var(--index-inline-inset);
   }
@@ -820,12 +817,6 @@
   }
   .resource-index--inline-action .resource-index-action {
     @apply flex justify-center;
-  }
-  .skill-origin-badge {
-    @apply inline-flex shrink-0 items-center border border-edge bg-tint text-body-2xs text-secondary;
-    padding-block: var(--space-half);
-    border-radius: var(--radius-sm);
-    @apply px-1.5;
   }
   .index-toolbar {
     @apply flex shrink-0 flex-wrap items-center;
@@ -891,7 +882,7 @@
     margin: 0;
   }
   .resource-table-open:focus-visible {
-    outline-offset: 2px;
+    outline-offset: var(--focus-offset);
   }
   .resource-table-title-content {
     display: flex;
@@ -919,8 +910,9 @@
     grid-template-columns: 88px minmax(0, 1fr);
   }
   .session-turn-speaker {
-    @apply flex min-w-0 items-center gap-1.5 self-start text-label-xs text-muted;
-    padding-top: 3px;
+    @apply flex min-w-0 items-center self-start text-label-xs text-muted;
+    padding-top: var(--space-1);
+    gap: var(--space-1);
   }
   .session-turn-speaker .source-label {
     @apply text-label-xs text-muted;
@@ -942,12 +934,12 @@
   .resource-actions-popover {
     @apply z-50 flex min-w-48 max-w-[calc(100vw-32px)] flex-col bg-panel shadow-2xl;
     gap: var(--space-1);
-    border-radius: var(--radius-sm);
-    @apply p-1.5;
+    border-radius: var(--radius-block);
+    padding: var(--space-1);
   }
   .resource-actions-popover .ui-button {
     @apply w-full justify-start;
-    border-radius: var(--radius-control);
+    border-radius: var(--radius-field);
     background: transparent;
     box-shadow: none;
     transform: none;
@@ -987,10 +979,10 @@
   .markdown-content h2 {
     @apply text-heading-xs;
     margin-top: var(--space-8);
-    @apply mb-2.5;
+    margin-bottom: var(--space-2);
   }
   .markdown-content p {
-    @apply my-3.5;
+    margin-block: var(--space-3);
   }
   .markdown-content strong {
     @apply font-semibold text-foreground;
@@ -1032,8 +1024,8 @@
   }
   .markdown-content a:focus-visible,
   .markdown-content :is(pre, .markdown-table, .mermaid-diagram):focus-visible {
-    outline: 2px solid var(--border-focus);
-    outline-offset: 2px;
+    outline: var(--focus-width) solid var(--border-focus);
+    outline-offset: var(--focus-offset);
   }
   .markdown-content :not(pre) > code {
     @apply border border-edge bg-tint text-foreground;
@@ -1047,7 +1039,7 @@
     padding-inline: var(--space-4);
     padding-block: var(--space-3);
     margin-block: var(--space-4);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-block);
   }
   .markdown-callout-title {
     @apply flex items-center text-label-sm font-semibold text-foreground;
@@ -1062,7 +1054,7 @@
   .markdown-code-block {
     @apply min-w-0 overflow-hidden border border-edge bg-tint;
     margin-block: var(--space-4);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-block);
   }
   .markdown-code-header {
     @apply flex items-center justify-between border-b border-line text-label-xs text-secondary;
@@ -1079,14 +1071,14 @@
     padding-inline: var(--space-4);
     padding-block: var(--space-3);
     margin-block: var(--space-4);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-block);
   }
   .markdown-code-block > pre {
     @apply rounded-none bg-transparent;
     margin: 0;
   }
   .markdown-content .markdown-code-block > pre:focus-visible {
-    outline-offset: -2px;
+    outline-offset: calc(var(--focus-width) * -1);
   }
   .markdown-content pre code {
     @apply text-body-sm;
@@ -1115,7 +1107,7 @@
   .markdown-table {
     @apply max-w-full overflow-x-auto border;
     margin-block: var(--space-4);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-block);
     --table-rule: var(--border-subtle);
     border-color: var(--border-card);
     background: var(--bg-card);
@@ -1129,7 +1121,7 @@
   .markdown-table :is(th, td) {
     @apply min-w-20 border-b align-top;
     padding-block: var(--space-2);
-    @apply px-2.5;
+    padding-inline: var(--space-3);
     border-color: var(--table-rule);
   }
   .markdown-table tbody tr:last-child > :is(th, td) {
@@ -1174,7 +1166,7 @@
     padding-inline: var(--space-3);
     padding-block: var(--space-2);
     margin-block: var(--space-4);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-block);
   }
   .addition,
   .deletion {
@@ -1208,7 +1200,7 @@
     @apply bg-tint text-xs;
     padding: var(--space-4);
     margin-block: var(--space-6);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-block);
   }
   .conflict > strong {
     @apply flex items-center text-label-sm;
@@ -1266,7 +1258,7 @@
   .modal {
     @apply fixed left-1/2 top-1/2 z-20 max-h-[90vh] w-[440px] max-w-[calc(100vw-48px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto border border-edge bg-panel;
     border-radius: var(--radius-block);
-    @apply p-7;
+    padding: var(--space-6);
     box-shadow: var(--shadow-lg);
   }
   .modal h2 {
@@ -1366,7 +1358,7 @@
   }
   .project-sharing-choices {
     @apply overflow-hidden bg-tint;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-block);
   }
   .project-sharing-choice {
     @apply flex flex-row items-center;
@@ -1387,7 +1379,7 @@
     width: auto;
     min-width: 164px;
     flex-shrink: 0;
-    padding-inline: 10px;
+    padding-inline: var(--space-3);
     font-size: 12px;
   }
   .project-sharing-choice strong {
@@ -1417,8 +1409,8 @@
     @apply flex items-start border border-edge bg-tint text-body-xs;
     padding: var(--space-3);
     margin-top: var(--space-5);
-    border-radius: var(--radius-sm);
-    @apply gap-2.5;
+    border-radius: var(--radius-block);
+    gap: var(--space-2);
     overflow-wrap: anywhere;
   }
   .setup-error svg {
@@ -1434,8 +1426,8 @@
     padding: var(--space-4);
     margin-block: var(--space-4);
     gap: var(--space-3);
-    border-radius: var(--radius-sm);
-    @apply mx-7;
+    border-radius: var(--radius-block);
+    margin-inline: var(--space-6);
   }
   .connection-symbol {
     @apply flex h-8 w-8 shrink-0 items-center justify-center border border-edge bg-tint;
@@ -1452,7 +1444,8 @@
     @apply font-medium;
   }
   .drawer {
-    @apply fixed bottom-0 right-0 top-0 z-20 w-[380px] max-w-full overflow-y-auto border-l border-edge bg-panel p-7;
+    @apply fixed bottom-0 right-0 top-0 z-20 w-[380px] max-w-full overflow-y-auto border-l border-edge bg-panel;
+    padding: var(--space-6);
     box-shadow: var(--shadow-lg);
   }
   .drawer > .actions {
@@ -1462,7 +1455,8 @@
     margin-bottom: 0;
   }
   .drawer .check {
-    @apply mt-7 flex-row items-center text-label-xs;
+    @apply flex-row items-center text-label-xs;
+    margin-top: var(--space-6);
   }
   .drawer p {
     @apply text-xs text-secondary;
@@ -1474,7 +1468,7 @@
   .device {
     @apply flex flex-col border-b border-line text-xs;
     padding-block: var(--space-3);
-    @apply gap-1.5;
+    gap: var(--space-2);
   }
   .device small {
     @apply text-body-xs text-muted;
@@ -1637,34 +1631,6 @@
 .reviews-page .permission-card p {
   color: var(--text-secondary);
   margin-block: var(--space-2);
-}
-.member-list {
-  border: 1px solid var(--border-card);
-  border-radius: var(--radius-md);
-  margin-block: var(--space-4);
-  overflow: hidden;
-}
-.member-row {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  gap: var(--space-4);
-  padding: var(--space-4);
-  text-align: left;
-  background: var(--bg-card);
-}
-.member-row:hover {
-  background-image: linear-gradient(var(--bg-tint), var(--bg-tint));
-}
-.member-row > span:first-of-type {
-  display: grid;
-  flex: 1;
-  gap: var(--space-1);
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.member-row strong {
-  @apply text-label-sm;
 }
 .permission-card {
   padding: var(--space-5);
@@ -1906,8 +1872,8 @@ body:has(.modal[data-state="open"]) .permission-select-menu {
   width: auto;
   min-height: var(--button-sm-height);
   height: var(--button-sm-height);
-  padding: var(--button-sm-padding-y) 10px;
-  gap: 6px;
+  padding: var(--button-sm-padding-y) var(--space-3);
+  gap: var(--space-1);
   border: 0;
   border-radius: var(--radius-md);
   background: var(--surface-tertiary);
@@ -1920,9 +1886,6 @@ body:has(.modal[data-state="open"]) .permission-select-menu {
 }
 .sidebar-collapsed .project-selector {
   flex: 1 1 auto;
-}
-.sidebar-collapsed .project-section-total {
-  display: none;
 }
 
 .governance-dialog .ui-modal-body {

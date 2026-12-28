@@ -80,7 +80,7 @@
   width: 667px;
   height: 660px;
   overflow: hidden;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-card);
   border-radius: var(--radius-lg);
   background: linear-gradient(
     to bottom,

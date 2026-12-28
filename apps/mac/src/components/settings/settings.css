@@ -146,7 +146,7 @@
   .repository-connection-details {
     @apply grid min-w-0 text-body-xs;
     margin: 0;
-    @apply gap-1.5;
+    gap: var(--space-1);
   }
   .repository-connection-details > div {
     @apply flex items-baseline;
@@ -287,7 +287,8 @@
     opacity: var(--opacity-disabled);
   }
   .settings-panel {
-    @apply flex min-h-0 min-w-0 flex-col gap-7 overflow-y-scroll;
+    @apply flex min-h-0 min-w-0 flex-col overflow-y-scroll;
+    gap: var(--space-6);
     padding-block: var(--space-10);
     padding-left: var(--space-10);
     --settings-content-right: var(--space-10);
@@ -318,7 +319,7 @@
     @apply flex items-center justify-between;
     gap: var(--space-5);
     min-height: var(--button-md-height);
-    margin-bottom: calc(var(--settings-heading-gap) - 28px);
+    margin-bottom: calc(var(--settings-heading-gap) - var(--space-6));
   }
   .settings-heading > div {
     @apply min-w-0 flex-1;
@@ -351,9 +352,8 @@
   .settings-panel .ui-field--lg {
     --field-font: var(--body-md-font-size);
     --field-line: 20px;
-    --field-padding-x: 12px;
-    --field-padding-y: 10px;
-    --field-gap: 8px;
+    --field-padding-y: var(--space-2);
+    --field-gap: var(--space-2);
   }
   .settings-panel .ui-field__input {
     @apply min-w-0;
@@ -451,7 +451,8 @@
     padding: 0;
   }
   .settings-project-name {
-    @apply flex min-w-0 items-start gap-2.5;
+    @apply flex min-w-0 items-start;
+    gap: var(--space-2);
   }
   .settings-project-name > .ui-field {
     @apply min-w-0 flex-1;
@@ -484,11 +485,11 @@
     @apply w-full list-none border border-card-edge bg-card;
     padding: 0;
     margin: 0;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-block);
   }
   .settings-diagnostics-list > li {
     padding-inline: var(--space-3);
-    @apply py-2.5;
+    padding-block: var(--space-2);
   }
   .settings-diagnostics-list > li + li {
     @apply border-t border-line;
@@ -561,7 +562,7 @@
   .settings-notice {
     @apply space-y-3 border border-card-edge bg-card;
     padding: var(--space-4);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-block);
   }
   .settings-page-status {
     @apply space-y-2;
@@ -648,7 +649,7 @@
     @apply flex min-w-0 items-start bg-tint text-label-sm;
     padding: var(--space-3);
     gap: var(--space-2);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-block);
   }
   .project-lifecycle-target > span:last-child {
     @apply min-w-0;
@@ -679,7 +680,7 @@
   }
   .settings-sync-group > .settings-row {
     padding-inline: var(--space-4);
-    @apply py-3.5;
+    padding-block: var(--space-3);
     height: 76px;
   }
   .settings-sync-group {
@@ -703,7 +704,7 @@
   }
   .settings-private-cloud .settings-row {
     padding-inline: var(--space-4);
-    @apply py-3.5;
+    padding-block: var(--space-3);
     overflow-wrap: anywhere;
   }
   .settings-private-cloud-options {
@@ -714,7 +715,7 @@
     gap: var(--space-5);
   }
   .settings-profile-fields {
-    @apply space-y-7;
+    @apply space-y-6;
   }
   .settings-profile-inputs {
     @apply space-y-5;
@@ -735,8 +736,8 @@
     @apply flex h-10 min-w-0 items-center bg-tint text-body-sm text-secondary;
     padding-right: var(--space-1);
     padding-left: var(--space-3);
-    border-radius: var(--radius-sm);
-    @apply gap-2.5;
+    border-radius: var(--radius-field);
+    gap: var(--space-2);
     overflow-wrap: anywhere;
   }
   .settings-account-rows > h3 {
@@ -786,7 +787,7 @@
     @apply flex min-h-[76px] items-center;
     padding-inline: var(--space-3);
     gap: var(--space-3);
-    @apply py-3.5;
+    padding-block: var(--space-3);
   }
   .settings-device-row + .settings-device-row,
   .settings-member-row + .settings-member-row {
@@ -799,7 +800,8 @@
     @apply min-w-0 flex-1 space-y-1;
   }
   .settings-identity-name {
-    @apply flex min-w-0 items-center gap-[9px];
+    @apply flex min-w-0 items-center;
+    gap: var(--space-2);
   }
   .settings-identity-name strong {
     @apply min-w-0 truncate text-label-item;
@@ -808,20 +810,9 @@
   .settings-member-row p {
     @apply text-body-caption text-muted;
   }
-  .settings-device-label {
-    @apply shrink-0 text-label-badge;
-    border-radius: var(--radius-sm);
-    @apply px-[9px];
-    color: var(--fg-info);
-    background: var(--bg-info-subtle);
-    display: inline-flex;
-    align-items: center;
-    height: 20px;
-    padding-top: 0;
-    padding-bottom: 0;
-  }
   .settings-handoffs {
-    @apply flex min-w-0 flex-col gap-7;
+    @apply flex min-w-0 flex-col;
+    gap: var(--space-6);
   }
   .settings-handoffs .settings-group {
     border-radius: var(--radius-block);
@@ -931,7 +922,7 @@
     @apply relative flex min-h-[72px] items-center;
     padding-inline: var(--space-4);
     gap: var(--space-3);
-    @apply py-3.5;
+    padding-block: var(--space-3);
   }
   .settings-member-list {
     width: 100%;
@@ -959,11 +950,6 @@
   .settings-member-identity strong {
     @apply truncate;
   }
-  .settings-member-role {
-    @apply inline-flex h-8 items-center border border-edge text-label-xs text-foreground;
-    padding-inline: var(--space-3);
-    border-radius: var(--radius-sm);
-  }
   .settings-member-controls {
     @apply flex shrink-0 items-center;
     gap: var(--space-2);
@@ -989,7 +975,7 @@
     display: inline-flex;
     width: auto;
     min-height: 32px;
-    padding: 6px 12px;
+    padding: var(--space-1) var(--space-3);
     font-size: var(--label-xs-font-size);
     line-height: 18px;
     flex-shrink: 0;
@@ -1125,7 +1111,7 @@
   .settings-invite {
     @apply w-full resize-none bg-tint text-body-sm;
     padding: var(--space-3);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-field);
   }
   .settings-panel p[role="alert"] {
     @apply text-foreground;

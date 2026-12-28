@@ -53,8 +53,8 @@
 }
 .session-dock :is(button, input):focus-visible,
 .session-group summary:focus-visible {
-  outline: 2px solid var(--session-green);
-  outline-offset: 1px;
+  outline: var(--focus-width) solid var(--border-focus);
+  outline-offset: var(--focus-offset);
 }
 .session-dock .session-tray {
   border: 1px solid var(--session-edge);

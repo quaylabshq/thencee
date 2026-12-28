@@ -367,7 +367,7 @@ test("offline keeps queued work in Up next with Offline pills", async ({
   const dialog = await openSync(page);
   const rows = dialog.locator(".sync-next-row");
   await expect(rows).toHaveCount(3);
-  await expect(rows.locator(".sync-pill")).toHaveText([
+  await expect(rows.locator(".ui-badge")).toHaveText([
     "Offline",
     "Offline",
     "Offline",
@@ -746,16 +746,16 @@ test("Up next lists the rest of the queue with exact retry times and Cancel", as
     dialog.locator(".sync-next-row").filter({ hasText: name });
   await expect(dialog.locator(".sync-next-row")).toHaveCount(2);
   await expect(row("Orka")).toHaveCount(0);
-  await expect(row("Docs").locator(".sync-pill")).toHaveText("Queued");
-  await expect(row("Site").locator(".sync-pill")).toHaveText("Retry in 2 min");
-  await expect(row("Site").locator(".sync-pill")).toHaveAttribute(
+  await expect(row("Docs").locator(".ui-badge")).toHaveText("Queued");
+  await expect(row("Site").locator(".ui-badge")).toHaveText("Retry in 2 min");
+  await expect(row("Site").locator(".ui-badge")).toHaveAttribute(
     "data-tone",
-    "amber",
+    "warning",
   );
   const exactRetryTime = await page.evaluate(() =>
     new Date(window.syncProgressFixture.queue[2].notBefore!).toLocaleString(),
   );
-  await expect(row("Site").locator(".sync-pill")).toHaveAttribute(
+  await expect(row("Site").locator(".ui-badge")).toHaveAttribute(
     "title",
     `Retry scheduled for ${exactRetryTime}`,
   );
@@ -992,7 +992,7 @@ for (const size of [
     const layout = await rows.evaluateAll((elements) =>
       elements.map((element) => {
         const name = element.querySelector(".sync-next-name")!;
-        const pill = element.querySelector(".sync-pill")!;
+        const pill = element.querySelector(".ui-badge")!;
         const style = getComputedStyle(pill);
         const text =
           pill.getBoundingClientRect().height -
