@@ -282,7 +282,7 @@
   }
 }
 
-.ui-modal-body > .live-form {
+.th-dialog__body > .live-form {
   flex: none;
   gap: var(--space-3);
 }

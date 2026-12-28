@@ -276,7 +276,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.modal.ui-modal.access-request-dialog .ui-modal-body {
+.modal.th-dialog.access-request-dialog .th-dialog__body {
   gap: var(--space-4);
 }
 .access-request-change {

@@ -1,8 +1,8 @@
-.modal.toast-host-modal.ui-modal.browser-handoff-dialog {
+.modal.toast-host-modal.th-dialog.browser-handoff-dialog {
   height: min(442px, calc(100vh - var(--space-12)));
 }
 
-.browser-handoff-dialog .ui-modal-body {
+.browser-handoff-dialog .th-dialog__body {
   overflow: hidden;
 }
 
@@ -235,7 +235,7 @@
   opacity: 0.5;
 }
 
-.browser-handoff-dialog .ui-modal-footer {
+.browser-handoff-dialog .th-dialog__footer {
   padding-top: var(--space-3);
 }
 

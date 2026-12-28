@@ -22,13 +22,13 @@
   opacity: 1;
 }
 
-.modal.toast-host-modal.ui-modal.resource-command-dialog:not(
+.modal.toast-host-modal.th-dialog.resource-command-dialog:not(
     .skill-command-dialog
   ) {
   height: min(560px, calc(100vh - 48px));
 }
 
-.resource-command-dialog .ui-modal-body {
+.resource-command-dialog .th-dialog__body {
   gap: 0;
   overflow: hidden;
 }
@@ -37,7 +37,7 @@
   margin-right: auto;
 }
 
-.artifact-link-dialog .ui-modal-body {
+.artifact-link-dialog .th-dialog__body {
   gap: var(--space-4);
 }
 
@@ -296,7 +296,7 @@
   margin-top: var(--space-1);
 }
 
-.modal.toast-host-modal.ui-modal.skill-command-dialog {
+.modal.toast-host-modal.th-dialog.skill-command-dialog {
   max-height: min(440px, calc(100vh - 48px));
 }
 

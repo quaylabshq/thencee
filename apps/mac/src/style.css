@@ -2,6 +2,7 @@
 @import "@thencee/ui/tokens.css";
 @import "@thencee/ui/components/badge.css";
 @import "@thencee/ui/components/button.css";
+@import "@thencee/ui/components/dialog.css";
 @import "@thencee/ui/components/field.css";
 @import "@thencee/ui/components/menu.css";
 @import "@thencee/ui/components/segmented.css";
@@ -1254,7 +1255,7 @@
   .modal .actions {
     @apply justify-end;
   }
-  .modal.ui-modal.session-launch-dialog .session-launch-title {
+  .modal.th-dialog.session-launch-dialog .session-launch-title {
     @apply line-clamp-2;
     color: var(--fg-default);
   }
@@ -1293,7 +1294,7 @@
   .source-folder-name {
     @apply min-w-0 flex-1 truncate;
   }
-  .modal.ui-modal .create-project-status {
+  .modal.th-dialog .create-project-status {
     @apply min-w-0 flex-1 text-body-xs text-secondary;
     margin: 0;
   }
@@ -1550,7 +1551,7 @@
 .governance-dialog .changes-review-body > p {
   margin: 0;
 }
-.governance-dialog .ui-modal-footer > p {
+.governance-dialog .th-dialog__footer > p {
   margin: 0;
   margin-right: auto;
 }
@@ -1571,7 +1572,7 @@
   max-height: 360px;
   overflow: auto;
 }
-.changes-review-modal .ui-modal-body {
+.changes-review-modal .th-dialog__body {
   padding: 0;
 }
 .changes-review-body {
@@ -1595,7 +1596,7 @@
 .governance-files .diff-lines pre.content {
   overflow-wrap: anywhere;
 }
-.changes-review-modal .ui-modal-footer {
+.changes-review-modal .th-dialog__footer {
   flex-wrap: wrap;
 }
 
@@ -1862,7 +1863,7 @@ body:has(.modal[data-state="open"]) .permission-select-menu {
   flex: 1 1 auto;
 }
 
-.governance-dialog .ui-modal-body {
+.governance-dialog .th-dialog__body {
   padding: var(--space-4);
 }
 .governance-dialog .changes-review-body {

@@ -1,6 +1,6 @@
 // Markup helpers for the Dialogs section. Each renders package classes only, so a frame proves the package
 // alone can build the dialog.
-import { Check, ChevronDown, CircleAlert, LoaderCircle, X } from "lucide-react";
+import { Check, ChevronDown, LoaderCircle, X } from "lucide-react";
 import {
   type ComponentType,
   type ReactNode,
@@ -125,64 +125,54 @@ export function Dialog({
       aria-busy={busy || undefined}
     >
       <div className="th-dialog__header">
-        <div className="th-dialog__titlebar">
-          <h4 id={id} className="th-dialog__title" title={title} data-one-line>
-            {title}
-          </h4>
-          <button
-            type="button"
-            className="th-button th-button--ghost th-button--sm th-button--icon th-dialog__close"
-            aria-label="Cancel"
-            disabled={busy}
-          >
-            <X aria-hidden="true" />
-          </button>
-        </div>
+        <h4 id={id} className="th-dialog__title" title={title} data-one-line>
+          {title}
+        </h4>
+        <button
+          type="button"
+          className="th-button th-button--ghost th-button--sm th-button--icon"
+          aria-label="Close"
+          disabled={busy}
+        >
+          <X aria-hidden="true" />
+        </button>
       </div>
       {(subject || description || children) && (
         <div className="th-dialog__body">
-          {(subject || description) && (
-            <div className="th-dialog__intro">
-              {subject && (
-                <div className="th-dialog__subject" data-one-line>
-                  {Glyph && <Glyph aria-hidden="true" />}
-                  <span className="th-dialog__subject-name" title={subject}>
-                    {subject}
-                  </span>
-                  {meta && (
-                    <span className="th-dialog__subject-meta" title={meta}>
-                      {meta}
-                    </span>
-                  )}
-                </div>
-              )}
-              {description && (
-                <p className="th-dialog__description">{description}</p>
+          {subject && (
+            <div className="th-dialog__subject" data-one-line>
+              {Glyph && <Glyph aria-hidden="true" />}
+              <span className="th-dialog__subject-name" title={subject}>
+                {subject}
+              </span>
+              {meta && (
+                <span className="th-dialog__subject-meta" title={meta}>
+                  {meta}
+                </span>
               )}
             </div>
+          )}
+          {description && (
+            <p className="th-dialog__description">{description}</p>
           )}
           {children}
         </div>
       )}
       <div className="th-dialog__footer">
-        {mode === "error" ? (
-          <p key="error" className="th-dialog__status" role="alert">
-            <CircleAlert aria-hidden="true" />
-            <span className="th-dialog__status-text" title={error}>
-              {error}
-            </span>
-          </p>
-        ) : (
-          <p className="th-dialog__status" role="status">
-            {busy && <span className="th-dialog__status-text">{progress}</span>}
+        {mode === "error" && (
+          <p className="th-dialog__error" role="alert" title={error}>
+            {error}
           </p>
         )}
-        <div className="th-dialog__actions">
-          {secondary && <Button disabled={busy}>{secondary}</Button>}
-          <Button variant="primary" busy={busy}>
-            {primary}
-          </Button>
-        </div>
+        {busy && (
+          <p className="th-dialog__progress" role="status">
+            {progress}
+          </p>
+        )}
+        {secondary && <Button disabled={busy}>{secondary}</Button>}
+        <Button variant="primary" busy={busy}>
+          {primary}
+        </Button>
       </div>
     </div>
   );

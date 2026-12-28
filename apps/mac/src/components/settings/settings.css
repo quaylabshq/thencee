@@ -75,7 +75,7 @@
     padding-bottom: var(--space-4);
     margin: 0;
   }
-  .repository-dialog .ui-modal-body {
+  .repository-dialog .th-dialog__body {
     gap: var(--space-4);
   }
   .repository-dialog.modal p {
@@ -1190,7 +1190,7 @@
   .settings-panel .connection-changes-seats h3 {
     margin-bottom: var(--space-1);
   }
-  .modal.toast-host-modal.ui-modal.connection-changes-dialog {
+  .modal.toast-host-modal.th-dialog.connection-changes-dialog {
     height: min(560px, calc(100vh - 48px));
   }
   .connection-changes-heading h3 {
@@ -1200,12 +1200,12 @@
   .connection-changes-heading h3:focus {
     outline: none;
   }
-  .connection-changes-dialog .ui-modal-body p {
+  .connection-changes-dialog .th-dialog__body p {
     @apply text-body-xs text-secondary;
     margin: 0;
     overflow-wrap: anywhere;
   }
-  .connection-changes-dialog .ui-modal-body p[role="alert"] {
+  .connection-changes-dialog .th-dialog__body p[role="alert"] {
     color: var(--fg-danger);
   }
   .connection-changes-heading p {
@@ -1231,7 +1231,7 @@
     content-visibility: auto;
     contain-intrinsic-size: auto 48px;
   }
-  .connection-changes-dialog .ui-modal-body .connection-changes-label {
+  .connection-changes-dialog .th-dialog__body .connection-changes-label {
     @apply text-label-xs;
   }
   .connection-changes-list {

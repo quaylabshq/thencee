@@ -1232,7 +1232,7 @@ for (const viewport of [
           [
             el,
             ...[
-              ".ui-modal-header",
+              ".th-dialog__header",
               ".share-dialog-preview",
               ".share-dialog-facts",
               ".share-dialog-action",

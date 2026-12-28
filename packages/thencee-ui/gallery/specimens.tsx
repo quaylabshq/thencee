@@ -476,6 +476,15 @@ export function Specimens() {
                 <h4 id="dialog-title" className="th-dialog__title">
                   Delete memory?
                 </h4>
+                <button
+                  type="button"
+                  className="th-button th-button--ghost th-button--sm th-button--icon"
+                  aria-label="Close"
+                >
+                  <X />
+                </button>
+              </div>
+              <div className="th-dialog__body">
                 <div className="th-dialog__subject">
                   <NotebookText aria-hidden="true" />
                   <span className="th-dialog__subject-name">
@@ -488,15 +497,9 @@ export function Specimens() {
                 </p>
               </div>
               <div className="th-dialog__footer">
-                <p className="th-dialog__status" role="status" />
-                <div className="th-dialog__actions">
-                  <button type="button" className="th-button">
-                    <span className="th-button__content">Cancel</span>
-                  </button>
-                  <button type="button" className="th-button th-button--danger">
-                    <span className="th-button__content">Delete</span>
-                  </button>
-                </div>
+                <button type="button" className="th-button th-button--danger">
+                  <span className="th-button__content">Delete</span>
+                </button>
               </div>
             </div>
           </div>

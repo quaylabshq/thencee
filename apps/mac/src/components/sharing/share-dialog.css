@@ -1,4 +1,4 @@
-.modal.toast-host-modal.ui-modal.share-dialog {
+.modal.toast-host-modal.th-dialog.share-dialog {
   height: min(438px, calc(100vh - 48px));
 }
 
