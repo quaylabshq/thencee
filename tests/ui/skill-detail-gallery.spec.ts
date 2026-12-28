@@ -231,7 +231,9 @@ test("outgoing review as view only", async ({ page }) => {
   await expect(
     page
       .getByRole("dialog", { name: "Review local edits", exact: true })
-      .locator(".ui-badge:not([skullet-covered])", { hasText: "View only" }),
+      .locator(".skill-access-badge:not([skullet-covered])", {
+        hasText: "View only",
+      }),
   ).toBeVisible();
   await shot(page, "21-outgoing-view-only");
 });
@@ -248,7 +250,7 @@ test("outgoing review as can edit", async ({ page }) => {
   await expect(
     page
       .getByRole("dialog", { name: "Review local edits", exact: true })
-      .locator(".ui-badge:not([skullet-covered])"),
+      .locator(".skill-access-badge:not([skullet-covered])"),
   ).toHaveText(/Can edit/);
   await shot(page, "22-outgoing-can-edit");
 });

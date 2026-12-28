@@ -14,7 +14,7 @@
   flex-direction: column;
   gap: var(--space-6);
   min-width: 0;
-  max-width: 922px;
+  max-width: calc(var(--resource-detail-max-width) + var(--space-6) * 2);
   height: 100%;
   padding: var(--space-8) var(--space-6) var(--space-8) var(--space-6);
   overflow-x: hidden;
@@ -874,6 +874,11 @@
   @apply truncate;
   min-width: 0;
 }
+.detail-title-card > .ui-badge,
+.review-files > .ui-badge {
+  align-self: flex-start;
+}
+
 /* Type and icon size kept until the type scale is decided. */
 .skill-access-badge {
   font-size: 13px;

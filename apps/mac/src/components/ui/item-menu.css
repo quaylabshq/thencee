@@ -381,7 +381,7 @@
 
 .skill-command-dialog
   .resource-command-workspace[data-preparing="move-to-global"] {
-  flex-basis: 186px;
+  flex-basis: 178px;
 }
 
 .skill-command-dialog .resource-command-progress {

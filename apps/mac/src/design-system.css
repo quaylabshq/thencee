@@ -708,7 +708,6 @@
   .ui-badge {
     display: inline-flex;
     align-items: center;
-    align-self: center;
     gap: var(--space-1);
     min-width: 0;
     max-width: 100%;
@@ -720,7 +719,7 @@
     color: var(--text-secondary);
     font-size: var(--label-caption-font-size);
     font-weight: var(--label-caption-font-weight);
-    line-height: 1;
+    line-height: 18px;
     white-space: nowrap;
   }
   .ui-badge > svg {
@@ -732,7 +731,6 @@
   }
   .ui-badge > span:not(.sr-only, .ui-icon) {
     overflow: hidden;
-    line-height: var(--label-caption-line-height);
     text-overflow: ellipsis;
   }
   .ui-badge[data-tone="info"] {

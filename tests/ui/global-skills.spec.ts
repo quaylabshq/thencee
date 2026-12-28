@@ -810,9 +810,9 @@ for (const viewport of [
     await expect(
       page.getByRole("heading", { name: "Code review", exact: true }),
     ).toBeVisible();
-    await expect(page.locator(".detail-title-card .ui-badge")).toHaveText(
-      "Global",
-    );
+    const origin = page.locator(".detail-title-card .ui-badge--sm");
+    await expect(origin).toHaveText("Global");
+    await expect(origin).toHaveCSS("font-size", "10px");
     await expect(
       page.getByText(
         "This skill will share automatically when permissions allow. Sync retries while offline.",
@@ -1043,7 +1043,9 @@ test("first approval keeps one status pill and the local editor action", async (
     .click();
   const detail = page.getByRole("region", { name: "Skill details" });
   const info = detail.getByRole("region", { name: "Skill info", exact: true });
-  await expect(detail.locator(".ui-badge")).toHaveText(["Awaiting approval"]);
+  await expect(detail.locator(".ui-badge:not(.ui-badge--sm)")).toHaveText([
+    "Awaiting approval",
+  ]);
   await expect(info.locator(".detail-actions").getByRole("button")).toHaveText([
     "Open in editor",
   ]);

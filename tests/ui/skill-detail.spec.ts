@@ -104,8 +104,8 @@ test("the wide reader shows frontmatter, facts, files, and header navigation", a
   expect(await card.boundingBox()).toEqual({
     x: 1096,
     y: 92,
-    width: 308,
-    height: 225,
+    width: 312,
+    height: 223,
   });
   await expect(info.locator('.detail-file[aria-current="true"]')).toHaveCSS(
     "background-color",
@@ -1037,7 +1037,7 @@ test("suggesting changes sends the exact reviewed draft for approval", async ({
     "This Mac",
   ]);
   await expect(
-    dialog.locator(".ui-badge:not([skullet-covered])", {
+    dialog.locator(".skill-access-badge:not([skullet-covered])", {
       hasText: "Suggest changes",
     }),
   ).toBeVisible();
@@ -1123,9 +1123,9 @@ test("view-only members can read local edits without a submit action", async ({
     name: "Review local edits",
     exact: true,
   });
-  await expect(dialog.locator(".ui-badge:not([skullet-covered])")).toHaveText(
-    /View only/,
-  );
+  await expect(
+    dialog.locator(".skill-access-badge:not([skullet-covered])"),
+  ).toHaveText(/View only/);
   await expect(dialog.locator(".diff-card")).toHaveCount(2);
   await expect(
     dialog.getByRole("button", {
@@ -1159,7 +1159,7 @@ test("can-edit members queue the reviewed draft for publishing without claiming 
     exact: true,
   });
   await expect(
-    dialog.locator(".ui-badge:not([skullet-covered])", {
+    dialog.locator(".skill-access-badge:not([skullet-covered])", {
       hasText: "Can edit",
     }),
   ).toBeVisible();

@@ -188,9 +188,6 @@
 }
 
 @media (max-width: 999px) {
-  .reviews-scroll {
-    padding-inline: var(--space-5);
-  }
   .resource-table.review-table {
     --resource-cell-padding: 12px;
   }

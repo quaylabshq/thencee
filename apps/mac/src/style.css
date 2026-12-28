@@ -577,8 +577,8 @@
     @apply min-w-0 flex-1;
   }
   .app > main {
-    --index-top-inset: 20px;
-    --index-inline-inset: 1.75rem;
+    --index-top-inset: var(--space-5);
+    --index-inline-inset: var(--space-6);
     @apply flex min-h-0 flex-col overflow-hidden bg-content;
     margin: var(--workspace-inset);
     border-radius: var(--radius-block);
@@ -1489,9 +1489,6 @@
   }
   .sidebar {
     @apply w-48;
-  }
-  .app > main {
-    --index-inline-inset: 1.25rem;
   }
   .resource-detail,
   .folder-connection {

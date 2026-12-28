@@ -8,6 +8,9 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
   variant?: "sm" | "quiet";
 }
 
+// Written out in full: Tailwind drops the styles of a class name it can't find in the source.
+const variants = { sm: "ui-badge--sm", quiet: "ui-badge--quiet" };
+
 /** A short status or fact on one line. It is never a control. */
 export function Badge({
   tone = "neutral",
@@ -19,7 +22,7 @@ export function Badge({
     <span
       {...props}
       data-tone={tone}
-      className={`ui-badge ${variant ? `ui-badge--${variant}` : ""} ${className}`
+      className={`ui-badge ${variant ? variants[variant] : ""} ${className}`
         .replace(/\s+/g, " ")
         .trim()}
     />
