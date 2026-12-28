@@ -3,7 +3,7 @@
   flex: 1 1 0;
   flex-direction: column;
   align-items: flex-start;
-  gap: 12px;
+  gap: var(--space-3);
   width: 100%;
   min-height: 0;
   overflow-y: auto;
@@ -27,10 +27,10 @@
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   width: 100%;
   padding: 14px 16px 14px 14px;
-  border-radius: var(--onboarding-radius-toast);
+  border-radius: var(--radius-md);
   background: var(--bg-danger-subtle);
 }
 .ob-share__off > svg {
@@ -41,7 +41,7 @@
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
   margin: 0;
   font-size: var(--onboarding-body-font-size);
@@ -61,14 +61,14 @@
   margin: 0;
   padding: 0 15px;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--onboarding-radius-block);
+  border-radius: var(--radius-lg);
   list-style: none;
 }
 .ob-share__row {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 16px 0;
+  padding: var(--space-4) 0;
 }
 .ob-share__list--compact .ob-share__row {
   padding: 11px 0;
@@ -105,7 +105,7 @@
 .ob-chooser {
   display: flex;
   flex-shrink: 0;
-  gap: 2px;
+  gap: var(--space-half);
   padding: 3px;
   border-radius: var(--radius-full);
   background: var(--surface-secondary);
@@ -147,7 +147,7 @@
   width: 40px;
   height: 24px;
   padding: 0;
-  border-radius: var(--onboarding-radius-toast);
+  border-radius: var(--radius-md);
   background:
     linear-gradient(var(--state-pressed), var(--state-pressed)),
     var(--surface-tertiary);
@@ -160,8 +160,7 @@
   height: 16px;
   border-radius: var(--radius-full);
   background: var(--text-secondary);
-  transition: transform var(--motion-control-duration)
-    var(--motion-control-ease);
+  transition: transform var(--duration-base) var(--ease-out);
 }
 .ob-share .ob-toggle[aria-checked="true"] {
   background: var(--action-solid);
@@ -174,10 +173,10 @@
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   height: 32px;
-  padding: 0 16px;
-  border-radius: var(--onboarding-radius-pill);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-full);
   background: var(--surface-tertiary);
   font-size: var(--onboarding-small-font-size);
   line-height: 1.2;
@@ -193,7 +192,7 @@
   display: flex;
   flex-shrink: 0;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--space-5);
   width: 100%;
 }
 .ob-share__groups section {
@@ -219,15 +218,15 @@
   align-items: center;
   gap: 14px;
   width: 100%;
-  padding: 16px;
+  padding: var(--space-4);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--onboarding-radius-block);
+  border-radius: var(--radius-lg);
 }
 .ob-match__text {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
   margin: 0;
 }
@@ -293,11 +292,11 @@
   right: 16px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-half);
   width: 232px;
   padding: 6px;
   border: 1px solid var(--border-edge);
-  border-radius: var(--onboarding-radius-toast);
+  border-radius: var(--radius-md);
   background: var(--bg-panel);
 }
 .ob-share .ob-match__menu button {
@@ -305,7 +304,7 @@
   flex-shrink: 0;
   height: 30px;
   padding: 8px 10px;
-  border-radius: var(--onboarding-radius-digit);
+  border-radius: var(--radius-sm);
   background: none;
   font-size: var(--onboarding-small-font-size);
   line-height: 14px;
@@ -381,13 +380,13 @@
   flex-shrink: 0;
   width: 180px;
   height: 118px;
-  border-radius: var(--onboarding-radius-block);
+  border-radius: var(--radius-lg);
 }
 .ob-flow__tile {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 20px;
+  gap: var(--space-4);
+  padding: var(--space-5);
   border: 1px solid var(--border-subtle);
   background: var(--surface-secondary);
 }
@@ -416,13 +415,13 @@
 .ob-flow__tile p i,
 .ob-flow__team-head > i {
   height: 8px;
-  border-radius: var(--radius-detail);
+  border-radius: var(--radius-sm);
   background: var(--surface-tertiary);
   opacity: 0.55;
 }
 .ob-flow__tile p i + i {
   height: 6px;
-  border-radius: var(--onboarding-radius-chip);
+  border-radius: var(--radius-sm);
   opacity: 1;
 }
 .ob-flow__private {
@@ -457,12 +456,12 @@
   left: 35px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
   width: 618px;
   height: 204px;
-  padding: 20px;
+  padding: var(--space-5);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--onboarding-radius-panel);
+  border-radius: var(--radius-lg);
   background: var(--onboarding-card-wash), var(--surface-secondary);
 }
 .ob-flow__team-head {

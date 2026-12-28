@@ -27,11 +27,11 @@
 
 .live-markdown.markdown-content
   :is(p, ul, ol, blockquote, .markdown-table, .markdown-code-block) {
-  margin-block: 12px;
+  margin-block: var(--space-3);
 }
 
 .live-markdown.markdown-content :is(li, blockquote) > :is(ul, ol, p) {
-  margin-block: 4px;
+  margin-block: var(--space-1);
 }
 
 .live-markdown.markdown-content > :first-child {

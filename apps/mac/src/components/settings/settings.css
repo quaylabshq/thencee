@@ -1,9 +1,12 @@
 @layer components {
   .repository-panel {
-    @apply flex min-w-0 flex-col gap-4 border-b border-line pb-4;
+    @apply flex min-w-0 flex-col border-b border-line;
+    padding-bottom: var(--space-4);
+    gap: var(--space-4);
   }
   .repository-panel .actions {
-    @apply flex flex-wrap gap-2;
+    @apply flex flex-wrap;
+    gap: var(--space-2);
   }
   .repository-requests > .ui-button {
     @apply self-start;
@@ -15,14 +18,18 @@
     min-width: 0;
   }
   .repository-source {
-    @apply flex min-w-0 flex-col gap-2 border-t border-line pt-3;
+    @apply flex min-w-0 flex-col border-t border-line;
+    padding-top: var(--space-3);
+    gap: var(--space-2);
   }
   .repository-panel .settings-row {
-    @apply flex min-w-0 flex-wrap items-center justify-between gap-3;
+    @apply flex min-w-0 flex-wrap items-center justify-between;
+    gap: var(--space-3);
   }
 
   .repository-connections {
-    @apply flex min-w-0 flex-col gap-3;
+    @apply flex min-w-0 flex-col;
+    gap: var(--space-3);
   }
   .repository-local-folders {
     display: contents;
@@ -31,13 +38,17 @@
     @apply border-t border-line;
   }
   .repository-card-main {
-    @apply flex min-w-0 items-center gap-3 px-4 py-4;
+    @apply flex min-w-0 items-center;
+    padding-inline: var(--space-4);
+    padding-block: var(--space-4);
+    gap: var(--space-3);
   }
   .repository-card-main > svg {
     @apply shrink-0 text-muted;
   }
   .repository-card-identity {
-    @apply flex min-w-0 flex-1 flex-col gap-1;
+    @apply flex min-w-0 flex-1 flex-col;
+    gap: var(--space-1);
   }
   .repository-card-identity strong {
     @apply truncate text-label-item font-medium;
@@ -55,23 +66,29 @@
     color: var(--fg-danger);
   }
   .repository-card-actions {
-    @apply flex shrink-0 items-center gap-1;
+    @apply flex shrink-0 items-center;
+    gap: var(--space-1);
   }
   .repository-job-feedback {
-    @apply m-0 px-4 pb-4 text-body-xs text-muted;
+    @apply text-body-xs text-muted;
+    padding-inline: var(--space-4);
+    padding-bottom: var(--space-4);
+    margin: 0;
   }
   .repository-dialog .ui-modal-body {
-    @apply gap-4;
+    gap: var(--space-4);
   }
   .repository-dialog.modal p {
-    @apply m-0 text-body-xs text-muted;
+    @apply text-body-xs text-muted;
+    margin: 0;
     overflow-wrap: anywhere;
   }
   .repository-folders-dialog .source-folders-heading {
     display: none;
   }
   .repository-folders-dialog .source-folder-selection .actions {
-    @apply m-0 justify-start;
+    @apply justify-start;
+    margin: 0;
   }
   .repository-folders-dialog .source-folder-list > .actions {
     padding: 0 var(--space-3) var(--space-2);
@@ -96,16 +113,21 @@
   }
   .repository-folder-options,
   .repository-connection-summary {
-    @apply rounded-xl border border-card-edge bg-card;
+    @apply border border-card-edge bg-card;
+    border-radius: var(--radius-block);
   }
   .repository-folder-option {
-    @apply flex items-center justify-between gap-3 px-3 py-2;
+    @apply flex items-center justify-between;
+    padding-inline: var(--space-3);
+    padding-block: var(--space-2);
+    gap: var(--space-3);
   }
   .repository-folder-option + .repository-folder-option {
     @apply border-t border-line;
   }
   .repository-folder-option label {
-    @apply m-0 block text-label-sm text-foreground;
+    @apply block text-label-sm text-foreground;
+    margin: 0;
   }
   .repository-folder-option > div > p {
     margin: 0;
@@ -118,50 +140,65 @@
     @apply shrink-0;
   }
   .repository-connection-summary {
-    @apply px-3 py-3;
+    padding-inline: var(--space-3);
+    padding-block: var(--space-3);
   }
   .repository-connection-details {
-    @apply m-0 grid min-w-0 gap-1.5 text-body-xs;
+    @apply grid min-w-0 text-body-xs;
+    margin: 0;
+    @apply gap-1.5;
   }
   .repository-connection-details > div {
-    @apply flex items-baseline gap-2;
+    @apply flex items-baseline;
+    gap: var(--space-2);
   }
   .repository-connection-details dt {
     @apply w-16 shrink-0 text-muted;
   }
   .repository-connection-details dd {
-    @apply m-0 min-w-0 select-text text-foreground;
+    @apply min-w-0 select-text text-foreground;
+    margin: 0;
     overflow-wrap: anywhere;
   }
   .repository-connection-folder {
-    @apply flex flex-1 items-baseline justify-between gap-2;
+    @apply flex flex-1 items-baseline justify-between;
+    gap: var(--space-2);
   }
   .repository-picker-fields {
-    @apply flex min-w-0 flex-col gap-4;
+    @apply flex min-w-0 flex-col;
+    gap: var(--space-4);
   }
   .repository-picker-field {
-    @apply flex min-w-0 flex-col gap-2 text-label-xs;
+    @apply flex min-w-0 flex-col text-label-xs;
+    gap: var(--space-2);
   }
   .repository-picker-label {
-    @apply flex min-h-7 items-center justify-between gap-3;
+    @apply flex min-h-7 items-center justify-between;
+    gap: var(--space-3);
   }
   .repository-dialog.modal .repository-selection-name {
-    @apply m-0 truncate text-body-sm text-foreground;
+    @apply truncate text-body-sm text-foreground;
+    margin: 0;
   }
   .repository-help-line {
-    @apply m-0 flex items-center justify-between gap-3 text-body-xs text-muted;
+    @apply flex items-center justify-between text-body-xs text-muted;
+    margin: 0;
+    gap: var(--space-3);
   }
   .repository-dialog summary {
     @apply cursor-pointer text-label-caption text-muted;
   }
   .repository-help[open] {
-    @apply flex flex-col gap-3;
+    @apply flex flex-col;
+    gap: var(--space-3);
   }
   .repository-authorization {
-    @apply flex flex-col gap-2;
+    @apply flex flex-col;
+    gap: var(--space-2);
   }
   .repository-authorization-code {
-    @apply flex flex-wrap items-center gap-3;
+    @apply flex flex-wrap items-center;
+    gap: var(--space-3);
   }
   .repository-authorization-code > strong {
     @apply text-heading-md tracking-widest;
@@ -183,16 +220,22 @@
     @apply truncate;
   }
   .repository-access-setup {
-    @apply flex flex-col items-start gap-3 rounded-xl border border-card-edge bg-card p-4;
+    @apply flex flex-col items-start border border-card-edge bg-card;
+    padding: var(--space-4);
+    gap: var(--space-3);
+    border-radius: var(--radius-block);
   }
   .repository-source-choice {
-    @apply mt-3 flex min-w-0 flex-wrap items-center gap-3 text-body-xs;
+    @apply flex min-w-0 flex-wrap items-center text-body-xs;
+    margin-top: var(--space-3);
+    gap: var(--space-3);
   }
   .repository-source-choice-label {
     @apply text-label-sm;
   }
   .create-project-source-hint {
-    @apply m-0 text-body-xs text-muted;
+    @apply text-body-xs text-muted;
+    margin: 0;
   }
   @media (max-width: 1000px) {
     .repository-card-main {
@@ -218,7 +261,8 @@
     margin-bottom: var(--space-5);
   }
   .settings-nav-label {
-    @apply m-0 truncate text-label-caption text-muted;
+    @apply truncate text-label-caption text-muted;
+    margin: 0;
     padding: 0 var(--space-3) var(--space-1);
   }
   .settings-nav-group button {
@@ -271,7 +315,8 @@
     padding-bottom: 0;
   }
   .settings-heading {
-    @apply flex items-center justify-between gap-5;
+    @apply flex items-center justify-between;
+    gap: var(--space-5);
     min-height: var(--button-md-height);
     margin-bottom: calc(var(--settings-heading-gap) - 28px);
   }
@@ -287,17 +332,21 @@
     outline: none;
   }
   .settings-panel p {
-    @apply m-0 text-body-sm text-muted;
+    @apply text-body-sm text-muted;
+    margin: 0;
     overflow-wrap: anywhere;
   }
   .settings-heading p {
-    @apply mt-1;
+    margin-top: var(--space-1);
   }
   .settings-panel h3 {
-    @apply mb-3 mt-0 text-label-sm;
+    @apply text-label-sm;
+    margin-top: 0;
+    margin-bottom: var(--space-3);
   }
   .settings-panel .ui-field__label {
-    @apply mb-3 text-label-sm text-muted;
+    @apply text-label-sm text-muted;
+    margin-bottom: var(--space-3);
   }
   .settings-panel .ui-field--lg {
     --field-font: var(--body-md-font-size);
@@ -314,22 +363,28 @@
     padding: 0;
     list-style: none;
     background: var(--bg-tint);
-    border-radius: var(--radius-list);
+    border-radius: var(--radius-lg);
   }
   .settings-update-card {
-    @apply flex min-w-0 flex-col gap-6 p-5;
+    @apply flex min-w-0 flex-col;
+    padding: var(--space-5);
+    gap: var(--space-6);
   }
   .settings-update-identity {
-    @apply flex items-center gap-3;
+    @apply flex items-center;
+    gap: var(--space-3);
   }
   .settings-update-icon {
-    @apply flex size-12 shrink-0 items-center justify-center rounded-xl bg-tint text-muted;
+    @apply flex size-12 shrink-0 items-center justify-center bg-tint text-muted;
+    border-radius: var(--radius-block);
   }
   .settings-update-identity h3 {
-    @apply mb-0 text-label-item;
+    @apply text-label-item;
+    margin-bottom: 0;
   }
   .settings-update-status {
-    @apply flex flex-col gap-2;
+    @apply flex flex-col;
+    gap: var(--space-2);
   }
   .settings-update-status strong {
     @apply text-label-sm font-medium;
@@ -339,22 +394,25 @@
     @apply text-label-caption text-muted;
   }
   .settings-update-actions {
-    @apply flex flex-wrap items-center gap-3;
+    @apply flex flex-wrap items-center;
+    gap: var(--space-3);
   }
   .settings-update-actions > [role="alert"],
   .settings-update-actions > .sidebar-update-progress {
     @apply w-full;
   }
   .settings-update-release {
-    @apply flex min-w-0 flex-col gap-3;
+    @apply flex min-w-0 flex-col;
+    gap: var(--space-3);
   }
   .settings-update-notes summary,
   .connector-add-integrations summary {
-    @apply flex cursor-pointer flex-wrap items-center gap-3 text-label-sm;
+    @apply flex cursor-pointer flex-wrap items-center text-label-sm;
+    gap: var(--space-3);
     list-style: none;
   }
   .settings-update-notes summary {
-    @apply p-5;
+    padding: var(--space-5);
   }
   .settings-update-notes summary::-webkit-details-marker,
   .connector-add-integrations summary::-webkit-details-marker {
@@ -368,17 +426,19 @@
     border-right: 1.5px solid currentColor;
     border-bottom: 1.5px solid currentColor;
     transform: rotate(-45deg);
-    margin-right: 2px;
+    margin-right: var(--space-half);
   }
   .settings-update-notes[open] summary::before,
   .connector-add-integrations[open] summary::before {
     transform: rotate(45deg);
   }
   .settings-update-release-version {
-    @apply ml-auto;
+    margin-left: auto;
   }
   .settings-update-notes-content {
-    @apply flex flex-col items-start gap-4 border-t border-line p-5;
+    @apply flex flex-col items-start border-t border-line;
+    padding: var(--space-5);
+    gap: var(--space-4);
   }
   .settings-update-notes-content p {
     white-space: pre-wrap;
@@ -387,7 +447,8 @@
     display: none;
   }
   .settings-updates-dialog .settings-panel {
-    @apply overflow-visible p-0;
+    @apply overflow-visible;
+    padding: 0;
   }
   .settings-project-name {
     @apply flex min-w-0 items-start gap-2.5;
@@ -396,14 +457,16 @@
     @apply min-w-0 flex-1;
   }
   .settings-project-name > .ui-button {
-    @apply mt-8;
+    margin-top: var(--space-8);
   }
   .settings-panel .ui-field__control > .ui-icon {
     --icon-container: 16px;
     --icon-size: 16px;
   }
   .settings-row {
-    @apply flex min-h-[76px] items-center justify-between gap-5 py-4;
+    @apply flex min-h-[76px] items-center justify-between;
+    padding-block: var(--space-4);
+    gap: var(--space-5);
   }
   .settings-row + .settings-row {
     @apply border-t border-line;
@@ -412,22 +475,27 @@
     @apply min-w-0 flex-1;
   }
   .settings-row h3 {
-    @apply mb-1;
+    margin-bottom: var(--space-1);
   }
   .settings-diagnostics {
     @apply flex-wrap;
   }
   .settings-diagnostics-list {
-    @apply m-0 w-full list-none rounded-lg border border-card-edge bg-card p-0;
+    @apply w-full list-none border border-card-edge bg-card;
+    padding: 0;
+    margin: 0;
+    border-radius: var(--radius-sm);
   }
   .settings-diagnostics-list > li {
-    @apply px-3 py-2.5;
+    padding-inline: var(--space-3);
+    @apply py-2.5;
   }
   .settings-diagnostics-list > li + li {
     @apply border-t border-line;
   }
   .settings-diagnostics-list p {
-    @apply m-0 text-body-xs text-foreground;
+    @apply text-body-xs text-foreground;
+    margin: 0;
     overflow-wrap: anywhere;
   }
   .settings-diagnostics-list small {
@@ -444,19 +512,23 @@
     @apply text-label-sm text-muted;
   }
   .settings-source-list {
-    border-radius: var(--radius-list);
+    border-radius: var(--radius-lg);
   }
   .settings-folder-row {
-    @apply flex h-[60px] min-w-0 items-center gap-3 px-4;
+    @apply flex h-[60px] min-w-0 items-center;
+    padding-inline: var(--space-4);
+    gap: var(--space-3);
   }
   .settings-folder-row + .settings-folder-row {
     @apply border-t border-line;
   }
   .settings-folder-identity {
-    @apply flex min-w-0 flex-1 items-center gap-3 text-label-item;
+    @apply flex min-w-0 flex-1 items-center text-label-item;
+    gap: var(--space-3);
   }
   .settings-folder-actions {
-    @apply flex shrink-0 items-center gap-2;
+    @apply flex shrink-0 items-center;
+    gap: var(--space-2);
   }
   .settings-folder-reconnect {
     background: var(--state-hover);
@@ -465,7 +537,8 @@
     @apply min-w-0 truncate;
   }
   .settings-folder-repair-identity {
-    @apply flex min-w-0 flex-col gap-1;
+    @apply flex min-w-0 flex-col;
+    gap: var(--space-1);
   }
   .settings-folder-repair-identity .settings-folder-hint {
     @apply truncate;
@@ -480,13 +553,15 @@
     color: var(--text-disabled);
   }
   .settings-folder-empty {
-    @apply p-4;
+    padding: var(--space-4);
   }
   .settings-folder-notice {
-    @apply mt-3;
+    margin-top: var(--space-3);
   }
   .settings-notice {
-    @apply space-y-3 rounded-lg border border-card-edge bg-card p-4;
+    @apply space-y-3 border border-card-edge bg-card;
+    padding: var(--space-4);
+    border-radius: var(--radius-sm);
   }
   .settings-page-status {
     @apply space-y-2;
@@ -495,31 +570,40 @@
     @apply absolute;
   }
   .settings-codex-trust-detail {
-    @apply m-0 text-body-xs text-muted;
+    @apply text-body-xs text-muted;
+    margin: 0;
   }
   .settings-danger {
-    @apply flex min-w-0 flex-col gap-3;
+    @apply flex min-w-0 flex-col;
+    gap: var(--space-3);
   }
   .settings-danger-heading h3 {
-    @apply m-0;
+    margin: 0;
   }
   .settings-danger-heading p {
-    @apply mt-1;
+    margin-top: var(--space-1);
   }
   .settings-lifecycle-actions .settings-row {
-    @apply flex-wrap gap-4 px-4;
+    @apply flex-wrap;
+    padding-inline: var(--space-4);
+    gap: var(--space-4);
   }
   .settings-project-list {
     @apply overflow-hidden;
   }
   .settings-project-row {
-    @apply flex min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-4;
+    @apply flex min-w-0 flex-wrap items-center justify-between;
+    padding-inline: var(--space-4);
+    padding-block: var(--space-4);
+    gap: var(--space-3);
   }
   .settings-project-summary {
     @apply min-w-0 flex-1 basis-44;
   }
   .settings-project-row > .settings-inline-actions {
-    @apply ml-auto shrink-0 gap-2;
+    @apply shrink-0;
+    margin-left: auto;
+    gap: var(--space-2);
   }
   .settings-project-row + .settings-project-row {
     @apply border-t border-line;
@@ -528,7 +612,8 @@
     @apply block truncate text-label-item font-medium;
   }
   .settings-project-row p {
-    @apply mt-1 text-body-xs;
+    @apply text-body-xs;
+    margin-top: var(--space-1);
   }
   .modal.settings-confirm {
     @apply z-40;
@@ -537,17 +622,21 @@
     @apply z-30;
   }
   .settings-confirm-member {
-    @apply grid gap-1;
+    @apply grid;
+    gap: var(--space-1);
     overflow-wrap: anywhere;
   }
   .settings-confirm-member h3 {
-    @apply m-0 text-label-sm;
+    @apply text-label-sm;
+    margin: 0;
   }
   .modal .settings-confirm-member p {
-    @apply m-0 text-body-xs text-secondary;
+    @apply text-body-xs text-secondary;
+    margin: 0;
   }
   .modal.settings-migration h2 {
-    @apply m-0 text-heading-xs;
+    @apply text-heading-xs;
+    margin: 0;
   }
   .modal.settings-migration p {
     @apply text-body-sm text-secondary;
@@ -556,32 +645,41 @@
     @apply text-body-xs text-muted;
   }
   .project-lifecycle-target {
-    @apply flex min-w-0 items-start gap-2 rounded-lg bg-tint p-3 text-label-sm;
+    @apply flex min-w-0 items-start bg-tint text-label-sm;
+    padding: var(--space-3);
+    gap: var(--space-2);
+    border-radius: var(--radius-sm);
   }
   .project-lifecycle-target > span:last-child {
     @apply min-w-0;
     overflow-wrap: anywhere;
   }
   .modal.project-lifecycle-confirm .project-lifecycle-policy {
-    @apply border-l border-strong pl-3 text-muted;
+    @apply border-l border-strong text-muted;
+    padding-left: var(--space-3);
   }
   .project-lifecycle-danger {
     color: var(--fg-danger);
   }
   .project-lifecycle-feedback {
-    @apply rounded-xl border border-card-edge bg-card p-3;
+    @apply border border-card-edge bg-card;
+    padding: var(--space-3);
+    border-radius: var(--radius-block);
   }
   .settings-lifecycle-feedback {
     @apply basis-full;
   }
   .settings-check {
-    @apply flex items-start gap-3 text-body-sm;
+    @apply flex items-start text-body-sm;
+    gap: var(--space-3);
   }
   .settings-check input {
-    @apply mt-1 h-4 w-4 shrink-0;
+    @apply h-4 w-4 shrink-0;
+    margin-top: var(--space-1);
   }
   .settings-sync-group > .settings-row {
-    @apply px-4 py-3.5;
+    padding-inline: var(--space-4);
+    @apply py-3.5;
     height: 76px;
   }
   .settings-sync-group {
@@ -591,7 +689,8 @@
     height: auto;
   }
   .settings-sync-group .segmented-control {
-    @apply gap-1 p-1;
+    padding: var(--space-1);
+    gap: var(--space-1);
   }
   .settings-sync-group .segmented-control .ui-button {
     --control-height: 32px;
@@ -603,14 +702,16 @@
     @apply p-px;
   }
   .settings-private-cloud .settings-row {
-    @apply px-4 py-3.5;
+    padding-inline: var(--space-4);
+    @apply py-3.5;
     overflow-wrap: anywhere;
   }
   .settings-private-cloud-options {
     @apply border-t border-line;
   }
   .settings-field-pair {
-    @apply grid grid-cols-2 gap-5;
+    @apply grid grid-cols-2;
+    gap: var(--space-5);
   }
   .settings-profile-fields {
     @apply space-y-7;
@@ -619,33 +720,42 @@
     @apply space-y-5;
   }
   .settings-avatar {
-    @apply relative flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-full border border-edge bg-selected text-heading-settings text-secondary;
+    @apply relative flex h-[72px] w-[72px] shrink-0 items-center justify-center border border-edge bg-selected text-heading-settings text-secondary;
+    border-radius: var(--radius-full);
   }
   .settings-avatar > img {
-    @apply h-[72px] w-[72px] rounded-full object-cover;
+    @apply h-[72px] w-[72px] object-cover;
+    border-radius: var(--radius-full);
   }
   .settings-avatar-edit {
-    @apply absolute bottom-0 right-0 flex h-5 w-5 items-center justify-center rounded-full border border-edge bg-panel;
+    @apply absolute bottom-0 right-0 flex h-5 w-5 items-center justify-center border border-edge bg-panel;
+    border-radius: var(--radius-full);
   }
   .settings-copy-value {
-    @apply flex h-10 min-w-0 items-center gap-2.5 rounded-lg bg-tint pl-3 pr-1 text-body-sm text-secondary;
+    @apply flex h-10 min-w-0 items-center bg-tint text-body-sm text-secondary;
+    padding-right: var(--space-1);
+    padding-left: var(--space-3);
+    border-radius: var(--radius-sm);
+    @apply gap-2.5;
     overflow-wrap: anywhere;
   }
   .settings-account-rows > h3 {
     @apply text-muted;
   }
   .settings-account-rows > .settings-row {
-    @apply border-0 border-b border-line p-0;
+    @apply border-0 border-b border-line;
+    padding: 0;
     min-height: 76px;
   }
   .settings-account-rows > .settings-row:last-child {
     @apply border-b-0;
   }
   .settings-account-rows .settings-row > div:first-child {
-    @apply flex flex-col gap-0.5;
+    @apply flex flex-col;
+    gap: var(--space-half);
   }
   .settings-account-rows .settings-row h3 {
-    @apply m-0;
+    margin: 0;
   }
   .settings-account-rows .settings-row p {
     @apply text-body-caption;
@@ -661,7 +771,8 @@
     @apply w-full space-y-4;
   }
   .settings-inline-actions {
-    @apply flex flex-wrap gap-3;
+    @apply flex flex-wrap;
+    gap: var(--space-3);
   }
   .settings-account-rows > .settings-row:has(.settings-service-setup) {
     @apply flex-wrap;
@@ -672,7 +783,10 @@
     @apply basis-full;
   }
   .settings-device-row {
-    @apply flex min-h-[76px] items-center gap-3 px-3 py-3.5;
+    @apply flex min-h-[76px] items-center;
+    padding-inline: var(--space-3);
+    gap: var(--space-3);
+    @apply py-3.5;
   }
   .settings-device-row + .settings-device-row,
   .settings-member-row + .settings-member-row {
@@ -695,7 +809,9 @@
     @apply text-body-caption text-muted;
   }
   .settings-device-label {
-    @apply shrink-0 rounded-md px-[9px] text-label-badge;
+    @apply shrink-0 text-label-badge;
+    border-radius: var(--radius-sm);
+    @apply px-[9px];
     color: var(--fg-info);
     background: var(--bg-info-subtle);
     display: inline-flex;
@@ -708,7 +824,7 @@
     @apply flex min-w-0 flex-col gap-7;
   }
   .settings-handoffs .settings-group {
-    border-radius: var(--radius-surface);
+    border-radius: var(--radius-block);
   }
   .settings-handoff-table {
     width: 100%;
@@ -774,7 +890,7 @@
   }
   .settings-handoff-target {
     padding-right: var(--space-3);
-    border-radius: var(--radius-surface);
+    border-radius: var(--radius-block);
     background: var(--surface-tertiary);
   }
   .settings-handoff-target > strong {
@@ -812,7 +928,10 @@
     width: 56px;
   }
   .settings-member-row {
-    @apply relative flex min-h-[72px] items-center gap-3 px-4 py-3.5;
+    @apply relative flex min-h-[72px] items-center;
+    padding-inline: var(--space-4);
+    gap: var(--space-3);
+    @apply py-3.5;
   }
   .settings-member-list {
     width: 100%;
@@ -841,10 +960,13 @@
     @apply truncate;
   }
   .settings-member-role {
-    @apply inline-flex h-8 items-center rounded-lg border border-edge px-3 text-label-xs text-foreground;
+    @apply inline-flex h-8 items-center border border-edge text-label-xs text-foreground;
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-sm);
   }
   .settings-member-controls {
-    @apply flex shrink-0 items-center gap-2;
+    @apply flex shrink-0 items-center;
+    gap: var(--space-2);
   }
   .settings-seat-role {
     @apply text-body-xs text-secondary;
@@ -856,7 +978,8 @@
     background: var(--state-hover);
   }
   .settings-fixed-access {
-    @apply inline-flex items-center gap-2 text-body-caption text-muted;
+    @apply inline-flex items-center text-body-caption text-muted;
+    gap: var(--space-2);
   }
   .settings-readonly-access {
     @apply inline-flex min-h-8 items-center;
@@ -879,17 +1002,22 @@
     color: var(--text-tertiary);
   }
   .settings-panel .project-sharing {
-    @apply m-0;
+    margin: 0;
   }
   .settings-panel .project-sharing-choices {
-    @apply flex flex-col gap-0 overflow-visible p-0;
+    @apply flex flex-col overflow-visible;
+    padding: 0;
+    gap: 0;
     border: 0;
-    border-radius: var(--radius-list);
+    border-radius: var(--radius-lg);
     background: var(--bg-tint);
   }
   .settings-panel .project-sharing-choice--switch,
   .settings-panel .project-sharing-choice--switch:hover {
-    @apply flex min-h-12 flex-row items-center gap-3 rounded-none bg-transparent px-4 py-3;
+    @apply flex min-h-12 flex-row items-center rounded-none bg-transparent;
+    padding-inline: var(--space-4);
+    padding-block: var(--space-3);
+    gap: var(--space-3);
   }
   .settings-panel
     .project-sharing-choice--switch
@@ -911,25 +1039,31 @@
     @apply order-1;
   }
   .settings-migration-ack {
-    @apply m-0 shrink-0 flex-row;
+    @apply shrink-0 flex-row;
+    margin: 0;
   }
   .settings-migration-line {
     @apply block;
   }
   .settings-migration-line + .settings-migration-line {
-    @apply mt-1;
+    margin-top: var(--space-1);
   }
   .settings-migration-line[data-changed] {
     @apply font-semibold text-foreground;
   }
   .settings-restrictions ul {
-    @apply mt-3 list-none p-0;
+    @apply list-none;
+    padding: 0;
+    margin-top: var(--space-3);
   }
   .settings-restrictions li {
-    @apply flex flex-wrap items-start justify-between gap-4 border-b border-line py-3;
+    @apply flex flex-wrap items-start justify-between border-b border-line;
+    padding-block: var(--space-3);
+    gap: var(--space-4);
   }
   .settings-restriction-content {
-    @apply flex min-w-0 flex-1 flex-col gap-1;
+    @apply flex min-w-0 flex-1 flex-col;
+    gap: var(--space-1);
     overflow-wrap: anywhere;
   }
   .settings-restriction-content strong {
@@ -942,7 +1076,8 @@
     @apply text-muted;
   }
   .settings-restriction-person {
-    @apply flex flex-col gap-1 text-body-xs;
+    @apply flex flex-col text-body-xs;
+    gap: var(--space-1);
   }
   .settings-restriction-person > span + span {
     @apply text-secondary;
@@ -952,7 +1087,9 @@
   }
   .settings-migration th,
   .settings-migration td {
-    @apply border-b border-line px-2 py-3 text-left align-top;
+    @apply border-b border-line text-left align-top;
+    padding-inline: var(--space-2);
+    padding-block: var(--space-3);
   }
   .settings-migration .permission-select-trigger {
     @apply max-w-full;
@@ -961,7 +1098,8 @@
     @apply min-w-32;
   }
   .settings-roles-review section {
-    @apply flex flex-col gap-2;
+    @apply flex flex-col;
+    gap: var(--space-2);
   }
   .settings-roles-review .settings-migration-ack {
     @apply min-h-6;
@@ -971,17 +1109,23 @@
     margin: 0 auto 0 0;
   }
   .modal.settings-roles-review h3 {
-    @apply m-0 text-label-sm;
+    @apply text-label-sm;
+    margin: 0;
   }
   .modal.settings-roles-review section p {
     @apply text-body-xs;
   }
   .settings-roles-review ul {
-    @apply m-0 flex list-none flex-col gap-1 p-0 text-body-xs text-secondary;
+    @apply flex list-none flex-col text-body-xs text-secondary;
+    padding: 0;
+    margin: 0;
+    gap: var(--space-1);
     overflow-wrap: anywhere;
   }
   .settings-invite {
-    @apply w-full resize-none rounded-lg bg-tint p-3 text-body-sm;
+    @apply w-full resize-none bg-tint text-body-sm;
+    padding: var(--space-3);
+    border-radius: var(--radius-sm);
   }
   .settings-panel p[role="alert"] {
     @apply text-foreground;
@@ -1003,7 +1147,9 @@
       @apply flex-wrap;
     }
     .settings-account-rows > .settings-row {
-      @apply flex-wrap gap-3 py-4;
+      @apply flex-wrap;
+      padding-block: var(--space-4);
+      gap: var(--space-3);
     }
     .settings-account-rows > .settings-row > div:first-child {
       flex-basis: 100%;
@@ -1013,11 +1159,16 @@
 
 @layer components {
   .settings-source-list > .settings-add-folder-row {
-    @apply flex h-[60px] items-center px-2;
+    @apply flex h-[60px] items-center;
+    padding-inline: var(--space-2);
     border-top: 1px solid var(--border-subtle);
   }
   .settings-source-list .settings-add-folder {
-    @apply m-0 justify-start gap-3 px-3 py-0 text-label-item text-muted;
+    @apply justify-start text-label-item text-muted;
+    padding-inline: var(--space-3);
+    padding-block: 0;
+    margin: 0;
+    gap: var(--space-3);
     --control-height: 40px;
     --control-icon-container: 16px;
     --control-icon-size: 16px;
@@ -1046,7 +1197,9 @@
   .connection-changes-list,
   .connection-changes-effects,
   .hosted-connections-list {
-    @apply m-0 list-none p-0;
+    @apply list-none;
+    padding: 0;
+    margin: 0;
   }
   .connection-changes-identity {
     @apply min-w-0 flex-1;
@@ -1057,42 +1210,48 @@
     @apply block truncate;
   }
   .connection-changes-seats {
-    @apply flex flex-col gap-3;
+    @apply flex flex-col;
+    gap: var(--space-3);
   }
   .settings-panel .connection-changes-seats h3 {
-    @apply mb-1;
+    margin-bottom: var(--space-1);
   }
   .modal.toast-host-modal.ui-modal.connection-changes-dialog {
     height: min(560px, calc(100vh - 48px));
   }
   .connection-changes-heading h3 {
-    @apply m-0 text-label-sm text-foreground;
+    @apply text-label-sm text-foreground;
+    margin: 0;
   }
   .connection-changes-heading h3:focus {
     outline: none;
   }
   .connection-changes-dialog .ui-modal-body p {
-    @apply m-0 text-body-xs text-secondary;
+    @apply text-body-xs text-secondary;
+    margin: 0;
     overflow-wrap: anywhere;
   }
   .connection-changes-dialog .ui-modal-body p[role="alert"] {
     color: var(--fg-danger);
   }
   .connection-changes-heading p {
-    @apply mt-1;
+    margin-top: var(--space-1);
   }
   .connection-changes-review {
-    @apply pb-4;
+    padding-bottom: var(--space-4);
   }
   .connection-changes-review > [skullet-pane] {
-    @apply flex flex-col gap-4;
+    @apply flex flex-col;
+    gap: var(--space-4);
   }
   .connection-changes-group {
-    @apply flex flex-col gap-2;
+    @apply flex flex-col;
+    gap: var(--space-2);
   }
   .connection-skip-head,
   .connection-changes-further {
-    @apply flex min-h-6 flex-row items-center justify-between gap-3;
+    @apply flex min-h-6 flex-row items-center justify-between;
+    gap: var(--space-3);
   }
   .connection-skip-list > li {
     content-visibility: auto;
@@ -1102,13 +1261,19 @@
     @apply text-label-xs;
   }
   .connection-changes-list {
-    @apply overflow-hidden rounded-xl bg-tint;
+    @apply overflow-hidden bg-tint;
+    border-radius: var(--radius-block);
   }
   .connection-changes-all {
-    @apply m-0 min-h-6 flex-row;
+    @apply min-h-6 flex-row;
+    margin: 0;
   }
   .connection-change {
-    @apply m-0 flex min-h-12 flex-row items-center gap-3 px-3 py-2;
+    @apply flex min-h-12 flex-row items-center;
+    padding-inline: var(--space-3);
+    padding-block: var(--space-2);
+    margin: 0;
+    gap: var(--space-3);
   }
   .connection-changes-list > li + li {
     @apply border-t border-line;
@@ -1126,7 +1291,8 @@
     @apply text-body-xs text-secondary;
   }
   .connection-changes-effects {
-    @apply flex flex-col gap-1 text-body-xs text-foreground;
+    @apply flex flex-col text-body-xs text-foreground;
+    gap: var(--space-1);
   }
 }
 .settings-content {

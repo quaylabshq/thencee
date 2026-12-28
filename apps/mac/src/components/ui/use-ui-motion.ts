@@ -7,7 +7,7 @@ export function useUiMotion(durationToken: string) {
     const styles = getComputedStyle(document.documentElement);
     const duration = styles.getPropertyValue(durationToken).trim();
     const points = styles
-      .getPropertyValue("--motion-ease")
+      .getPropertyValue("--ease-out")
       .match(/[\d.]+/g)
       ?.map(Number);
     return {

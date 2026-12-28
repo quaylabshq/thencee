@@ -20,8 +20,8 @@
   height: 16px;
   align-items: center;
   justify-content: center;
-  padding-inline: 4px;
-  border-radius: var(--radius-detail);
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-sm);
   background: var(--action-solid);
   color: var(--text-on-solid);
   font-size: 10px;
@@ -47,8 +47,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 16px;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
 }
 
 .index-filter-chip {
@@ -58,7 +58,7 @@
   height: 28px;
   align-items: center;
   gap: 6px;
-  padding: 4px 4px 4px 8px;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
   border-radius: var(--radius-md);
   background: var(--surface-tertiary);
   color: var(--text-tertiary);
@@ -85,7 +85,7 @@
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: var(--radius-detail);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-tertiary);
 }
@@ -98,7 +98,7 @@
 .index-filter-clear {
   padding: 0 6px;
   border: 0;
-  border-radius: var(--radius-detail);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-secondary);
   font-size: 12px;
@@ -141,19 +141,19 @@
   width: 320px;
   max-width: calc(100vw - 24px);
   flex-direction: column;
-  gap: 8px;
-  padding: 16px;
+  gap: var(--space-2);
+  padding: var(--space-4);
   border: 1px solid var(--border-edge);
-  border-radius: var(--radius-surface);
+  border-radius: var(--radius-block);
   background: var(--bg-panel);
-  box-shadow: var(--shadow-workspace);
+  box-shadow: var(--shadow-md);
   outline: none;
 }
 
 .index-access-title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 0;
   color: var(--text-primary);
   font-size: 14px;
@@ -167,7 +167,7 @@
 }
 
 .index-access-description {
-  margin: 0 0 4px;
+  margin: 0 0 var(--space-1);
   color: var(--text-secondary);
   font-size: 13px;
   line-height: 20px;
@@ -180,11 +180,11 @@
 .index-access-section {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
-  column-gap: 8px;
+  column-gap: var(--space-2);
 }
 
 .index-access-section > svg {
-  margin-top: 2px;
+  margin-top: var(--space-half);
   color: var(--text-secondary);
 }
 
@@ -192,12 +192,12 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .index-access-section + .index-access-section {
-  margin-top: 12px;
-  padding-top: 12px;
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
   border-top: 1px solid var(--border-subtle);
 }
 
@@ -208,20 +208,20 @@
 .index-access-connect {
   display: flex;
   justify-content: flex-end;
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .index-access-request-fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
-  gap: 8px;
-  margin-top: 4px;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
 }
 
 .index-access-request-fields > label {
   display: grid;
-  gap: 4px;
+  gap: var(--space-1);
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--label-xs-font-size);

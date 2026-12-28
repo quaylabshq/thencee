@@ -9,7 +9,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
   height: 20px;
 }
 .ob-home__header h2 {
@@ -24,7 +24,7 @@
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   font-size: var(--onboarding-small-font-size);
   line-height: var(--onboarding-small-line-height);
   color: var(--text-tertiary);
@@ -50,16 +50,16 @@
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-surface);
+  border-radius: var(--radius-block);
   background: var(--onboarding-checklist-wash), var(--surface-secondary);
   list-style: none;
 }
 .ob-home__step {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   min-height: 56px;
-  padding: 12px 16px;
+  padding: var(--space-3) var(--space-4);
   overflow: hidden;
 }
 .ob-home__step + .ob-home__step {
@@ -122,14 +122,14 @@ img.ob-home__status {
   max-width: none;
   max-height: none;
   margin: auto;
-  padding: 12px 20px 12px 12px;
+  padding: var(--space-3) var(--space-5) var(--space-3) var(--space-3);
   overflow: hidden;
   border: 1px solid var(--border-edge);
-  border-radius: var(--onboarding-radius-panel);
+  border-radius: var(--radius-lg);
   background: var(--bg-panel);
   box-shadow: none;
   color: var(--text-primary);
-  font-family: var(--onboarding-font-family);
+  font-family: var(--font-display);
   font-optical-sizing: auto;
   translate: none;
   transform: none;
@@ -141,7 +141,7 @@ img.ob-home__status {
   width: 280px;
   height: 316px;
   overflow: hidden;
-  border-radius: var(--radius-surface);
+  border-radius: var(--radius-block);
   background: var(--onboarding-background-visual), var(--surface-primary);
 }
 .ob-background__window {
@@ -152,7 +152,7 @@ img.ob-home__status {
   flex-direction: column;
   width: 281px;
   height: 278.05px;
-  border-radius: var(--onboarding-radius-visual-window);
+  border-radius: var(--radius-sm);
   background: var(--onboarding-background-window);
   font-size: var(--onboarding-visual-font-size);
   line-height: 1.2;
@@ -180,20 +180,20 @@ img.ob-home__status {
   width: 168.422px;
   padding: 4.356px 4px;
   border: 0.726px solid var(--border-edge);
-  border-radius: var(--onboarding-radius-visual-popover);
+  border-radius: var(--radius-sm);
   background: var(--bg-panel);
 }
 .ob-background__status {
   display: flex;
   justify-content: flex-end;
-  padding: 2px 0;
+  padding: var(--space-half) 0;
 }
 .ob-background__status > span {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 4px;
-  border-radius: var(--onboarding-radius-pill);
+  gap: var(--space-1);
+  padding: var(--space-half) var(--space-1);
+  border-radius: var(--radius-full);
   background: var(--bg-warning-subtle);
   color: var(--fg-warning);
 }
@@ -206,8 +206,8 @@ img.ob-home__status {
 }
 .ob-background__popover ul {
   margin: 0;
-  padding: 0 4px;
-  border-radius: var(--onboarding-radius-check);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
   background: var(--surface-tertiary);
   list-style: none;
 }
@@ -246,7 +246,7 @@ img.ob-home__status {
   justify-content: space-between;
   align-self: stretch;
   min-width: 0;
-  padding: 16px 0 12px;
+  padding: var(--space-4) 0 var(--space-3);
 }
 .ob-background__text {
   display: flex;
@@ -275,7 +275,7 @@ img.ob-home__status {
 .ob-background__lines li {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   font-size: var(--onboarding-body-font-size);
   line-height: var(--onboarding-body-line-height);
   letter-spacing: var(--onboarding-body-letter-spacing);
@@ -294,7 +294,7 @@ img.ob-home__status {
 .ob-background__actions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .ob-background__button {
   display: inline-flex;
@@ -303,7 +303,7 @@ img.ob-home__status {
   height: 32px;
   padding: 7px 12px;
   border: 0;
-  border-radius: var(--onboarding-radius-pill);
+  border-radius: var(--radius-full);
   background: var(--surface-tertiary);
   font-size: var(--onboarding-small-font-size);
   line-height: 18px;

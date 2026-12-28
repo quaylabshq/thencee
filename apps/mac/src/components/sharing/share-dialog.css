@@ -8,7 +8,7 @@
   flex: 0 0 160px;
   place-items: center;
   overflow: hidden;
-  border-radius: var(--radius-surface);
+  border-radius: var(--radius-block);
   background:
     radial-gradient(
       120% 90% at 50% 100%,
@@ -22,10 +22,10 @@
   position: relative;
   display: grid;
   width: 236px;
-  gap: 4px;
+  gap: var(--space-1);
   padding: 12px 14px;
   border: 1px solid var(--border-edge);
-  border-radius: var(--radius-surface);
+  border-radius: var(--radius-block);
   background: var(--bg-tint);
   text-align: left;
 }
@@ -67,7 +67,7 @@
 
 .share-dialog-preview[data-pi] {
   grid-template-rows: 1fr auto;
-  padding: 4px 8px 8px;
+  padding: var(--space-1) var(--space-2) var(--space-2);
 }
 
 .share-dialog-preview[data-pi] .share-dialog-card--back {
@@ -90,7 +90,7 @@
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 0 auto 0 0;
   color: var(--text-primary);
   font-size: var(--body-xs-font-size);
@@ -117,8 +117,8 @@
   height: 40px;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 0 12px;
+  gap: var(--space-3);
+  padding: 0 var(--space-3);
 }
 
 .share-dialog-facts > div + div {
@@ -129,7 +129,7 @@
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   color: var(--text-secondary);
   white-space: nowrap;
 }

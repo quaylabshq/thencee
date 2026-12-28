@@ -59,7 +59,7 @@
 .session-dock .session-tray {
   border: 1px solid var(--session-edge);
   background: var(--bg-tint);
-  border-radius: var(--radius-overlay);
+  border-radius: var(--radius-lg);
   padding: var(--space-half) var(--space-2) var(--space-half) var(--space-3);
   margin: 0 var(--space-3) var(--space-1);
   max-height: min(21vh, 210px);
@@ -67,7 +67,7 @@
   scrollbar-width: thin;
 }
 .session-dock .session-tray:has(+ .session-editor) {
-  border-radius: var(--radius-overlay) var(--radius-overlay) 0 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   border-bottom: var(--space-2) solid transparent;
   margin-bottom: calc(-1 * var(--space-2));
 }
@@ -114,7 +114,7 @@
 .session-line .session-actions {
   background: var(--bg-tint);
   flex: 1 0 100%;
-  padding: 8px;
+  padding: var(--space-2);
   border-radius: var(--radius-md);
 }
 .session-actions span {
@@ -130,7 +130,7 @@
   position: relative;
   background: var(--bg-tint);
   border: 1px solid var(--session-edge);
-  border-radius: var(--live-editor-radius);
+  border-radius: var(--radius-xl);
   padding: 13px 10px 9px;
   box-shadow: none;
 }
@@ -199,7 +199,7 @@
   position: absolute;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   top: 50%;
   left: 0;
   margin-top: -11px;
@@ -282,7 +282,7 @@
   color: var(--session-quiet);
   min-height: 34px;
   padding: 5px 9px;
-  gap: 8px;
+  gap: var(--space-2);
   overflow-wrap: anywhere;
   flex-wrap: wrap;
 }
@@ -299,14 +299,14 @@
   box-sizing: border-box;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
+  gap: var(--space-half);
   max-height: min(320px, 40vh);
   overflow: auto;
   border: 1px solid var(--border-edge);
-  box-shadow: var(--shadow-workspace);
+  box-shadow: var(--shadow-md);
   background: var(--bg-panel);
   color: var(--text-primary);
-  border-radius: var(--radius-list);
+  border-radius: var(--radius-lg);
   padding: 6px;
   width: min(282px, 96%);
   font-size: var(--body-sm-font-size);
@@ -426,7 +426,7 @@
 }
 .session-pop input {
   font: inherit;
-  padding: 8px;
+  padding: var(--space-2);
   color: inherit;
   background: var(--bg-tint);
   border: none;
@@ -450,7 +450,7 @@
   font-size: var(--body-xs-font-size);
 }
 .session-calls {
-  padding: 4px 0;
+  padding: var(--space-1) 0;
   user-select: text;
 }
 .session-group summary {
@@ -476,7 +476,7 @@
 }
 .session-group summary strong {
   display: inline-flex;
-  gap: 4px;
+  gap: var(--space-1);
   align-items: center;
   font-weight: inherit;
   color: var(--fg-danger);
@@ -503,13 +503,13 @@
   border: 1px solid var(--bg-tint);
   margin: 4px 0 10px;
   padding: 12px 14px;
-  border-radius: var(--radius-surface);
+  border-radius: var(--radius-block);
 }
 .session-result > div:last-child {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
+  gap: var(--space-1);
 }
 .session-call pre {
   white-space: pre-wrap;
@@ -524,7 +524,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .session-spin {
-    animation: session-rotate var(--motion-duration-spin) linear infinite;
+    animation: session-rotate var(--duration-spin) linear infinite;
   }
 }
 @keyframes session-rotate {
@@ -574,7 +574,7 @@
   display: flex;
   gap: 5px;
   flex: none;
-  padding-block: 4px;
+  padding-block: var(--space-1);
 }
 .session-images > div {
   position: relative;
@@ -605,7 +605,7 @@
   top: -5px;
   width: 24px;
   min-height: 24px;
-  padding: 2px;
+  padding: var(--space-half);
   border-radius: var(--radius-full);
   background: var(--bg-tint);
   color: var(--text-primary);
@@ -674,9 +674,9 @@
   min-width: 168px;
   padding: calc(var(--space-half) * 3);
   border: 1px solid var(--border-edge);
-  border-radius: var(--radius-list);
+  border-radius: var(--radius-lg);
   background: var(--bg-panel);
-  box-shadow: var(--shadow-workspace);
+  box-shadow: var(--shadow-md);
 }
 .session-effort-menu::after {
   content: "";

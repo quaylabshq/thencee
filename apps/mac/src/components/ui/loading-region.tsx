@@ -12,7 +12,7 @@ const theme = {
     base: "var(--border-subtle)",
     highlight: "var(--state-pressed)",
   },
-  radius: "var(--radius-detail)",
+  radius: "var(--radius-sm)",
   animation: "pulse" as const,
   speed: "slow" as const,
 };

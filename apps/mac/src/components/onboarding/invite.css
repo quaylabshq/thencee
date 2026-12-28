@@ -2,7 +2,7 @@
   display: flex;
   flex: 1 0 0;
   flex-direction: column;
-  gap: 24px;
+  gap: var(--space-6);
   width: 100%;
   min-height: 0;
 }
@@ -13,16 +13,16 @@
   flex-shrink: 0;
   width: 100%;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--onboarding-radius-block);
+  border-radius: var(--radius-lg);
 }
 .ob-invite__emails {
   display: flex;
   flex-wrap: wrap;
   align-content: flex-start;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   height: 160px;
-  padding: 16px;
+  padding: var(--space-4);
   overflow-y: auto;
   scrollbar-width: none;
   cursor: text;
@@ -132,7 +132,7 @@
   flex-direction: column;
   gap: 6px;
   margin: 0;
-  padding: 16px;
+  padding: var(--space-4);
   color: var(--text-tertiary);
   font-size: var(--onboarding-item-font-size);
   line-height: var(--onboarding-item-line-height);
@@ -149,8 +149,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px;
+  gap: var(--space-3);
+  padding: var(--space-3);
   border-top: 1px solid var(--border-subtle);
 }
 .ob-invite__picker {
@@ -160,7 +160,7 @@
 .ob-invite__project {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   max-width: 220px;
   height: 32px;
   padding: 0 10px 0 16px;
@@ -202,14 +202,14 @@ button.ob-invite__project {
   z-index: 2;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-half);
   width: 220px;
   max-height: 240px;
   margin: 0;
   padding: 6px;
   overflow-y: auto;
   border: 1px solid var(--border-edge);
-  border-radius: var(--onboarding-radius-toast);
+  border-radius: var(--radius-md);
   background: var(--bg-panel);
   list-style: none;
   scrollbar-width: none;
@@ -222,7 +222,7 @@ button.ob-invite__project {
   height: 36px;
   padding: 8px 10px;
   border: 0;
-  border-radius: var(--onboarding-radius-digit);
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--text-primary);
   font-size: var(--onboarding-body-font-size);
@@ -257,7 +257,7 @@ button.ob-invite__project {
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .ob-invite__copy,
 .ob-invite__sending,
@@ -265,9 +265,9 @@ button.ob-invite__project {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-2);
   height: 40px;
-  padding: 0 16px;
+  padding: 0 var(--space-4);
   border: 0;
   border-radius: var(--radius-full);
   background: var(--surface-tertiary);
@@ -308,7 +308,7 @@ button.ob-invite__project {
   display: flex;
   flex: 0 1 auto;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 0;
 }
 .ob-invited > h2 {
@@ -326,7 +326,7 @@ button.ob-invite__project {
   min-height: 0;
   overflow: hidden;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--onboarding-radius-block);
+  border-radius: var(--radius-lg);
 }
 .ob-invited__frame > ul {
   min-height: 0;
@@ -348,8 +348,8 @@ button.ob-invite__project {
 .ob-invited li {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
 }
 .ob-invited li:not(:last-child) {
   border-bottom: 1px solid var(--border-subtle);
@@ -386,8 +386,8 @@ button.ob-invite__project {
   align-items: center;
   gap: 6px;
   height: 32px;
-  padding: 0 16px;
-  border-radius: var(--onboarding-radius-pill);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-full);
   background: var(--bg-success-subtle);
   color: var(--fg-success);
   font-size: var(--onboarding-small-font-size);
@@ -415,12 +415,12 @@ button.ob-invite__project {
   left: 115px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--space-5);
   width: 460px;
   height: 299px;
   padding: 28px 28px 64px;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--onboarding-radius-card);
+  border-radius: var(--radius-xl);
   background: linear-gradient(
     180deg,
     var(--surface-secondary) 0%,
@@ -436,7 +436,7 @@ button.ob-invite__project {
 .ob-team__head > i {
   width: 40px;
   height: 40px;
-  border-radius: var(--radius-surface);
+  border-radius: var(--radius-block);
 }
 .ob-team__bars {
   display: flex;
@@ -472,7 +472,7 @@ button.ob-invite__project {
 .ob-team__card li {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
 }
 .ob-team__card li > span {
   display: grid;

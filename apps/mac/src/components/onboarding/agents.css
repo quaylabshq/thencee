@@ -7,7 +7,7 @@
   height: 525px;
   overflow: hidden;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--onboarding-radius-block);
+  border-radius: var(--radius-lg);
   background: var(--surface-secondary);
 }
 .ob-agents > header {
@@ -20,7 +20,7 @@
 .ob-agents > header[data-mcp-setup] {
   align-items: flex-start;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
 }
 .ob-agents__setup {
   margin: 0;
@@ -38,7 +38,7 @@
   flex: 1 1 0;
   min-height: 0;
   margin: 0;
-  padding: 0 0 48px;
+  padding: 0 0 var(--space-12);
   overflow-y: auto;
   list-style: none;
   scrollbar-width: none;
@@ -51,7 +51,7 @@
   align-items: center;
   justify-content: space-between;
   height: 77px;
-  padding: 20px 16px;
+  padding: var(--space-5) var(--space-4);
   border-top: 1px solid var(--border-subtle);
 }
 .ob-agents__row:first-child {
@@ -61,7 +61,7 @@
   display: flex;
   flex: 1 1 0;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-4);
   min-width: 0;
 }
 .ob-agents__row[data-unavailable] .ob-agents__who {
@@ -84,7 +84,7 @@
   display: flex;
   flex: 1 1 0;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -109,7 +109,7 @@
   height: 32px;
   padding: 10px 16px;
   border: 0;
-  border-radius: var(--onboarding-radius-pill);
+  border-radius: var(--radius-full);
   white-space: nowrap;
   font-family: inherit;
   font-size: var(--onboarding-small-font-size);
@@ -163,7 +163,7 @@
   height: 40px;
   padding: 10px 24px;
   border: 0;
-  border-radius: var(--onboarding-radius-pill);
+  border-radius: var(--radius-full);
   background: transparent;
   white-space: nowrap;
   font-family: inherit;
@@ -185,7 +185,7 @@
 .ob-agents-visual__body {
   display: grid;
   grid-template-columns: 278px 278px;
-  gap: 12px;
+  gap: var(--space-3);
   padding: 28px 65px 28px 32px;
 }
 .ob-agents-visual__body > div {
@@ -193,9 +193,9 @@
   flex-direction: column;
   gap: 14px;
   height: 130px;
-  padding: 16px;
+  padding: var(--space-4);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-surface);
+  border-radius: var(--radius-block);
   background: var(--surface-secondary);
 }
 .ob-agents-visual__body > div:nth-child(n + 3) {
@@ -219,7 +219,7 @@
 .ob-agents-visual__body p {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   margin: 0;
   padding: 5px 0 7px;
 }
@@ -250,7 +250,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 20px 16px;
+  padding: var(--space-5) var(--space-4);
 }
 .ob-prompts__list > li + li {
   border-top: 1px solid var(--border-subtle);
@@ -259,9 +259,9 @@
   display: flex;
   flex: 1 1 0;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-4);
   min-width: 0;
-  padding-right: 16px;
+  padding-right: var(--space-4);
   font-size: var(--onboarding-item-font-size);
   line-height: 1.5;
   letter-spacing: var(--onboarding-item-letter-spacing);
@@ -314,7 +314,7 @@
   width: 48px;
   height: 48px;
   margin-bottom: 18px;
-  padding: 12px;
+  padding: var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-full);
 }
@@ -328,7 +328,7 @@
 .ob-chat__greeting > i + i {
   width: 148px;
   height: 8px;
-  margin-top: 12px;
+  margin-top: var(--space-3);
   opacity: 0.7;
 }
 .ob-chat__composer {
@@ -340,22 +340,22 @@
   gap: 22px;
   width: 569px;
   height: 147px;
-  padding: 20px 20px 16px;
+  padding: var(--space-5) var(--space-5) var(--space-4);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--onboarding-radius-panel);
+  border-radius: var(--radius-lg);
   background: var(--surface-secondary);
 }
 .ob-chat__composer > p {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   width: 416px;
   height: 55px;
   margin: 0;
 }
 .ob-chat__composer > p > i {
   height: 18px;
-  margin-bottom: 4px;
+  margin-bottom: var(--space-1);
 }
 .ob-chat__composer > p > span {
   display: flex;
@@ -383,7 +383,7 @@
   align-items: center;
   gap: 6px;
   height: 28px;
-  padding: 8px 12px 8px 8px;
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2);
   border-radius: var(--radius-full);
   background: var(--surface-tertiary);
 }

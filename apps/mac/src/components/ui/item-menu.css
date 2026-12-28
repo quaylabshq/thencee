@@ -18,20 +18,20 @@
 }
 
 [inert] > :is(.item-menu-content, .resource-actions-popover) {
-  animation: overlay-fade-out var(--duration-fast) var(--motion-ease) forwards;
+  animation: overlay-fade-out var(--duration-fast) var(--ease-out) forwards;
   pointer-events: none;
 }
 
 .item-menu-action {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 32px;
   padding: 6px 10px;
-  border-radius: var(--radius-detail);
+  border-radius: var(--radius-sm);
   outline: none;
   cursor: default;
-  transition: background-color var(--duration-base) var(--motion-ease);
+  transition: background-color var(--duration-base) var(--ease-out);
 }
 
 .item-menu-action[data-highlighted],
@@ -87,13 +87,13 @@
 }
 
 .artifact-link-dialog .ui-modal-body {
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .artifact-link-item {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .artifact-link-item {
@@ -108,7 +108,7 @@
   flex: 0 0 32px;
   height: 32px;
   place-items: center;
-  border-radius: var(--radius-detail);
+  border-radius: var(--radius-sm);
   background: var(--bg-panel);
 }
 
@@ -159,7 +159,7 @@
 
 .artifact-link-address {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .artifact-link-address {
@@ -192,14 +192,14 @@
   gap: 10px;
   flex: 0 0 84px;
   overflow: hidden;
-  padding: 12px;
+  padding: var(--space-3);
   border: 1px solid var(--border-edge);
   border-radius: var(--radius-md);
   background: var(--bg-tint);
 }
 
 .resource-command-item > .ui-icon {
-  margin-top: 2px;
+  margin-top: var(--space-half);
 }
 
 .resource-command-item > div {
@@ -209,7 +209,7 @@
 
 .resource-command-kind {
   display: block;
-  margin-bottom: 4px;
+  margin-bottom: var(--space-1);
   color: var(--text-tertiary);
   font-size: var(--body-2xs-font-size);
   line-height: var(--body-2xs-line-height);
@@ -236,10 +236,10 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
   min-height: 0;
   overflow-y: auto;
-  margin-top: 16px;
+  margin-top: var(--space-4);
 }
 
 .resource-command-workspace > p {
@@ -291,7 +291,7 @@
 .resource-command-files > li {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 10px 12px;
   border-top: 1px solid var(--border-subtle);
   font-size: var(--body-xs-font-size);
@@ -329,7 +329,7 @@
 .resource-command-paths ul {
   max-height: 120px;
   overflow-y: auto;
-  margin: 8px 0 0;
+  margin: var(--space-2) 0 0;
   padding: 10px 12px;
   border: 1px solid var(--border-edge);
   background: var(--bg-tint);
@@ -357,7 +357,7 @@
 .skill-command-dialog .resource-command-item > div {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .skill-command-dialog .resource-command-kind {
@@ -370,8 +370,8 @@
 
 .skill-command-dialog .resource-command-workspace {
   flex-basis: auto;
-  gap: 12px;
-  margin-top: 12px;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
 }
 
 .skill-command-dialog .resource-command-workspace[data-preparing] {
@@ -400,13 +400,13 @@
 .skill-command-dialog .resource-command-paths ul {
   max-height: none;
   overflow: visible;
-  margin-top: 4px;
+  margin-top: var(--space-1);
   padding: 6px 10px;
 }
 
 .resource-command-progress {
   flex: 0 0 84px;
-  padding: 12px;
+  padding: var(--space-3);
   border: 1px solid var(--border-edge);
   border-radius: var(--radius-md);
   background: var(--surface-tertiary);
@@ -415,7 +415,7 @@
 .resource-command-progress-status {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--space-2);
   height: 40px;
   color: var(--text-secondary);
   font-size: var(--body-xs-font-size);
@@ -436,7 +436,7 @@
 
 .modal.resource-command-dialog .resource-command-progress-status p {
   @apply truncate;
-  margin-top: 4px;
+  margin-top: var(--space-1);
   color: var(--text-secondary);
 }
 
@@ -451,7 +451,7 @@
 .resource-command-progress-track {
   height: 4px;
   overflow: hidden;
-  margin-top: 12px;
+  margin-top: var(--space-3);
   border-radius: var(--radius-full);
   background: var(--bg-tint);
 }
@@ -461,7 +461,7 @@
   height: 100%;
   border-radius: inherit;
   background: var(--text-primary);
-  transition: width 160ms var(--motion-control-ease);
+  transition: width 160ms var(--ease-out);
 }
 
 .resource-command-progress-track[data-indeterminate] > span {

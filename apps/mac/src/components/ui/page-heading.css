@@ -15,7 +15,7 @@
   margin: 0;
   overflow: hidden;
   color: var(--text-primary);
-  font-family: var(--onboarding-font-family);
+  font-family: var(--font-display);
   font-size: var(--heading-settings-font-size);
   font-weight: var(--heading-settings-font-weight);
   font-variation-settings: "opsz" 32;
@@ -41,7 +41,7 @@
 }
 
 .page-heading-refresh[aria-busy="true"] svg {
-  animation: sync-activity-spin var(--motion-duration-spin) linear infinite;
+  animation: sync-activity-spin var(--duration-spin) linear infinite;
 }
 
 .page-heading-warnings {

@@ -1,7 +1,7 @@
 @layer components {
   .plugin-connection-identity {
     display: grid;
-    gap: 16px;
+    gap: var(--space-4);
     margin: 0;
     font-size: var(--body-sm-font-size);
     line-height: var(--body-sm-line-height);
@@ -9,7 +9,7 @@
   .plugin-connection-identity > div {
     display: grid;
     grid-template-columns: 70px minmax(0, 1fr);
-    gap: 16px;
+    gap: var(--space-4);
   }
   .plugin-connection-identity dt {
     color: var(--text-secondary);
@@ -21,13 +21,13 @@
   .plugin-connection-identity dd span {
     display: block;
     color: var(--text-secondary);
-    margin-top: 4px;
+    margin-top: var(--space-1);
   }
   .connector-session {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: var(--space-4);
   }
   .connector-session > div {
     min-width: 0;
@@ -41,7 +41,7 @@
   .connector-identity {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-3);
   }
   .connector-identity > div:last-child {
     min-width: 0;
@@ -52,7 +52,7 @@
     justify-content: center;
     flex: 0 0 48px;
     height: 48px;
-    border-radius: var(--radius-surface);
+    border-radius: var(--radius-block);
     background: var(--surface-tertiary);
     color: var(--text-secondary);
   }
@@ -68,7 +68,7 @@
     overflow: hidden;
   }
   .connector-card-section {
-    padding: 20px;
+    padding: var(--space-5);
   }
   .connector-card-section + .connector-card-section {
     border-top: 1px solid var(--border-subtle);
@@ -83,7 +83,7 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 16px;
+    gap: var(--space-4);
   }
   .connector-account-row {
     min-height: calc(2 * var(--body-sm-line-height) + 4px);
@@ -98,7 +98,7 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--space-3);
   }
   .connector-plugin-update-header > div,
   .connector-plugin-sign-out > p {
@@ -111,25 +111,25 @@
   }
   .connector-plugin-update-status {
     display: grid;
-    gap: 12px;
+    gap: var(--space-3);
     margin: 0;
     font-size: var(--body-sm-font-size);
     line-height: var(--body-sm-line-height);
   }
   .connector-add-integrations {
-    margin-top: 12px;
+    margin-top: var(--space-3);
   }
   .connector-add-integrations > summary {
     min-height: var(--button-sm-height);
   }
   .connector-add-integrations > .connector-plugin-update-status {
-    padding-top: 12px;
+    padding-top: var(--space-3);
   }
   .connector-plugin-update-status > div {
     display: grid;
     grid-template-columns: 96px minmax(0, 1fr);
     align-items: center;
-    gap: 12px;
+    gap: var(--space-3);
   }
   .connector-plugin-update-status dd {
     min-height: max(
@@ -140,7 +140,7 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px 12px;
+    gap: var(--space-2) var(--space-3);
     margin: 0;
     color: var(--text-secondary);
     overflow-wrap: anywhere;
@@ -162,12 +162,12 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 16px;
-    padding: 20px;
+    gap: var(--space-4);
+    padding: var(--space-5);
   }
   .connector-setup ol {
     display: grid;
-    gap: 12px;
+    gap: var(--space-3);
     margin: 0;
     padding-left: 18px;
     list-style: decimal;

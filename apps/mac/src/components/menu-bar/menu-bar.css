@@ -14,7 +14,7 @@ html.menu-bar-window,
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  padding: 16px 16px 12px;
+  padding: var(--space-4) var(--space-4) var(--space-3);
   overflow: hidden;
   border: 1px solid rgb(255 255 255 / 14%);
   border-radius: var(--radius-lg);
@@ -54,13 +54,13 @@ html[data-system-tray] {
 
 .menu-bar-status {
   flex-shrink: 0;
-  padding: 16px 0;
+  padding: var(--space-4) 0;
 }
 .menu-bar-sync {
   width: 100%;
 }
 .menu-bar-progress {
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 .menu-bar-progress-extra {
   overflow: hidden;
@@ -71,7 +71,7 @@ html[data-system-tray] {
 .menu-bar-progress-label {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .menu-bar-progress p,
 .menu-bar-progress-label > span {
@@ -92,7 +92,7 @@ html[data-system-tray] {
   display: block;
   width: 100%;
   height: 4px;
-  margin-top: 8px;
+  margin-top: var(--space-2);
   border: 0;
   border-radius: 2px;
   overflow: hidden;
@@ -108,8 +108,8 @@ html[data-system-tray] {
 
 .menu-bar-counts {
   flex-shrink: 0;
-  margin: 0 -16px;
-  padding: 8px 16px;
+  margin: 0 calc(var(--space-4) * -1);
+  padding: var(--space-2) var(--space-4);
   border-top: 1px solid rgb(255 255 255 / 10%);
 }
 .menu-bar-counts div {
@@ -135,7 +135,7 @@ html[data-system-tray] {
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  padding-top: 4px;
+  padding-top: var(--space-1);
 }
 .menu-bar-footer > :last-child {
   margin-inline-start: auto;

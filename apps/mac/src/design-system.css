@@ -5,19 +5,9 @@
     --sidebar-item-gap: var(--space-1);
     --workspace-inset: var(--space-2);
     --resource-detail-max-width: 870px;
-    --shadow-workspace: var(--shadow-md);
-    --shadow-modal: var(--shadow-lg);
-    --shadow-drawer: var(--shadow-lg);
-    --shadow-tooltip: var(--shadow-md);
-    --radius-detail: var(--radius-sm);
-    --radius-surface: var(--radius-md);
-    --radius-overlay: var(--radius-lg);
-    --radius-list: var(--radius-lg);
     --surface-primary: var(--bg-app);
     --surface-secondary: var(--bg-content);
     --surface-tertiary: var(--bg-tint);
-    --live-editor-radius: var(--radius-xl);
-    --motion-duration-spin: var(--duration-spin);
     --text-primary: var(--fg-default);
     --text-secondary: var(--fg-muted);
     --text-tertiary: var(--gray-10);
@@ -47,13 +37,9 @@
     --consent-light-brand-tile: #f4f2ed;
     --consent-light-art-scrim: #e8e7e540;
     --shadow-consent-tile-light: 0 7px 19px #2824203b;
-    --brand-copper: var(--copper-9);
-    --brand-copper-deep: var(--copper-7);
-    --brand-copper-light: var(--copper-11);
-    --field-radius: 8px;
     --field-trailing-inset: var(--space-1);
     --field-trailing-radius: calc(
-      var(--field-radius) - var(--field-trailing-inset)
+      var(--radius-field) - var(--field-trailing-inset)
     );
     --field-lg-icon-gap: var(--space-3);
     --field-md-icon-gap: var(--space-3);
@@ -62,10 +48,6 @@
     --field-sm-height: 32px;
     --field-sm-padding-y: 7px;
     --field-sm-icon-gap: var(--space-2);
-    --motion-ease: var(--ease-out);
-    --motion-control-ease: var(--ease-out);
-    --motion-control-duration: var(--duration-base);
-    --motion-control-press-duration: var(--duration-fast);
     --button-scale-pressed: 0.97;
     --font-weight-regular: 400;
     --font-weight-medium: 500;
@@ -169,17 +151,6 @@
     --label-2xs-line-height: var(--body-2xs-line-height);
     --label-2xs-font-weight: var(--font-weight-medium);
     --label-2xs-letter-spacing: var(--body-2xs-letter-spacing);
-
-    --onboarding-font-family: var(--font-display);
-    --onboarding-radius-pill: var(--radius-full);
-    --onboarding-radius-panel: var(--radius-lg);
-    --onboarding-radius-block: var(--radius-lg);
-    --onboarding-radius-card: var(--radius-xl);
-    --onboarding-radius-toast: var(--radius-md);
-    --onboarding-radius-tile: var(--radius-md);
-    --onboarding-radius-check: var(--radius-sm);
-    --onboarding-shadow-toast: var(--shadow-md);
-    --onboarding-shadow-modal: var(--shadow-lg);
     --onboarding-shadow-choice-selected: inset 0 0 0 1px var(--border-subtle);
     --onboarding-panel-wash: linear-gradient(
       180deg,
@@ -219,9 +190,6 @@
     --onboarding-headline-large-font-size: 40px;
     --onboarding-headline-letter-spacing: -0.16px;
     --onboarding-radius-control: var(--radius-md);
-    --onboarding-radius-digit: var(--radius-sm);
-    --onboarding-radius-bubble: var(--radius-md);
-    --onboarding-radius-chip: var(--radius-sm);
     --onboarding-shimmer-wash: linear-gradient(
       90deg,
       rgb(115, 115, 115) 0%,
@@ -250,7 +218,6 @@
       #a0d8ff 50%,
       rgb(96 165 250 / 45%) 100%
     );
-    --onboarding-spin-duration: var(--duration-spin);
     --onboarding-shimmer-duration: 1.6s;
     --onboarding-welcome-wash:
       linear-gradient(
@@ -272,7 +239,6 @@
     --onboarding-welcome-stroke: 0.4px rgb(255 255 255 / 0.36);
     --onboarding-welcome-font-size: 52px;
     --onboarding-welcome-letter-spacing: -0.26px;
-    --onboarding-radius-welcome-card: var(--radius-xl);
     --onboarding-checklist-wash: linear-gradient(
       180deg,
       rgb(18 18 18 / 24%) 25.178%,
@@ -296,8 +262,6 @@
       rgb(18 18 18 / 0%) 100%
     );
     --onboarding-visual-font-size: 6px;
-    --onboarding-radius-visual-window: var(--radius-sm);
-    --onboarding-radius-visual-popover: var(--radius-sm);
   }
 }
 
@@ -419,7 +383,7 @@
       box-shadow 120ms ease,
       color 120ms ease,
       opacity 120ms ease,
-      transform var(--motion-control-duration) var(--motion-control-ease);
+      transform var(--duration-base) var(--ease-out);
   }
   .ui-button--primary {
     color: var(--text-on-solid);
@@ -468,7 +432,7 @@
   }
   .ui-button:active:not(:disabled):not(:focus-visible) {
     transform: scale(var(--button-scale-pressed));
-    transition-duration: var(--motion-control-press-duration);
+    transition-duration: var(--duration-fast);
   }
   .ui-button:focus-visible {
     transform: none;
@@ -586,7 +550,7 @@
   }
   .ui-field .ui-field__label {
     display: block;
-    margin: 0 0 8px;
+    margin: 0 0 var(--space-2);
     color: var(--text-secondary);
     font-size: var(--label-xs-font-size);
     font-weight: var(--label-xs-font-weight);
@@ -601,7 +565,7 @@
     min-height: var(--field-height);
     padding: var(--field-padding-y) var(--field-padding-x);
     border: 0;
-    border-radius: var(--field-radius);
+    border-radius: var(--radius-field);
     background: var(--surface-tertiary);
     color: var(--text-tertiary);
     transition: background-color 120ms ease;
@@ -709,7 +673,7 @@
     min-height: var(--field-line);
   }
   .ui-field__support {
-    margin-top: 8px;
+    margin-top: var(--space-2);
     min-height: var(--body-xs-line-height);
   }
   .ui-field .ui-field__hint,
@@ -726,7 +690,7 @@
   .ui-field .ui-field__error {
     display: flex;
     align-items: flex-start;
-    gap: 8px;
+    gap: var(--space-2);
     color: var(--fg-danger);
   }
   .ui-field__error:empty {
@@ -756,12 +720,12 @@
   .ui-preview-card {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-2);
     padding: 10px 12px;
     border: 1px solid var(--border-edge);
     border-radius: var(--radius-md);
     background: var(--bg-panel);
-    box-shadow: var(--shadow-tooltip);
+    box-shadow: var(--shadow-md);
     color: var(--text-secondary);
     font-size: var(--body-xs-font-size);
     pointer-events: none;
@@ -769,7 +733,7 @@
     --ui-preview-from: translateY(-2px);
   }
   .ui-preview-card[data-side] {
-    animation: ui-preview-card-in var(--duration-fast) var(--motion-ease);
+    animation: ui-preview-card-in var(--duration-fast) var(--ease-out);
   }
   .ui-preview-card[data-side="above"] {
     transform-origin: bottom;

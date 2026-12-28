@@ -43,14 +43,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 20px;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
 }
 .reviews-views .ui-button {
   --control-gap: 6px;
 }
 .reviews-error {
-  margin: 0 0 16px;
+  margin: 0 0 var(--space-4);
   color: var(--fg-danger);
   font-size: var(--body-xs-font-size);
   line-height: var(--body-xs-line-height);
@@ -61,14 +61,14 @@
 }
 
 .review-section + .review-section {
-  margin-top: 20px;
+  margin-top: var(--space-5);
 }
 .review-section-title {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 0 0 8px;
-  padding-inline: 4px;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  padding-inline: var(--space-1);
   color: var(--text-secondary);
   font-size: var(--body-xs-font-size);
   font-weight: var(--font-weight-regular);
@@ -153,7 +153,7 @@
   color: var(--text-tertiary);
 }
 .review-person {
-  gap: 8px;
+  gap: var(--space-2);
   color: var(--text-secondary);
 }
 .review-repository > svg {
@@ -224,7 +224,7 @@
 
 @media (max-width: 999px) {
   .reviews-scroll {
-    padding-inline: 20px;
+    padding-inline: var(--space-5);
   }
   .resource-table.review-table {
     --resource-cell-padding: 12px;
@@ -273,7 +273,7 @@
 .resource-detail--review .detail-facts dt {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .resource-detail--review .detail-facts dd {
   @apply truncate;
@@ -282,7 +282,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .resource-detail--readonly .detail-actions,
 .resource-detail--readonly .detail-compact-actions {
@@ -292,14 +292,14 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 20px;
+  padding: var(--space-5);
   border: 1px solid var(--border-card);
   background: var(--bg-card);
   border-radius: var(--radius-md);
 }
 .review-skeleton > span {
   height: 10px;
-  border-radius: var(--radius-detail);
+  border-radius: var(--radius-sm);
   background: var(--bg-tint);
 }
 .review-document > .reader-state {
@@ -309,25 +309,25 @@
 .review-stepper {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   color: var(--text-tertiary);
   font-size: var(--body-xs-font-size);
   line-height: var(--body-xs-line-height);
   white-space: nowrap;
 }
 .review-stepper > span {
-  margin-right: 4px;
+  margin-right: var(--space-1);
   font-variant-numeric: tabular-nums;
 }
 
 .modal.ui-modal.access-request-dialog .ui-modal-body {
-  gap: 16px;
+  gap: var(--space-4);
 }
 .access-request-change {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   color: var(--text-tertiary);
 }
 .access-request-level {

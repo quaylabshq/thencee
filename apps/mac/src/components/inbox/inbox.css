@@ -11,7 +11,9 @@ main[data-inbox] .workspace-header .sync-status {
 }
 
 main[data-inbox] .workspace-header .sync-status-count {
-  @apply rounded-none border-l border-edge bg-transparent pl-2 pr-0 text-[var(--fg-warning)];
+  @apply rounded-none border-l border-edge bg-transparent text-[var(--fg-warning)];
+  padding-right: 0;
+  padding-left: var(--space-2);
 }
 
 @container inbox-window (max-width: 36rem) {
@@ -38,11 +40,15 @@ main[data-inbox] .workspace-header .sync-status-count {
 
 .inbox-toolbar,
 .inbox-reader-actions {
-  @apply flex shrink-0 flex-wrap items-center gap-2;
+  @apply flex shrink-0 flex-wrap items-center;
+  gap: var(--space-2);
 }
 
 .inbox-toolbar {
-  @apply flex-nowrap justify-between gap-1 pb-2.5 pr-2;
+  @apply flex-nowrap justify-between;
+  padding-right: var(--space-2);
+  gap: var(--space-1);
+  @apply pb-2.5;
   padding-top: var(--index-top-inset);
   padding-inline-start: var(--index-inline-inset);
 }
@@ -52,7 +58,9 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-list-scroll {
-  @apply flex min-h-0 flex-1 flex-col gap-3 overflow-auto pb-2;
+  @apply flex min-h-0 flex-1 flex-col overflow-auto;
+  padding-bottom: var(--space-2);
+  gap: var(--space-3);
   padding-inline: var(--index-inline-inset);
 }
 
@@ -61,16 +69,18 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-list-scroll > .ui-button {
-  @apply mx-1 shrink-0;
+  @apply shrink-0;
+  margin-inline: var(--space-1);
 }
 
 .inbox-list-footer {
-  @apply shrink-0 border-t border-edge py-2 text-body-xs text-muted;
+  @apply shrink-0 border-t border-edge text-body-xs text-muted;
+  padding-block: var(--space-2);
   padding-inline: var(--index-inline-inset);
 }
 
 .inbox-toolbar .inbox-status-filter .ui-button {
-  border-radius: var(--radius-detail);
+  border-radius: var(--radius-sm);
 }
 
 .inbox-list {
@@ -79,7 +89,8 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-list > ul {
-  @apply grid gap-0.5;
+  @apply grid;
+  gap: var(--space-half);
 }
 
 .inbox-highlight {
@@ -88,7 +99,10 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-row {
-  @apply relative z-10 grid w-full min-w-0 cursor-pointer gap-1 border border-transparent bg-transparent px-2.5 py-2 text-left;
+  @apply relative z-10 grid w-full min-w-0 cursor-pointer border border-transparent bg-transparent text-left;
+  padding-block: var(--space-2);
+  gap: var(--space-1);
+  @apply px-2.5;
   border-radius: var(--radius-md);
 }
 
@@ -97,7 +111,8 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-row[aria-current="true"]::before {
-  @apply pointer-events-none absolute -left-px inset-y-2.5 w-0.5 rounded-full bg-muted;
+  @apply pointer-events-none absolute -left-px inset-y-2.5 w-0.5 bg-muted;
+  border-radius: var(--radius-full);
   content: "";
 }
 
@@ -119,7 +134,8 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-row-meta time {
-  @apply ml-auto shrink-0 whitespace-nowrap tabular-nums;
+  @apply shrink-0 whitespace-nowrap tabular-nums;
+  margin-left: auto;
 }
 
 .inbox-row-meta .inbox-scope {
@@ -131,7 +147,8 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-row-attribution {
-  @apply flex min-w-0 flex-wrap gap-x-2 text-body-xs text-muted;
+  @apply flex min-w-0 flex-wrap text-body-xs text-muted;
+  column-gap: var(--space-2);
   overflow-wrap: anywhere;
 }
 
@@ -150,7 +167,8 @@ main[data-inbox] .workspace-header .sync-status-count {
 
 .inbox-scope,
 .inbox-row-status {
-  @apply inline-flex min-w-0 items-center gap-1 text-body-xs text-secondary;
+  @apply inline-flex min-w-0 items-center text-body-xs text-secondary;
+  gap: var(--space-1);
 }
 
 .inbox-scope {
@@ -167,15 +185,17 @@ main[data-inbox] .workspace-header .sync-status-count {
 
 .inbox-row-status {
   @apply w-fit shrink-0 border border-edge bg-tint px-1.5 text-label-xs;
-  border-radius: var(--radius-detail);
+  border-radius: var(--radius-sm);
 }
 
 .inbox-row-meta .inbox-row-status {
-  @apply border-0 bg-transparent p-0 text-body-xs;
+  @apply border-0 bg-transparent text-body-xs;
+  padding: 0;
 }
 
 .inbox-row-status::before {
-  @apply h-1.5 w-1.5 rounded-full border border-current;
+  @apply h-1.5 w-1.5 border border-current;
+  border-radius: var(--radius-full);
   content: "";
 }
 
@@ -219,11 +239,15 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-reader-frame {
-  @apply mx-auto w-full min-w-0 max-w-4xl px-4 lg:px-6;
+  @apply w-full min-w-0 max-w-4xl lg:px-6;
+  padding-inline: var(--space-4);
+  margin-inline: auto;
 }
 
 .inbox-reader {
-  @apply grid grid-cols-[minmax(0,1fr)] content-start gap-y-4 py-4;
+  @apply grid grid-cols-[minmax(0,1fr)] content-start;
+  padding-block: var(--space-4);
+  row-gap: var(--space-4);
 }
 
 .inbox-reader-header {
@@ -231,11 +255,15 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-reader-heading {
-  @apply grid max-w-none grid-cols-1 gap-1 pb-3 pt-2;
+  @apply grid max-w-none grid-cols-1;
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-3);
+  gap: var(--space-1);
 }
 
 .inbox-reader-topline {
-  @apply flex min-w-0 items-center gap-2;
+  @apply flex min-w-0 items-center;
+  gap: var(--space-2);
 }
 
 .inbox-reader-back,
@@ -244,15 +272,17 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-content[data-layout="reading"] .inbox-reader-back {
-  @apply order-last ml-auto;
+  @apply order-last;
+  margin-left: auto;
 }
 
 .inbox-content[data-layout="focused"] .inbox-reader-topline .inbox-scope {
-  @apply border-l border-edge pl-2;
+  @apply border-l border-edge;
+  padding-left: var(--space-2);
 }
 
 .inbox-reader-refresh {
-  @apply ml-auto;
+  margin-left: auto;
 }
 
 .inbox-reader-refresh[hidden] {
@@ -260,11 +290,14 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-reader-subject {
-  @apply flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1;
+  @apply flex min-w-0 flex-wrap items-baseline;
+  column-gap: var(--space-2);
+  row-gap: var(--space-1);
 }
 
 .inbox-reader-subject > h2 {
-  @apply m-0 min-w-0 overflow-auto text-heading-xs;
+  @apply min-w-0 overflow-auto text-heading-xs;
+  margin: 0;
   max-height: calc(var(--heading-xs-line-height) * 3);
   overflow-wrap: anywhere;
 }
@@ -275,11 +308,13 @@ main[data-inbox] .workspace-header .sync-status-count {
 
 .inbox-post,
 .inbox-thread-reply {
-  @apply grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-2;
+  @apply grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start;
+  gap: var(--space-2);
 }
 
 .inbox-avatar {
-  @apply grid h-8 w-8 shrink-0 select-none place-items-center overflow-hidden rounded-full bg-selected text-label-xs text-foreground;
+  @apply grid h-8 w-8 shrink-0 select-none place-items-center overflow-hidden bg-selected text-label-xs text-foreground;
+  border-radius: var(--radius-full);
 }
 
 .inbox-avatar .inbox-source-mark {
@@ -293,11 +328,15 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-message-content {
-  @apply grid min-w-0 gap-1;
+  @apply grid min-w-0;
+  gap: var(--space-1);
 }
 
 .inbox-reader-meta {
-  @apply m-0 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-body-xs text-muted;
+  @apply flex min-w-0 flex-wrap items-baseline text-body-xs text-muted;
+  margin: 0;
+  column-gap: var(--space-2);
+  row-gap: var(--space-1);
   overflow-wrap: anywhere;
 }
 
@@ -310,7 +349,8 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-markdown.markdown-content {
-  @apply m-0 max-w-[64ch] text-body-sm text-foreground;
+  @apply max-w-[64ch] text-body-sm text-foreground;
+  margin: 0;
   overflow-wrap: anywhere;
 }
 
@@ -323,7 +363,10 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-image-list {
-  @apply m-0 flex min-w-0 list-none flex-wrap gap-2 p-0;
+  @apply flex min-w-0 list-none flex-wrap;
+  padding: 0;
+  margin: 0;
+  gap: var(--space-2);
 }
 
 .inbox-image-list > li {
@@ -331,7 +374,9 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-image-thumbnail {
-  @apply grid max-w-full cursor-pointer justify-items-start gap-1 border border-edge bg-tint p-2 text-left text-body-xs text-secondary;
+  @apply grid max-w-full cursor-pointer justify-items-start border border-edge bg-tint text-left text-body-xs text-secondary;
+  padding: var(--space-2);
+  gap: var(--space-1);
   border-radius: var(--radius-md);
 }
 
@@ -346,7 +391,7 @@ main[data-inbox] .workspace-header .sync-status-count {
 
 .inbox-image-thumbnail img {
   @apply max-h-32 w-auto max-w-full object-contain;
-  border-radius: var(--radius-detail);
+  border-radius: var(--radius-sm);
 }
 
 .inbox-image-thumbnail span,
@@ -355,12 +400,13 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-image-status {
-  @apply m-0 text-body-xs text-secondary;
+  @apply text-body-xs text-secondary;
+  margin: 0;
 }
 
 .inbox-image-placeholder {
   @apply h-20 w-28 max-w-full bg-tint;
-  border-radius: var(--radius-detail);
+  border-radius: var(--radius-sm);
 }
 
 .inbox-thread {
@@ -368,19 +414,23 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-thread-summary {
-  @apply flex min-h-9 min-w-0 flex-wrap items-center gap-1;
+  @apply flex min-h-9 min-w-0 flex-wrap items-center;
+  gap: var(--space-1);
 }
 
 .inbox-thread-summary > h3 {
-  @apply m-0 text-label-xs text-secondary;
+  @apply text-label-xs text-secondary;
+  margin: 0;
 }
 
 .inbox-thread > .ui-button {
-  @apply mb-2 justify-self-start;
+  @apply justify-self-start;
+  margin-bottom: var(--space-2);
 }
 
 .inbox-thread-disclosure {
-  @apply -mr-2 ml-auto;
+  margin-right: calc(var(--space-2) * -1);
+  margin-left: auto;
 }
 
 .inbox-thread-disclosure[aria-expanded="false"] .ui-icon {
@@ -388,7 +438,9 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-replies {
-  @apply m-0 grid min-w-0 list-none p-0;
+  @apply grid min-w-0 list-none;
+  padding: 0;
+  margin: 0;
 }
 
 .inbox-thread-entry {
@@ -396,7 +448,7 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-content[data-layout="reading"] .inbox-thread-entry {
-  @apply py-2;
+  padding-block: var(--space-2);
 }
 
 .inbox-content[data-layout="reading"]
@@ -406,7 +458,7 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-content[data-layout="focused"] .inbox-replies {
-  @apply gap-4;
+  gap: var(--space-4);
 }
 
 .inbox-content[data-layout="focused"]
@@ -417,23 +469,32 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-thread-context {
-  @apply -mt-3 min-w-0 pl-10;
+  @apply min-w-0;
+  padding-left: var(--space-10);
+  margin-top: calc(var(--space-3) * -1);
 }
 
 .inbox-reader[data-details] {
-  @apply grid-cols-[minmax(0,1fr)_minmax(9rem,24%)] grid-rows-[min-content_minmax(0,1fr)] items-start gap-x-6;
+  @apply grid-cols-[minmax(0,1fr)_minmax(9rem,24%)] grid-rows-[min-content_minmax(0,1fr)] items-start;
+  column-gap: var(--space-6);
 }
 
 .inbox-reader[data-details] .inbox-thread-context {
-  @apply col-start-2 row-span-2 row-start-1 mt-0 grid gap-2 border-l border-edge pl-4;
+  @apply col-start-2 row-span-2 row-start-1 grid border-l border-edge;
+  padding-left: var(--space-4);
+  margin-top: 0;
+  gap: var(--space-2);
 }
 
 .inbox-thread-context h3 {
-  @apply m-0 text-label-xs;
+  @apply text-label-xs;
+  margin: 0;
 }
 
 .inbox-thread-context dl {
-  @apply m-0 grid gap-2 text-body-xs text-secondary;
+  @apply grid text-body-xs text-secondary;
+  margin: 0;
+  gap: var(--space-2);
 }
 
 .inbox-thread-context dt {
@@ -441,7 +502,7 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-thread-context dd {
-  @apply m-0;
+  margin: 0;
   overflow-wrap: anywhere;
 }
 
@@ -454,8 +515,10 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-reply-form {
-  @apply my-2.5 grid min-w-0 gap-1 border border-edge bg-tint p-1.5;
-  border-radius: var(--radius-surface);
+  @apply grid min-w-0 border border-edge bg-tint;
+  gap: var(--space-1);
+  @apply my-2.5 p-1.5;
+  border-radius: var(--radius-block);
 }
 
 .inbox-reply-form:focus-within {
@@ -463,7 +526,9 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-reply-form .ui-field .ui-field__control {
-  @apply bg-transparent px-1.5 py-1;
+  @apply bg-transparent;
+  padding-block: var(--space-1);
+  @apply px-1.5;
 }
 
 .inbox-reply-form
@@ -484,7 +549,8 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-reply-actions {
-  @apply flex min-w-0 items-start gap-2;
+  @apply flex min-w-0 items-start;
+  gap: var(--space-2);
 }
 
 .inbox-reply-actions > .inbox-image-picker {
@@ -492,27 +558,36 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-reply-actions > .ui-button {
-  @apply ml-auto shrink-0;
+  @apply shrink-0;
+  margin-left: auto;
 }
 
 .inbox-image-picker {
-  @apply grid min-w-0 justify-items-start gap-2;
+  @apply grid min-w-0 justify-items-start;
+  gap: var(--space-2);
 }
 
 .inbox-image-picker ul {
-  @apply m-0 grid w-full min-w-0 list-none gap-1 p-0;
+  @apply grid w-full min-w-0 list-none;
+  padding: 0;
+  margin: 0;
+  gap: var(--space-1);
 }
 
 .inbox-reply-form .inbox-image-picker ul {
-  @apply max-h-24 grid-cols-2 overflow-auto p-1;
+  @apply max-h-24 grid-cols-2 overflow-auto;
+  padding: var(--space-1);
 }
 
 .inbox-image-picker li {
-  @apply flex min-w-0 items-center gap-2 text-body-xs text-secondary;
+  @apply flex min-w-0 items-center text-body-xs text-secondary;
+  gap: var(--space-2);
 }
 
 .inbox-reply-form .inbox-image-picker li {
-  @apply justify-between rounded-md border border-edge pl-2;
+  @apply justify-between border border-edge;
+  padding-left: var(--space-2);
+  border-radius: var(--radius-sm);
 }
 
 .inbox-image-picker li > bdi {
@@ -524,19 +599,25 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-image-picker-error {
-  @apply m-0 text-body-sm text-secondary;
+  @apply text-body-sm text-secondary;
+  margin: 0;
 }
 
 .inbox-action-error {
-  @apply m-0 rounded-lg border border-card-edge bg-card p-2 text-body-xs text-secondary;
+  @apply border border-card-edge bg-card text-body-xs text-secondary;
+  padding: var(--space-2);
+  margin: 0;
+  border-radius: var(--radius-sm);
 }
 
 .inbox-compose {
-  @apply grid gap-4;
+  @apply grid;
+  gap: var(--space-4);
 }
 
 .inbox-details > summary {
-  @apply w-fit cursor-pointer py-1 text-label-sm text-secondary;
+  @apply w-fit cursor-pointer text-label-sm text-secondary;
+  padding-block: var(--space-1);
 }
 
 .inbox-thread-context .inbox-details > summary {
@@ -548,7 +629,8 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-thread-context .inbox-details > summary::before {
-  @apply mr-0.5 h-1.5 w-1.5 -rotate-45 border-b border-r border-current;
+  @apply h-1.5 w-1.5 -rotate-45 border-b border-r border-current;
+  margin-right: var(--space-half);
   content: "";
 }
 
@@ -557,7 +639,9 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-optional-fields {
-  @apply grid gap-3 pt-2;
+  @apply grid;
+  padding-top: var(--space-2);
+  gap: var(--space-3);
 }
 
 .inbox-metadata-input textarea,
@@ -566,8 +650,11 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-metadata-json {
-  @apply m-0 mt-2 whitespace-pre-wrap bg-tint p-3 text-body-sm text-secondary;
-  border-radius: var(--radius-detail);
+  @apply whitespace-pre-wrap bg-tint text-body-sm text-secondary;
+  padding: var(--space-3);
+  margin: 0;
+  margin-top: var(--space-2);
+  border-radius: var(--radius-sm);
   overflow-wrap: anywhere;
 }
 

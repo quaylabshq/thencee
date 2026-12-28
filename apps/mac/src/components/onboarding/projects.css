@@ -7,7 +7,7 @@
   height: calc(63vh + 21px);
   overflow: hidden;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--onboarding-radius-block);
+  border-radius: var(--radius-lg);
   background: var(--surface-secondary);
 }
 .ob-projects__header {
@@ -22,7 +22,7 @@
 .ob-projects__heading {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   white-space: nowrap;
 }
 .ob-projects__heading h2 {
@@ -52,7 +52,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 20px;
+  gap: var(--space-5);
   min-height: 0;
   padding: 52px 16px;
 }
@@ -60,7 +60,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   width: 100%;
 }
 .ob-projects__text {
@@ -92,7 +92,7 @@
 .ob-projects__actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
 }
 .ob-projects__actions--stacked {
   flex-direction: column;
@@ -100,7 +100,7 @@
 }
 .ob-projects__actions .ob-button.ui-button {
   min-height: 36px;
-  padding: 8px 20px;
+  padding: var(--space-2) var(--space-5);
 }
 .ob-projects__actions .ob-button.ui-button--secondary {
   background: var(--surface-tertiary);
@@ -127,8 +127,8 @@
 .ob-projects__row {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 20px 16px;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-4);
 }
 .ob-projects__row + .ob-projects__row {
   border-top: 1px solid var(--border-subtle);
@@ -138,7 +138,7 @@
   flex: 1 1 0;
   flex-direction: row;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-4);
   min-width: 0;
   margin: 0;
   cursor: pointer;
@@ -162,7 +162,7 @@
   width: 20px;
   height: 20px;
   border: 1.25px solid var(--border-subtle);
-  border-radius: var(--onboarding-radius-check);
+  border-radius: var(--radius-sm);
   color: var(--text-on-solid);
 }
 .ob-check > svg {
@@ -218,7 +218,7 @@
   width: 34px;
   height: 34px;
   border: 2px solid var(--surface-secondary);
-  border-radius: var(--onboarding-radius-pill);
+  border-radius: var(--radius-full);
   background: var(--surface-tertiary);
 }
 .ob-projects__agents > span + span {
@@ -250,7 +250,7 @@
 .ob-create__field {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
 }
 .ob-create .ob-create__field > :first-child {
   display: block;
@@ -273,7 +273,7 @@
   padding: 7px 10px;
   overflow: hidden;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--onboarding-radius-digit);
+  border-radius: var(--radius-sm);
   background: var(--surface-primary);
   font-family: inherit;
   font-size: var(--onboarding-item-font-size);
@@ -302,7 +302,7 @@
 .ob-folders__body {
   display: grid;
   grid-template-columns: 278px 278px;
-  gap: 12px;
+  gap: var(--space-3);
   padding: 28px 65px 28px 32px;
 }
 .ob-folders__body > div {
@@ -310,9 +310,9 @@
   flex-direction: column;
   gap: 14px;
   height: 126px;
-  padding: 16px;
+  padding: var(--space-4);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-surface);
+  border-radius: var(--radius-block);
   background: var(--surface-secondary);
 }
 .ob-folders__body > div:nth-child(n + 3) {
@@ -334,7 +334,7 @@
 .ob-folders__body p {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   margin: 0;
   padding: 5px 0 7px;
 }

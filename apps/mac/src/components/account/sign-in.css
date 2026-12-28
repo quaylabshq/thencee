@@ -1,13 +1,13 @@
 .signin-methods {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   width: 100%;
 }
 .signin-or {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   height: 20px;
   font-size: var(--onboarding-small-font-size);
   line-height: var(--onboarding-small-line-height);
@@ -24,7 +24,7 @@
 .signin-switch {
   display: flex;
   justify-content: center;
-  gap: 4px;
+  gap: var(--space-1);
   margin: 0;
   font-size: var(--onboarding-small-font-size);
   line-height: var(--onboarding-small-line-height);
@@ -33,14 +33,14 @@
 }
 .signin-code {
   display: flex;
-  gap: 12px;
+  gap: var(--space-3);
 }
 .ob-shell .signin-code input {
   width: 44px;
   height: 56px;
   padding: 0;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--onboarding-radius-digit);
+  border-radius: var(--radius-sm);
   background: var(--surface-secondary);
   font-family: inherit;
   font-size: var(--onboarding-centred-title-font-size);
@@ -56,13 +56,13 @@
 }
 .signin-code-actions {
   display: flex;
-  gap: 12px;
+  gap: var(--space-3);
 }
 .signin-stack {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 20px;
+  gap: var(--space-5);
   width: 100%;
 }
 
@@ -81,7 +81,7 @@
   height: 660px;
   overflow: hidden;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-overlay);
+  border-radius: var(--radius-lg);
   background: linear-gradient(
     to bottom,
     var(--surface-secondary) 0%,
@@ -135,7 +135,7 @@
 }
 .signin-visual__bubble {
   padding: 10px 14px;
-  border-radius: var(--onboarding-radius-bubble);
+  border-radius: var(--radius-md);
   background: var(--surface-tertiary);
   line-height: var(--signin-visual-bubble-line);
 }
@@ -143,7 +143,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0 4px;
+  gap: 0 var(--space-1);
   width: var(--signin-visual-prompt-width);
 }
 .signin-visual__fit {
@@ -163,7 +163,7 @@
   width: 16px;
   height: 16px;
   overflow: hidden;
-  border-radius: var(--onboarding-radius-chip);
+  border-radius: var(--radius-sm);
 }
 .signin-visual__mark.is-small {
   width: 13px;
@@ -188,7 +188,7 @@
 .signin-visual__answer {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
   width: 536px;
 }
 .signin-visual__answer p {
@@ -232,7 +232,7 @@
 .signin-visual__working {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   line-height: var(--onboarding-body-line-height);
   font-style: italic;
 }

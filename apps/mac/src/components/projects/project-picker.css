@@ -3,15 +3,15 @@
   flex-direction: column;
   gap: 10px;
   min-width: 0;
-  margin-top: 12px;
-  margin-bottom: 12px;
+  margin-top: var(--space-3);
+  margin-bottom: var(--space-3);
 }
 
 .project-picker__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .project-picker__section-label {
@@ -49,10 +49,10 @@
 .project-picker__list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   max-height: 280px;
   overflow-y: auto;
-  padding: 2px;
+  padding: var(--space-half);
 }
 
 label.project-picker__row {
@@ -69,8 +69,8 @@ label.project-picker__row {
   cursor: pointer;
   text-align: left;
   transition:
-    background var(--motion-control-duration) var(--motion-control-ease),
-    border-color var(--motion-control-duration) var(--motion-control-ease);
+    background var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out);
 }
 
 label.project-picker__row > input {
@@ -95,7 +95,7 @@ label.project-picker__row > input {
 .project-picker__details {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-half);
   min-width: 0;
   flex: 1;
 }
@@ -127,7 +127,7 @@ label.project-picker__row > input {
 .project-picker__meta {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-shrink: 0;
 }
 
@@ -182,7 +182,7 @@ label.project-picker__row > input {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 18px 10px;
   font-size: var(--body-sm-font-size);
   color: var(--text-secondary);
@@ -192,11 +192,11 @@ label.project-picker__row > input {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .connect-folder-modal__hint {
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-3);
   font-size: var(--body-sm-font-size);
   color: var(--text-secondary);
 }
@@ -205,14 +205,14 @@ label.project-picker__row > input {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--space-2);
   width: 100%;
 }
 
 @media (max-height: 700px) {
   .create-project-modal .project-picker {
     gap: 6px;
-    margin-block: 8px;
+    margin-block: var(--space-2);
   }
 
   .create-project-modal .project-picker__list {
@@ -222,7 +222,7 @@ label.project-picker__row > input {
   .create-project-modal .project-picker__empty,
   .create-project-modal .project-picker__loading {
     margin: 0;
-    padding-block: 4px;
+    padding-block: var(--space-1);
   }
 }
 
