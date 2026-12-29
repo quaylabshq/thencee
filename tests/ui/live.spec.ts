@@ -209,7 +209,9 @@ test("pressing Enter twice on Save keeps the canvas shared", async ({
   await settings.getByRole("button", { name: "Only me" }).click();
   await settings.getByRole("button", { name: "Save" }).press("Enter");
   const confirm = page.getByRole("dialog", { name: "Stop sharing?" });
-  await expect(confirm.getByRole("button", { name: "Back" })).toBeFocused();
+  await expect(
+    confirm.getByRole("button", { name: "Back", exact: true }),
+  ).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(settings).toBeVisible();
   await settings.getByRole("button", { name: "Close", exact: true }).click();
