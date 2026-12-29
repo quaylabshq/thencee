@@ -80,16 +80,11 @@ pub(super) fn memory(root: &Path, path: &Path) -> Result<(Value, usize, String)>
 
 pub(super) fn skill(root: &Path, path: &Path) -> Result<(Value, usize, String)> {
     let parent = path.parent().ok_or("Invalid skill folder")?;
-    let home = crate::git::canonical_home().ok_or("Can't find your home folder.")?;
-    let base = [root, home.as_path()]
+    let base = context::skill_folders(root, "")?
         .into_iter()
-        .find(|base| {
-            crate::layout::SKILL_FOLDERS
-                .iter()
-                .any(|folder| parent == base.join(folder))
-        })
+        .find_map(|(base, folder)| (parent == folder).then_some(base))
         .ok_or("Invalid handoff skill folder")?;
-    files::check_existing_directory(base, path)?;
+    files::check_existing_directory(&base, path)?;
     let name = path
         .file_name()
         .and_then(|name| name.to_str())

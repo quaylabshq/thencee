@@ -67,6 +67,39 @@ fn ranked(mut choices: Vec<(usize, PathBuf)>) -> Vec<PathBuf> {
     choices.into_iter().take(4).map(|(_, path)| path).collect()
 }
 
+pub(super) fn skill_folders(root: &Path, source: &str) -> Result<Vec<(PathBuf, PathBuf)>> {
+    let home = crate::git::canonical_home().ok_or("Can't find your home folder.")?;
+    let codex = std::env::var_os("CODEX_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".codex"));
+    let claude = layout::claude_home()?;
+    let folders = if source == "claude" {
+        [".claude/skills", ".agents/skills"]
+    } else {
+        layout::SKILL_FOLDERS
+    };
+    let mut candidates = folders
+        .into_iter()
+        .map(|folder| (root.to_path_buf(), root.join(folder)))
+        .collect::<Vec<_>>();
+    let globals = if source == "claude" {
+        [&claude, &codex]
+    } else {
+        [&codex, &claude]
+    };
+    for global in globals {
+        if let Ok(base) = global.canonicalize() {
+            candidates.push((base.clone(), base.join("skills")));
+        }
+    }
+    candidates.push((home.clone(), home.join(".agents/skills")));
+    let mut seen = BTreeSet::new();
+    candidates.retain(|(base, folder)| {
+        seen.insert(folder.clone()) && files::check_existing_directory(base, folder).is_ok()
+    });
+    Ok(candidates)
+}
+
 pub(super) fn codex_summary_folders() -> Result<Vec<PathBuf>> {
     let home = std::env::var_os("CODEX_HOME")
         .map(PathBuf::from)
@@ -192,13 +225,7 @@ pub(super) fn select(
         }
     }
     let mut skills = Vec::new();
-    let home = crate::git::canonical_home().ok_or("Can't find your home folder.")?;
     let mut seen = BTreeSet::new();
-    let folders = if session.source == "claude" {
-        [".claude/skills", ".agents/skills"]
-    } else {
-        layout::SKILL_FOLDERS
-    };
     let explicit_paths: BTreeSet<_> = used_skills
         .iter()
         .filter_map(|evidence| evidence.strip_prefix("path:"))
@@ -212,58 +239,52 @@ pub(super) fn select(
             path.canonicalize().ok()
         })
         .collect();
-    for base in [root, home.as_path()] {
-        for folder in folders {
-            let folder = base.join(folder);
-            if files::check_existing_directory(base, &folder).is_err() {
-                continue;
-            }
-            let Ok(entries) = fs::read_dir(&folder) else {
+    for (base, folder) in skill_folders(root, &session.source)? {
+        let Ok(entries) = fs::read_dir(&folder) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
                 continue;
             };
-            for entry in entries.flatten() {
-                let path = entry.path();
-                let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
-                    continue;
-                };
-                if name.len() > 80 || !entry.file_type().is_ok_and(|t| t.is_dir()) {
-                    continue;
-                }
-                let Some(content) = read_text(&path.join("SKILL.md"), 1_000_000) else {
-                    continue;
-                };
-                let exact = path
-                    .join("SKILL.md")
-                    .canonicalize()
-                    .is_ok_and(|path| explicit_paths.contains(&path));
-                let named = used_skills.contains(&format!("name:{name}"));
-                let has_other_copy = explicit_paths.iter().any(|path| {
-                    path.parent()
-                        .and_then(Path::file_name)
-                        .is_some_and(|folder| folder == name)
-                });
-                // A successful exact read wins over a same-named checkout copy.
-                let relevance = if exact {
-                    2000 + score(&query, name, &content)
-                } else if has_other_copy || seen.contains(name) {
-                    0
-                } else if named {
-                    1000 + score(&query, name, &content)
-                } else if base == root {
-                    score(&query, name, &content)
-                } else {
-                    0
-                };
-                if relevance > 0 && snapshot::skill(root, &path).is_ok() {
-                    if seen.insert(name.to_owned()) {
-                        skills.push((relevance, path));
-                    } else if let Some(existing) = skills
-                        .iter_mut()
-                        .find(|(_, old)| old.file_name() == path.file_name())
-                    {
-                        if relevance > existing.0 {
-                            *existing = (relevance, path);
-                        }
+            if name.len() > 80 || !entry.file_type().is_ok_and(|t| t.is_dir()) {
+                continue;
+            }
+            let Some(content) = read_text(&path.join("SKILL.md"), 1_000_000) else {
+                continue;
+            };
+            let exact = path
+                .join("SKILL.md")
+                .canonicalize()
+                .is_ok_and(|path| explicit_paths.contains(&path));
+            let named = used_skills.contains(&format!("name:{name}"));
+            let has_other_copy = explicit_paths.iter().any(|path| {
+                path.parent()
+                    .and_then(Path::file_name)
+                    .is_some_and(|folder| folder == name)
+            });
+            // A successful exact read wins over a same-named checkout copy.
+            let relevance = if exact {
+                2000 + score(&query, name, &content)
+            } else if has_other_copy || seen.contains(name) {
+                0
+            } else if named {
+                1000 + score(&query, name, &content)
+            } else if base == root {
+                score(&query, name, &content)
+            } else {
+                0
+            };
+            if relevance > 0 && snapshot::skill(root, &path).is_ok() {
+                if seen.insert(name.to_owned()) {
+                    skills.push((relevance, path));
+                } else if let Some(existing) = skills
+                    .iter_mut()
+                    .find(|(_, old)| old.file_name() == path.file_name())
+                {
+                    if relevance > existing.0 {
+                        *existing = (relevance, path);
                     }
                 }
             }
