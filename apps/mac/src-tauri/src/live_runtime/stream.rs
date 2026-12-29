@@ -11,7 +11,7 @@ use tokio::io::AsyncReadExt;
 
 const REGISTRY_ERROR: &str = "Could not verify the original agent's status.";
 
-pub(super) fn command(cwd: &Path) -> Result<Command> {
+pub(crate) fn command(cwd: &Path) -> Result<Command> {
     let mut cmd = pipe::command("claude", cwd)?;
     // An explicit override selects a different Keychain identity, even if
     // its path happens to be the provider's ordinary home.
@@ -111,6 +111,16 @@ pub(super) fn only_writer(c: &Connection) -> Result<()> {
     Ok(())
 }
 
+pub(super) fn verify(c: &Connection) -> Result<()> {
+    only_writer(c)?;
+    if let Some(expected) = &c.session.subscription {
+        if subscription(None)? != *expected {
+            return Err(MISMATCH.into());
+        }
+    }
+    Ok(())
+}
+
 fn mode(value: &str) -> Result<&'static str> {
     match value {
         "default" | "manual" => Ok("Default"),
@@ -146,6 +156,46 @@ pub(super) fn account_mode(account: &Value) -> &'static str {
         return "API key";
     }
     "Unknown"
+}
+
+fn subscription_identity(status: &Value, running: Option<&Value>) -> Result<String> {
+    if status["loggedIn"] != true
+        || status["authMethod"] != "claude.ai"
+        || status["apiProvider"] != "firstParty"
+    {
+        return Err(MISMATCH.into());
+    }
+    let identity = |field: &str| {
+        status[field]
+            .as_str()
+            .filter(|v| !v.trim().is_empty())
+            .ok_or(MISMATCH)
+    };
+    let email = identity("email")?;
+    let organization = identity("orgUuid")?;
+    if let Some(account) = running {
+        if account["email"] != email
+            || account["orgUuid"]
+                .as_str()
+                .is_some_and(|id| id != organization)
+        {
+            return Err(MISMATCH.into());
+        }
+    }
+    Ok(crate::db::digest(
+        json!(["claude", email, organization])
+            .to_string()
+            .as_bytes(),
+    ))
+}
+
+pub(super) fn subscription(running: Option<&Value>) -> Result<String> {
+    let mut cmd = command(&crate::db::home()?)?;
+    cmd.env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1")
+        .env("DISABLE_AUTOUPDATER", "1")
+        .args(["auth", "status", "--json"]);
+    let status = serde_json::from_slice(&query(cmd)?).map_err(|_| MISMATCH)?;
+    subscription_identity(&status, running)
 }
 
 pub(super) fn open(
@@ -209,7 +259,8 @@ pub(super) fn open(
         mode(previous)?;
         cmd.args(["--permission-mode", previous]);
     }
-    let key = std::env::var_os("ANTHROPIC_API_KEY").filter(|v| !v.is_empty());
+    let key = std::env::var_os("ANTHROPIC_API_KEY")
+        .filter(|v| session.subscription.is_none() && !v.is_empty());
     if let Some(key) = &key {
         cmd.env("ANTHROPIC_API_KEY", key);
     }
@@ -252,6 +303,16 @@ pub(super) fn open(
     let account = &init["account"];
     c.session.permission_mode = label.into();
     c.session.account_mode = account_mode(account);
+    if let Some(expected) = &c.session.subscription {
+        if c.session.account_mode != "Subscription"
+            || account["apiKeySource"]
+                .as_str()
+                .is_some_and(|source| !matches!(source, "none" | ""))
+            || subscription(Some(account))? != *expected
+        {
+            return Err(MISMATCH.into());
+        }
+    }
     if c.session.account_mode == "Unknown" && account["tokenSource"] == "none" {
         return Err("Sign in to Claude before starting a canvas.".into());
     }
@@ -373,4 +434,25 @@ pub(super) fn event(s: &mut Session, v: &Value) -> Result<Option<Value>> {
         _ => (),
     }
     Ok(None)
+}
+
+#[test]
+fn paired_runner_requires_the_same_person_and_organization() {
+    let mut status = json!({"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty",
+        "email":"member@example.invalid","orgUuid":"first"});
+    let account = json!({"email":"member@example.invalid"});
+    let identity = subscription_identity(&status, Some(&account)).unwrap();
+    status["orgUuid"] = json!("second");
+    assert_ne!(subscription_identity(&status, None).unwrap(), identity);
+    status["orgUuid"] = json!("first");
+    status["email"] = json!("other@example.invalid");
+    assert_ne!(subscription_identity(&status, None).unwrap(), identity);
+    assert!(subscription_identity(&status, Some(&account)).is_err());
+    for method in ["api_key", "api_key_helper", "none"] {
+        status["authMethod"] = json!(method);
+        assert!(subscription_identity(&status, None).is_err());
+    }
+    status["authMethod"] = json!("claude.ai");
+    status["orgUuid"] = Value::Null;
+    assert!(subscription_identity(&status, None).is_err());
 }

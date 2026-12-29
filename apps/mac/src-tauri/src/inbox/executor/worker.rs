@@ -26,13 +26,13 @@ async fn wake(wakes: &mut watch::Receiver<bool>, retry: Option<Duration>) -> Res
 }
 
 struct Turn {
-    runtime: Arc<Runtime>,
+    runtime: Option<Arc<Runtime>>,
     _reservation: std::fs::File,
     before: Option<String>,
     prompt: String,
 }
 
-async fn revision(grant: &Grant) -> Result<String> {
+pub(super) async fn revision(grant: &Grant) -> Result<String> {
     let folder = grant.folder.clone();
     blocking(move || snapshot::capture(&folder))
         .await
@@ -42,7 +42,7 @@ async fn revision(grant: &Grant) -> Result<String> {
 fn refused(error: &str) -> bool {
     matches!(
         super::super::error_code("work", error),
-        "unavailable" | "scope_changed" | "conflict" | "invalid_submission"
+        "unavailable" | "scope_changed" | "conflict" | "invalid_submission" | "provider_changed"
     )
 }
 
@@ -51,11 +51,20 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'sta
 }
 
 impl Grant {
+    pub(super) fn cloud(&self) -> bool {
+        self.environment
+            .as_ref()
+            .is_some_and(|env| env.kind == "cloud")
+    }
+
     async fn post(&self, scope: &Scope, key: Uuid) -> Result<Value> {
         self.check(scope)?;
         let mut body = self.pending.clone();
         body["deviceKey"] = json!(key);
         body["executorId"] = json!(self.id);
+        if self.environment.is_some() {
+            body["agentVersion"] = json!(1);
+        }
         let data = sync::api_at(
             &scope.account,
             &scope.origin,
@@ -70,21 +79,30 @@ impl Grant {
 
     /// Revalidate ownership and the fence before dispatch, before each
     /// permission reply, and throughout a turn even with no renderer.
-    async fn renew(
+    pub(super) async fn renew(
         &mut self,
         scope: &Scope,
         key: Uuid,
         work: &mut Assignment,
-        session: &str,
+        session: Option<&str>,
     ) -> Result<bool> {
         self.checkout(scope)?;
-        self.save(
-            scope,
-            work.report(
-                Some(session),
-                status("running", "Working in the approved folder."),
-            ),
-        )?;
+        let mut progress = if self.cloud() {
+            status(
+                "running",
+                if session.is_some() {
+                    "Working in the approved cloud environment."
+                } else {
+                    "Preparing the approved cloud environment."
+                },
+            )
+        } else {
+            status("running", "Working in the approved folder.")
+        };
+        if self.cloud() && work.coordinated && !work.snapshot.is_empty() {
+            progress["snapshot"] = json!(work.snapshot);
+        }
+        self.save(scope, work.report(session, progress))?;
         let started = SystemTime::now();
         let reply = self.post(scope, key).await?;
         if reply["status"] == "stale" {
@@ -130,7 +148,10 @@ impl Worker {
         mut grant: Grant,
         approvals: &mut mpsc::Receiver<Approval>,
     ) -> Result<()> {
-        let profile = format!("{}-{}", grant.profile, grant.id);
+        let profile = match &grant.environment {
+            Some(env) => env.key_name(scope),
+            None => format!("{}-{}", grant.profile, grant.id),
+        };
         let create = grant.pending["action"] == "registerExecutor";
         let key = blocking(move || crate::auth::executor_key(&profile, create)).await?;
         let mut signals = None;
@@ -142,7 +163,10 @@ impl Worker {
             }
             if !authorized {
                 match scope.supported().await {
-                    Ok(()) => authorized = true,
+                    Ok(info) if grant.environment.is_none() || info["agentVersion"] == 1 => {
+                        authorized = true
+                    }
+                    Ok(_) => return Err(UNAVAILABLE.into()),
                     Err(err) if refused(&err) => return Err(err),
                     Err(_) => {
                         self.show(json!({"state":"offline"}));
@@ -152,8 +176,19 @@ impl Worker {
                     }
                 }
             }
-            if grant.enabled && signals.is_none() && grant.pending["action"] != "registerExecutor" {
-                signals = Some(events::listen(scope, grant.id, key));
+            if grant.enabled
+                && signals.is_none()
+                && !matches!(
+                    grant.pending["action"].as_str(),
+                    Some("registerExecutor" | "approveAgent")
+                )
+            {
+                signals = Some(events::listen(
+                    scope,
+                    grant.id,
+                    key,
+                    grant.environment.is_some(),
+                ));
             }
             if grant.pending.is_null() {
                 grant.checkout(scope)?;
@@ -199,8 +234,25 @@ impl Worker {
         key: Uuid,
         approvals: &mut mpsc::Receiver<Approval>,
     ) -> Result<Next> {
+        if grant.pending["action"] == "approveAgent" {
+            grant
+                .environment
+                .as_ref()
+                .ok_or(STALE)?
+                .check_account()
+                .await?;
+        }
         let reply = grant.post(scope, key).await?;
         match grant.pending["action"].as_str() {
+            Some("approveAgent") => {
+                if grant.environment.is_none() || reply["id"] != json!(grant.id) {
+                    return Err(STALE.into());
+                }
+                grant.save(scope, Value::Null)?;
+                if let Some(app) = APP.get() {
+                    let _ = app.emit("inbox-executors-changed", ());
+                }
+            }
             Some("registerExecutor" | "pauseExecutor") => {
                 if reply["ok"] != true || reply["id"] != json!(grant.id) {
                     return Err(STALE.into());
@@ -237,8 +289,6 @@ impl Worker {
                     let started = self.prepare(scope, grant, &work).await;
                     match started {
                         Ok(turn) => {
-                            *self.runtime.lock().map_err(|_| STALE)? =
-                                Arc::downgrade(&turn.runtime);
                             if self
                                 .active(scope, grant, key, &mut work, turn, approvals)
                                 .await?
@@ -247,7 +297,9 @@ impl Worker {
                             }
                         }
                         Err(err) => {
-                            let update = if err == snapshot::CHANGED {
+                            let update = if err == PROVIDER_CHANGED {
+                                status("blocked", PROVIDER_CHANGED)
+                            } else if err == snapshot::CHANGED {
                                 status("blocked", snapshot::CHANGED)
                             } else {
                                 status("failed", assignment::UNAVAILABLE)
@@ -277,16 +329,34 @@ impl Worker {
         } else {
             None
         };
+        if grant.cloud() {
+            cloud::check_revision(grant, work).await?;
+            return Ok(Turn {
+                runtime: None,
+                _reservation: lock,
+                before,
+                prompt,
+            });
+        }
+        cloud::check_local_revision(grant, work).await?;
+        if let Some(env) = &grant.environment {
+            env.check_account().await?;
+        }
         let root = grant.folder.root.clone();
         let provider = grant.selection.provider.clone();
         let native_id = work.session_id.clone();
         let access = work.operation.access();
-        let runtime =
-            blocking(move || Runtime::assignment(&provider, native_id.as_deref(), &root, access))
-                .await?;
+        let subscription = grant
+            .environment
+            .as_ref()
+            .map(|env| env.subscription.clone());
+        let runtime = blocking(move || {
+            Runtime::assignment(&provider, native_id.as_deref(), &root, access, subscription)
+        })
+        .await?;
         work.bind(grant, scope, runtime.native_id())?;
         Ok(Turn {
-            runtime: Arc::new(runtime),
+            runtime: Some(Arc::new(runtime)),
             _reservation: lock,
             before,
             prompt,
@@ -302,10 +372,47 @@ impl Worker {
         turn: Turn,
         approvals: &mut mpsc::Receiver<Approval>,
     ) -> Result<bool> {
-        let runtime = &turn.runtime;
+        let Some(runtime) = &turn.runtime else {
+            let before = turn.before.unwrap_or_default();
+            work.snapshot = before.clone();
+            let session = work.session_id.clone();
+            if !grant.renew(scope, key, work, session.as_deref()).await? {
+                return Ok(false);
+            }
+            if grant
+                .environment
+                .as_ref()
+                .ok_or(STALE)?
+                .check_account()
+                .await
+                .is_err()
+            {
+                grant.save(
+                    scope,
+                    work.report(session.as_deref(), status("blocked", PROVIDER_CHANGED)),
+                )?;
+                return Ok(false);
+            }
+            grant.checkout(scope)?;
+            if *self.stop.borrow() {
+                return Err(STALE.into());
+            }
+            self.show(
+                json!({"state":"running","assignmentId":work.assignment_id,"sessionId":session}),
+            );
+            match grant.selection.provider.as_str() {
+                "codex" => cloud::dispatch(scope, grant, key, work, &turn.prompt, self).await?,
+                "claude" => {
+                    routine::dispatch(scope, grant, key, work, &turn.prompt, self, before).await?
+                }
+                _ => return Err(STALE.into()),
+            }
+            return Ok(true);
+        };
+        *self.runtime.lock().map_err(|_| STALE)? = Arc::downgrade(runtime);
         let session = runtime.native_id();
         let mut updates = runtime.changes();
-        if !grant.renew(scope, key, work, session).await? {
+        if !grant.renew(scope, key, work, Some(session)).await? {
             return Ok(false);
         }
         let command = work.attempt_id.to_string();
@@ -318,7 +425,7 @@ impl Worker {
         }
         let delivery =
             blocking(move || rt.submit_claim(&text, &id, None, &Default::default())).await;
-        let mut outcome = loop {
+        let outcome = loop {
             if delivery.is_err() || runtime.drain().is_err() {
                 break status("blocked", assignment::INTERRUPTED);
             }
@@ -344,7 +451,7 @@ impl Worker {
                     continue;
                 }
             };
-            if !grant.renew(scope, key, work, session).await? {
+            if !grant.renew(scope, key, work, Some(session)).await? {
                 return Ok(false);
             }
             deadline = Instant::now() + INTERVAL;
@@ -356,21 +463,33 @@ impl Worker {
                 let _ = request.reply.send(result);
             }
         };
-        if let Some(before) = turn.before {
-            if matches!(outcome["mode"].as_str(), Some("finished" | "waiting")) {
-                match revision(grant).await {
-                    Ok(after)
-                        if before == after || work.operation.access() == AssignmentAccess::Edit =>
-                    {
-                        outcome["snapshot"] = json!(after);
-                    }
-                    _ => outcome = status("blocked", snapshot::CHANGED),
-                }
-            }
-        }
+        let outcome = local_outcome(grant, work, turn.before, outcome).await;
         grant.save(scope, work.report(Some(session), outcome))?;
         Ok(true)
     }
+}
+
+pub(super) async fn local_outcome(
+    grant: &Grant,
+    work: &Assignment,
+    before: Option<String>,
+    mut outcome: Value,
+) -> Value {
+    if !matches!(outcome["mode"].as_str(), Some("finished" | "waiting")) {
+        return outcome;
+    }
+    if let Some(before) = before {
+        match revision(grant).await {
+            Ok(after) if before == after || work.operation.access() == AssignmentAccess::Edit => {
+                outcome["snapshot"] = json!(after);
+            }
+            _ => return status("blocked", snapshot::CHANGED),
+        }
+    }
+    if cloud::check_local_revision(grant, work).await.is_err() {
+        return status("blocked", snapshot::CHANGED);
+    }
+    outcome
 }
 
 fn reply(runtime: &Runtime, preview: &Value, input: &Value) -> Result<()> {

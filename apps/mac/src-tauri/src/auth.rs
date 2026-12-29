@@ -85,6 +85,14 @@ pub(crate) fn executor_key(profile: &str, create: bool) -> Result<uuid::Uuid> {
     }
 }
 
+pub(crate) fn routine_credential(profile: &str, environment: uuid::Uuid) -> Result<keyring::Entry> {
+    credential(&format!("routine-trigger-{profile}-{environment}"))
+}
+
+pub(crate) fn bridge_credential(profile: &str, environment: uuid::Uuid) -> Result<keyring::Entry> {
+    credential(&format!("inbox-bridge-{profile}-{environment}"))
+}
+
 fn entry() -> Result<keyring::Entry> {
     credential("supabase-session")
 }

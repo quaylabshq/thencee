@@ -7,9 +7,11 @@ mod catalog;
 pub(crate) mod images;
 pub(crate) mod peer;
 mod pipe;
+pub(crate) use pipe::command as private_command;
 mod preferences;
 mod questions;
 mod stream;
+pub(crate) use stream::command as stream_command;
 pub(crate) mod tools;
 
 use crate::{db::Result, session_redaction::SessionRedactor};
@@ -62,6 +64,14 @@ fn protocol(tool: &str) -> Result<Protocol> {
         "codex" => Ok(Protocol::Server),
         "claude" => Ok(Protocol::Stream),
         _ => Err("This agent does not support Canvas.".into()),
+    }
+}
+
+/// Only a one-way identity digest leaves the native account probe.
+pub(crate) fn subscription(tool: &str) -> Result<String> {
+    match protocol(tool)? {
+        Protocol::Server => app_server::subscription(),
+        Protocol::Stream => stream::subscription(None),
     }
 }
 
@@ -132,6 +142,7 @@ pub(crate) enum AssignmentAccess {
 
 struct Session {
     assignment: Option<AssignmentAccess>,
+    subscription: Option<String>,
     protocol: Protocol,
     id: String,
     root: PathBuf,
@@ -167,6 +178,7 @@ impl Session {
     fn new(protocol: Protocol, root: PathBuf, id: Option<&str>) -> Self {
         Self {
             assignment: None,
+            subscription: None,
             protocol,
             root,
             id: id.unwrap_or_default().into(),
@@ -337,6 +349,7 @@ impl Runtime {
         native_id: Option<&str>,
         root: &Path,
         access: AssignmentAccess,
+        subscription: Option<String>,
     ) -> Result<Self> {
         if let Some(id) = native_id {
             if active(tool, id)? {
@@ -345,6 +358,7 @@ impl Runtime {
         }
         let mut session = Session::new(protocol(tool)?, workspace(root)?, native_id);
         session.assignment = Some(access);
+        session.subscription = subscription;
         Self::connect(session, None, None)
     }
 
@@ -688,7 +702,7 @@ impl Connection {
         self.drain()?;
         let result = match self.session.protocol {
             Protocol::Server => app_server::verify(self),
-            Protocol::Stream => stream::only_writer(self),
+            Protocol::Stream => stream::verify(self),
         };
         if let Err(error) = result {
             self.disconnect(MISMATCH);

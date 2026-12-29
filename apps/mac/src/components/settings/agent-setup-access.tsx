@@ -1,0 +1,181 @@
+import { createRequestId } from "../../lib/request-id.js";
+import type { Project } from "../../types.js";
+import type { Operation } from "../platform/agent-operations.js";
+import { agentFolders, homeRelativePath } from "../projects/project-sources.js";
+import type { Kind, Probe, Provider, Registry } from "./agent-registry.js";
+import { Choice } from "./agent-setup.js";
+import {
+  Pick,
+  EnvironmentIcon,
+  environmentTitle,
+  toggle,
+} from "./agent-setup-parts.js";
+
+export type Scope = { projectId: string; executorId: string; folder: string };
+export type Plan = {
+  environmentId: string;
+  label: string;
+  connectionId: string;
+  target: string;
+  key: string;
+  probe?: Probe;
+  scopes: Scope[];
+  operations: Operation[];
+};
+export function emptyPlan(provider: Provider, kind: Kind): Plan {
+  return {
+    environmentId: createRequestId(),
+    label: environmentTitle(provider, kind),
+    connectionId: "",
+    target: "",
+    key: "",
+    scopes: [],
+    operations: [],
+  };
+}
+export const workLabels = {
+  investigate: "Investigate",
+  implement: "Implement",
+  test: "Run tests",
+  review: "Review",
+  correct: "Correct changes",
+};
+export function selectedFolder(projects: Project[], scope: Scope) {
+  return agentFolders(projects).find(
+    (option) =>
+      option.projectId === scope.projectId && option.key === scope.folder,
+  );
+}
+function choices(data: Registry, plan: Plan, coordinator: boolean) {
+  const connector = (
+    coordinator ? data.connections : data.routineConnections
+  ).find((item) => item.id === plan.connectionId);
+  return data.projects.filter(
+    (p) => !plan.connectionId || connector?.projectIds.includes(p.id),
+  );
+}
+export function ready(
+  data: Registry,
+  projects: Project[],
+  plan: Plan,
+  coordinator: boolean,
+) {
+  return (
+    plan.scopes.length > 0 &&
+    plan.scopes.every(
+      (scope) =>
+        choices(data, plan, coordinator).some(
+          (p) => p.id === scope.projectId,
+        ) &&
+        (coordinator || selectedFolder(projects, scope)),
+    ) &&
+    (coordinator ||
+      (plan.operations.length > 0 &&
+        plan.operations.every((op) => plan.probe?.operations.includes(op))))
+  );
+}
+export function AccessChoices({
+  data,
+  projects,
+  provider,
+  kind,
+  plan,
+  update,
+}: {
+  data: Registry;
+  projects: Project[];
+  provider: Provider;
+  kind: Kind;
+  plan: Plan;
+  update: (patch: Partial<Plan>) => void;
+}) {
+  const coordinator = provider === "grok",
+    options = choices(data, plan, coordinator);
+  return (
+    <section
+      className="agent-inset"
+      aria-label={environmentTitle(provider, kind)}
+    >
+      {!coordinator && (
+        <div className="agent-row">
+          <EnvironmentIcon kind={kind} />
+          <strong>{environmentTitle(provider, kind)}</strong>
+          {kind === "cloud" && <span className="agent-state">Read-only</span>}
+        </div>
+      )}
+      <p>Projects</p>
+      {options.map((p) => {
+        const scope = plan.scopes.find((s) => s.projectId === p.id);
+        const folders = agentFolders(projects).filter(
+          (s) => s.projectId === p.id,
+        );
+        return (
+          <div key={p.id} className="agent-fields">
+            <Pick
+              checked={!!scope}
+              text={p.name}
+              change={() =>
+                update({
+                  scopes: scope
+                    ? plan.scopes.filter((s) => s !== scope)
+                    : [
+                        ...plan.scopes,
+                        {
+                          projectId: p.id,
+                          executorId: createRequestId(),
+                          folder: "",
+                        },
+                      ],
+                })
+              }
+            />
+            {scope &&
+              !coordinator &&
+              (folders.length ? (
+                <Choice
+                  label="Project folder"
+                  value={scope.folder}
+                  onChange={(folder) =>
+                    update({
+                      scopes: plan.scopes.map((s) =>
+                        s === scope ? { ...s, folder } : s,
+                      ),
+                    })
+                  }
+                >
+                  <option value="">Choose a folder</option>
+                  {folders.map((item) => (
+                    <option key={item.key} value={item.key}>
+                      {homeRelativePath(item.path)}
+                    </option>
+                  ))}
+                </Choice>
+              ) : (
+                <p>Connect a folder for this project on this Mac first.</p>
+              ))}
+          </div>
+        );
+      })}
+      {!options.length && (
+        <p>No eligible projects. Check membership and connector permissions.</p>
+      )}
+      {!coordinator && (
+        <>
+          <p className="agent-rule">Allowed work</p>
+          {(Object.keys(workLabels) as Operation[]).map((op) => (
+            <Pick
+              key={op}
+              text={workLabels[op]}
+              checked={plan.operations.includes(op)}
+              change={() => update({ operations: toggle(plan.operations, op) })}
+              disabled={
+                !plan.probe?.operations.includes(op) ||
+                (kind === "cloud" && op !== "investigate" && op !== "review")
+              }
+            />
+          ))}
+        </>
+      )}
+    </section>
+  );
+}

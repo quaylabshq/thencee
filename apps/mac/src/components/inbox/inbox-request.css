@@ -594,3 +594,11 @@
 .request-agent-record p {
   margin: 0;
 }
+
+.request-owner-review {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}

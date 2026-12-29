@@ -75,3 +75,38 @@ export function repositoryLabelSuffix(
     ? ` · ${source.id.slice(0, 6)}`
     : "";
 }
+
+export function agentFolders(projects: Project[]) {
+  return projects.flatMap((project) => {
+    if (
+      project.archivedAt ||
+      project.deletedAt ||
+      project.revoked ||
+      project.detachedAt ||
+      project.hidden
+    )
+      return [];
+    const sources = project.sources
+      ? activeSources(project.sources)
+      : [
+          {
+            id: undefined,
+            path: project.path,
+            folderState: project.folderState,
+          },
+        ];
+    return sources.flatMap((source) =>
+      source.path && (!source.folderState || source.folderState === "connected")
+        ? [
+            {
+              projectId: project.id,
+              projectName: project.name,
+              sourceId: source.id,
+              path: source.path,
+              key: JSON.stringify([project.id, source.id, source.path]),
+            },
+          ]
+        : [],
+    );
+  });
+}

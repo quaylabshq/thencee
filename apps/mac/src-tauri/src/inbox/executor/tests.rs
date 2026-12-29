@@ -8,7 +8,7 @@ use assignment::{status, Assignment};
 use std::{path::Path, time::Duration};
 use tokio::{io::BufReader, net::TcpListener};
 
-fn claim(project: Uuid, operation: &str) -> Value {
+pub(super) fn claim(project: Uuid, operation: &str) -> Value {
     json!({"status":"acquired","workId":Uuid::new_v4(),"assignmentId":Uuid::new_v4(),
         "attemptId":Uuid::new_v4(),"version":1,"fence":1,"projectId":project,
         "operation":operation,"instructions":"probe-one","goal":"A bounded change",
@@ -81,7 +81,7 @@ fn direct_requests_are_unchanged_and_local_routes_cannot_forward_device_fields()
     assert!(super::super::work_action(&start).is_err());
 }
 
-fn signed_in(root: &Path, origin: &str) -> (Scope, Uuid) {
+pub(super) fn signed_in(root: &Path, origin: &str) -> (Scope, Uuid) {
     guest_project(root, origin, Uuid::new_v4(), Uuid::new_v4())
 }
 
@@ -677,3 +677,6 @@ async fn offline_pause_preserves_identity_and_replays_only_unconfirmed_mutations
     assert_ne!(scope.change(true, &input).unwrap().id, grant.id);
     disconnect();
 }
+
+#[cfg(unix)]
+mod runner;

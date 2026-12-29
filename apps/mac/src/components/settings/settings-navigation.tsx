@@ -9,12 +9,14 @@ import {
   UserIcon,
   ShieldUserIcon,
   PlugIcon,
+  WorkflowIcon,
 } from "lucide-react";
 import type { Project } from "../../types.js";
 import { projectLabel } from "../workspace/project-navigation.js";
 
 export const settingsSections = {
   account: { label: "Profile", icon: UserIcon },
+  agents: { label: "My Agents", icon: WorkflowIcon },
   devices: { label: "Devices", icon: MonitorIcon },
   projects: { label: "Projects", icon: FolderIcon },
   handoffs: { label: "Handoff links", icon: LinkIcon },
@@ -29,7 +31,7 @@ export const settingsSections = {
 } as const;
 export type SettingsSection = keyof typeof settingsSections;
 const groups = {
-  Account: ["account", "devices", "projects", "handoffs"],
+  Account: ["account", "devices", "agents", "projects", "handoffs"],
   "This Mac": ["sync", "connections", "updates"],
   Project: ["general", "members", "folder", "permissions"],
 } as const;
@@ -38,11 +40,13 @@ export const isProjectSection = (section: SettingsSection) =>
     section === "sharing" ? "general" : section,
   );
 export function SettingsNavigation({
+  agentsEnabled,
   projects,
   projectId,
   section,
   onSection,
 }: {
+  agentsEnabled?: boolean;
   projects: Project[];
   projectId: string;
   section: SettingsSection;
@@ -76,6 +80,7 @@ export function SettingsNavigation({
               {group === "Project" ? (projectName ?? group) : group}
             </p>
             {sections.map((id) => {
+              if (id === "agents" && !agentsEnabled) return null;
               const { label, icon: Icon } = settingsSections[id];
               return (
                 <button

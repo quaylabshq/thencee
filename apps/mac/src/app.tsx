@@ -1658,6 +1658,15 @@ function WorkspaceApp({
           {settings && (
             <SettingsModal
               ref={settingsNavigation}
+              onOpenInbox={
+                inboxAccount
+                  ? () =>
+                      leaveSettings(() => {
+                        refreshInbox();
+                        setInboxScope(workspaceScope);
+                      })
+                  : undefined
+              }
               key={workspaceScope}
               state={state}
               updates={updates}

@@ -1,27 +1,37 @@
-export type Provider = "codex" | "claude";
-export const providerNames = { codex: "Codex", claude: "Claude Code" };
-export const operations = {
-  investigate: "Investigation",
-  implement: "Implementation",
-  test: "Testing",
-  review: "Review",
-  correct: "Corrections",
-};
-export type Operation = keyof typeof operations;
+import {
+  operations,
+  type Provider,
+  type Operation,
+} from "../platform/agent-operations.js";
+export {
+  type Provider,
+  type Operation,
+  operations,
+  providerNames,
+} from "../platform/agent-operations.js";
 export const executionLimit =
   "Only the selected agents may work in their approved project folders. A reply cannot grant more access or authorize publishing, merging or external messages.";
 
 export interface Worker {
   id: string;
   name: string;
-  mode: "webhook" | "scheduled";
+  online?: boolean;
+  mode: "webhook" | "scheduled" | "bridge";
   status: "pending" | "verified" | "paused" | "attention";
   projectId?: string | null;
   testPending?: boolean;
   role?: "coordinator" | "direct";
+  destinations?: ("local" | "cloud")[];
 }
 
-export interface Executor {
+interface EnvironmentInfo {
+  agentId?: string;
+  environmentId?: string;
+  kind?: "cloud" | "local";
+  environmentName?: string;
+}
+
+export interface Executor extends EnvironmentInfo {
   id: string;
   projectId: string;
   name: string;
@@ -32,7 +42,7 @@ export interface Executor {
   lastSeenAt?: string;
 }
 
-export interface Assignment {
+export interface Assignment extends EnvironmentInfo {
   id: string;
   executorId: string;
   name: string;
@@ -67,6 +77,8 @@ export interface RequestRouting {
 }
 
 export interface AgentDirectory {
+  ownerReviewVersion?: number;
+  agentVersion?: number;
   workers: Worker[];
   orchestrationVersion?: number;
   coordinators?: Worker[];
@@ -113,6 +125,8 @@ export function availableAgents(
     direct,
     executors,
     coordinators,
+    ownerReview:
+      directory.agentVersion === 1 && directory.ownerReviewVersion === 1,
     available: direct.length + executors.length + coordinators.length > 0,
   };
 }
@@ -132,29 +146,72 @@ export function resolveRoute(
   const local = recipients.executors.find(
     (item) => "local/" + item.id === selected,
   );
+  const ownerReview =
+    !!coordinator?.destinations &&
+    recipients.ownerReview &&
+    operation === "implement" &&
+    executorIds.length === 2 &&
+    executorIds[1] === "owner";
+  const targets = ownerReview ? executorIds.slice(0, 1) : executorIds;
   const permitted = recipients.executors.filter((item) =>
-    executorIds.includes(item.id),
+    targets.includes(item.id),
   );
   const independent = permitted.some(
     (reviewer) =>
       reviewer.operations.includes("review") &&
       permitted.some(
         (agent) =>
-          agent.id !== reviewer.id &&
+          (agent.agentId ?? agent.id) !== (reviewer.agentId ?? reviewer.id) &&
           (agent.operations.includes("investigate") ||
             agent.operations.includes("test")),
       ),
   );
+  const scoped = !!coordinator?.destinations;
+  const eligible = recipients.executors.filter(
+    (item) =>
+      !scoped || coordinator?.destinations?.includes(item.kind ?? "local"),
+  );
+  const primary = eligible.find((item) => item.id === executorIds[0]);
+  const choices =
+    primary?.operations.filter(
+      (op) =>
+        op !== "correct" &&
+        (op !== "implement" ||
+          (primary.kind !== "cloud" &&
+            primary.operations.includes("test") &&
+            primary.operations.includes("investigate") &&
+            primary.operations.includes("correct"))),
+    ) ?? [];
+  const reviewers = eligible.filter(
+    (item) =>
+      item.kind !== "cloud" &&
+      item.provider !== primary?.provider &&
+      item.operations.includes("review"),
+  );
+  const scopedReady =
+    choices.some((op) => op === operation) &&
+    (operation === "implement"
+      ? ownerReview ||
+        (executorIds.length === 2 &&
+          reviewers.some((item) => item.id === executorIds[1]))
+      : executorIds.length === 1);
   const ready =
     !!direct ||
     (!!coordinator &&
-      independent &&
-      permitted.length === executorIds.length &&
+      (coordinator.mode !== "bridge" || coordinator.online === true) &&
+      (scoped ? scopedReady : independent) &&
+      permitted.length === targets.length &&
       permitted.length <= 16) ||
     !!local?.operations.some((value) => value === operation);
   const workerId = (direct ?? coordinator ?? local)?.id;
   const details = coordinator
-    ? { routing: "coordinated", executorIds, orchestrationVersion: 1 }
+    ? {
+        routing: "coordinated",
+        executorIds: targets,
+        ...(ownerReview && { ownerReview: true }),
+        orchestrationVersion: 1,
+        ...(scoped && { operation, agentVersion: 1 }),
+      }
     : local
       ? {
           routing: "local",
@@ -163,7 +220,22 @@ export function resolveRoute(
           orchestrationVersion: 1,
         }
       : undefined;
-  return { workerId, ready, coordinator, local, details };
+  const cloud = local
+    ? local.kind === "cloud"
+    : !!coordinator && permitted.some((item) => item.kind === "cloud");
+  return {
+    workerId,
+    ready,
+    coordinator,
+    local,
+    details,
+    cloud,
+    scoped,
+    eligible,
+    primary,
+    choices,
+    reviewers,
+  };
 }
 
 export function agentRows(work: RequestRouting, agents?: Executor[]) {
