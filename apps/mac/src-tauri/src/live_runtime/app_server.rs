@@ -328,7 +328,31 @@ pub(super) fn open(
     // the reviewed sandbox and defer all model work until explicit input.
     let mut params = json!({"cwd":cwd, "config":{"mcp_servers":servers}});
     let mut source_provider = None;
-    let method = if let Some((original, reviewed)) = parent {
+    let method = if let Some(access) = c.session.assignment {
+        // Never inherit a user's full-access default or attach to a shared writer.
+        params["runtimeWorkspaceRoots"] = json!([cwd]);
+        params["sandbox"] = json!(if access == super::AssignmentAccess::Edit {
+            "workspace-write"
+        } else {
+            "read-only"
+        });
+        params["config"]["web_search"] = json!("disabled");
+        for feature in ["multi_agent", "multi_agent_v2", "goals"] {
+            params["config"]["features"][feature] = json!(false);
+        }
+        params["config"]["sandbox_workspace_write"] =
+            json!({"network_access":false,"writable_roots":[]});
+        params["approvalPolicy"] = json!("on-request");
+        params["approvalsReviewer"] = json!("user");
+        if c.session.id.is_empty() {
+            "thread/start"
+        } else {
+            params["threadId"] = json!(c.session.id);
+            params["excludeTurns"] = json!(true);
+            params["deferGoalContinuation"] = json!(true);
+            "thread/resume"
+        }
+    } else if let Some((original, reviewed)) = parent {
         let source = rpc(
             &mut c,
             "thread/read",
@@ -373,6 +397,16 @@ pub(super) fn open(
         "thread/resume"
     };
     let result = rpc(&mut c, method, params)?;
+    if let Some(access) = c.session.assignment {
+        let expected = if access == super::AssignmentAccess::Edit {
+            "Default · Ask when needed"
+        } else {
+            "Read only · Ask when needed"
+        };
+        if !within_review(&result, expected) {
+            return Err(MISMATCH.into());
+        }
+    }
     let thread = &result["thread"];
     let id = thread["id"].as_str().ok_or(MISMATCH)?;
     if let Some((original, reviewed)) = parent {

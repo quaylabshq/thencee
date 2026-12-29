@@ -122,7 +122,16 @@ struct Pending {
     images: Images,
 }
 
+/// The owner delegates an operation, never a permission profile.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AssignmentAccess {
+    Read,
+    Edit,
+    Test,
+}
+
 struct Session {
+    assignment: Option<AssignmentAccess>,
     protocol: Protocol,
     id: String,
     root: PathBuf,
@@ -157,6 +166,7 @@ struct Session {
 impl Session {
     fn new(protocol: Protocol, root: PathBuf, id: Option<&str>) -> Self {
         Self {
+            assignment: None,
             protocol,
             root,
             id: id.unwrap_or_default().into(),
@@ -299,6 +309,10 @@ impl Session {
         } else {
             "idle"
         };
+        if self.assignment.is_some() {
+            return json!({"state":state,"approval":self.approvals.front().map(approvals::Approval::preview),
+                "messages":[self.messages.last()],"error":self.error});
+        }
         let mut snapshot = json!({
             "state":state, "connection":self.joined.then_some("shared"), "turnId":self.turn, "messages":self.messages,
             "control":if self.protocol == Protocol::Server { "steer" } else { "redirect" },
@@ -318,6 +332,30 @@ impl Session {
 }
 
 impl Runtime {
+    pub(crate) fn assignment(
+        tool: &str,
+        native_id: Option<&str>,
+        root: &Path,
+        access: AssignmentAccess,
+    ) -> Result<Self> {
+        if let Some(id) = native_id {
+            if active(tool, id)? {
+                return Err("Session already has a writer.".into());
+            }
+        }
+        let mut session = Session::new(protocol(tool)?, workspace(root)?, native_id);
+        session.assignment = Some(access);
+        Self::connect(session, None, None)
+    }
+
+    pub(crate) fn close_assignment(&self) {
+        if let Ok(mut c) = self.connection.lock() {
+            if c.session.assignment.is_some() {
+                c.disconnect(OFFLINE);
+            }
+        }
+    }
+
     pub(crate) fn open(tool: &str, native_id: Option<&str>, cwd: &Path) -> Result<Self> {
         Self::open_with_mode(tool, native_id, cwd, None)
     }

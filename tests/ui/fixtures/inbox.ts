@@ -43,11 +43,33 @@ export interface InboxFixture {
       workers: { id: string; name: string; mode: string; status: string }[];
       work?: Record<string, unknown>;
       coordinationVersion?: number;
+      orchestrationVersion?: number;
+      coordinators?: {
+        id: string;
+        name: string;
+        projectId: string;
+        role: string;
+        mode: string;
+        status: string;
+      }[];
+      executors?: {
+        id: string;
+        name: string;
+        projectId: string;
+        provider: string;
+        operations: string[];
+        status: string;
+        online: boolean;
+      }[];
       requests?: Record<string, unknown>[];
       needsYou?: number;
       history?: Record<string, unknown>[];
       failure?: "request_failed" | "unavailable" | "conflict";
       loadFailure?: "request_failed" | "unavailable";
+    };
+    device?: {
+      providers: string[];
+      executors: Record<string, unknown>[];
     };
     openedUrl?: string;
     calls: {
@@ -120,6 +142,7 @@ export async function inboxFixture(
     imageRead?: "error" | "loading";
     assignableAgents?: InboxAssignableAgent[];
     workers?: InboxFixture["inboxState"]["workers"];
+    device?: InboxFixture["inboxState"]["device"];
   } = {},
 ) {
   // The development toolbar overlaps the reply button at the bottom right.
@@ -197,6 +220,10 @@ export async function inboxFixture(
         imageData: {},
         assignableAgents: options.assignableAgents,
         workers: options.workers,
+        device: options.device ?? {
+          providers: ["codex", "claude"],
+          executors: [],
+        },
         readFailures: {},
         items:
           options.scene === "empty"
@@ -290,6 +317,17 @@ export async function inboxFixture(
             args?: InboxFixture["inboxState"]["calls"][number],
           ) => {
             if (name === "snapshot") return state;
+            if (name === "session_messages")
+              return {
+                total: 1,
+                messages: [
+                  {
+                    role: "assistant",
+                    index: 0,
+                    text: "Observed a delayed save.",
+                  },
+                ],
+              };
             if (name === "plugin:deep-link|get_current") return [];
             if (name === "open_web_link" && args && "url" in args) {
               inboxState.openedUrl = String(args.url);
@@ -313,13 +351,41 @@ export async function inboxFixture(
                     : undefined,
               });
             }
+            const device = inboxState.device;
+            if (device && action === "localExecutors")
+              return structuredClone(device);
+            if (device && action === "enableExecutor") {
+              device.executors.push({
+                ...input,
+                id: "enabled",
+                folder: "/Projects/studio",
+                state: "ready",
+              });
+              return structuredClone(device);
+            }
+            const executor = device?.executors.find(
+              (row) => row.id === input.executorId,
+            );
+            if (
+              executor &&
+              (action === "disableExecutor" || action === "executorApproval")
+            ) {
+              executor.state =
+                action === "disableExecutor" ? "paused" : "running";
+              delete executor.approval;
+              return structuredClone(device);
+            }
+            if (executor && action === "executorSession")
+              return { resourceId: "native-resource" };
             if (action === "work") {
               const setup = inboxState.workers;
               if (!setup) throw { code: "unavailable" };
               if (setup.failure) throw { code: setup.failure };
-              const worker = setup.workers.find(
-                (item) => item.id === input.workerId,
-              );
+              const worker = [
+                ...setup.workers,
+                ...(setup.coordinators ?? []),
+                ...(setup.executors ?? []),
+              ].find((item) => item.id === input.workerId);
               setup.work = {
                 ...(worker
                   ? {
@@ -327,6 +393,8 @@ export async function inboxFixture(
                       workerId: worker.id,
                       workerName: worker.name,
                       goal: input.goal,
+                      routing: input.routing,
+                      executorIds: input.executorIds,
                     }
                   : setup.work),
                 version: Number(input.version ?? 0) + 1,

@@ -27,6 +27,9 @@ import {
 } from "../ui/segmented-control.js";
 import { useToasts } from "../ui/toasts.js";
 import { UpdatedTime } from "../ui/updated-time.js";
+import type { Project } from "../../types.js";
+import { availableAgents } from "./inbox-routing.js";
+import { LocalAgents, LocalAgentSetup } from "./inbox-local.js";
 import { InboxAgentMenu } from "./inbox-agent-menu.js";
 import { InboxWork, WorkerSetup, useInboxWorkers } from "./inbox-work.js";
 import { InboxRequest, RequestList } from "./inbox-request.js";
@@ -251,7 +254,7 @@ function MessageReader({
     request &&
     details.data?.coordinationVersion === 1 &&
     (details.data.work ||
-      (details.data.workers.some((item) => item.status === "verified") &&
+      (availableAgents(details.data, readable?.projectId).available &&
         (readable?.status === "open" ||
           (readable?.status === "claimed" && readable.claimedByYou))));
   const handoffScope = {
@@ -589,9 +592,11 @@ function MessageReader({
 
 export function Inbox({
   account,
+  projects,
   headerActions,
 }: {
   account: InboxAccount;
+  projects: Project[];
   headerActions: HTMLDivElement | null;
 }) {
   const [workspace, width] = useElementWidth<HTMLDivElement>();
@@ -634,6 +639,11 @@ export function Inbox({
   const showMessages =
     messages.length > 0 && !pending && !unavailable && !accessLost;
   const coordinated = !!workers && workers.coordinationVersion === 1;
+  const compactAgents =
+    coordinated &&
+    workers.orchestrationVersion === 1 &&
+    width > 0 &&
+    width < 690;
   const queue = coordinated && requests;
   const compact =
     (width > 0 && width < READING_PANE_MIN_WIDTH) ||
@@ -651,7 +661,7 @@ export function Inbox({
       returnTo.current = null;
     }
   }, [selectedId]);
-  return (
+  const content = (
     <div
       className="inbox-content"
       data-layout={compact ? "focused" : "reading"}
@@ -681,10 +691,13 @@ export function Inbox({
                 </Button>
               )
             )}
-            {workers && <WorkerSetup state={workers} />}
+            <LocalAgentSetup projects={projects} compact={compactAgents} />
+            {workers && <WorkerSetup state={workers} compact={compactAgents} />}
             <Button
               variant="primary"
               size="sm"
+              aria-label="New message"
+              title={compactAgents ? "New message" : undefined}
               disabled={
                 pending ||
                 query.isError ||
@@ -696,7 +709,8 @@ export function Inbox({
                 setComposing(true);
               }}
             >
-              <Icon icon={InboxComposeIcon} /> New message
+              <Icon icon={InboxComposeIcon} />
+              {!compactAgents && " New message"}
             </Button>
           </div>,
           headerActions,
@@ -869,5 +883,13 @@ export function Inbox({
         />
       )}
     </div>
+  );
+  return (
+    <LocalAgents
+      account={account}
+      enabled={!!workers && coordinated && workers.orchestrationVersion === 1}
+    >
+      {content}
+    </LocalAgents>
   );
 }

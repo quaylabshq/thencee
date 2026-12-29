@@ -161,9 +161,6 @@ pub(super) fn open(
             "--strict-mcp-config",
             "--setting-sources",
             "user",
-            // Permit an explicit owner switch later. This flag leaves the
-            // initial policy unchanged. Plan-mode tools cannot switch it.
-            "--allow-dangerously-skip-permissions",
             "--disallowed-tools",
             "EnterPlanMode,ExitPlanMode",
             "--verbose",
@@ -176,6 +173,24 @@ pub(super) fn open(
             "--permission-prompt-tool",
             "stdio",
         ]);
+    let previous = if let Some(access) = session.assignment {
+        // Restricted mode confines file tools to this directory and ignores
+        // settings that could silently permit commands or activate plugins.
+        let tools = match access {
+            super::AssignmentAccess::Read => "Read,Glob,Grep",
+            super::AssignmentAccess::Edit => "Read,Glob,Grep,Write,Edit",
+            super::AssignmentAccess::Test => {
+                cmd.args(["--settings", r#"{"permissions":{"ask":["Bash"]}}"#]);
+                "Read,Glob,Grep,Bash"
+            }
+        };
+        cmd.args(["--restricted", "--tools", tools]);
+        Some("manual")
+    } else {
+        // Only an interactive owner can opt into a later permission switch.
+        cmd.arg("--allow-dangerously-skip-permissions");
+        previous
+    };
     if session.integrations {
         // Only the local user's explicit MCP configuration. Project files cannot
         // select a server process for the host.

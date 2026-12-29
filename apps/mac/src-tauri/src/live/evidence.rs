@@ -51,6 +51,12 @@ pub(super) fn project_file(root: &Path, path: &str, limit: u64) -> Result<std::f
     {
         return Err(PRIVATE.into());
     }
+    checked_file(root, &relative, limit)
+}
+
+/// The caller chooses which files are in scope. Reject links and changed
+/// file identities before reading any content.
+pub(crate) fn checked_file(root: &Path, relative: &Path, limit: u64) -> Result<std::fs::File> {
     let full = root.join(relative);
     packages::check_existing_directory(root, full.parent().ok_or(PRIVATE)?)?;
     let before = full.symlink_metadata().map_err(|_| PRIVATE)?;

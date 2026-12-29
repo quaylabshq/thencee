@@ -649,6 +649,7 @@ async fn signed_in() -> Result<()> {
     if let Err(error) = tokio::task::spawn_blocking(assistants_follow_sign_in).await {
         eprintln!("Thencee couldn’t sign the assistants out: {error}");
     }
+    crate::inbox::executor::resume();
     let _ = tokio::time::timeout(
         std::time::Duration::from_secs(2),
         crate::settings::pull_opt_out(),

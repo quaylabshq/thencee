@@ -752,6 +752,14 @@ fn discover_bulk_items(
             match crate::indexer::discover(&db, &project, kind) {
                 Ok(entries) => {
                     for entry in entries {
+                        if let (Some(tool), Some(id)) = (
+                            entry["resource"]["source"].as_str(),
+                            entry["nativeId"].as_str(),
+                        ) {
+                            if crate::indexer::inbox_session(tool, id)? {
+                                continue;
+                            }
+                        }
                         if entry["owner"].is_string() && entry["owner"] != owner {
                             continue;
                         }

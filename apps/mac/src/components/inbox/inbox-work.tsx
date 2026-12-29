@@ -1,14 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
+import type { AgentDirectory, RequestRouting } from "./inbox-routing.js";
 import { createRequestId } from "../../lib/request-id.js";
 import { invoke } from "../platform/product-command.js";
 import { useWorkspaceScope } from "../platform/workspace-cache.js";
 import { Button } from "../ui/button.js";
 import { Field } from "../ui/field.js";
 import { Icon } from "../ui/icon.js";
+import { IconButton } from "../ui/icon-button.js";
 import { Textarea } from "../ui/textarea.js";
 import { useToasts } from "../ui/toasts.js";
-import { InboxDestinationIcon, InboxPrivateIcon } from "./inbox-icons.js";
+import {
+  InboxAgentIcon,
+  InboxDestinationIcon,
+  InboxPrivateIcon,
+} from "./inbox-icons.js";
 import {
   inboxAccessLost,
   inboxFailure,
@@ -35,6 +41,7 @@ export interface Step {
   evidence?: string;
   revision?: string;
   verified?: boolean;
+  agentName?: string;
 }
 export interface Decision {
   id: string;
@@ -84,7 +91,7 @@ export interface Brief {
   completed?: number;
   total?: number;
 }
-export interface Work {
+export interface Work extends RequestRouting {
   id: string;
   version: number;
   status: keyof typeof statusLabels;
@@ -104,15 +111,9 @@ export interface Work {
   projectId?: string | null;
   brief?: Brief;
 }
-export interface Workers {
+export interface Workers extends AgentDirectory {
   experimental: boolean;
   manageUrl: string;
-  workers: {
-    id: string;
-    name: string;
-    status: "pending" | "verified" | "paused" | "attention";
-    mode: "webhook" | "scheduled";
-  }[];
   coordinationVersion?: number;
   needsYou?: number;
   requests?: Work[];
@@ -163,7 +164,13 @@ export function useInboxWorkers(
   });
 }
 
-export function WorkerSetup({ state }: { state: Workers }) {
+export function WorkerSetup({
+  state,
+  compact,
+}: {
+  state: Workers;
+  compact: boolean;
+}) {
   const { notify } = useToasts();
   const [opening, setOpening] = useState(false);
   const open = async () => {
@@ -176,9 +183,24 @@ export function WorkerSetup({ state }: { state: Workers }) {
       setOpening(false);
     }
   };
-  return (
+  const label =
+    state.workers.length ||
+    state.coordinators?.length ||
+    state.executors?.length
+      ? "Manage agents"
+      : "Connect agent";
+  return compact ? (
+    <IconButton
+      size="sm"
+      icon={InboxAgentIcon}
+      aria-label={label}
+      title={label}
+      onClick={() => void open()}
+      disabled={opening}
+    />
+  ) : (
     <Button size="sm" onClick={() => void open()} disabled={opening}>
-      {state.workers.length ? "Manage agents" : "Connect agent"}
+      {label}
     </Button>
   );
 }

@@ -669,7 +669,16 @@
             "connectors": ["root", "hooks", "lib", "platform", "ui"],
             "dev": ["root", "hooks", "lib", "platform", "ui"],
             "menu-bar": ["root", "hooks", "lib", "platform", "ui"],
-            "inbox": ["root", "hooks", "lib", "platform", "ui", "library"],
+            "inbox": [
+              "root",
+              "hooks",
+              "lib",
+              "platform",
+              "ui",
+              "library",
+              "projects",
+              "sessions"
+            ],
             "updates": ["root", "hooks", "lib", "platform", "ui"],
             "account": ["root", "hooks", "lib", "platform", "ui", "projects"],
             "access": [
