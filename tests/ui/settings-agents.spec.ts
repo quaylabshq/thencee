@@ -14,6 +14,7 @@ async function setup(
     | "varied"
     | "requested"
     | "switched" = "populated",
+  fromInbox = false,
 ) {
   await settingsFixture(page, { openSettings: false });
   await page.evaluate((mode) => {
@@ -224,6 +225,8 @@ async function setup(
       return { id: input.environmentId };
     };
   }, mode);
+  if (fromInbox)
+    await page.getByRole("button", { name: "Inbox", exact: true }).click();
   return openSettings(
     page,
     mode === "legacy" || mode === "denied" ? "Devices" : "My Agents",
@@ -235,6 +238,30 @@ const actions = (page: Page) =>
   );
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
+
+test("My Agents closes and reopens over Inbox after switching agents", async ({
+  page,
+}) => {
+  const settings = await setup(page, "populated", true);
+  const inbox = button(page, "Inbox");
+  const directory = settings.getByRole("navigation", { name: "Choose agent" });
+
+  for (const name of [/Grokbot/, /Claude Code/, /Codex/]) {
+    const agent = directory.getByRole("button", { name });
+    await agent.click();
+    await expect(agent).toHaveAttribute("aria-pressed", "true");
+  }
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
+  await expect(inbox).toHaveAttribute("aria-current", "page");
+
+  await openSettings(page, "My Agents");
+  await settings.getByRole("button", { name: "Profile", exact: true }).click();
+  await expect(settings.getByRole("heading", { name: "Profile" })).toBeVisible();
+  await page.mouse.click(12, 400);
+  await expect(settings).toHaveCount(0);
+  await expect(inbox).toHaveAttribute("aria-current", "page");
+});
 
 test("My Agents keeps the Settings frame, navigation and theme during setup", async ({
   page,

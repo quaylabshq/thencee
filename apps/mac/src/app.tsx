@@ -1667,7 +1667,7 @@ function WorkspaceApp({
                       })
                   : undefined
               }
-              key={workspaceScope}
+              key={`settings:${workspaceScope}`}
               state={state}
               updates={updates}
               initialProjectId={settingsProject ?? project}
@@ -1708,7 +1708,7 @@ function WorkspaceApp({
           )}
           {inboxOpen && inboxAccount ? (
             <Inbox
-              key={workspaceScope}
+              key={`inbox:${workspaceScope}`}
               account={inboxAccount}
               projects={state.projects}
               headerActions={inboxHeaderActions}
