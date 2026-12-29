@@ -257,7 +257,9 @@ test("My Agents closes and reopens over Inbox after switching agents", async ({
 
   await openSettings(page, "My Agents");
   await settings.getByRole("button", { name: "Profile", exact: true }).click();
-  await expect(settings.getByRole("heading", { name: "Profile" })).toBeVisible();
+  await expect(
+    settings.getByRole("heading", { name: "Profile" }),
+  ).toBeVisible();
   await page.mouse.click(12, 400);
   await expect(settings).toHaveCount(0);
   await expect(inbox).toHaveAttribute("aria-current", "page");
