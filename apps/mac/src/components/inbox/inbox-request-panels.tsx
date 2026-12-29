@@ -33,6 +33,12 @@ export type Panel =
   | "Cancel work"
   | { choice?: string; replace?: Decision };
 export type Change =
+  | {
+      action: "reviewWork";
+      reviewId: string;
+      verdict: "approved" | "changes";
+      detail: string;
+    }
   | { action: "cancel" | "retry" }
   | { action: "start"; workerId: string; goal: string }
   | { action: "answer"; answer: string; detail?: string; hold?: string }
@@ -161,6 +167,9 @@ function BriefEditor({
     .map((line) => line.trim())
     .filter(Boolean);
   const invalid =
+    (start &&
+      route.cloud &&
+      !/^[a-f0-9]{40}([a-f0-9]{24})?$/.test(fields.revision)) ||
     labels.length > 24 ||
     labels.some((label) => label.length > 200) ||
     new Set(labels).size !== labels.length ||
@@ -177,6 +186,7 @@ function BriefEditor({
     ...(changedLabels ? { checklist: labels } : {}),
   };
   const apply = () => {
+    if (invalid) return;
     if (start && route.ready && route.workerId)
       send({
         action: "start",
@@ -509,6 +519,7 @@ export function RequestPanel(props: Props) {
                 </small>
                 <p>{step.evidence || "No evidence yet."}</p>
                 {editable &&
+                  !work?.brief?.ownerReview &&
                   step.status === "done" &&
                   !step.verified &&
                   step.evidence && (

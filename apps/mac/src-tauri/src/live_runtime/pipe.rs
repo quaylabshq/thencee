@@ -20,7 +20,7 @@ pub(super) struct Pipe {
 
 const START: &str = "Could not start the local agent. Check the installation.";
 
-pub(super) fn command(tool: &str, cwd: &Path) -> Result<Command> {
+pub(crate) fn command(tool: &str, cwd: &Path) -> Result<Command> {
     let binary = native::binary(tool)?;
     if !binary.is_absolute() {
         return Err(START.into());

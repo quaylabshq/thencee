@@ -58,6 +58,14 @@ export interface Decision {
   draft?: string;
 }
 export interface Brief {
+  ownerReview?: {
+    id: string;
+    revision?: string;
+    snapshot: string;
+    writeId: string;
+    testId: string;
+    summary: string;
+  };
   target?: string;
   revision?: string;
   deliverable?: string;
@@ -134,7 +142,7 @@ export function useInboxWorkers(
         const data = await inboxRequest<Workers | null>(
           account,
           "workers",
-          messageId ? { messageId } : {},
+          messageId ? { messageId, agentVersion: 1 } : { agentVersion: 1 },
         );
         return data?.experimental === true && Array.isArray(data.workers)
           ? data
@@ -240,7 +248,11 @@ export function InboxWork({ account, message }: WorkProps) {
   );
 }
 
-export function useWorkMutation(account: InboxAccount, message: InboxMessage) {
+export function useWorkMutation(
+  account: InboxAccount,
+  message: InboxMessage,
+  agentVersion?: number,
+) {
   const scope = useWorkspaceScope();
   const client = useQueryClient();
   const { notify } = useToasts();
@@ -248,7 +260,14 @@ export function useWorkMutation(account: InboxAccount, message: InboxMessage) {
   const mutation = useMutation({
     gcTime: 0,
     mutationFn: (input: object) =>
-      inboxRequest(account, "work", { ...input, messageId: message.id }),
+      inboxRequest(account, "work", {
+        ...input,
+        messageId: message.id,
+        ...(agentVersion === 1 &&
+        (!("action" in input) || input.action !== "start" || "routing" in input)
+          ? { agentVersion }
+          : {}),
+      }),
     onSuccess: () => {
       previous.current = null;
       return client.invalidateQueries({

@@ -248,6 +248,36 @@ fn read_account(c: &mut Connection) -> Result<Value> {
     Ok(account)
 }
 
+fn subscription_identity(reply: &Value) -> Result<String> {
+    if account_mode(reply) != "Subscription" {
+        return Err(MISMATCH.into());
+    }
+    let account = &reply["account"];
+    let known = |s: &&str| !s.trim().is_empty();
+    let person = reply["userId"]
+        .as_str()
+        .filter(known)
+        .or_else(|| account["email"].as_str().filter(known))
+        .ok_or(MISMATCH)?;
+    let workspace = reply["workspaceRouting"]["chatgptAccountId"]
+        .as_str()
+        .filter(known)
+        .or_else(|| account["workspaceName"].as_str().filter(known));
+    Ok(crate::db::digest(
+        json!(["codex", person, workspace]).to_string().as_bytes(),
+    ))
+}
+
+pub(super) fn subscription() -> Result<String> {
+    let home = native::codex_home()?;
+    let root = crate::db::home()?;
+    let pipe = private_pipe(&root, &home)?;
+    let session = Session::new(Protocol::Server, root, None);
+    // No model list, thread or token refresh is needed to verify the runner.
+    let mut connection = handshake(session, pipe, &home)?;
+    subscription_identity(&read_account(&mut connection)?)
+}
+
 fn bind_settings(session: &mut Session, result: &Value, account: &Value) -> Result<()> {
     session.model = result["model"].as_str().unwrap_or_default().into();
     session.effort = result["reasoningEffort"]
@@ -324,6 +354,11 @@ pub(super) fn open(
     let effective = rpc(&mut c, "config/read", json!({"cwd":cwd}))?;
     let servers = checked_servers(&c.session, &effective)?;
     let account = read_account(&mut c)?;
+    if let Some(expected) = &c.session.subscription {
+        if subscription_identity(&account)? != *expected {
+            return Err(MISMATCH.into());
+        }
+    }
     // Resume restores the original one-off policy. For a continuation pin
     // the reviewed sandbox and defer all model work until explicit input.
     let mut params = json!({"cwd":cwd, "config":{"mcp_servers":servers}});
@@ -403,7 +438,9 @@ pub(super) fn open(
         } else {
             "Read only · Ask when needed"
         };
-        if !within_review(&result, expected) {
+        if !within_review(&result, expected)
+            || c.session.subscription.is_some() && result["modelProvider"] != "openai"
+        {
             return Err(MISMATCH.into());
         }
     }
@@ -458,6 +495,11 @@ pub(super) fn verify(c: &mut Connection) -> Result<()> {
     let account = read_account(c)?;
     if auth_fingerprint(&account) != c.session.auth {
         return Err(MISMATCH.into());
+    }
+    if let Some(expected) = &c.session.subscription {
+        if subscription_identity(&account)? != *expected {
+            return Err(MISMATCH.into());
+        }
     }
     Ok(())
 }
@@ -718,4 +760,21 @@ pub(super) fn event(s: &mut Session, v: &Value) -> Result<Option<Value>> {
         _ => (),
     }
     Ok(None)
+}
+
+#[test]
+fn runner_identity_distinguishes_workspace_and_account_without_binding_plan() {
+    let mut state = json!({"account":{"type":"chatgpt","email":"member@example.invalid","planType":"pro"},
+        "userId":"first", "workspaceRouting":{"chatgptAccountId":"one"}});
+    let identity = subscription_identity(&state).unwrap();
+    state["account"]["planType"] = json!("plus");
+    assert_eq!(subscription_identity(&state).unwrap(), identity);
+    state["workspaceRouting"]["chatgptAccountId"] = json!("two");
+    assert_ne!(subscription_identity(&state).unwrap(), identity);
+    state["workspaceRouting"]["chatgptAccountId"] = json!("one");
+    state["userId"] = json!("second");
+    assert_ne!(subscription_identity(&state).unwrap(), identity);
+    state["account"]["type"] = json!("apiKey");
+    assert!(subscription_identity(&state).is_err());
+    assert!(subscription_identity(&json!({"account":{"type":"chatgpt"}})).is_err());
 }

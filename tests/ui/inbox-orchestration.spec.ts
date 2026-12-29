@@ -333,3 +333,157 @@ test("local work keeps decisions and notes but does not offer unsupported brief 
   ).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Send answer" })).toBeEnabled();
 });
+
+test("cloud execution requires the full revision and preserves the chosen grant", async ({
+  page,
+}) => {
+  await inboxFixture(page, {
+    workers: {
+      ...directory,
+      agentVersion: 1,
+      workers: [],
+      coordinators: [],
+      executors: [
+        {
+          ...executor,
+          kind: "cloud",
+          environmentId: "remote",
+          agentId: "engineer",
+          operations: ["investigate"],
+        },
+      ],
+    },
+    firstRequest,
+  });
+  await open(page);
+  await page.getByRole("button", { name: "Start work" }).click();
+  await page
+    .getByRole("combobox", { name: "Agent", exact: true })
+    .selectOption("local/author");
+  await page
+    .getByRole("combobox", { name: "Operation", exact: true })
+    .selectOption("investigate");
+  const revision = page.getByRole("textbox", { name: "Revision" });
+  const send = page.getByRole("button", { name: "Send to agent" });
+  await revision.fill("main");
+  await expect(send).toBeDisabled();
+  await revision.fill("a".repeat(40));
+  await send.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect((await calls(page, "work"))[0]).toMatchObject({
+    agentVersion: 1,
+    executorIds: ["author"],
+    revision: "a".repeat(40),
+  });
+});
+for (const choice of ["implement", "investigate", "owner"]) {
+  const operation = choice === "owner" ? "implement" : choice;
+  test(
+    "Registry coordination scopes " + choice + " to the selected worker",
+    async ({ page }) => {
+      await inboxFixture(page, {
+        workers: {
+          ...directory,
+          agentVersion: 1,
+          workers: [],
+          ownerReviewVersion: choice === "owner" ? 1 : undefined,
+          coordinators: [{ ...coordinator, destinations: ["local"] }],
+          executors: [
+            { ...executor, operations: [...executor.operations, "correct"] },
+            reviewer,
+            { ...reviewer, id: "cloud", kind: "cloud", name: "Cloud reviewer" },
+          ],
+        },
+        firstRequest,
+      });
+      await open(page);
+      await page.getByRole("button", { name: "Start work" }).click();
+      await page
+        .getByRole("combobox", { name: "Agent", exact: true })
+        .selectOption("coordinated/planner");
+      await expect(
+        page.getByRole("option", { name: /Cloud reviewer/ }),
+      ).toHaveCount(1);
+      await page.getByLabel("Delegate work to").selectOption("author");
+      await page
+        .getByLabel("Operation", { exact: true })
+        .selectOption(operation);
+      const send = page.getByRole("button", { name: "Send to agent" });
+      if (operation === "implement") {
+        await expect(send).toBeDisabled();
+        await page
+          .getByLabel("Independent review")
+          .selectOption(choice === "owner" ? "owner" : "peer");
+      }
+      await send.click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      expect((await calls(page, "work"))[0]).toMatchObject({
+        operation,
+        executorIds: choice === "implement" ? ["author", "peer"] : ["author"],
+        ...(choice === "owner" && { ownerReview: true }),
+        agentVersion: 1,
+        routing: "coordinated",
+      });
+    },
+  );
+}
+
+for (const verdict of ["approved", "changes"]) {
+  test("Review a tested snapshot in Inbox: " + verdict, async ({ page }) => {
+    const review = {
+      id: "review-1",
+      revision: "abc",
+      snapshot: "b".repeat(64),
+      writeId: "write",
+      testId: "test",
+      summary: "Sort folders consistently.",
+    };
+    await inboxFixture(page, {
+      firstRequest,
+      workers: {
+        ...directory,
+        agentVersion: 1,
+        ownerReviewVersion: 1,
+        work: {
+          ...requestWork,
+          workerName: coordinator.name,
+          workerId: coordinator.id,
+          status: "waiting",
+          routing: "coordinated",
+          executorIds: ["author"],
+          brief: { ...requestWork.brief, ownerReview: review },
+        },
+      },
+    });
+    await open(page);
+    await expect(
+      page.getByRole("region", { name: "Your review" }),
+    ).toContainText(review.snapshot);
+    await expect(
+      page.getByRole("button", { name: "Allow within limits" }),
+    ).toHaveCount(0);
+    const approve = page.getByRole("button", { name: "Approve changes" });
+    const change = page.getByRole("button", { name: "Request changes" });
+    await expect(approve).toBeDisabled();
+    await expect(change).toBeDisabled();
+    if (verdict === "approved") {
+      await page.getByLabel(/I reviewed these changes/).check();
+      await approve.click();
+    } else {
+      await page.getByLabel("Review feedback").fill("Preserve case.");
+      await change.click();
+    }
+    await expect
+      .poll(async () => (await calls(page, "work")).length)
+      .toEqual(1);
+    expect((await calls(page, "work"))[0]).toMatchObject({
+      action: "reviewWork",
+      reviewId: review.id,
+      verdict,
+      agentVersion: 1,
+      workId: requestWork.id,
+      version: requestWork.version,
+      detail: verdict === "changes" ? "Preserve case." : "",
+    });
+  });
+}

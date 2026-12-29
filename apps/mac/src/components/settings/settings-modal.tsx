@@ -34,6 +34,8 @@ import {
   type SettingsSection,
 } from "./settings-navigation.js";
 import { SettingsGeneral, SettingsFolder } from "./settings-sections.js";
+import { useAgentRegistry } from "./agent-registry.js";
+import { SettingsAgents } from "./settings-agents.js";
 import { SettingsFrame } from "./settings-frame.js";
 import { isProjectSection } from "./settings-navigation.js";
 import { SettingsDanger } from "./settings-danger.js";
@@ -104,6 +106,7 @@ export const SettingsModal = forwardRef<
     onSharingSaved: (projectId: string, sharing: ProjectSharing) => void;
     onSyncActivity: (projectId: string) => void;
     onViewInactiveProject: (projectId: string) => void;
+    onOpenInbox?: () => void;
     onClose: () => void;
   }
 >(function SettingsModal(
@@ -119,6 +122,7 @@ export const SettingsModal = forwardRef<
     onSharingSaved,
     onSyncActivity,
     onViewInactiveProject,
+    onOpenInbox,
     onClose,
   },
   ref,
@@ -129,6 +133,7 @@ export const SettingsModal = forwardRef<
   const [section, setSection] = useState<SettingsSection>(
     normalized(initialSection),
   );
+  const registry = useAgentRegistry(state, section === "agents");
   const availableProject = state.projects.find((item) => item.id === projectId);
   const lastProject = useRef(availableProject);
   if (availableProject) lastProject.current = availableProject;
@@ -778,6 +783,7 @@ export const SettingsModal = forwardRef<
         onClose={() => request("close")}
         navigation={
           <SettingsNavigation
+            agentsEnabled={!!registry.data}
             projects={state.projects}
             projectId={projectId}
             section={section}
@@ -790,7 +796,7 @@ export const SettingsModal = forwardRef<
         <DesktopUsageScreen screen="settings_viewed" />
         <DesktopUsageScreen
           screen={
-            section === "handoffs"
+            section === "handoffs" || section === "agents"
               ? undefined
               : `settings_section_viewed:${section}`
           }
@@ -1176,6 +1182,26 @@ export const SettingsModal = forwardRef<
                     />
                   </>
                 )}
+                {section === "agents" &&
+                  (registry.data ? (
+                    <SettingsAgents
+                      key={JSON.stringify(registry.account)}
+                      directory={registry}
+                      back={() => request({ section: "account", projectId })}
+                      inbox={onOpenInbox}
+                      data={registry.data}
+                      projects={state.projects}
+                    />
+                  ) : (
+                    <p role="status">
+                      {registry.loading
+                        ? "Checking access…"
+                        : "This section is unavailable."}{" "}
+                      <Button onClick={() => void registry.refresh()}>
+                        Retry
+                      </Button>
+                    </p>
+                  ))}
                 {section === "devices" && (
                   <SettingsDeviceScreen state={state} />
                 )}

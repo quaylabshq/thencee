@@ -16,6 +16,7 @@ const sizes = {
 export type ModalSize = "compact" | "default" | "wide";
 
 interface DialogEvents {
+  theme?: "light" | "dark";
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
   onCloseAutoFocus?: (event: Event) => void;
   onKeyDownCapture?: React.KeyboardEventHandler<HTMLDivElement>;
@@ -206,6 +207,7 @@ export function DialogTitle({ children }: { children: string }) {
 }
 
 export function DialogFrame({
+  theme,
   onClose,
   className,
   children,
@@ -261,6 +263,7 @@ export function DialogFrame({
           />
         </Dialog.Overlay>
         <Dialog.Content
+          data-theme={theme}
           asChild
           className={className}
           aria-describedby={undefined}

@@ -35,8 +35,27 @@ impl CredentialBuilderApi for Builder {
         CredentialPersistence::ProcessOnly
     }
 }
+#[cfg(test)]
+static FAIL_WRITE: Mutex<Option<String>> = Mutex::new(None);
+
+#[cfg(test)]
+pub(crate) fn fail_next_credential_write(name_prefix: String) {
+    *FAIL_WRITE.lock().unwrap() = Some(format!(":{name_prefix}"));
+}
+
 impl CredentialApi for MemoryCredential {
     fn set_secret(&self, value: &[u8]) -> keyring::Result<()> {
+        #[cfg(test)]
+        {
+            let mut failure = FAIL_WRITE.lock().unwrap();
+            if failure
+                .as_ref()
+                .is_some_and(|prefix| self.name.contains(prefix))
+            {
+                *failure = None;
+                return Err(keyring::Error::NoEntry);
+            }
+        }
         self.secrets
             .lock()
             .unwrap()

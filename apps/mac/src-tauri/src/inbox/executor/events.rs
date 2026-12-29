@@ -5,8 +5,12 @@ use serde_json::json;
 use std::time::Duration;
 use tokio::{sync::watch, time::timeout};
 
-pub(super) fn listen(scope: &Scope, id: Uuid, key: Uuid) -> watch::Receiver<bool> {
+pub(super) fn listen(scope: &Scope, id: Uuid, key: Uuid, registry: bool) -> watch::Receiver<bool> {
     let (tx, rx) = watch::channel(false);
+    let mut request = json!({"executorId":id,"deviceKey":key});
+    if registry {
+        request["agentVersion"] = json!(1);
+    }
     let account = scope.account.clone();
     let origin = scope.origin.clone();
     tokio::spawn(async move {
@@ -14,7 +18,7 @@ pub(super) fn listen(scope: &Scope, id: Uuid, key: Uuid) -> watch::Receiver<bool
         loop {
             tokio::select! {
                 _ = tx.closed() => return,
-                result = stream(&account,&origin,id,key,&tx) => {
+                result = stream(&account,&origin,&request,&tx) => {
                     if matches!(result, Err(401 | 403 | 404 | 410)) {
                         return;
                     }
@@ -36,8 +40,7 @@ pub(super) fn listen(scope: &Scope, id: Uuid, key: Uuid) -> watch::Receiver<bool
 async fn stream(
     account: &str,
     origin: &str,
-    id: Uuid,
-    key: Uuid,
+    input: &serde_json::Value,
     tx: &watch::Sender<bool>,
 ) -> Result<(), u16> {
     let request = sync::request_at(account, origin, "POST", &format!("{WORKERS_PATH}/events"))
@@ -47,7 +50,7 @@ async fn stream(
         Duration::from_secs(15),
         request
             .timeout(Duration::from_secs(3600))
-            .json(&json!({"executorId":id,"deviceKey":key}))
+            .json(input)
             .send(),
     )
     .await

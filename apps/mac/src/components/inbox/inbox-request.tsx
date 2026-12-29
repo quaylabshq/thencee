@@ -19,6 +19,7 @@ import {
   WorkflowIcon,
   UserIcon,
 } from "lucide-react";
+import { OwnerReview } from "./inbox-owner-review.js";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "../ui/button.js";
@@ -416,7 +417,11 @@ function RequestView({
   useLayoutEffect(() => {
     backButton.current?.focus({ preventScroll: true });
   }, []);
-  const { mutation, submit } = useWorkMutation(account, message);
+  const { mutation, submit } = useWorkMutation(
+    account,
+    message,
+    state.agentVersion,
+  );
   const open = (next: Panel) => {
     if (mutation.isPending) return;
     mutation.reset();
@@ -455,6 +460,7 @@ function RequestView({
         : activeWorkers.direct
   ).find((item) => item.id === work?.workerId);
   const progress = executionProgress(work, state.executors);
+  const review = work?.status === "waiting" ? brief.ownerReview : undefined;
   const pending = work?.assignments?.find((item) => item.status === "waiting");
   const available =
     message.status === "open" ||
@@ -501,7 +507,9 @@ function RequestView({
   const title = !work
     ? message.title
     : waiting || prompt?.kind === "event"
-      ? prompt?.title || work.question || "Your answer is needed"
+      ? (review ? "Review the tested changes" : prompt?.title) ||
+        work.question ||
+        "Your answer is needed"
       : finished
         ? work?.routing
           ? "Work complete"
@@ -690,6 +698,15 @@ function RequestView({
             {work && !terminal && !assigned && (
               <p>Open Manage agents to verify access to this Inbox.</p>
             )}
+            {work && review && !agent && (
+              <OwnerReview
+                key={review.id + work.version}
+                work={work}
+                review={review}
+                send={send}
+                disabled={busy || !writable || state.ownerReviewVersion !== 1}
+              />
+            )}
             <div className="request-actions">
               {agent ? (
                 <>
@@ -719,6 +736,7 @@ function RequestView({
                       </Button>
                     )}
                   {waiting &&
+                    !review &&
                     options.map((choice, index) => (
                       <Button
                         key={choice}
@@ -734,18 +752,20 @@ function RequestView({
                         {index === 0 && <Icon icon={ArrowRightIcon} />}
                       </Button>
                     ))}
-                  {waiting && (!options.length || prompt?.kind === "url") && (
-                    <Button
-                      variant="primary"
-                      disabled={!writable || busy}
-                      onClick={() => open({})}
-                    >
-                      {prompt?.kind === "url"
-                        ? "Add issue link"
-                        : "Answer privately"}
-                      <Icon icon={ArrowRightIcon} />
-                    </Button>
-                  )}
+                  {waiting &&
+                    !review &&
+                    (!options.length || prompt?.kind === "url") && (
+                      <Button
+                        variant="primary"
+                        disabled={!writable || busy}
+                        onClick={() => open({})}
+                      >
+                        {prompt?.kind === "url"
+                          ? "Add issue link"
+                          : "Answer privately"}
+                        <Icon icon={ArrowRightIcon} />
+                      </Button>
+                    )}
                   {(work?.status === "attention" ||
                     work?.status === "blocked") && (
                     <Button
