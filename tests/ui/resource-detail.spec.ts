@@ -81,659 +81,671 @@ const reviewedContext = {
 };
 
 async function detailFixture(page: Page, options: Options = {}) {
-  await page.addInitScript((options) => {
-    const user = options.memberCatalog
-      ? "11111111-1111-4111-8111-111111111111"
-      : "user";
-    const teammate = options.memberCatalog
-      ? "22222222-2222-4222-8222-222222222222"
-      : "mira";
-    const members = [
-      { id: user, role: "owner", name: "Saket Rao" },
-      { id: teammate, role: "member", name: "Mira Shah" },
-    ];
-    const resources = [
-      {
-        resourceId: "memory-a",
-        projectId: "one",
-        kind: "memory",
-        title: "Design decisions",
-      },
-      {
-        resourceId: "plan-codex",
-        projectId: "one",
-        kind: "plan",
-        title: "Codex implementation plan",
+  await page.addInitScript(
+    (options) => {
+      const user = options.memberCatalog
+        ? "11111111-1111-4111-8111-111111111111"
+        : "user";
+      const teammate = options.memberCatalog
+        ? "22222222-2222-4222-8222-222222222222"
+        : "mira";
+      const members = [
+        { id: user, role: "owner", name: "Saket Rao" },
+        { id: teammate, role: "member", name: "Mira Shah" },
+      ];
+      const resources = [
+        {
+          resourceId: "memory-a",
+          projectId: "one",
+          kind: "memory",
+          title: "Design decisions",
+        },
+        {
+          resourceId: "plan-codex",
+          projectId: "one",
+          kind: "plan",
+          title: "Codex implementation plan",
+          source: "codex",
+        },
+        {
+          resourceId: "plan-claude",
+          projectId: "one",
+          kind: "plan",
+          title: "Claude release plan",
+          source: "claude",
+        },
+        {
+          resourceId: "memory-b",
+          projectId: "one",
+          kind: "memory",
+          title: "Architecture notes",
+          source: "claude",
+          owner: "mira",
+          updatedBy: "mira",
+          updatedAt: "2026-10-01T09:00:00Z",
+        },
+        {
+          resourceId: "skill-e",
+          projectId: "one",
+          kind: "skill",
+          title: "Review checklist",
+          files: ["SKILL.md", "references/tokens.md"],
+        },
+        {
+          resourceId: "session-c",
+          projectId: "one",
+          kind: "session",
+          title: "Imported session",
+          files: options.sessionLineageFirst
+            ? [
+                "lineage/00000000-0000-4000-8000-000000000001/1.jsonl",
+                "session.jsonl",
+              ]
+            : undefined,
+        },
+        {
+          resourceId: "session-m",
+          projectId: "one",
+          kind: "session",
+          title: "Imported session",
+          source: "claude",
+          owner: "mira",
+          updatedBy: "mira",
+          updatedAt: "2026-10-02T09:00:00Z",
+        },
+        {
+          resourceId: "skill-b",
+          projectId: "two",
+          kind: "skill",
+          title: "Writing guide",
+        },
+      ].map((r) => ({
+        fork: undefined as
+          | {
+              parentId: string;
+              nativeId: string;
+              destination: string;
+              createdAt: string;
+            }
+          | undefined,
+        localForkId: undefined as string | undefined,
         source: "codex",
-      },
-      {
-        resourceId: "plan-claude",
-        projectId: "one",
-        kind: "plan",
-        title: "Claude release plan",
-        source: "claude",
-      },
-      {
-        resourceId: "memory-b",
-        projectId: "one",
-        kind: "memory",
-        title: "Architecture notes",
-        source: "claude",
-        owner: "mira",
-        updatedBy: "mira",
-        updatedAt: "2026-10-01T09:00:00Z",
-      },
-      {
-        resourceId: "skill-e",
-        projectId: "one",
-        kind: "skill",
-        title: "Review checklist",
-        files: ["SKILL.md", "references/tokens.md"],
-      },
-      {
-        resourceId: "session-c",
-        projectId: "one",
-        kind: "session",
-        title: "Imported session",
-        files: options.sessionLineageFirst
-          ? [
-              "lineage/00000000-0000-4000-8000-000000000001/1.jsonl",
-              "session.jsonl",
-            ]
-          : undefined,
-      },
-      {
-        resourceId: "session-m",
-        projectId: "one",
-        kind: "session",
-        title: "Imported session",
-        source: "claude",
-        owner: "mira",
-        updatedBy: "mira",
-        updatedAt: "2026-10-02T09:00:00Z",
-      },
-      {
-        resourceId: "skill-b",
-        projectId: "two",
-        kind: "skill",
-        title: "Writing guide",
-      },
-    ].map((r) => ({
-      fork: undefined as
-        | {
-            parentId: string;
-            nativeId: string;
-            destination: string;
-            createdAt: string;
-          }
-        | undefined,
-      localForkId: undefined as string | undefined,
-      source: "codex",
-      updatedAt: "2026-10-04T10:00:00Z",
-      deleted: false,
-      revision: 1,
-      ...r,
-      owner: r.owner === "mira" ? teammate : user,
-      updatedBy: r.updatedBy === "mira" ? teammate : user,
-      logicalPath: `codex/${r.resourceId}`,
-      files: (
-        (r as { files?: string[] }).files ?? [
-          r.kind === "skill"
-            ? "SKILL.md"
-            : r.kind === "session"
-              ? "session.jsonl"
-              : "content.md",
-        ]
-      ).map((path) => ({ path, hash: "hash", size: 10 })),
-    }));
-    const oversizedCatalog = options.oversizedSessions
-      ? [
-          {
-            ...resources.find(
-              (resource) => resource.resourceId === "session-c",
-            )!,
-            title: "Long maintenance session",
-            localChanges: true,
-            sharedRevision: 1,
-            oversizedLocalSession: { sizeBytes: 151_000_000 },
-            files: [],
-          },
-          {
-            ...resources.find(
-              (resource) => resource.resourceId === "session-c",
-            )!,
-            resourceId: "session-oversized",
-            logicalPath: "codex/session-oversized",
-            title: "Local release investigation",
-            revision: 0,
-            local: true,
-            oversizedLocalSession: { sizeBytes: 172_000_000 },
-            files: [],
-          },
-        ]
-      : [];
-    const titles: Record<string, string> = {
-      "session-c": options.sessionTitle ?? "Polish navigation",
-      "session-m": "Shared planning",
-    };
-    const addFork = (parentId: string) => {
-      const parent = resources.find((r) => r.resourceId === parentId)!;
-      const id = `fork-${resources.filter((r) => r.fork).length + 1}`;
-      const child = {
-        ...parent,
-        resourceId: id,
-        revision: 0,
-        localForkId: undefined,
-        fork: {
-          parentId,
-          nativeId: `native-${id}`,
-          destination: "desktop",
-          createdAt: "2026-11-02T00:00:00Z",
-        },
+        updatedAt: "2026-10-04T10:00:00Z",
+        deleted: false,
+        revision: 1,
+        ...r,
+        owner: r.owner === "mira" ? teammate : user,
+        updatedBy: r.updatedBy === "mira" ? teammate : user,
+        logicalPath: `codex/${r.resourceId}`,
+        files: (
+          (r as { files?: string[] }).files ?? [
+            r.kind === "skill"
+              ? "SKILL.md"
+              : r.kind === "session"
+                ? "session.jsonl"
+                : "content.md",
+          ]
+        ).map((path) => ({ path, hash: "hash", size: 10 })),
+      }));
+      const oversizedCatalog = options.oversizedSessions
+        ? [
+            {
+              ...resources.find(
+                (resource) => resource.resourceId === "session-c",
+              )!,
+              title: "Long maintenance session",
+              localChanges: true,
+              sharedRevision: 1,
+              oversizedLocalSession: { sizeBytes: 151_000_000 },
+              files: [],
+            },
+            {
+              ...resources.find(
+                (resource) => resource.resourceId === "session-c",
+              )!,
+              resourceId: "session-oversized",
+              logicalPath: "codex/session-oversized",
+              title: "Local release investigation",
+              revision: 0,
+              local: true,
+              oversizedLocalSession: { sizeBytes: 172_000_000 },
+              files: [],
+            },
+          ]
+        : [];
+      const titles: Record<string, string> = {
+        "session-c": options.sessionTitle ?? "Polish navigation",
+        "session-m": "Shared planning",
       };
-      titles[id] = `Fork ${resources.filter((r) => r.fork).length + 1}`;
-      resources.push(child);
-      parent.localForkId = id;
-      return child;
-    };
-    for (let n = 0; n < (options.forks ?? 0); n++) addFork("session-c");
-    if ((options.forks ?? 0) > 1) addFork("fork-1");
-    const calls: { name: string; args?: Record<string, unknown> }[] = [];
-    let snapshots = 0;
-    let copyRevision = 0;
-    let rejectReviewedLaunch = options.reviewedLaunchErrorOnce;
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: {
-        writeText: async (text: string) => {
-          (window as any).copiedText = text;
+      const addFork = (parentId: string) => {
+        const parent = resources.find((r) => r.resourceId === parentId)!;
+        const id = `fork-${resources.filter((r) => r.fork).length + 1}`;
+        const child = {
+          ...parent,
+          resourceId: id,
+          revision: 0,
+          localForkId: undefined,
+          fork: {
+            parentId,
+            nativeId: `native-${id}`,
+            destination: "desktop",
+            createdAt: "2026-11-02T00:00:00Z",
+          },
+        };
+        titles[id] = `Fork ${resources.filter((r) => r.fork).length + 1}`;
+        resources.push(child);
+        parent.localForkId = id;
+        return child;
+      };
+      for (let n = 0; n < (options.forks ?? 0); n++) addFork("session-c");
+      if ((options.forks ?? 0) > 1) addFork("fork-1");
+      const calls: { name: string; args?: Record<string, unknown> }[] = [];
+      let snapshots = 0;
+      let copyRevision = 0;
+      let rejectReviewedLaunch = options.reviewedLaunchErrorOnce;
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (text: string) => {
+            (window as any).copiedText = text;
+          },
         },
-      },
-    });
-    Object.assign(window, {
-      invokeCalls: calls,
-      failedSkillReads: 0,
-      isTauri: true,
-      __TAURI_INTERNALS__: {
-        transformCallback: (callback: unknown) => {
-          (window as any).reviewDeepLink = callback;
-          return 1;
-        },
-        unregisterCallback: () => {},
-        invoke: async (name: string, args?: Record<string, unknown>) => {
-          calls.push({ name, args });
-          if (options.browserHandoffs && name === "auth_capabilities")
-            return {
-              browserHandoffs: 1,
-              auth: { browserOrigin: "https://dashboard.example" },
-            };
-          if (
-            name === "handoff_candidates" &&
-            (args?.sessionSnapshot as { localContentRevision?: string })
-              ?.localContentRevision
-          ) {
-            const { localContentRevision } = args!.sessionSnapshot as {
-              localContentRevision: string;
-            };
-            const session = oversizedCatalog.find(
-              (item) => item.resourceId === args?.sessionId,
-            )!;
-            return {
-              session: {
-                id: session.resourceId,
-                title: session.title,
-                source: session.source,
-                messageCount: 2,
-                toolCallCount: 0,
-              },
-              sessionSnapshot: {
-                localContentRevision,
-                conversationHash: `dialogue-${session.resourceId}`,
-                title: session.title,
-              },
-              memories: [],
-            };
-          }
-          if (
-            name === "handoff_candidates" &&
-            options.browserHandoffs === "live" &&
-            args?.sessionSnapshot
-          )
-            throw new Error(
-              "The session or a selected memory changed. Reopen the handoff to review it again.",
-            );
-          if (name === "handoff_candidates")
-            return {
-              session: {
-                id: "session-c",
-                title: "Incoming session",
-                source: "codex",
-                messageCount: 1,
-                toolCallCount: 0,
-              },
-              sessionSnapshot: {
-                conflictId: "conflict-1",
-                snapshotHash: "incoming-content",
-                title: "Incoming session",
-              },
-              memories: [],
-            };
-          if (name === "create_handoff")
-            throw new Error("Test stopped after recording the request.");
-          if (name === "local_resource_catalog" && options.oversizedSessions) {
-            if (options.compactCopy && args?.kind === "session" && args.refresh)
-              copyRevision++;
-            return {
-              resources:
-                args?.kind === "session" && args.projectId === "one"
-                  ? oversizedCatalog.map((resource) => ({
-                      ...resource,
-                      localTranscriptRevision: options.compactCopy
-                        ? String(copyRevision)
-                        : undefined,
-                    }))
-                  : [],
-              errors: [],
-            };
-          }
-          if (name === "snapshot") {
-            if (options.slowSnapshot && snapshots++ === 0)
-              await new Promise((resolve) => setTimeout(resolve, 300));
-            return {
-              user,
-              governance:
-                options.memberCatalog === "cached"
-                  ? [{ projectId: "one", catalog: { access: {}, members } }]
-                  : [],
-              config: { apiUrl: "https://test.local", syncMinutes: 15 },
-              projects: [
-                {
-                  id: "one",
-                  name: "Orka",
-                  path: options.disconnected ? null : "/test/orka",
-                  // The project's Owner always contributes.
-                  role: options.knowledgeRole ? "member" : "owner",
-                  knowledgeRole: options.knowledgeRole,
+      });
+      Object.assign(window, {
+        invokeCalls: calls,
+        failedSkillReads: 0,
+        isTauri: true,
+        __TAURI_INTERNALS__: {
+          transformCallback: (callback: unknown) => {
+            (window as any).reviewDeepLink = callback;
+            return 1;
+          },
+          unregisterCallback: () => {},
+          invoke: async (name: string, args?: Record<string, unknown>) => {
+            calls.push({ name, args });
+            if (options.browserHandoffs && name === "auth_capabilities")
+              return {
+                browserHandoffs: 1,
+                auth: { browserOrigin: "https://dashboard.example" },
+              };
+            if (
+              name === "handoff_candidates" &&
+              (args?.sessionSnapshot as { localContentRevision?: string })
+                ?.localContentRevision
+            ) {
+              const { localContentRevision } = args!.sessionSnapshot as {
+                localContentRevision: string;
+              };
+              const session = oversizedCatalog.find(
+                (item) => item.resourceId === args?.sessionId,
+              )!;
+              return {
+                session: {
+                  id: session.resourceId,
+                  title: session.title,
+                  source: session.source,
+                  messageCount: 2,
+                  toolCallCount: 0,
                 },
-                {
-                  id: "two",
-                  name: "Studio",
-                  path: "/test/studio",
-                  role: "owner",
+                sessionSnapshot: {
+                  localContentRevision,
+                  conversationHash: `dialogue-${session.resourceId}`,
+                  title: session.title,
                 },
-              ],
-              resources: resources.map((resource) => ({ ...resource })),
-              bindings: options.changeEvidence
-                ? [
-                    {
-                      projectId: "one",
-                      resourceId: "skill-e",
-                      installationState: "retained",
-                      availableRevision: 1,
-                      heldSkillEvidence: {
-                        score: 1,
-                        reason: "unverified_combination",
-                      },
-                    },
-                  ]
-                : [],
-              reviewRequests: options.changeEvidence
-                ? [
-                    {
-                      id: "held-memory",
-                      projectId: "one",
-                      resourceId: "memory-a",
-                      author: user,
-                      decisionKind: "memory_conflict",
-                      retained: true,
-                      evidenceScore: 0,
-                      evidenceReason: "no_verified_evidence",
-                    },
-                    {
-                      id: "other-member-hold",
-                      projectId: "one",
-                      resourceId: "memory-a",
-                      author: teammate,
-                      decisionKind: "memory_conflict",
-                      retained: true,
-                      evidenceScore: 1,
-                      evidenceReason: "corroborating_citation",
-                    },
-                  ]
-                : [],
-              conflicts:
-                options.browserHandoffs === "live"
-                  ? []
-                  : [
+                memories: [],
+              };
+            }
+            if (
+              name === "handoff_candidates" &&
+              options.browserHandoffs === "live" &&
+              args?.sessionSnapshot
+            )
+              throw new Error(
+                "The session or a selected memory changed. Reopen the handoff to review it again.",
+              );
+            if (name === "handoff_candidates")
+              return {
+                session: {
+                  id: "session-c",
+                  title: "Incoming session",
+                  source: "codex",
+                  messageCount: 1,
+                  toolCallCount: 0,
+                },
+                sessionSnapshot: {
+                  conflictId: "conflict-1",
+                  snapshotHash: "incoming-content",
+                  title: "Incoming session",
+                },
+                memories: [],
+              };
+            if (name === "create_handoff")
+              throw new Error("Test stopped after recording the request.");
+            if (
+              name === "local_resource_catalog" &&
+              options.oversizedSessions
+            ) {
+              if (
+                options.compactCopy &&
+                args?.kind === "session" &&
+                args.refresh
+              )
+                copyRevision++;
+              return {
+                resources:
+                  args?.kind === "session" && args.projectId === "one"
+                    ? oversizedCatalog.map((resource) => ({
+                        ...resource,
+                        localTranscriptRevision: options.compactCopy
+                          ? String(copyRevision)
+                          : undefined,
+                      }))
+                    : [],
+                errors: [],
+              };
+            }
+            if (name === "snapshot") {
+              if (options.slowSnapshot && snapshots++ === 0)
+                await new Promise((resolve) => setTimeout(resolve, 300));
+              return {
+                user,
+                governance:
+                  options.memberCatalog === "cached"
+                    ? [{ projectId: "one", catalog: { access: {}, members } }]
+                    : [],
+                config: { apiUrl: "https://test.local", syncMinutes: 15 },
+                projects: [
+                  {
+                    id: "one",
+                    name: "Orka",
+                    path: options.disconnected ? null : "/test/orka",
+                    // The project's Owner always contributes.
+                    role: options.knowledgeRole ? "member" : "owner",
+                    knowledgeRole: options.knowledgeRole,
+                  },
+                  {
+                    id: "two",
+                    name: "Studio",
+                    path: "/test/studio",
+                    role: "owner",
+                  },
+                ],
+                resources: resources.map((resource) => ({ ...resource })),
+                bindings: options.changeEvidence
+                  ? [
                       {
-                        id: "conflict-1",
-                        resourceId: "session-c",
-                        author: teammate,
-                        deviceId: "other-device",
-                        candidate: {
-                          ...resources.find(
-                            (r) => r.resourceId === "session-c",
-                          ),
-                          deleted: Boolean(options.deletedCandidate),
+                        projectId: "one",
+                        resourceId: "skill-e",
+                        installationState: "retained",
+                        availableRevision: 1,
+                        heldSkillEvidence: {
+                          score: 1,
+                          reason: "unverified_combination",
                         },
-                        revision: 1,
                       },
-                    ],
-              activity: options.memberCatalog
-                ? [
-                    {
-                      id: "copy-notice",
-                      resourceId: "session-c",
-                      copyId: "session-m",
-                      author: teammate,
-                      notifyOwner: user,
-                    },
-                  ]
-                : [],
-              outbox: [],
-              errors: [],
-              sync: options.offline
-                ? { online: false, error: "Service unavailable" }
-                : { online: true },
-              daemon: { running: true },
-              devices: [],
-              deviceId: "device",
-              background: true,
-            };
-          }
-          if (name === "governance_command" && args?.action === "catalog") {
-            if (!options.memberCatalog) return {};
-            if (options.memberCatalog === "unavailable")
-              throw new Error("Offline");
-            const projectId = (args.input as { projectId: string }).projectId;
-            if (options.slowMemberCatalog && projectId === "one")
-              await new Promise<void>((resolve) => {
-                (window as any).finishMemberCatalog = resolve;
-              });
-            return {
-              requests: [],
-              members:
-                projectId === "one"
-                  ? members
-                  : [{ id: user, role: "owner", name: "Studio account" }],
-            };
-          }
-          if (name === "plugin:deep-link|get_current")
-            return options.deepLink ? [options.deepLink] : null;
-          if (name === "session_launch_options") {
-            if (
-              options.launchOptions === "error" &&
-              !(window as any).launchRecovered
-            )
-              throw new Error("App discovery unavailable");
-            if (
-              options.launchOptions === "slow" ||
-              (window as any).deferLaunchRecovery
-            )
-              await new Promise<void>((resolve) => {
-                (window as any).finishLaunchOptions = resolve;
-              });
-            const source =
-              resources.find((r) => r.resourceId === args?.id)?.source ??
-              "codex";
-            const selected = resources.find((r) => r.resourceId === args?.id);
-            if (options.noApps) return [];
-            const tools = [source, source === "codex" ? "claude" : "codex"];
-            // The native layer lists a saved terminal first.
-            const terminals = ["terminal", "warp", "iterm2"].sort(
-              (a, b) =>
-                Number(b === options.savedTerminal) -
-                Number(a === options.savedTerminal),
-            );
-            const destinations = options.cliOrigin
-              ? [...terminals, "desktop"]
-              : ["desktop", ...terminals];
-            const result = tools.flatMap((tool) =>
-              destinations.map((destination) => ({
-                tool,
-                destination,
-                label:
-                  destination === "desktop"
-                    ? tool === "claude"
-                      ? "Claude Desktop"
-                      : "Codex"
-                    : destination === "terminal"
-                      ? "Terminal"
-                      : destination === "warp"
-                        ? "Warp"
-                        : "iTerm2",
-                icon:
-                  options.appIcons?.[
-                    destination === "desktop" ? tool : destination
-                  ] ?? null,
-                available:
-                  !options.disconnected &&
-                  !(
-                    options.launchOptions === "missing-default" &&
-                    tool === source &&
+                    ]
+                  : [],
+                reviewRequests: options.changeEvidence
+                  ? [
+                      {
+                        id: "held-memory",
+                        projectId: "one",
+                        resourceId: "memory-a",
+                        author: user,
+                        decisionKind: "memory_conflict",
+                        retained: true,
+                        evidenceScore: 0,
+                        evidenceReason: "no_verified_evidence",
+                      },
+                      {
+                        id: "other-member-hold",
+                        projectId: "one",
+                        resourceId: "memory-a",
+                        author: teammate,
+                        decisionKind: "memory_conflict",
+                        retained: true,
+                        evidenceScore: 1,
+                        evidenceReason: "corroborating_citation",
+                      },
+                    ]
+                  : [],
+                conflicts:
+                  options.browserHandoffs === "live"
+                    ? []
+                    : [
+                        {
+                          id: "conflict-1",
+                          resourceId: "session-c",
+                          author: teammate,
+                          deviceId: "other-device",
+                          candidate: {
+                            ...resources.find(
+                              (r) => r.resourceId === "session-c",
+                            ),
+                            deleted: Boolean(options.deletedCandidate),
+                          },
+                          revision: 1,
+                        },
+                      ],
+                activity: options.memberCatalog
+                  ? [
+                      {
+                        id: "copy-notice",
+                        resourceId: "session-c",
+                        copyId: "session-m",
+                        author: teammate,
+                        notifyOwner: user,
+                      },
+                    ]
+                  : [],
+                outbox: [],
+                errors: [],
+                sync: options.offline
+                  ? { online: false, error: "Service unavailable" }
+                  : { online: true },
+                daemon: { running: true },
+                devices: [],
+                deviceId: "device",
+                background: true,
+              };
+            }
+            if (name === "governance_command" && args?.action === "catalog") {
+              if (!options.memberCatalog) return {};
+              if (options.memberCatalog === "unavailable")
+                throw new Error("Offline");
+              const projectId = (args.input as { projectId: string }).projectId;
+              if (options.slowMemberCatalog && projectId === "one")
+                await new Promise<void>((resolve) => {
+                  (window as any).finishMemberCatalog = resolve;
+                });
+              return {
+                requests: [],
+                members:
+                  projectId === "one"
+                    ? members
+                    : [{ id: user, role: "owner", name: "Studio account" }],
+              };
+            }
+            if (name === "plugin:deep-link|get_current")
+              return options.deepLink ? [options.deepLink] : null;
+            if (name === "session_launch_options") {
+              if (
+                options.launchOptions === "error" &&
+                !(window as any).launchRecovered
+              )
+                throw new Error("App discovery unavailable");
+              if (
+                options.launchOptions === "slow" ||
+                (window as any).deferLaunchRecovery
+              )
+                await new Promise<void>((resolve) => {
+                  (window as any).finishLaunchOptions = resolve;
+                });
+              const source =
+                resources.find((r) => r.resourceId === args?.id)?.source ??
+                "codex";
+              const selected = resources.find((r) => r.resourceId === args?.id);
+              if (options.noApps) return [];
+              const tools = [source, source === "codex" ? "claude" : "codex"];
+              // The native layer lists a saved terminal first.
+              const terminals = ["terminal", "warp", "iterm2"].sort(
+                (a, b) =>
+                  Number(b === options.savedTerminal) -
+                  Number(a === options.savedTerminal),
+              );
+              const destinations = options.cliOrigin
+                ? [...terminals, "desktop"]
+                : ["desktop", ...terminals];
+              const result = tools.flatMap((tool) =>
+                destinations.map((destination) => ({
+                  tool,
+                  destination,
+                  label:
                     destination === "desktop"
-                  ),
-                reason: options.disconnected
-                  ? "Connect this session's repository on this Mac"
-                  : options.launchOptions === "missing-default" &&
+                      ? tool === "claude"
+                        ? "Claude Desktop"
+                        : "Codex"
+                      : destination === "terminal"
+                        ? "Terminal"
+                        : destination === "warp"
+                          ? "Warp"
+                          : "iTerm2",
+                  icon:
+                    options.appIcons?.[
+                      destination === "desktop" ? tool : destination
+                    ] ?? null,
+                  available:
+                    !options.disconnected &&
+                    !(
+                      options.launchOptions === "missing-default" &&
                       tool === source &&
                       destination === "desktop"
-                    ? "Update the desktop resume integration"
-                    : null,
-                isDefault: false,
-                mode:
-                  tool === source
-                    ? selected?.fork || selected?.localForkId
-                      ? "resume"
-                      : "fork"
-                    : "handoff",
-                forkAvailable: !options.disconnected,
-              })),
-            );
-            const primary = result.find((option) => option.available);
-            if (primary) primary.isDefault = true;
-            return result;
-          }
-          if (name === "session_handoff_context") return options.contextCandidates;
-          if (name === "session_handoff_reviewed_prompt") {
-            if (options.promptError) throw new Error("Missing session history");
-            return {
-              text: "Continue the task from this conversation.\n\n## You\n\nOriginal request\n\n## Assistant\n\nComplete answer",
-              revision: 1,
-            };
-          }
-          if (name === "resume_session") {
-            if (rejectReviewedLaunch && args?.contextSelection) {
-              rejectReviewedLaunch = false;
-              throw new Error("Could not launch destination");
+                    ),
+                  reason: options.disconnected
+                    ? "Connect this session's repository on this Mac"
+                    : options.launchOptions === "missing-default" &&
+                        tool === source &&
+                        destination === "desktop"
+                      ? "Update the desktop resume integration"
+                      : null,
+                  isDefault: false,
+                  mode:
+                    tool === source
+                      ? selected?.fork || selected?.localForkId
+                        ? "resume"
+                        : "fork"
+                      : "handoff",
+                  forkAvailable: !options.disconnected,
+                })),
+              );
+              const primary = result.find((option) => option.available);
+              if (primary) primary.isDefault = true;
+              return result;
             }
-            if (options.manualResume && args?.destination === "warp")
+            if (name === "session_handoff_context")
+              return options.contextCandidates;
+            if (name === "session_handoff_reviewed_prompt") {
+              if (options.promptError)
+                throw new Error("Missing session history");
               return {
-                opened: false,
-                manualCommand:
-                  "cd -- '/test/orka' && /usr/bin/env CODEX_HOME='/test/codex' '/test/bin/codex' resume 'exact-native-id'",
+                text: "Continue the task from this conversation.\n\n## You\n\nOriginal request\n\n## Assistant\n\nComplete answer",
+                revision: 1,
               };
-            if (options.resumeError)
-              throw new Error("Could not launch destination");
-            const resource = resources.find((r) => r.resourceId === args?.id);
-            if (
-              options.forks !== undefined &&
-              resource &&
-              args?.tool === resource.source
-            ) {
-              const child =
-                args?.fork || (!resource.fork && !resource.localForkId)
-                  ? addFork(resource.resourceId)
-                  : resource.fork
-                    ? resource
-                    : resources.find(
-                        (r) => r.resourceId === resource.localForkId,
-                      )!;
+            }
+            if (name === "resume_session") {
+              if (rejectReviewedLaunch && args?.contextSelection) {
+                rejectReviewedLaunch = false;
+                throw new Error("Could not launch destination");
+              }
+              if (options.manualResume && args?.destination === "warp")
+                return {
+                  opened: false,
+                  manualCommand:
+                    "cd -- '/test/orka' && /usr/bin/env CODEX_HOME='/test/codex' '/test/bin/codex' resume 'exact-native-id'",
+                };
+              if (options.resumeError)
+                throw new Error("Could not launch destination");
+              const resource = resources.find((r) => r.resourceId === args?.id);
+              if (
+                options.forks !== undefined &&
+                resource &&
+                args?.tool === resource.source
+              ) {
+                const child =
+                  args?.fork || (!resource.fork && !resource.localForkId)
+                    ? addFork(resource.resourceId)
+                    : resource.fork
+                      ? resource
+                      : resources.find(
+                          (r) => r.resourceId === resource.localForkId,
+                        )!;
+                return {
+                  opened: true,
+                  nativeId: child.fork?.nativeId,
+                  resourceId: child.resourceId,
+                  instruction: "Session opening requested.",
+                };
+              }
               return {
                 opened: true,
-                nativeId: child.fork?.nativeId,
-                resourceId: child.resourceId,
-                instruction: "Session opening requested.",
+                instruction:
+                  args?.tool !== resource?.source
+                    ? `Opened ${args?.tool === "claude" ? "Claude" : "Codex"}'s new-session composer.`
+                    : resource?.owner !== user
+                      ? "Opened native session. Your continuation will be saved as a copy."
+                      : "Opened native session.",
               };
             }
-            return {
-              opened: true,
-              instruction:
-                args?.tool !== resource?.source
-                  ? `Opened ${args?.tool === "claude" ? "Claude" : "Codex"}'s new-session composer.`
-                  : resource?.owner !== user
-                    ? "Opened native session. Your continuation will be saved as a copy."
-                    : "Opened native session.",
-            };
-          }
-          if (name === "plugin:dialog|save") return options.savePath ?? null;
-          if (name === "export_bundle" && options.exportError)
-            throw new Error("Destination is not writable");
-          if (name === "session_display_title")
-            return titles[String(args?.id)] ?? null;
-          if (name === "session_messages") {
-            if (options.holdIncomingConversation && args?.conflictId)
-              await new Promise<void>((resolve) => {
-                (
-                  window as unknown as { finishIncomingRead: () => void }
-                ).finishIncomingRead = resolve;
-              });
-            return {
-              sessionSnapshot: args?.conflictId
-                ? {
-                    conflictId: args.conflictId,
-                    snapshotHash: "incoming-content",
-                  }
-                : { snapshotHash: "conversation-version" },
-              messages: [
-                {
-                  index: 0,
-                  role: "user",
-                  text:
-                    options.sessionMessages?.[0] ??
-                    (args?.conflictId
-                      ? "Incoming conversation"
-                      : "Session conversation"),
-                },
-                {
-                  index: 1,
-                  role: "assistant",
-                  text: options.sessionMessages?.[1] ?? "Done.",
-                },
-              ],
-              total: 2,
-              offset: 0,
-            };
-          }
-          if (
-            name === "open_transcript" &&
-            args?.localOriginal === true &&
-            !args.conflictId &&
-            oversizedCatalog.some(
-              (resource) => resource.resourceId === args?.id,
-            )
-          ) {
-            if (options.oversizedReaderIssue)
-              throw options.oversizedReaderIssue;
-            if (options.compactCopy)
+            if (name === "plugin:dialog|save") return options.savePath ?? null;
+            if (name === "export_bundle" && options.exportError)
+              throw new Error("Destination is not writable");
+            if (name === "session_display_title")
+              return titles[String(args?.id)] ?? null;
+            if (name === "session_messages") {
+              if (options.holdIncomingConversation && args?.conflictId)
+                await new Promise<void>((resolve) => {
+                  (
+                    window as unknown as { finishIncomingRead: () => void }
+                  ).finishIncomingRead = resolve;
+                });
               return {
-                readerId: `copy-${copyRevision}`,
-                sessionSnapshot: null,
+                sessionSnapshot: args?.conflictId
+                  ? {
+                      conflictId: args.conflictId,
+                      snapshotHash: "incoming-content",
+                    }
+                  : { snapshotHash: "conversation-version" },
+                messages: [
+                  {
+                    index: 0,
+                    role: "user",
+                    text:
+                      options.sessionMessages?.[0] ??
+                      (args?.conflictId
+                        ? "Incoming conversation"
+                        : "Session conversation"),
+                  },
+                  {
+                    index: 1,
+                    role: "assistant",
+                    text: options.sessionMessages?.[1] ?? "Done.",
+                  },
+                ],
+                total: 2,
+                offset: 0,
               };
-            return {
-              readerId: `oversized-transcript-${String(args?.id)}`,
-              sessionSnapshot: null,
-              localContentRevision: `original-${String(args?.id)}`,
-            };
-          }
-          if (name === "open_transcript")
-            return {
-              readerId:
-                "fixture-transcript-" + String(args?.conflictId ?? "current"),
-              sessionSnapshot: {
-                ...(args?.conflictId ? { conflictId: args.conflictId } : {}),
-                snapshotHash: args?.conflictId
-                  ? "incoming-snapshot"
-                  : "shared-snapshot",
-              },
-            };
-          if (name === "read_transcript" && options.compactCopy) {
-            const text = `Compact local copy. Tool activity is omitted.\n\n## assistant\n\nReply from ${String(args?.readerId)}\n`;
-            return { offset: 0, nextOffset: text.length, text, eof: true };
-          }
-          if (
-            name === "read_transcript" &&
-            String(args?.readerId).startsWith("oversized-transcript-")
-          ) {
-            const text =
-              "## User\n\nFirst turn from the original file on this Mac.\n\n" +
-              "## Assistant\n\n" +
-              "The native transcript reader loads bounded pages.\n".repeat(
-                960,
-              ) +
-              "Final turn from the original file.\n";
-            const max = Number(args?.maxBytes);
-            const offset = args?.before
-              ? Math.max(0, Number(args.offset) - max)
-              : typeof args?.offset === "number"
-                ? args.offset
-                : text.length - max;
-            const nextOffset = args?.before
-              ? Number(args.offset)
-              : Math.min(text.length, offset + max);
-            return {
-              offset,
-              nextOffset,
-              text: text.slice(offset, nextOffset),
-              eof: nextOffset === text.length,
-            };
-          }
-          if (
-            name === "read_transcript" &&
-            options.oversizedSessions &&
-            args?.readerId === "fixture-transcript-current"
-          ) {
-            const text =
-              "## User\n\nLast published version of this conversation.\n";
-            return { offset: 0, text, nextOffset: text.length, eof: true };
-          }
-          if (name === "read_transcript") {
-            const text = "# Preview\nSome content";
-            return { offset: 0, text, nextOffset: text.length, eof: true };
-          }
-          if (name === "close_transcript") return null;
-          if (name === "open_web_link" && options.sessionLinkError)
-            throw new Error("Cannot open your browser");
-          if (name === "set_session_terminal" && options.terminalSaveError)
-            throw new Error("Couldn’t save the terminal choice");
-          if (
-            name === "inspect_resource" &&
-            args?.file === "SKILL.md" &&
-            options.skillFailure
-          ) {
-            (window as any).failedSkillReads += 1;
-            if (options.skillFailure === "error")
-              throw new Error("skill unavailable");
-            return { content: null, previous: null, paths: [] };
-          }
-          if (name === "inspect_resource")
-            return {
-              content: String(args?.id).startsWith("plan-")
-                ? "# Plan steps\n\n- [x] Design\n- [ ] Implement\n\nVerify the release."
-                : args?.file === "SKILL.md"
-                  ? (options.skillContent ??
-                    "---\nname: Review checklist\ndescription: How we review.\n---\n# Preview\nSome content")
-                  : "# Preview\nSome content",
-              previous: "Old content",
-              conversation: "Session conversation",
-              paths: ["SKILL.md"],
-            };
-          if (name.startsWith("plugin:")) return null;
-          return {};
+            }
+            if (
+              name === "open_transcript" &&
+              args?.localOriginal === true &&
+              !args.conflictId &&
+              oversizedCatalog.some(
+                (resource) => resource.resourceId === args?.id,
+              )
+            ) {
+              if (options.oversizedReaderIssue)
+                throw options.oversizedReaderIssue;
+              if (options.compactCopy)
+                return {
+                  readerId: `copy-${copyRevision}`,
+                  sessionSnapshot: null,
+                };
+              return {
+                readerId: `oversized-transcript-${String(args?.id)}`,
+                sessionSnapshot: null,
+                localContentRevision: `original-${String(args?.id)}`,
+              };
+            }
+            if (name === "open_transcript")
+              return {
+                readerId:
+                  "fixture-transcript-" + String(args?.conflictId ?? "current"),
+                sessionSnapshot: {
+                  ...(args?.conflictId ? { conflictId: args.conflictId } : {}),
+                  snapshotHash: args?.conflictId
+                    ? "incoming-snapshot"
+                    : "shared-snapshot",
+                },
+              };
+            if (name === "read_transcript" && options.compactCopy) {
+              const text = `Compact local copy. Tool activity is omitted.\n\n## assistant\n\nReply from ${String(args?.readerId)}\n`;
+              return { offset: 0, nextOffset: text.length, text, eof: true };
+            }
+            if (
+              name === "read_transcript" &&
+              String(args?.readerId).startsWith("oversized-transcript-")
+            ) {
+              const text =
+                "## User\n\nFirst turn from the original file on this Mac.\n\n" +
+                "## Assistant\n\n" +
+                "The native transcript reader loads bounded pages.\n".repeat(
+                  960,
+                ) +
+                "Final turn from the original file.\n";
+              const max = Number(args?.maxBytes);
+              const offset = args?.before
+                ? Math.max(0, Number(args.offset) - max)
+                : typeof args?.offset === "number"
+                  ? args.offset
+                  : text.length - max;
+              const nextOffset = args?.before
+                ? Number(args.offset)
+                : Math.min(text.length, offset + max);
+              return {
+                offset,
+                nextOffset,
+                text: text.slice(offset, nextOffset),
+                eof: nextOffset === text.length,
+              };
+            }
+            if (
+              name === "read_transcript" &&
+              options.oversizedSessions &&
+              args?.readerId === "fixture-transcript-current"
+            ) {
+              const text =
+                "## User\n\nLast published version of this conversation.\n";
+              return { offset: 0, text, nextOffset: text.length, eof: true };
+            }
+            if (name === "read_transcript") {
+              const text = "# Preview\nSome content";
+              return { offset: 0, text, nextOffset: text.length, eof: true };
+            }
+            if (name === "close_transcript") return null;
+            if (name === "open_web_link" && options.sessionLinkError)
+              throw new Error("Cannot open your browser");
+            if (name === "set_session_terminal" && options.terminalSaveError)
+              throw new Error("Couldn’t save the terminal choice");
+            if (
+              name === "inspect_resource" &&
+              args?.file === "SKILL.md" &&
+              options.skillFailure
+            ) {
+              (window as any).failedSkillReads += 1;
+              if (options.skillFailure === "error")
+                throw new Error("skill unavailable");
+              return { content: null, previous: null, paths: [] };
+            }
+            if (name === "inspect_resource")
+              return {
+                content: String(args?.id).startsWith("plan-")
+                  ? "# Plan steps\n\n- [x] Design\n- [ ] Implement\n\nVerify the release."
+                  : args?.file === "SKILL.md"
+                    ? (options.skillContent ??
+                      "---\nname: Review checklist\ndescription: How we review.\n---\n# Preview\nSome content")
+                    : "# Preview\nSome content",
+                previous: "Old content",
+                conversation: "Session conversation",
+                paths: ["SKILL.md"],
+              };
+            if (name.startsWith("plugin:")) return null;
+            return {};
+          },
         },
-      },
-    });
-  }, { ...options, contextCandidates });
+      });
+    },
+    { ...options, contextCandidates },
+  );
   await page.goto("/");
   await expect(
     page.getByRole("combobox", { name: "Select project", exact: true }),
@@ -2764,7 +2776,9 @@ test("a rejected reviewed handoff preserves the selection and retries only on co
   };
   await confirmContext(page);
   await expect(
-    dialog.getByRole("alert").filter({ hasText: "Could not launch destination" }),
+    dialog
+      .getByRole("alert")
+      .filter({ hasText: "Could not launch destination" }),
   ).toBeVisible();
   await expect(memory).not.toBeChecked();
   await expect(skill).not.toBeChecked();
