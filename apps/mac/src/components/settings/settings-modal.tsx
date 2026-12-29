@@ -1187,7 +1187,6 @@ export const SettingsModal = forwardRef<
                     <SettingsAgents
                       key={JSON.stringify(registry.account)}
                       directory={registry}
-                      back={() => request({ section: "account", projectId })}
                       inbox={onOpenInbox}
                       data={registry.data}
                       projects={state.projects}

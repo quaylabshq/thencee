@@ -49,7 +49,8 @@ export function AgentLink({
       ? draft.target.trim() &&
         draft.key.trim() &&
         data.routineConnections.some((c) => c.id === draft.connectionId)
-      : /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(draft.target.trim()));
+      : draft.target.length <= 256 &&
+        /^[a-zA-Z0-9][a-zA-Z0-9_-]*(?:~[a-zA-Z0-9_-]+)?$/.test(draft.target));
   const ready =
     probe?.installed &&
     probe.signedIn &&

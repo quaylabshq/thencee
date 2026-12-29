@@ -14,6 +14,7 @@ async function setup(
     | "varied"
     | "requested"
     | "switched" = "populated",
+  fromInbox = false,
 ) {
   await settingsFixture(page, { openSettings: false });
   await page.evaluate((mode) => {
@@ -224,6 +225,8 @@ async function setup(
       return { id: input.environmentId };
     };
   }, mode);
+  if (fromInbox)
+    await page.getByRole("button", { name: "Inbox", exact: true }).click();
   return openSettings(
     page,
     mode === "legacy" || mode === "denied" ? "Devices" : "My Agents",
@@ -235,6 +238,80 @@ const actions = (page: Page) =>
   );
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
+
+test("My Agents closes and reopens over Inbox after switching agents", async ({
+  page,
+}) => {
+  const settings = await setup(page, "populated", true);
+  const inbox = button(page, "Inbox");
+  const directory = settings.getByRole("navigation", { name: "Choose agent" });
+
+  for (const name of [/Grokbot/, /Claude Code/, /Codex/]) {
+    const agent = directory.getByRole("button", { name });
+    await agent.click();
+    await expect(agent).toHaveAttribute("aria-pressed", "true");
+  }
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
+  await expect(inbox).toHaveAttribute("aria-current", "page");
+
+  await openSettings(page, "My Agents");
+  await settings.getByRole("button", { name: "Profile", exact: true }).click();
+  await expect(
+    settings.getByRole("heading", { name: "Profile" }),
+  ).toBeVisible();
+  await page.mouse.click(12, 400);
+  await expect(settings).toHaveCount(0);
+  await expect(inbox).toHaveAttribute("aria-current", "page");
+});
+
+test("My Agents keeps the Settings frame, navigation and theme during setup", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await setup(page);
+  const settings = await openSettings(page, "Devices");
+  const frame = await settings.boundingBox();
+  const sidebar = settings.getByRole("navigation", {
+    name: "Settings sections",
+  });
+  const agents = sidebar.getByRole("button", { name: "My Agents" });
+  await agents.click();
+  const heading = settings.getByRole("heading", {
+    name: /My Agents/,
+    level: 2,
+  });
+  await expect(heading).toBeVisible();
+  expect(await settings.boundingBox()).toEqual(frame);
+  await expect(agents).toHaveAttribute("aria-current", "page");
+  await expect(heading).toBeFocused();
+  const directory = settings.getByRole("navigation", { name: "Choose agent" });
+  const local = settings.getByRole("region", { name: "Studio Mac" });
+  const list = await directory.boundingBox();
+  const card = await local.boundingBox();
+  expect(list!.x + list!.width).toBeLessThan(card!.x);
+  const theme = await settings.evaluate(
+    (el) => getComputedStyle(el).colorScheme,
+  );
+  await expect(directory).toHaveCSS("color-scheme", theme);
+  await local.getByRole("button", { name: "Manage access" }).click();
+  const access = page.getByRole("dialog", { name: "Manage access" });
+  await expect(access).toHaveCSS("color-scheme", theme);
+  await page.keyboard.press("Escape");
+  await expect(access).toBeHidden();
+  const connect = button(page, "Connect agent");
+  const trigger = await connect.boundingBox();
+  await connect.click();
+  await expect(settings.getByText("Choose an agent")).toBeVisible();
+  expect(await button(page, "Cancel").boundingBox()).toEqual(trigger);
+  expect((await directory.boundingBox())?.y).toBe(list?.y);
+  expect(await settings.boundingBox()).toEqual(frame);
+  await sidebar.getByRole("button", { name: "Devices" }).click();
+  await expect(
+    settings.getByRole("heading", { name: "Devices" }),
+  ).toBeFocused();
+  expect(await settings.boundingBox()).toEqual(frame);
+});
 
 test("My Agents requires both service eligibility and versioned discovery", async ({
   page,
@@ -415,6 +492,17 @@ test("different project permissions remain distinct in a narrow window", async (
   await page.setViewportSize({ width: 820, height: 660 });
   const settings = await setup(page, "varied");
   await expect(settings.getByText(/Access varies by project/)).toBeVisible();
+  const list = settings.getByRole("navigation", { name: "Choose agent" });
+  await expect(list).toBeVisible();
+  expect(
+    await list
+      .getByRole("button")
+      .evaluateAll(
+        (buttons) =>
+          new Set(buttons.map((button) => button.getBoundingClientRect().top))
+            .size,
+      ),
+  ).toBe(1);
   const card = settings.getByRole("region", { name: /LongLong/ });
   expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
     true,
@@ -482,9 +570,33 @@ test("separate runner checks and independent access for local and cloud", async 
   await button(page, "Allow local runs").click();
   await expect(button(page, "Choose access")).toBeDisabled();
   await button(page, "Choose runner").click();
-  await page.getByLabel("Cloud environment ID").fill("cloud-workspace");
+  const target = page.getByLabel("Cloud environment ID");
+  const link = button(page, "Link Codex Cloud");
+  const saved = "env~" + "A_9-".repeat(63);
+  await target.fill("cloud-workspace");
   await button(page, "Check sign-in").click();
-  await button(page, "Link Codex Cloud").click();
+  await expect(link).toBeEnabled();
+  await target.fill(saved);
+  await expect(link).toBeEnabled();
+  for (const invalid of [
+    " env",
+    "env ",
+    "--env",
+    "_env",
+    "env~",
+    "~env",
+    "env~~part",
+    "env~a~b",
+    "env~a/b",
+    "env~é",
+    "https://example.org/",
+    saved + "B",
+  ]) {
+    await target.fill(invalid);
+    await expect(link).toBeDisabled();
+  }
+  await target.fill(saved);
+  await link.click();
   await button(page, "Choose access").click();
   for (const name of ["This Mac", "Codex Cloud"]) {
     const panel = page.getByRole("region", { name, exact: true });
@@ -519,6 +631,8 @@ test("separate runner checks and independent access for local and cloud", async 
     "grantAgent",
   ]);
   expect(calls[0].agentId).toEqual(calls[2].agentId);
+  expect(calls[0]).not.toHaveProperty("cloudEnvironment");
+  expect(calls[2].cloudEnvironment).toBe(saved);
   expect(calls[0].environmentId).not.toEqual(calls[2].environmentId);
   expect(calls[4].operations).toEqual(["test"]);
   expect(calls[5].operations).toEqual(["review"]);

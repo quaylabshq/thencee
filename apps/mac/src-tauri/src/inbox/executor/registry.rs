@@ -3,6 +3,17 @@
 use super::super::message_id;
 use super::*;
 
+fn valid_cloud_environment_id(id: &str) -> bool {
+    (1..=256).contains(&id.len())
+        && id.as_bytes()[0].is_ascii_alphanumeric()
+        && id.splitn(2, '~').all(|part| {
+            !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        })
+}
+
 #[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(super) struct Environment {
     pub id: Uuid,
@@ -44,13 +55,7 @@ impl Environment {
             Some(
                 input["cloudEnvironment"]
                     .as_str()
-                    .filter(|id| {
-                        (1..=128).contains(&id.len())
-                            && id.as_bytes()[0].is_ascii_alphanumeric()
-                            && id
-                                .bytes()
-                                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
-                    })
+                    .filter(|id| valid_cloud_environment_id(id))
                     .ok_or(INVALID)?
                     .to_owned(),
             )
@@ -648,13 +653,35 @@ mod tests {
         assert!(
             Environment::from_input(&data, "desktop".into(), "verified".into()).unwrap() == plain
         );
-        data["provider"] = json!("codex");
+    }
+
+    #[test]
+    fn cloud_environment_ids_preserve_opaque_components() {
+        let mut data = json!({"agentId":Uuid::new_v4(),"environmentId":Uuid::new_v4(),
+            "kind":"cloud","provider":"codex","confirmed":true});
+        let longest = format!("env~{}", "A".repeat(252));
+        for valid in ["1", "env_1", "a-B~_-9", &longest] {
+            data["cloudEnvironment"] = json!(valid);
+            let env = Environment::from_input(&data, "desktop".into(), "verified".into()).unwrap();
+            assert_eq!(env.cloud_environment.as_deref(), Some(valid));
+        }
         for invalid in [
             "",
             "--env",
+            "_env",
             "../../foo",
             "name value",
+            " name",
+            "name ",
+            "name\n",
             "https://example.org/",
+            "~env",
+            "env~",
+            "env~~part",
+            "env~a~b",
+            "env~a/b",
+            "env~é",
+            &format!("{longest}B"),
         ] {
             data["cloudEnvironment"] = json!(invalid);
             assert!(Environment::from_input(&data, "desktop".into(), "verified".into()).is_err());

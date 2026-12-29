@@ -19,7 +19,7 @@ export function SettingsHeading({
   action,
   headingRef,
 }: {
-  title: string;
+  title: ReactNode;
   description?: string;
   action?: ReactNode;
   headingRef?: Ref<HTMLHeadingElement>;

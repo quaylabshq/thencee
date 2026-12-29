@@ -29,7 +29,6 @@ const titles = {
 export type Panel = keyof typeof titles;
 
 export function AgentAccess({
-  theme,
   initial,
   agent,
   directory,
@@ -38,7 +37,6 @@ export function AgentAccess({
   projects,
   close,
 }: {
-  theme: "light" | "dark";
   initial: Panel;
   agent: Agent;
   directory: Directory;
@@ -91,8 +89,6 @@ export function AgentAccess({
   const webhook = env.mode === "bridge" || env.mode === "webhook";
   return (
     <Modal
-      theme={theme}
-      className="agent-overlay"
       title={title}
       heading={title}
       description={
