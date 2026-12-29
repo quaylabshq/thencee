@@ -1,8 +1,6 @@
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import {
   ChevronDownIcon,
-  ChevronRightIcon,
-  CircleCheckIcon,
   CloudIcon,
   InboxIcon,
   LaptopIcon,
@@ -27,6 +25,7 @@ import {
   type Provider,
 } from "./agent-registry.js";
 import { AgentWizard } from "./agent-wizard.js";
+import { SettingsHeading } from "./settings-shared.js";
 import { Notice } from "./agent-setup-parts.js";
 import { AgentAccess, type Panel } from "./agent-access.js";
 
@@ -204,30 +203,17 @@ function EnvironmentCard({
     </section>
   );
 }
-function watchTheme(refresh: () => void) {
-  const media = window.matchMedia("(prefers-color-scheme: light)");
-  media.addEventListener("change", refresh);
-  return () => media.removeEventListener("change", refresh);
-}
-function panelTheme(): "light" | "dark" {
-  return window.matchMedia("(prefers-color-scheme: light)").matches
-    ? "light"
-    : "dark";
-}
 export function SettingsAgents({
   directory,
   data,
   projects,
   inbox,
-  back,
 }: {
   directory: Directory;
   data: Registry;
   projects: Project[];
   inbox?: () => void;
-  back: () => void;
 }) {
-  const theme = useSyncExternalStore(watchTheme, panelTheme);
   const [selected, select] = useState(data.agents[0]?.id ?? "grok");
   const [picker, choose] = useState(false);
   const [setup, start] = useState<{
@@ -296,39 +282,41 @@ export function SettingsAgents({
   const worker = list.find((a) => a.provider === "codex");
   return (
     <>
-      <div className="agent-crumb" data-theme={theme}>
-        <Button size="sm" className="agent-quiet" onClick={back}>
-          Settings
-        </Button>
-        <Icon icon={ChevronRightIcon} size="sm" />
-        <span>My Agents</span>
-        {inbox && (
-          <Button size="sm" onClick={inbox}>
-            <Icon icon={InboxIcon} size="sm" />
-            Inbox
-          </Button>
-        )}
-      </div>
-      <div className="agent-directory" data-theme={theme}>
-        <div className="agent-row agent-title">
-          <div className="agent-label">
-            <div className="agent-row">
-              <h2>My Agents</h2>
-              <span className="agent-pill">Experimental</span>
-            </div>
-            <p>Connect once, then choose where each agent can work.</p>
-          </div>
-          {all && inbox ? (
+      <SettingsHeading
+        title={
+          <span className="agent-row">
+            My Agents
+            <span className="agent-pill">Experimental</span>
+          </span>
+        }
+        description="Connect once, then choose where each agent can work."
+        action={
+          all && inbox ? (
             <Button variant="primary" onClick={inbox}>
               Try in Inbox
             </Button>
           ) : (
-            <Button variant="primary" onClick={() => choose(!picker)}>
-              <Icon icon={PlusIcon} />
-              {picker ? "Cancel" : "Connect agent"}
-            </Button>
-          )}
-        </div>
+            <span className="agent-row">
+              {inbox && (
+                <Button size="sm" onClick={inbox}>
+                  <Icon icon={InboxIcon} size="sm" />
+                  Inbox
+                </Button>
+              )}
+              <Button
+                className="agent-picker-toggle"
+                variant="primary"
+                aria-expanded={picker}
+                onClick={() => choose(!picker)}
+              >
+                {!picker && <Icon icon={PlusIcon} />}
+                {picker ? "Cancel" : "Connect agent"}
+              </Button>
+            </span>
+          )
+        }
+      />
+      <div className="agent-directory">
         <div className="agent-split">
           <nav className="agent-list" aria-label="Choose agent">
             {list.map((item) => {
@@ -345,7 +333,6 @@ export function SettingsAgents({
                   aria-pressed={current.id === item.id}
                   onClick={() => pick(item.id)}
                 >
-                  <Icon icon={glyphs[item.provider]} />
                   <span className="agent-label">
                     <strong>{item.name}</strong>
                     <span>
@@ -369,23 +356,6 @@ export function SettingsAgents({
                                   : "Cloud"}
                     </span>
                   </span>
-                  <Icon
-                    size="sm"
-                    className={
-                      envs.some((e) =>
-                        ["Available", "Read-only"].includes(available(e)),
-                      )
-                        ? "agent-ok"
-                        : ""
-                    }
-                    icon={
-                      checked
-                        ? CircleCheckIcon
-                        : current.id === item.id
-                          ? ChevronRightIcon
-                          : PlusIcon
-                    }
-                  />
                 </Button>
               );
             })}
@@ -500,7 +470,6 @@ export function SettingsAgents({
       </div>
       {dialog && env && active && (
         <AgentAccess
-          theme={theme}
           key={env.id}
           directory={directory}
           data={data}
