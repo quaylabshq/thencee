@@ -26,6 +26,7 @@ import {
   type Kind,
   type Provider,
 } from "./agent-registry.js";
+import { CoordinatorPermissions } from "./coordinator-permissions.js";
 import { AgentWizard } from "./agent-wizard.js";
 import { Notice } from "./agent-setup-parts.js";
 import { AgentAccess, type Panel } from "./agent-access.js";
@@ -65,9 +66,11 @@ function available(env: Environment) {
 function EnvironmentCard({
   env,
   data,
+  directory,
   open,
 }: {
   env: Environment;
+  directory: Directory;
   data: Registry;
   open: (panel: Panel) => void;
 }) {
@@ -76,6 +79,15 @@ function EnvironmentCard({
   const coordinator = env.role === "coordinator",
     paused = env.status === "paused",
     label = available(env);
+  const connection =
+    coordinator &&
+    data.connections.find(
+      (c) =>
+        c.id === env.connectionId &&
+        c.role === "coordinator" &&
+        c.agentPrepared &&
+        Array.isArray(c.dataTypes),
+    );
   const approved = env.grants.filter((g) => g.status === "verified");
   const names = approved
     .map((g) => data.projects.find((p) => p.id === g.projectId)?.name)
@@ -101,9 +113,13 @@ function EnvironmentCard({
             {env.kind === "local" ? "Local" : "Cloud"} · {env.name}
           </strong>
           <span>
-            {[names, coordinator ? "Coordinate only · " + trigger : scope]
-              .filter(Boolean)
-              .join(" · ")}
+            {connection && connection.dataTypes
+              ? [names && "Delegates in " + names, trigger]
+                  .filter(Boolean)
+                  .join(" · ")
+              : [names, coordinator ? "Coordinate only · " + trigger : scope]
+                  .filter(Boolean)
+                  .join(" · ")}
           </span>
           {(!coordinator || env.mode === "bridge") && (
             <span>Requires {paired ? "this" : "the paired"} Mac online</span>
@@ -124,6 +140,20 @@ function EnvironmentCard({
           <Icon icon={ChevronDownIcon} size="sm" />
         </Button>
       </div>
+      {connection && connection.dataTypes && (
+        <CoordinatorPermissions
+          key={connection.id}
+          directory={directory}
+          connectionId={connection.id}
+          dataTypes={connection.dataTypes}
+          projects={connection.projectIds.map(
+            (id) =>
+              data.projects.find((p) => p.id === id)?.name ??
+              "Unavailable project",
+          )}
+          paused={paused}
+        />
+      )}
       {details && (
         <div className="agent-inset">
           <p>
@@ -472,6 +502,7 @@ export function SettingsAgents({
                     key={item.id}
                     env={item}
                     data={data}
+                    directory={directory}
                     open={(panel) => show({ id: item.id, panel })}
                   />
                 ))}

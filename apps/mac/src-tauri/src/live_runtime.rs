@@ -30,6 +30,11 @@ use std::{
 use tokio::sync::watch;
 use uuid::Uuid;
 
+pub(crate) const ASSIGNMENT_TOOLS: &str =
+    "Could not confirm that connected tools are disabled in this private session. Update the CLI and check its integration settings.";
+pub(crate) const ASSIGNMENT_MISSING: &str =
+    "The provider has no saved history for the bound session. Check the original session before retrying.";
+pub(crate) const ASSIGNMENT_BUSY: &str = "Session already has a writer.";
 const OFFLINE: &str = "The local agent disconnected. Check the original session before continuing.";
 const MISMATCH: &str = "Check the original session, account and permissions before reconnecting.";
 const UNKNOWN: &str = "Could not confirm delivery. Check the original session before resending.";
@@ -353,13 +358,37 @@ impl Runtime {
     ) -> Result<Self> {
         if let Some(id) = native_id {
             if active(tool, id)? {
-                return Err("Session already has a writer.".into());
+                return Err(ASSIGNMENT_BUSY.into());
             }
         }
         let mut session = Session::new(protocol(tool)?, workspace(root)?, native_id);
         session.assignment = Some(access);
         session.subscription = subscription;
         Self::connect(session, None, None)
+    }
+
+    /// Verify a recovered thread while the same private provider process
+    /// owns the writer. Neither an empty local transcript nor a free lock
+    /// proves the provider never received a prompt.
+    pub(crate) fn verify_empty_assignment(&self) -> Result<()> {
+        let mut c = self.connection.lock().map_err(|_| OFFLINE)?;
+        if c.session.protocol != Protocol::Server
+            || c.session.assignment.is_none()
+            || c.session.joined
+        {
+            return Err(MISMATCH.into());
+        }
+        c.verify_control()?;
+        app_server::empty_thread(&mut c)?;
+        c.verify_control()?;
+        if c.session.turn.is_some()
+            || !c.session.messages.is_empty()
+            || !c.session.approvals.is_empty()
+            || c.session.pending.is_some()
+        {
+            return Err(MISMATCH.into());
+        }
+        Ok(())
     }
 
     pub(crate) fn close_assignment(&self) {
@@ -737,6 +766,10 @@ impl Connection {
         match result {
             Ok(Some(response)) => self.write(response)?,
             Ok(None) if self.session.partial.len() <= 1024 * 1024 => (),
+            Err(reason) if reason == ASSIGNMENT_TOOLS => {
+                self.disconnect(ASSIGNMENT_TOOLS);
+                return Err(reason);
+            }
             _ => {
                 self.disconnect(MISMATCH);
                 return Err(MISMATCH.into());

@@ -487,3 +487,251 @@ for (const verdict of ["approved", "changes"]) {
     });
   });
 }
+
+const automatic = {
+  ...directory,
+  agentVersion: 1,
+  dispatchVersion: 1,
+  workers: [],
+  coordinators: [],
+  executors: [{ ...executor, name: "Studio Mac", online: false }],
+};
+
+test("create and assign dispatches once, preserves the request on lost receipt and resets on destination change", async ({
+  page,
+}) => {
+  await inboxFixture(page, {
+    workers: automatic,
+    firstRequest,
+    failSendOnce: true,
+  });
+  await page.getByRole("button", { name: "Inbox", exact: true }).click();
+  await page.getByRole("button", { name: "New message", exact: true }).click();
+  const modal = page.getByRole("dialog", { name: "New message" });
+  const destination = modal.getByLabel("Destination");
+  await destination.selectOption(firstTeam);
+  await modal.getByLabel("Title").fill("Check the date filter");
+  await modal
+    .getByRole("textbox", { name: "Message", exact: true })
+    .fill("Check whether the date filter includes the final day.");
+  const agent = modal.getByLabel("Assign to");
+  await expect(agent).toHaveValue("");
+  await agent.selectOption("local/author");
+  const submit = modal.getByRole("button", { name: "Create and assign" });
+  await expect(submit).toBeDisabled();
+  await destination.selectOption("private");
+  await expect(
+    modal.getByRole("button", { name: "Send message" }),
+  ).toBeVisible();
+  await destination.selectOption(firstTeam);
+  await expect(agent).toHaveValue("");
+  await agent.selectOption("local/author");
+  await modal.getByLabel("Operation").selectOption("investigate");
+  await submit.click();
+  await expect(modal.getByRole("alert")).toBeVisible();
+  await submit.click();
+  await expect(modal).toHaveCount(0);
+  const requests = await calls(page, "send");
+  expect(requests).toHaveLength(2);
+  expect(requests[0]).toEqual(requests[1]);
+  expect(requests[0].dispatch).toMatchObject({
+    workerId: "author",
+    routing: "local",
+    operation: "investigate",
+    dispatchVersion: 1,
+    executorIds: ["author"],
+    goal: "Check whether the date filter includes the final day.",
+  });
+  expect(await calls(page, "work")).toHaveLength(0);
+  await expect(
+    page
+      .getByRole("heading", { name: "Check the date filter", exact: true })
+      .first(),
+  ).toBeVisible();
+});
+
+test("existing task assignment submits the selected worker with automatic pickup", async ({
+  page,
+}) => {
+  await inboxFixture(page, { workers: automatic, firstRequest });
+  await open(page);
+  await page.getByRole("button", { name: "Assign agent", exact: true }).click();
+  await page.getByLabel("Agent", { exact: true }).selectOption("local/author");
+  await page
+    .getByLabel("Operation", { exact: true })
+    .selectOption("investigate");
+  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await calls(page, "work")).toEqual([
+    expect.objectContaining({
+      workerId: "author",
+      dispatchVersion: 1,
+      operation: "investigate",
+    }),
+  ]);
+});
+
+const deliveryAssignment = {
+  ...executor,
+  name: "Studio Mac",
+  id: "inspection",
+  executorId: executor.id,
+  operation: "investigate",
+  stepIds: ["step-0"],
+  sessionId: "own-session",
+  assignedAt: "2026-12-16T10:31:00Z",
+  claimedAt: "2026-12-16T10:31:04Z",
+  preparingAt: "2026-12-16T10:31:08Z",
+  sendingAt: "2026-12-16T10:31:12Z",
+};
+
+async function handoff(page: Page, phase: string) {
+  const working = phase === "working";
+  const status = phase === "blocked" ? "blocked" : "running";
+  await inboxFixture(page, {
+    firstRequest,
+    workers: {
+      ...automatic,
+      executors: [executor],
+      work: {
+        ...requestWork,
+        workerId: executor.id,
+        workerName: "Studio Mac",
+        status,
+        routing: "local",
+        executorIds: [executor.id],
+        question: undefined,
+        summary: working
+          ? "Checking how the date filter handles the final day."
+          : "Waiting for prompt acceptance.",
+        assignments: [
+          {
+            ...deliveryAssignment,
+            status,
+            phase: working ? "working" : "sending",
+            retryBlocked: status === "blocked",
+            ...(working && {
+              acceptedAt: "2026-12-16T10:32:00Z",
+              workingAt: "2026-12-16T10:32:01Z",
+            }),
+          },
+        ],
+      },
+    },
+    device: {
+      providers: ["codex"],
+      executors: [{ ...executor, state: "running", folder: "/Projects/Atlas" }],
+    },
+  });
+  await open(page);
+}
+test("a session without a turn never shows prompt acceptance", async ({
+  page,
+}) => {
+  await handoff(page, "sending");
+  const receipt = page.getByRole("group", { name: "Assignment progress" });
+  await expect(receipt).toContainText("Awaiting prompt acceptance");
+  await expect(receipt).not.toContainText("Prompt accepted");
+  await expect(page.getByText("Working", { exact: true })).toHaveCount(0);
+});
+test("ambiguous delivery directs the owner to the session without a replay", async ({
+  page,
+}) => {
+  await handoff(page, "blocked");
+  await expect(page.getByText(/Delivery is uncertain/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry work" })).toHaveCount(0);
+});
+test("confirmed delivery opens only the associated provider session", async ({
+  page,
+}) => {
+  await handoff(page, "working");
+  const receipt = page.getByRole("group", { name: "Assignment progress" });
+  await expect(receipt).toContainText("Prompt accepted");
+  await receipt.getByRole("button", { name: "Open session" }).click();
+  await expect
+    .poll(() => calls(page, "openExecutorSession"))
+    .toEqual([
+      {
+        agentVersion: 1,
+        projectId: firstTeam,
+        executorId: executor.id,
+        assignmentId: "inspection",
+        sessionId: "own-session",
+      },
+    ]);
+});
+
+test("second parallel assignment has its own approval even with matching provider IDs", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 810, height: 640 });
+  const ref = {
+    assignmentId: "write",
+    sessionId: "private-session",
+    executorId: "author",
+  };
+  await inboxFixture(page, {
+    firstRequest,
+    workers: {
+      ...directory,
+      work: {
+        ...requestWork,
+        workerName: coordinator.name,
+        workerId: coordinator.id,
+        status: "running",
+        routing: "coordinated",
+        executorIds: ["author", "peer"],
+        assignments: [
+          {
+            ...executor,
+            ...ref,
+            id: "write",
+            stepIds: ["step-0"],
+            operation: "implement",
+            status: "running",
+          },
+        ],
+      },
+    },
+    device: {
+      providers: ["codex"],
+      executors: [
+        {
+          ...executor,
+          ...ref,
+          state: "approval",
+          folder: "/Projects/studio",
+          assignmentId: "other",
+          approval: { id: "edit", description: "Change another project file?" },
+          approvals: [
+            {
+              assignmentId: "other",
+              approval: {
+                id: "edit",
+                description: "Change another project file?",
+              },
+            },
+            {
+              assignmentId: ref.assignmentId,
+              approval: { id: "edit", description: "Edit the selected file?" },
+            },
+          ],
+        },
+      ],
+    },
+  });
+  await open(page);
+  await expect(page.getByText("Workspace needs your approval")).toBeVisible();
+  await expect(page.getByText("Edit the selected file?")).toBeVisible();
+  await expect(page.getByText("Change another project file?")).toHaveCount(0);
+  await page.getByRole("button", { name: "Allow once" }).click();
+  await expect(page.getByText("Workspace needs your approval")).toHaveCount(0);
+  expect(await calls(page, "executorApproval")).toEqual([
+    {
+      executorId: "author",
+      approvalId: "edit",
+      assignmentId: "write",
+      allow: true,
+    },
+  ]);
+});

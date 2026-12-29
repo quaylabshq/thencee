@@ -16,6 +16,7 @@ export const agentProviders = { ...providerNames, grok: "Grokbot" };
 export type Provider = keyof typeof agentProviders;
 type State = "pending" | "verified" | "paused" | "attention";
 export interface Grant {
+  allowWorktree?: boolean;
   approvalRevision?: number;
   id: string;
   projectId: string;
@@ -51,10 +52,13 @@ interface Connection {
   id: string;
   name: string;
   projectIds: string[];
+  role?: "direct" | "coordinator";
+  dataTypes?: string[];
   agentEligible?: boolean;
   agentPrepared?: boolean;
 }
 export interface Registry {
+  dispatchVersion?: number;
   experimental: true;
   agentVersion: 1;
   agents: Agent[];

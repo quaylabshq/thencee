@@ -27,6 +27,7 @@ async fn wake(wakes: &mut watch::Receiver<bool>, retry: Option<Duration>) -> Res
 
 struct Turn {
     runtime: Option<Arc<Runtime>>,
+    checkout: Grant,
     _reservation: std::fs::File,
     before: Option<String>,
     prompt: String,
@@ -86,8 +87,28 @@ impl Grant {
         work: &mut Assignment,
         session: Option<&str>,
     ) -> Result<bool> {
+        self.renew_phase(scope, key, work, session, "working").await
+    }
+
+    async fn renew_phase(
+        &mut self,
+        scope: &Scope,
+        key: Uuid,
+        work: &mut Assignment,
+        session: Option<&str>,
+        phase: &str,
+    ) -> Result<bool> {
         self.checkout(scope)?;
-        let mut progress = if self.cloud() {
+        let mut progress = if work.dispatch_version == 1 {
+            let summary = match phase {
+                "preparing" => "Preparing the approved checkout and private session.",
+                "sending" => "Waiting for the provider to acknowledge the assignment.",
+                "accepted" => "The provider acknowledged the assignment prompt.",
+                "working" => "Working in the approved checkout.",
+                _ => return Err(STALE.into()),
+            };
+            json!({"mode":"running","summary":summary,"phase":phase})
+        } else if self.cloud() {
             status(
                 "running",
                 if session.is_some() {
@@ -103,8 +124,22 @@ impl Grant {
             progress["snapshot"] = json!(work.snapshot);
         }
         self.save(scope, work.report(session, progress))?;
-        let started = SystemTime::now();
-        let reply = self.post(scope, key).await?;
+        // Keep a just-created provider alive while retrying a lost receipt.
+        // Only the same durable request is retried, never a submitted input.
+        let waiting = phase == "sending" && work.awaiting_submission(self, &scope.db()?)?;
+        let mut retries = 0;
+        let (started, reply) = loop {
+            let started = SystemTime::now();
+            match self.post(scope, key).await {
+                Ok(reply) => break (started, reply),
+                Err(e) if waiting && retries < 3 && !refused(&e) => {
+                    tokio::time::sleep(Duration::from_secs(1 << retries)).await;
+                    self.checkout(scope)?;
+                    retries += 1;
+                }
+                Err(e) => return Err(e),
+            }
+        };
         if reply["status"] == "stale" {
             self.save(scope, Value::Null)?;
             return Ok(false);
@@ -131,6 +166,9 @@ impl Grant {
             // Replaying a lost heartbeat resolves its version. It cannot
             // prove whether the native input ran, so never replay that input.
             let mut blocked = self.pending.clone();
+            if let Some(fields) = blocked.as_object_mut() {
+                fields.remove("phase");
+            }
             blocked["mode"] = json!("blocked");
             blocked["summary"] = json!(assignment::INTERRUPTED);
             blocked["version"] = json!(reply["version"].as_u64().ok_or(STALE)?);
@@ -142,6 +180,17 @@ impl Grant {
 }
 
 impl Worker {
+    pub(super) fn available(&self, check: Result<()>) -> Result<bool> {
+        match check {
+            Ok(()) => Ok(true),
+            Err(error) if matches!(error.as_str(), assignment::UNMOUNTED | assignment::CLI) => {
+                self.show(json!({"state":"blocked","retrying":true,"summary":error}));
+                Ok(false)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     pub(super) async fn run(
         &self,
         scope: &Scope,
@@ -156,6 +205,7 @@ impl Worker {
         let key = blocking(move || crate::auth::executor_key(&profile, create)).await?;
         let mut signals = None;
         let mut authorized = false;
+        let mut dispatch = false;
         let mut backoff = 1;
         loop {
             if !grant.enabled && grant.pending.is_null() {
@@ -164,6 +214,10 @@ impl Worker {
             if !authorized {
                 match scope.supported().await {
                     Ok(info) if grant.environment.is_none() || info["agentVersion"] == 1 => {
+                        dispatch = info["dispatchVersion"] == 1;
+                        if grant.allow_worktree && !dispatch {
+                            return Err(UNAVAILABLE.into());
+                        }
                         authorized = true
                     }
                     Ok(_) => return Err(UNAVAILABLE.into()),
@@ -177,12 +231,27 @@ impl Worker {
                 }
             }
             if grant.enabled
+                && grant.pending["action"] != "reportExecutor"
+                && !self.available(grant.checkout(scope))?
+            {
+                authorized = false;
+                tokio::time::sleep(Duration::from_secs(backoff)).await;
+                backoff = (backoff * 2).min(60);
+                continue;
+            }
+            if grant.enabled
                 && signals.is_none()
                 && !matches!(
                     grant.pending["action"].as_str(),
                     Some("registerExecutor" | "approveAgent")
                 )
             {
+                if grant.allow_worktree && !grant.secondary {
+                    let mut other = grant.clone();
+                    other.secondary = true;
+                    other.pending = other.journal(&scope.db()?)?.1;
+                    start(Arc::new(scope.clone()), other)?;
+                }
                 signals = Some(events::listen(
                     scope,
                     grant.id,
@@ -191,8 +260,20 @@ impl Worker {
                 ));
             }
             if grant.pending.is_null() {
-                grant.checkout(scope)?;
-                grant.save(scope, json!({"action":"pollExecutor"}))?;
+                match worktree::poll(&grant, dispatch).await {
+                    Ok(request) => grant.save(scope, request)?,
+                    Err(e) if grant.allow_worktree => {
+                        let summary = if e == worktree::DIRTY {
+                            worktree::DIRTY
+                        } else {
+                            worktree::CHANGED
+                        };
+                        self.show(json!({"state":"blocked","summary":summary}));
+                        tokio::time::sleep(BUSY_RECHECK).await;
+                        continue;
+                    }
+                    Err(e) => return Err(e),
+                }
             }
             match self.exchange(scope, &mut grant, key, approvals).await {
                 Ok(next) => {
@@ -245,7 +326,10 @@ impl Worker {
         let reply = grant.post(scope, key).await?;
         match grant.pending["action"].as_str() {
             Some("approveAgent") => {
-                if grant.environment.is_none() || reply["id"] != json!(grant.id) {
+                if grant.environment.is_none()
+                    || reply["id"] != json!(grant.id)
+                    || (reply["allowWorktree"] == true) != grant.allow_worktree
+                {
                     return Err(STALE.into());
                 }
                 grant.save(scope, Value::Null)?;
@@ -267,7 +351,30 @@ impl Worker {
                 }
             }
             Some("reportExecutor") => {
-                grant.acknowledge(scope, &reply)?;
+                let packet = &reply["packet"];
+                let phase = &grant.pending["phase"];
+                let unsent = if *phase == "sending" && packet.is_object() {
+                    let work: Assignment =
+                        serde_json::from_value(packet.clone()).map_err(|_| STALE)?;
+                    work.awaiting_submission(grant, &scope.db()?)?
+                } else {
+                    false
+                };
+                if (*phase == "preparing" || unsent) && reply["status"] == "running" {
+                    if packet["phase"] != *phase
+                        || packet["dispatchVersion"] != 1
+                        || packet["version"] != reply["version"]
+                        || ["assignmentId", "attemptId", "fence", "sessionId"]
+                            .iter()
+                            .any(|key| packet[*key] != grant.pending[*key])
+                    {
+                        return Err(STALE.into());
+                    }
+                    self.launch(scope, grant, key, packet.clone(), approvals)
+                        .await?;
+                } else {
+                    grant.acknowledge(scope, &reply)?;
+                }
                 self.show(json!({"state":"connecting"}));
             }
             Some("pollExecutor") => match reply["status"].as_str() {
@@ -285,28 +392,7 @@ impl Worker {
                     });
                 }
                 Some("acquired") => {
-                    let mut work: Assignment = serde_json::from_value(reply).map_err(|_| STALE)?;
-                    let started = self.prepare(scope, grant, &work).await;
-                    match started {
-                        Ok(turn) => {
-                            if self
-                                .active(scope, grant, key, &mut work, turn, approvals)
-                                .await?
-                            {
-                                self.show(json!({"state":"connecting"}));
-                            }
-                        }
-                        Err(err) => {
-                            let update = if err == PROVIDER_CHANGED {
-                                status("blocked", PROVIDER_CHANGED)
-                            } else if err == snapshot::CHANGED {
-                                status("blocked", snapshot::CHANGED)
-                            } else {
-                                status("failed", assignment::UNAVAILABLE)
-                            };
-                            grant.save(scope, work.report(work.session_id.as_deref(), update))?;
-                        }
-                    }
+                    self.launch(scope, grant, key, reply, approvals).await?;
                 }
                 _ => return Err(STALE.into()),
             },
@@ -315,13 +401,124 @@ impl Worker {
         Ok(Next::Continue)
     }
 
-    async fn prepare(&self, scope: &Scope, grant: &Grant, work: &Assignment) -> Result<Turn> {
-        grant.checkout(scope)?;
-        work.validate(grant, &scope.db()?)?;
-        let prompt = work.prompt()?;
-        let lock = assignment::reserve(&grant.folder, work.operation)?;
+    async fn launch(
+        &self,
+        scope: &Scope,
+        grant: &mut Grant,
+        key: Uuid,
+        packet: Value,
+        approvals: &mut mpsc::Receiver<Approval>,
+    ) -> Result<()> {
+        let mut work: Assignment = serde_json::from_value(packet).map_err(|_| STALE)?;
+        if work.dispatch_version > 1
+            || (work.dispatch_version == 1) != (grant.pending["dispatchVersion"] == 1)
+            || grant.secondary && !work.isolated
+            || grant.cloud() && work.dispatch_version != 0
+        {
+            return Err(STALE.into());
+        }
+        let phased = work.dispatch_version == 1;
+        let session = work.session_id.clone();
+        let source = grant.clone();
+        let mut claim = work.clone();
+        let sending = grant.pending["phase"] == "sending";
+        let phase = if sending { "sending" } else { "preparing" };
+        self.show(json!({"state":"running","phase":phase,"assignmentId":work.assignment_id}));
+        let prepared = if native::binary(&grant.selection.provider).is_err() {
+            Err(assignment::CLI.to_owned())
+        } else if grant.checkout(scope).is_err() {
+            Err(assignment::FOLDER.to_owned())
+        } else {
+            let preparation = self.prepare(scope, &source, &mut claim);
+            tokio::pin!(preparation);
+            if phased
+                && !grant
+                    .renew_phase(scope, key, &mut work, session.as_deref(), phase)
+                    .await?
+            {
+                return Ok(());
+            }
+            loop {
+                tokio::select! {
+                    result = &mut preparation => break result,
+                    _ = tokio::time::sleep(INTERVAL), if phased => {
+                        if !grant.renew_phase(scope,key,&mut work,session.as_deref(),phase).await? {return Ok(());}
+                    }
+                }
+            }
+        };
+        // Preparation can restore a binding not yet known to the service.
+        // Preserve it on blocked/deferred reports as well as success.
+        work.session_id = claim.session_id;
+        match prepared {
+            Ok(turn) => {
+                #[cfg(test)]
+                if tests::interrupt_once(grant.id, &work, turn.runtime.as_deref()) {
+                    return Err("Simulated connection loss".into());
+                }
+                if self
+                    .active(scope, grant, key, &mut work, turn, approvals)
+                    .await?
+                {
+                    self.show(json!({"state":"connecting"}));
+                }
+            }
+            Err(error) => {
+                let (mode, summary) = match error.as_str() {
+                    assignment::BUSY if phased && !sending => ("deferred", assignment::BUSY),
+                    worktree::DIRTY if phased && !sending => ("deferred", worktree::DIRTY),
+                    assignment::BINDING
+                    | assignment::AMBIGUOUS
+                    | assignment::SESSION
+                    | assignment::CLI
+                    | crate::live_runtime::ASSIGNMENT_TOOLS
+                    | crate::live_runtime::ASSIGNMENT_MISSING
+                    | assignment::INPUT
+                    | assignment::FOLDER
+                    | assignment::STORAGE
+                    | assignment::BUSY
+                    | worktree::CHANGED
+                    | snapshot::CHANGED
+                    | PROVIDER_CHANGED => ("blocked", error.as_str()),
+                    _ => ("failed", assignment::SESSION),
+                };
+                grant.save(
+                    scope,
+                    work.report(work.session_id.as_deref(), status(mode, summary)),
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn prepare(&self, scope: &Scope, grant: &Grant, work: &mut Assignment) -> Result<Turn> {
+        grant.checkout(scope).map_err(|_| assignment::FOLDER)?;
+        let no_service_session = work.session_id.is_none();
+        let db = scope.db()?;
+        let inspect = work.reconcile(grant, &db)?
+            || (grant.pending["phase"] == "sending" && work.first_turn());
+        // A new, empty provider thread may not yet have any saved history.
+        // Only the original unsubmitted local attempt can replace it.
+        let unmaterialized = inspect
+            && no_service_session
+            && !work.legacy_recovery
+            && grant.pending["phase"] == "preparing"
+            && grant.pending["attemptId"] == json!(work.attempt_id)
+            && grant.pending["fence"] == work.fence
+            && work.awaiting_submission(grant, &db)?;
+        drop(db);
+        let prompt = work.prompt().map_err(|_| assignment::INPUT)?;
+        let checkout =
+            worktree::prepare(scope, grant, work)
+                .await
+                .map_err(|e| match e.as_str() {
+                    assignment::BUSY => assignment::BUSY,
+                    worktree::DIRTY => worktree::DIRTY,
+                    _ => worktree::CHANGED,
+                })?;
+        let lock = assignment::reserve(&checkout.folder, work.operation)?;
         let before = if work.coordinated {
-            let current = revision(grant).await?;
+            let current = revision(&checkout).await?;
             if !work.snapshot.is_empty() && current != work.snapshot {
                 return Err(snapshot::CHANGED.into());
             }
@@ -333,16 +530,17 @@ impl Worker {
             cloud::check_revision(grant, work).await?;
             return Ok(Turn {
                 runtime: None,
+                checkout,
                 _reservation: lock,
                 before,
                 prompt,
             });
         }
-        cloud::check_local_revision(grant, work).await?;
+        cloud::check_local_revision(&checkout, work).await?;
         if let Some(env) = &grant.environment {
             env.check_account().await?;
         }
-        let root = grant.folder.root.clone();
+        let root = checkout.folder.root.clone();
         let provider = grant.selection.provider.clone();
         let native_id = work.session_id.clone();
         let access = work.operation.access();
@@ -351,12 +549,35 @@ impl Worker {
             .as_ref()
             .map(|env| env.subscription.clone());
         let runtime = blocking(move || {
-            Runtime::assignment(&provider, native_id.as_deref(), &root, access, subscription)
+            let open = |id: Option<&str>| Runtime::assignment(&provider, id, &root, access, subscription.clone());
+            let error = |err: String| match err.as_str() {
+                crate::live_runtime::ASSIGNMENT_BUSY => assignment::BUSY,
+                crate::live_runtime::ASSIGNMENT_TOOLS => crate::live_runtime::ASSIGNMENT_TOOLS,
+                crate::live_runtime::ASSIGNMENT_MISSING => crate::live_runtime::ASSIGNMENT_MISSING,
+                _ => assignment::SESSION,
+            };
+            let runtime = match open(native_id.as_deref()) {
+                Err(e) if unmaterialized && e == crate::live_runtime::ASSIGNMENT_MISSING => {
+                    #[cfg(test)]
+                    eprintln!("Provider confirmed no saved history for the unsubmitted attempt. Opening a fresh thread.");
+                    return open(None).map_err(|e| error(e).into());
+                }
+                result => result.map_err(error)?,
+            };
+            if inspect {
+                runtime
+                    .verify_empty_assignment()
+                    .map_err(|_| assignment::AMBIGUOUS)?;
+            }
+            Ok(runtime)
         })
         .await?;
-        work.bind(grant, scope, runtime.native_id())?;
+        work.bind(grant, scope, runtime.native_id())
+            .map_err(|_| assignment::STORAGE)?;
+        work.session_id = Some(runtime.native_id().to_owned());
         Ok(Turn {
             runtime: Some(Arc::new(runtime)),
+            checkout,
             _reservation: lock,
             before,
             prompt,
@@ -412,7 +633,21 @@ impl Worker {
         *self.runtime.lock().map_err(|_| STALE)? = Arc::downgrade(runtime);
         let session = runtime.native_id();
         let mut updates = runtime.changes();
-        if !grant.renew(scope, key, work, Some(session)).await? {
+        let phased = work.dispatch_version == 1;
+        if worktree::verify(grant, &turn.checkout, work).await.is_err() {
+            grant.save(
+                scope,
+                work.report(
+                    work.session_id.as_deref(),
+                    status("blocked", worktree::CHANGED),
+                ),
+            )?;
+            return Ok(true);
+        }
+        if !grant
+            .renew_phase(scope, key, work, Some(session), "sending")
+            .await?
+        {
             return Ok(false);
         }
         let command = work.attempt_id.to_string();
@@ -423,22 +658,46 @@ impl Worker {
         if *self.stop.borrow() {
             return Err(STALE.into());
         }
+        if phased {
+            work.before_submission(grant, scope, session)?;
+        }
         let delivery =
             blocking(move || rt.submit_claim(&text, &id, None, &Default::default())).await;
+        let mut accepted = false;
+        let sent_at = Instant::now();
         let outcome = loop {
             if delivery.is_err() || runtime.drain().is_err() {
                 break status("blocked", assignment::INTERRUPTED);
             }
             let mut view = runtime.snapshot();
+            if !accepted && runtime.confirmed(&command) {
+                accepted = true;
+                if phased {
+                    for phase in ["accepted", "working"] {
+                        if !grant
+                            .renew_phase(scope, key, work, Some(session), phase)
+                            .await?
+                        {
+                            return Ok(false);
+                        }
+                    }
+                    deadline = Instant::now() + INTERVAL;
+                }
+            }
+            if !accepted && sent_at.elapsed() > Duration::from_secs(45) {
+                break status("blocked", assignment::INTERRUPTED);
+            }
+            let phase = if accepted { "working" } else { "sending" };
             let mut visible =
                 json!({"state":"running","assignmentId":work.assignment_id,"sessionId":session});
+            visible["phase"] = json!(phase);
             match view["state"].as_str() {
                 Some("approval") => {
                     visible["state"] = json!("approval");
                     visible["approval"] = view["approval"].clone();
                 }
                 Some("working") => (),
-                Some("idle") if runtime.confirmed(&command) => break work.result(&view),
+                Some("idle") if accepted => break work.result(&view),
                 _ => break status("blocked", assignment::INTERRUPTED),
             }
             self.show(visible);
@@ -451,7 +710,13 @@ impl Worker {
                     continue;
                 }
             };
-            if !grant.renew(scope, key, work, Some(session)).await? {
+            if worktree::verify(grant, &turn.checkout, work).await.is_err() {
+                break status("blocked", worktree::CHANGED);
+            }
+            if !grant
+                .renew_phase(scope, key, work, Some(session), phase)
+                .await?
+            {
                 return Ok(false);
             }
             deadline = Instant::now() + INTERVAL;
@@ -463,7 +728,11 @@ impl Worker {
                 let _ = request.reply.send(result);
             }
         };
-        let outcome = local_outcome(grant, work, turn.before, outcome).await;
+        let outcome = if worktree::verify(grant, &turn.checkout, work).await.is_err() {
+            status("blocked", worktree::CHANGED)
+        } else {
+            local_outcome(&turn.checkout, work, turn.before, outcome).await
+        };
         grant.save(scope, work.report(Some(session), outcome))?;
         Ok(true)
     }

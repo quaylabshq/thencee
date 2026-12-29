@@ -666,6 +666,12 @@ pub(crate) trait Host {
 
 struct MacHost;
 
+/// Only a confirmed local binding may supply this ID.
+pub(crate) fn open_bound_thread(id: uuid::Uuid) -> Result<()> {
+    MacHost.desktop_home(Tool::Codex)?;
+    MacHost.open_url(Tool::Codex, &format!("codex://threads/{id}"))
+}
+
 impl Host for MacHost {
     fn fork(&self, db: &Connection, project: &Value, resource: &Value) -> Result<Value> {
         if resource["source"] == "pi" {

@@ -1,9 +1,16 @@
 import { expect, test, type Page } from "./support/test.js";
-import { settingsFixture, openSettings } from "./fixtures/settings.js";
+import {
+  settingsFixture,
+  openSettings,
+  settingsCalls,
+} from "./fixtures/settings.js";
 
 async function setup(
   page: Page,
   mode:
+    | "unavailable"
+    | "coordinator"
+    | "permissions"
     | "retry"
     | "empty"
     | "confirming"
@@ -11,11 +18,29 @@ async function setup(
     | "denied"
     | "legacy"
     | "approval"
+    | "isolation"
     | "varied"
     | "requested"
     | "switched" = "populated",
 ) {
-  await settingsFixture(page, { openSettings: false });
+  await settingsFixture(page, {
+    openSettings: false,
+    hostedConnections: {
+      manageUrl:
+        mode === "unavailable"
+          ? "https://test.orka/hosted-mcp/connections"
+          : undefined,
+      connections: [
+        {
+          id: "connection",
+          clientName: "Cursor",
+          expiresAt: "2030-01-01T00:00:00Z",
+          expired: false,
+          lastUsedAt: null,
+        },
+      ],
+    },
+  });
   await page.evaluate((mode) => {
     const host = (window as any).__TAURI_INTERNALS__;
     const original = host.invoke;
@@ -39,6 +64,8 @@ async function setup(
         },
       ],
     };
+    if (mode === "isolation")
+      Object.assign(environment.grants[0], { approvalRevision: 4 });
     if (mode === "approval")
       Object.assign(environment.grants[0], {
         status: "pending",
@@ -56,10 +83,11 @@ async function setup(
     }
     const data: any = {
       experimental: mode !== "denied",
+      dispatchVersion: mode === "isolation" ? 1 : undefined,
       agentVersion: mode === "legacy" ? undefined : 1,
       bridgeVersion: 1,
       agentSetupPrompt:
-        "Connect me to Thencee Inbox as a coordinator only. Add a dedicated Thencee connection. Call get_agent_setup with role coordinator. Verify unattended pickup before reporting success.",
+        "Connect this bot to Thencee. Reuse its MCP connection. Call get_agent_setup with role coordinator. Verify unattended pickup before reporting success.",
       projects: [
         { id: "one", name: "Website" },
         { id: "docs", name: "Documentation" },
@@ -67,7 +95,8 @@ async function setup(
       connections: [
         {
           id: "connection",
-          name: "Dedicated",
+          name: "Cursor",
+          role: "coordinator",
           agentEligible: true,
           agentPrepared: true,
           projectIds: ["one"],
@@ -127,6 +156,24 @@ async function setup(
               },
             ],
     };
+    if (
+      mode === "coordinator" ||
+      mode === "permissions" ||
+      mode === "unavailable"
+    ) {
+      const connection = data.connections[0];
+      connection.agentEligible = false;
+      connection.projectIds.push("docs");
+      connection.dataTypes = ["inbox", "manage_inbox"];
+      if (mode === "permissions")
+        connection.dataTypes.push("context", "sessions", "skills");
+      const coordinator = data.agents[2].environments[0];
+      coordinator.status = "verified";
+      coordinator.grants = [
+        { ...environment.grants[0], operations: [], destinations: ["local"] },
+      ];
+    }
+    (window as any).agentConnections = data.connections;
     host.invoke = async (command: string, args: any = {}) => {
       if (command !== "inbox_command") return original(command, args);
       if (args.action === "list")
@@ -339,6 +386,9 @@ test("Coordinator project grant has no technical operations", async ({
 }) => {
   await setup(page);
   await page.getByRole("button", { name: /Grokbot/ }).click();
+  await expect(page.getByText("Project context", { exact: true })).toHaveCount(
+    0,
+  );
   await button(page, "Manage access").click();
   await button(page, "Add project").click();
   await page
@@ -435,7 +485,7 @@ test("One paste, local delegation and a matching unattended bridge pickup", asyn
   await button(page, "Preview in Grokbot").click();
   await expect(page.getByText(/Couldn’t open Grokbot/)).toBeVisible();
   await button(page, "Continue in Thencee").click();
-  await page.getByLabel("Dedicated connection").selectOption("connection");
+  await expect(page.getByLabel("Bot connection")).toHaveValue("connection");
   await page.getByRole("checkbox", { name: "Website" }).check();
   await page.getByRole("checkbox", { name: /Local agents/ }).check();
   await expect(button(page, "Allow access")).toBeDisabled();
@@ -588,4 +638,168 @@ test("A cloud routine uses its dedicated connection and keeps the trigger token 
   expect(verify).not.toHaveProperty("routineKey");
   expect(grant).not.toHaveProperty("routineKey");
   expect(grant.operations).toEqual(["review"]);
+});
+
+test("Coordinator permissions follow the owner’s connection, separate from assignments", async ({
+  page,
+}) => {
+  await setup(page, "coordinator");
+  await page.getByRole("button", { name: /Grokbot/ }).click();
+  const card = page.getByRole("region", { name: "Planning" });
+  await expect(card.getByText("Coordinator", { exact: true })).toBeVisible();
+  await expect(card.getByText("Website, Documentation")).toBeVisible();
+  await expect(card.getByText("Off", { exact: true })).toBeVisible();
+  const enable = button(page, "Enable project context");
+  await enable.focus();
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(async () =>
+      (await settingsCalls(page)).filter(
+        ({ command }) => command === "open_web_link",
+      ),
+    )
+    .toEqual([
+      {
+        command: "open_web_link",
+        args: {
+          url: "https://dashboard.test.orka/connections?agentAccess=connection",
+        },
+      },
+    ]);
+  await expect(enable).toBeEnabled();
+  await page.evaluate(() => {
+    (window as any).agentConnections[0].dataTypes.push("sessions");
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(button(page, "Manage permissions")).toBeVisible();
+  await expect(card.getByText("Read sessions. Updates are off.")).toBeVisible();
+  await page.evaluate(() => {
+    (window as any).agentConnections[0].dataTypes.push(
+      "context",
+      "propose_updates",
+      "update_memories",
+    );
+  });
+  await button(page, "Refresh status").click();
+  await expect(
+    card.getByText(/Can create and edit Team memories and update plans/),
+  ).toBeVisible();
+  expect(await actions(page)).toEqual([]);
+});
+
+test("Permissions require a current account and Dashboard, with a retry after an unavailable service", async ({
+  page,
+}) => {
+  await setup(page, "unavailable");
+  await page.getByRole("button", { name: /Grokbot/ }).click();
+  await button(page, "Enable project context").click();
+  await expect(page.getByText(/Couldn’t open permissions/)).toBeVisible();
+  expect(
+    (await settingsCalls(page)).some(
+      ({ command }) => command === "open_web_link",
+    ),
+  ).toBe(false);
+  await setup(page, "permissions");
+  await page.getByRole("button", { name: /Grokbot/ }).click();
+  await page.evaluate(() => {
+    (window as any).settingsControls.hostedConnectionsError = "Unavailable";
+  });
+  await button(page, "Manage permissions").click();
+  await expect(page.getByText(/Couldn’t open permissions/)).toBeVisible();
+  await button(page, "Manage permissions").click();
+  await expect
+    .poll(async () =>
+      (await settingsCalls(page)).some(
+        ({ command }) => command === "open_web_link",
+      ),
+    )
+    .toBe(true);
+  await expect(page.getByText(/Couldn’t open permissions/)).toHaveCount(0);
+  expect(await actions(page)).toEqual([]);
+});
+
+test("Require an explicit choice between prepared bots and never switch if one becomes unavailable", async ({
+  page,
+}) => {
+  await setup(page, "empty");
+  await page.evaluate(() => {
+    const options = (window as any).agentConnections;
+    options.push({
+      ...options[0],
+      id: "another",
+      name: "Cursor 2",
+      projectIds: ["docs"],
+    });
+  });
+  await button(page, "Continue in Thencee").click();
+  const picker = page.getByLabel("Bot connection");
+  await expect(picker.locator("option")).toHaveCount(3);
+  await expect(picker).toHaveValue("");
+  await picker.selectOption("another");
+  await expect(
+    page.getByRole("checkbox", { name: "Documentation" }),
+  ).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Website" })).toHaveCount(0);
+  await page.evaluate(() => {
+    (window as any).agentConnections[1].agentEligible = false;
+  });
+  await button(page, "Refresh connections").click();
+  await expect(picker).toHaveValue("");
+  await expect(button(page, "Allow access")).toBeDisabled();
+  await expect(
+    page.getByRole("checkbox", { name: "Documentation" }),
+  ).toHaveCount(0);
+});
+
+test("A paused coordinator shows saved scope without implying active permissions", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 820, height: 660 });
+  await setup(page, "permissions");
+  await page.getByRole("button", { name: /Grokbot/ }).click();
+  const card = page.getByRole("region", { name: "Planning" });
+  await expect(
+    card.getByText(
+      "Read memories, plans, instructions, sessions, and skills. Updates are off.",
+    ),
+  ).toBeVisible();
+  expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await card.getByRole("button", { name: "Pause" }).click();
+  await button(page, "Pause access").click();
+  await expect(card.locator(".agent-inset").getByText("Paused")).toBeVisible();
+  await page.evaluate(() => {
+    (window as any).agentConnections[0].role = "direct";
+  });
+  await button(page, "Refresh status").click();
+  await expect(button(page, "Manage permissions")).toHaveCount(0);
+});
+
+test("isolated checkouts require explicit approval for an existing folder", async ({
+  page,
+}) => {
+  const settings = await setup(page, "isolation");
+  await settings
+    .getByRole("region", { name: "Studio Mac" })
+    .getByRole("button", { name: "Manage access" })
+    .click();
+  await button(page, "Folder settings").click();
+  const isolation = page.getByRole("switch", {
+    name: "Allow isolated Git worktrees",
+  });
+  await expect(isolation).not.toBeChecked();
+  await isolation.click();
+  await expect(button(page, "Approve folder")).toBeDisabled();
+  await page.getByLabel("Project folder").selectOption({ index: 1 });
+  await expect(page.getByRole("switch", { name: "Testing" })).toBeDisabled();
+  await button(page, "Approve folder").click();
+  expect((await actions(page))[0]).toMatchObject({
+    action: "approveAgent",
+    executorId: "website",
+    approvalRevision: 4,
+    sourceId: "source-one",
+    allowWorktree: true,
+    operations: ["implement", "test"],
+  });
 });

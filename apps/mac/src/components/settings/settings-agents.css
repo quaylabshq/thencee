@@ -471,3 +471,6 @@
     padding: var(--space-4);
   }
 }
+.agent-inset .ui-button.agent-permissions {
+  width: 100%;
+}

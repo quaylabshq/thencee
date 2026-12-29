@@ -121,6 +121,13 @@ fn work_action(input: &Value) -> Result<Value> {
     }
     match input["action"].as_str() {
         Some("start") => {
+            if let Some(version) = input.get("dispatchVersion") {
+                if *version != 1 || input["agentVersion"] != 1 {
+                    return Err("400: Unsupported assignment version".into());
+                }
+                body["dispatchVersion"] = json!(1);
+                body["agentVersion"] = json!(1);
+            }
             body["workerId"] = json!(message_id(input, "workerId")?);
             body["expectedRevision"] = input["expectedRevision"].clone();
             body["goal"] = input["goal"].clone();
@@ -242,6 +249,29 @@ fn work_action(input: &Value) -> Result<Value> {
     Ok(body)
 }
 
+fn task_dispatch(input: &Value) -> Result<Value> {
+    let mut request = input["dispatch"].clone();
+    if !request.is_object() || input.get("agentConnectionId").is_some() {
+        return Err("400: Choose one assignment destination".into());
+    }
+    for key in ["agentVersion", "dispatchVersion", "orchestrationVersion"] {
+        if request.get(key).is_some_and(|value| *value != 1) {
+            return Err("400: Unsupported assignment version".into());
+        }
+        request[key] = json!(1);
+    }
+    // Validate and filter through the same contract used by an existing task.
+    request["action"] = json!("start");
+    request["messageId"] = json!(message_id(input, "id")?);
+    request["requestId"] = request["messageId"].clone();
+    let mut body = work_action(&request)?;
+    let fields = body.as_object_mut().ok_or("400: Invalid assignment")?;
+    for key in ["action", "requestId", "messageId", "expectedRevision"] {
+        fields.remove(key);
+    }
+    Ok(body)
+}
+
 fn owner_review_supported(info: &Value) -> bool {
     info["experimental"] == true
         && info["orchestrationVersion"] == 1
@@ -267,8 +297,10 @@ pub(crate) async fn run(
             | "disableExecutor"
             | "executorApproval"
             | "executorSession"
+            | "openExecutorSession"
     );
-    if (matches!(action, "workers" | "work") || local)
+    let assigning = input.get("dispatch").is_some();
+    if (matches!(action, "workers" | "work") || local || assigning)
         && !client.allows_workers(
             std::env::var("THENCEE_EXPERIMENTAL").ok().as_deref(),
             service_origin,
@@ -293,6 +325,16 @@ pub(crate) async fn run(
         check_context(account_id, service_origin)?;
         return result.map(|image| json!(image));
     }
+    let dispatch = if assigning {
+        if action != "send" && !(action == "update" && input["action"] == "assign") {
+            return Err("400: Invalid assignment".into());
+        }
+        let body = task_dispatch(input)?;
+        executor::check_dispatch(account_id, service_origin, body["ownerReview"] == true).await?;
+        Some(body)
+    } else {
+        None
+    };
     let details_query = client.details_query(action, input);
     let source_agent = match client {
         InboxClient::Desktop => None,
@@ -308,7 +350,10 @@ pub(crate) async fn run(
         }
         "work" => {
             let mut body = work_action(input)?;
-            if body["ownerReview"] == true || body["action"] == "reviewWork" {
+            if body["dispatchVersion"] == 1 {
+                executor::check_dispatch(account_id, service_origin, body["ownerReview"] == true)
+                    .await?;
+            } else if body["ownerReview"] == true || body["action"] == "reviewWork" {
                 // A stale renderer must never silently fall back to a different review policy.
                 executor::check_origin(account_id, service_origin)?;
                 let id = message_id(&body, "messageId")?;
@@ -342,15 +387,20 @@ pub(crate) async fn run(
             format!("{PATH}/{}?{details_query}", message_id(input, "id")?),
             None,
         ),
-        "send" => (
-            "POST",
-            format!("{PATH}?{DETAILS_QUERY}"),
-            Some(input.clone()),
-        ),
+        "send" => {
+            let mut body = input.clone();
+            if let Some(work) = dispatch {
+                body["dispatch"] = work;
+            }
+            ("POST", format!("{PATH}?{DETAILS_QUERY}"), Some(body))
+        }
         "update" => {
             let mut body =
                 json!({"action":input["action"],"expectedRevision":input["expectedRevision"]});
-            if input["action"] == "assign" {
+            if let Some(work) = dispatch {
+                body["requestId"] = json!(message_id(input, "requestId")?);
+                body["dispatch"] = work;
+            } else if input["action"] == "assign" {
                 body["agentConnectionId"] =
                     json!(message_id(input, "agentConnectionId")?.to_string());
             }

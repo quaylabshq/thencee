@@ -16,7 +16,7 @@ export interface HostedConnection {
   expired: boolean;
 }
 
-type HostedConnections =
+export type HostedConnections =
   | { hostedMcp: false }
   | {
       hostedMcp: true;

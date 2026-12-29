@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { ScanEyeIcon, SquareTerminalIcon, WorkflowIcon } from "lucide-react";
 import { useWorkspaceScope } from "../platform/workspace-cache.js";
 import { useSessionMessages } from "../sessions/use-session-messages.js";
@@ -9,7 +9,9 @@ import { Icon } from "../ui/icon.js";
 import { Switch } from "../ui/switch.js";
 import {
   agentRows,
-  assignmentStatus,
+  assignmentLabel,
+  currentDelivery,
+  handoffSteps,
   executionLimit,
   operations,
   providerNames,
@@ -17,13 +19,13 @@ import {
   type Assignment,
   type Recipients,
 } from "./inbox-routing.js";
-import { Approval, useLocalAgents } from "./inbox-local.js";
+import { Approval, pendingApprovals, useLocalAgents } from "./inbox-local.js";
 import type { Work, Workers } from "./inbox-work.js";
 import { inboxFailure, inboxRequest } from "./use-inbox.js";
 
-export function useAssignment(agents: Recipients) {
+export function useAssignment(agents: Recipients, optional = false) {
   const [selection, setSelection] = useState(
-    agents.direct.length === 1 ? agents.direct[0].id : "",
+    !optional && agents.direct.length === 1 ? agents.direct[0].id : "",
   );
   const [executorIds, setExecutors] = useState<string[]>([]);
   const [operation, setOperation] = useState("");
@@ -41,17 +43,22 @@ export function useAssignment(agents: Recipients) {
   }
   const fields = (busy: boolean) => (
     <>
-      <Field id={id} label="Agent" disabled={busy}>
+      <Field id={id} label={optional ? "Assign to" : "Agent"} disabled={busy}>
         <select
           id={id}
           className="ui-field__input inbox-destination"
           disabled={busy}
-          value={route.workerId ? selection : ""}
+          value={route.workerId ? selection : selection ? "missing" : ""}
           onChange={(event) => choose(event.target.value)}
         >
-          <option value="" disabled>
-            Choose an agent
+          <option value="" disabled={!optional}>
+            {optional ? "Unassigned" : "Choose an agent"}
           </option>
+          {selection && !route.workerId && (
+            <option value="missing" disabled>
+              Unavailable
+            </option>
+          )}
           {agents.direct.map((item) => (
             <option key={item.id} value={item.id}>
               {item.name} ·{" "}
@@ -253,7 +260,7 @@ export function useAssignment(agents: Recipients) {
           </select>
         </Field>
       )}
-      {route.details && (
+      {route.details && !optional && (
         <p>
           {route.cloud
             ? "Enter the full Git commit in Revision. Cloud agents can investigate or review a clean checkout. Changes need an independent local reviewer. Keep each approved runner online."
@@ -262,7 +269,7 @@ export function useAssignment(agents: Recipients) {
       )}
     </>
   );
-  return { ...route, fields };
+  return { ...route, fields, selection, reset: () => choose("") };
 }
 
 export function AgentRows({
@@ -278,17 +285,30 @@ export function AgentRows({
   const coordinator = state.coordinators?.find(
     (item) => item.id === work.workerId,
   );
+  const retrying =
+    owner &&
+    device?.data?.executors.find(
+      (item) =>
+        item.retrying &&
+        work.assignments?.some(
+          (assignment) =>
+            assignment.executorId === item.id &&
+            ["queued", "running"].includes(assignment.status),
+        ),
+    );
   const approvals = owner
-    ? device?.data?.executors.filter(
-        (item) =>
-          item.approval &&
-          work.assignments?.some(
-            (assignment) =>
-              assignment.executorId === item.id &&
-              assignment.id === item.assignmentId &&
-              assignment.status === "running",
-          ),
-      )
+    ? device?.data?.executors
+        .flatMap(pendingApprovals)
+        .filter(
+          (item) =>
+            item.approval &&
+            work.assignments?.some(
+              (assignment) =>
+                assignment.executorId === item.id &&
+                assignment.id === item.assignmentId &&
+                assignment.status === "running",
+            ),
+        )
     : [];
   return (
     <>
@@ -317,8 +337,9 @@ export function AgentRows({
           </small>
         </div>
       ))}
+      {retrying && retrying.summary && <p role="status">{retrying.summary}</p>}
       {approvals?.map((executor) => (
-        <Approval executor={executor} key={executor.id} />
+        <Approval executor={executor} key={executor.assignmentId} />
       ))}
       {approvals?.length && device?.error ? (
         <p role="alert">
@@ -363,6 +384,48 @@ function LocalSession({ id, name }: { id: string; name: string }) {
   );
 }
 
+export function Delivery({
+  work,
+  projectId,
+}: {
+  work: Work;
+  projectId?: string | null;
+}) {
+  const item = currentDelivery(work);
+  if (!item?.assignedAt || (!item.phase && item.status !== "queued"))
+    return null;
+  return (
+    <div
+      className="request-delivery"
+      aria-label="Assignment progress"
+      role="group"
+    >
+      <ol>
+        {handoffSteps(item).map(({ label, at }) => (
+          <li key={label}>
+            <span>{label}</span>
+            {at && Number.isFinite(Date.parse(at)) && (
+              <time dateTime={at}>
+                {new Date(at).toLocaleTimeString([], {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </time>
+            )}
+          </li>
+        ))}
+      </ol>
+      {item.isolated && <small>Isolated Git worktree</small>}
+      {item.kind !== "cloud" && item.sessionId && projectId && (
+        <SessionLink key={item.sessionId} item={item} projectId={projectId} />
+      )}
+      {item.status === "waiting" && (
+        <small>One reply here continues this session.</small>
+      )}
+    </div>
+  );
+}
+
 function SessionLink({
   item,
   projectId,
@@ -395,11 +458,40 @@ function SessionLink({
         sessionId: item.sessionId,
       }),
   });
+  const launch = useMutation({
+    retry: false,
+    mutationFn: async () => {
+      const result = await inboxRequest<{ opened: boolean }>(
+        device!.account,
+        "openExecutorSession",
+        {
+          agentVersion: 1,
+          projectId,
+          executorId: item.executorId,
+          assignmentId: item.id,
+          sessionId: item.sessionId,
+        },
+      );
+      if (!result.opened) throw new Error("Session unavailable");
+    },
+  });
   if (!device) return null;
+  const native = item.provider === "codex" && !!item.phase;
   return (
     <>
+      {native && (
+        <Button disabled={launch.isPending} onClick={() => launch.mutate()}>
+          {launch.isPending ? "Opening session…" : "Open session"}
+        </Button>
+      )}
+      {launch.isError && (
+        <p role="alert">
+          Open this on the Mac that ran the assignment. Check project access and
+          the signed-in account.
+        </p>
+      )}
       <Button aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? "Hide session" : "Open session"}
+        {open ? "Hide session" : native ? "View transcript" : "Open session"}
       </Button>
       {open &&
         (session.isError ? (
@@ -438,8 +530,7 @@ export function AssignmentDetails({
       {work.assignments?.map((item) => (
         <section className="request-record request-agent-record" key={item.id}>
           <strong>
-            {item.name} · {operations[item.operation]} ·{" "}
-            {assignmentStatus[item.status]}
+            {item.name} · {operations[item.operation]} · {assignmentLabel(item)}
           </strong>
           <small>
             {providerNames[item.provider]}

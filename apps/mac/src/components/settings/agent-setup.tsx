@@ -57,6 +57,21 @@ export function Instructions({
   ) : null;
 }
 
+export function coordinatorConnections(data: Registry, current?: string) {
+  return data.connections.filter(
+    (c) =>
+      c.agentPrepared &&
+      c.agentEligible &&
+      (c.id === current || !inUse(data, c.id)),
+  );
+}
+
+function inUse(data: Registry, id: string) {
+  return data.agents.some((agent) =>
+    agent.environments.some((env) => env.connectionId === id),
+  );
+}
+
 export function Connector({
   routine,
   data,
@@ -70,17 +85,11 @@ export function Connector({
   choose: (id: string) => void;
   current?: string;
 }) {
-  const options = (
-    routine
-      ? data.routineConnections
-      : data.connections.filter((c) => c.agentEligible && c.agentPrepared)
-  ).filter(
-    (c) =>
-      c.id === current ||
-      !data.agents.some((agent) =>
-        agent.environments.some((env) => env.connectionId === c.id),
-      ),
-  );
+  const options = routine
+    ? data.routineConnections.filter(
+        (c) => c.id === current || !inUse(data, c.id),
+      )
+    : coordinatorConnections(data, current);
   return (
     <>
       {routine ? (
@@ -101,15 +110,13 @@ export function Connector({
           />
         </>
       ) : (
-        <>
-          <p>
-            Use the setup prompt once in Grokbot. Approve a dedicated connection
-            for Inbox and Inbox management. Only the coordinator can use it.
-            Existing agents keep their access.
-          </p>
-        </>
+        <p>Reuse this bot’s Thencee connection. It may be listed as Cursor.</p>
       )}
-      <Choice label="Dedicated connection" value={id} onChange={choose}>
+      <Choice
+        label={routine ? "Dedicated connection" : "Bot connection"}
+        value={id}
+        onChange={choose}
+      >
         <option value="">
           {current && !routine
             ? "Keep current connection"
@@ -121,8 +128,12 @@ export function Connector({
           </option>
         ))}
       </Choice>
-      {!options.length && (
-        <p>After you authorize a new connector, refresh this list.</p>
+      {!options.length && (routine || !current) && (
+        <p>
+          {routine
+            ? "After you authorize a new connector, refresh this list."
+            : "Use the setup prompt in Grokbot, approve the coordinator role, then refresh connections."}
+        </p>
       )}
     </>
   );

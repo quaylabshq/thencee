@@ -45,6 +45,7 @@ export interface InboxFixture {
       coordinationVersion?: number;
       orchestrationVersion?: number;
       agentVersion?: number;
+      dispatchVersion?: number;
       ownerReviewVersion?: number;
       coordinators?: {
         id: string;
@@ -380,8 +381,15 @@ export async function inboxFixture(
               executor.state =
                 action === "disableExecutor" ? "paused" : "running";
               delete executor.approval;
+              if (Array.isArray(executor.approvals)) {
+                executor.approvals = executor.approvals.filter(
+                  (row) => row.assignmentId !== input.assignmentId,
+                );
+              }
               return structuredClone(device);
             }
+            if (executor && action === "openExecutorSession")
+              return { opened: true };
             if (executor && action === "executorSession")
               return { resourceId: "native-resource" };
             if (action === "work") {
