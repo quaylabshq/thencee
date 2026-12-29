@@ -64,6 +64,7 @@ export function useAssignment(agents: Recipients) {
           {agents.executors.map((item) => (
             <option key={item.id} value={"local/" + item.id}>
               {item.name} · {providerNames[item.provider]} ·{" "}
+              {item.kind === "cloud" && "Cloud · "}
               {item.online ? "Online" : "Offline"}
             </option>
           ))}
@@ -94,6 +95,7 @@ export function useAssignment(agents: Recipients) {
                 }
               />
               {item.name} · {providerNames[item.provider]} ·{" "}
+              {item.kind === "cloud" && "Cloud · "}
               {item.online ? "Online" : "Offline"} ·{" "}
               {item.operations.map((op) => operations[op]).join(", ")}
             </label>
@@ -136,7 +138,11 @@ export function useAssignment(agents: Recipients) {
         </Field>
       )}
       {route.details && (
-        <p>{executionLimit} Offline agents wait until they reconnect.</p>
+        <p>
+          {route.cloud
+            ? "Enter the full Git commit in Revision. Cloud agents can investigate or review a clean checkout. Changes need an independent local reviewer. Keep each approved runner online."
+            : executionLimit + " Offline agents wait until they reconnect."}
+        </p>
       )}
     </>
   );
@@ -266,6 +272,7 @@ function SessionLink({
     retry: false,
     queryFn: () =>
       inboxRequest<{ resourceId: string }>(device!.account, "executorSession", {
+        ...(item.environmentId ? { agentVersion: 1 } : {}),
         projectId,
         executorId: item.executorId,
         assignmentId: item.id,
@@ -352,7 +359,7 @@ export function AssignmentDetails({
           {item.result && <p>{item.result}</p>}
           {item.evidence && <p>Evidence · {item.evidence}</p>}
           {item.error && <p role="alert">{item.error}</p>}
-          {item.sessionId && projectId && (
+          {item.kind !== "cloud" && item.sessionId && projectId && (
             <SessionLink item={item} projectId={projectId} />
           )}
         </section>

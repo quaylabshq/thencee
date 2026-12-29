@@ -44,6 +44,7 @@ export interface InboxFixture {
       work?: Record<string, unknown>;
       coordinationVersion?: number;
       orchestrationVersion?: number;
+      agentVersion?: number;
       coordinators?: {
         id: string;
         name: string;
@@ -53,6 +54,9 @@ export interface InboxFixture {
         status: string;
       }[];
       executors?: {
+        environmentId?: string;
+        agentId?: string;
+        kind?: string;
         id: string;
         name: string;
         projectId: string;

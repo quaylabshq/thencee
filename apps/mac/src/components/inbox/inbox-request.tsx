@@ -416,7 +416,11 @@ function RequestView({
   useLayoutEffect(() => {
     backButton.current?.focus({ preventScroll: true });
   }, []);
-  const { mutation, submit } = useWorkMutation(account, message);
+  const { mutation, submit } = useWorkMutation(
+    account,
+    message,
+    state.agentVersion,
+  );
   const open = (next: Panel) => {
     if (mutation.isPending) return;
     mutation.reset();

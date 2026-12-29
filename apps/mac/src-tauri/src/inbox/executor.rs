@@ -1,7 +1,11 @@
 //! The signed-in desktop owns local grants and native writers. The renderer
 //! sees status and one-shot approval previews, never a device key or a prompt.
 mod assignment;
+mod cloud;
 mod events;
+mod probe;
+mod registry;
+mod routine;
 mod snapshot;
 #[cfg(test)]
 mod tests;
@@ -14,6 +18,7 @@ use crate::{
     live_runtime::{AssignmentAccess, Runtime},
     native, selective_sharing, sources, sync,
 };
+use registry::Environment;
 use rusqlite::{Connection, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -27,6 +32,8 @@ use tokio::sync::{mpsc, oneshot, watch};
 use uuid::Uuid;
 
 const UNAVAILABLE: &str = "404: Local Inbox execution unavailable";
+pub(super) const PROVIDER_CHANGED: &str =
+    "Sign in to the original provider account or connect a new environment.";
 const STALE: &str = "409: The executor or approval changed";
 const INVALID: &str = "400: Choose an installed agent, connected folder and permitted operations";
 const PREFIX: &str = "inbox-executor:";
@@ -78,6 +85,8 @@ struct Grant {
     selection: Selection,
     folder: Folder,
     enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    environment: Option<Environment>,
     // Exactly one mutation in flight, including claims and heartbeats.
     // Its authentication proof lives in Keychain, never in the journal.
     pending: Value,
@@ -124,13 +133,13 @@ impl Scope {
         Ok(db)
     }
 
-    async fn supported(&self) -> Result<()> {
+    async fn supported(&self) -> Result<Value> {
         let info = sync::api_at(&self.account, &self.origin, "GET", WORKERS_PATH, None).await?;
         check_context(&self.account, &self.origin)?;
         if info["experimental"] != true || info["orchestrationVersion"] != 1 {
             return Err(UNAVAILABLE.into());
         }
-        Ok(())
+        Ok(info)
     }
 
     fn grants(&self) -> Result<Vec<Grant>> {
@@ -191,6 +200,7 @@ impl Scope {
             let folder = self.folder(&tx, &selection)?;
             if let Some(existing) = self.read_grants(&tx)?.into_iter().find(|g| {
                 (g.enabled || !g.pending.is_null())
+                    && g.environment.is_none()
                     && g.selection.project_id == selection.project_id
                     && g.folder == folder
                     && g.selection.provider == selection.provider
@@ -210,6 +220,7 @@ impl Scope {
                 folder,
                 selection,
                 enabled: true,
+                environment: None,
                 pending: Value::Null,
             }
         } else {
@@ -217,7 +228,7 @@ impl Scope {
             let mut g = self
                 .read_grants(&tx)?
                 .into_iter()
-                .find(|g| g.id == id)
+                .find(|g| g.id == id && g.environment.is_none())
                 .ok_or(STALE)?;
             if !g.enabled {
                 return Ok(g);
@@ -258,11 +269,15 @@ impl Scope {
                 g.selection.project_id,
                 &g.folder.identity,
                 &g.selection.provider,
+                g.environment.as_ref().map(|env| env.id),
             )) {
                 continue;
             }
             let mut row = json!(g.selection);
             row["id"] = json!(g.id);
+            if let Some(env) = &g.environment {
+                row["environmentId"] = json!(env.id);
+            }
             row["folder"] = json!(g.folder.root);
             row["state"] = json!(if g.enabled { "blocked" } else { "paused" });
             if let Some(w) = workers.get(&g.id).filter(|w| w.generation == g.generation) {
@@ -428,7 +443,23 @@ pub(super) async fn check_support(account: &str, origin: &str) -> Result<()> {
     if scope.account != account || scope.origin != origin {
         return Err(SCOPE_CHANGED.into());
     }
-    scope.supported().await
+    scope.supported().await.map(|_| ())
+}
+
+pub(super) fn check_origin(account: &str, origin: &str) -> Result<()> {
+    let scope = Scope::current()?;
+    if scope.account != account || scope.origin != origin {
+        return Err(SCOPE_CHANGED.into());
+    }
+    Ok(())
+}
+
+pub(super) async fn check_registry(account: &str, origin: &str) -> Result<()> {
+    let scope = Scope::current()?;
+    if scope.account != account || scope.origin != origin {
+        return Err(SCOPE_CHANGED.into());
+    }
+    scope.require_registry().await
 }
 
 pub(super) async fn command(
@@ -441,9 +472,12 @@ pub(super) async fn command(
     if scope.account != account || scope.origin != origin {
         return Err(SCOPE_CHANGED.into());
     }
-    if action != "disableExecutor" {
-        scope.supported().await?;
+    if matches!(action, "agent" | "agents" | "probeAgent") {
+        return registry::command(scope, action, input).await;
     }
+    let registry = action != "disableExecutor"
+        && scope.supported().await?["agentVersion"] == 1
+        && input["agentVersion"] == 1;
     match action {
         "enableExecutor" | "disableExecutor" => {
             let enable = action == "enableExecutor";
@@ -459,7 +493,7 @@ pub(super) async fn command(
             let grant = scope
                 .grants()?
                 .into_iter()
-                .find(|g| g.id == id && g.enabled)
+                .find(|g| g.id == id && g.enabled && (registry || g.environment.is_none()))
                 .ok_or(STALE)?;
             let channel = WORKERS
                 .lock()
@@ -480,6 +514,13 @@ pub(super) async fn command(
         }
         "executorSession" => {
             let input = input.clone();
+            if !registry
+                && scope.grants()?.iter().any(|grant| {
+                    grant.environment.is_some() && input["executorId"] == json!(grant.id)
+                })
+            {
+                return Err(STALE.into());
+            }
             return tokio::task::spawn_blocking(move || scope.session(&input))
                 .await
                 .map_err(|_| STALE)?;
@@ -487,5 +528,11 @@ pub(super) async fn command(
         "localExecutors" => (),
         _ => return Err(UNAVAILABLE.into()),
     }
-    scope.view()
+    let mut view = scope.view()?;
+    if !registry {
+        if let Some(rows) = view["executors"].as_array_mut() {
+            rows.retain(|r| r["environmentId"].is_null());
+        }
+    }
+    Ok(view)
 }

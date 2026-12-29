@@ -161,6 +161,9 @@ function BriefEditor({
     .map((line) => line.trim())
     .filter(Boolean);
   const invalid =
+    (start &&
+      route.cloud &&
+      !/^[a-f0-9]{40}([a-f0-9]{24})?$/.test(fields.revision)) ||
     labels.length > 24 ||
     labels.some((label) => label.length > 200) ||
     new Set(labels).size !== labels.length ||
@@ -177,6 +180,7 @@ function BriefEditor({
     ...(changedLabels ? { checklist: labels } : {}),
   };
   const apply = () => {
+    if (invalid) return;
     if (start && route.ready && route.workerId)
       send({
         action: "start",

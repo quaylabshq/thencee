@@ -333,3 +333,46 @@ test("local work keeps decisions and notes but does not offer unsupported brief 
   ).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Send answer" })).toBeEnabled();
 });
+
+test("cloud execution requires the full revision and preserves the chosen grant", async ({
+  page,
+}) => {
+  await inboxFixture(page, {
+    workers: {
+      ...directory,
+      agentVersion: 1,
+      workers: [],
+      coordinators: [],
+      executors: [
+        {
+          ...executor,
+          kind: "cloud",
+          environmentId: "remote",
+          agentId: "engineer",
+          operations: ["investigate"],
+        },
+      ],
+    },
+    firstRequest,
+  });
+  await open(page);
+  await page.getByRole("button", { name: "Start work" }).click();
+  await page
+    .getByRole("combobox", { name: "Agent", exact: true })
+    .selectOption("local/author");
+  await page
+    .getByRole("combobox", { name: "Operation", exact: true })
+    .selectOption("investigate");
+  const revision = page.getByRole("textbox", { name: "Revision" });
+  const send = page.getByRole("button", { name: "Send to agent" });
+  await revision.fill("main");
+  await expect(send).toBeDisabled();
+  await revision.fill("a".repeat(40));
+  await send.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect((await calls(page, "work"))[0]).toMatchObject({
+    agentVersion: 1,
+    executorIds: ["author"],
+    revision: "a".repeat(40),
+  });
+});

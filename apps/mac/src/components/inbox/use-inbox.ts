@@ -6,7 +6,13 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import { invoke } from "../platform/product-command.js";
+import {
+  type InboxAccount,
+  inboxAccessLost,
+  inboxFailure,
+  inboxRequest,
+} from "../platform/inbox-command.js";
+export { type InboxAccount, inboxAccessLost, inboxFailure, inboxRequest };
 import { useWorkspaceScope } from "../platform/workspace-cache.js";
 
 export type InboxStatus = "open" | "claimed" | "done";
@@ -14,11 +20,6 @@ export type InboxFilter = "all" | InboxStatus;
 export type InboxAction =
   | { action: "claim" | "release" | "complete" }
   | { action: "assign"; agentConnectionId: string };
-
-export interface InboxAccount {
-  accountId: string;
-  serviceOrigin: string;
-}
 
 export interface InboxMessage {
   id: string;
@@ -104,52 +105,6 @@ interface SendMessage {
   author?: string;
   metadata?: Record<string, unknown>;
   images?: InboxImageUpload[];
-}
-
-type InboxFailure =
-  | "unsupported"
-  | "unavailable"
-  | "conflict"
-  | "scope_changed"
-  | "images_too_large"
-  | "invalid_submission";
-
-export function inboxFailure(failure: unknown, code: InboxFailure) {
-  return (
-    typeof failure === "object" &&
-    failure !== null &&
-    "code" in failure &&
-    failure.code === code
-  );
-}
-
-export function inboxAccessLost(failure: unknown) {
-  return (
-    inboxFailure(failure, "unavailable") ||
-    inboxFailure(failure, "scope_changed")
-  );
-}
-
-export function inboxRequest<T>(
-  account: InboxAccount,
-  action:
-    | "list"
-    | "read"
-    | "send"
-    | "update"
-    | "replies"
-    | "reply"
-    | "image"
-    | "localExecutors"
-    | "enableExecutor"
-    | "disableExecutor"
-    | "executorSession"
-    | "executorApproval"
-    | "workers"
-    | "work",
-  input: object,
-) {
-  return invoke<T>("inbox_command", { ...account, action, input });
 }
 
 export function useInbox(account: InboxAccount, filter: InboxFilter) {

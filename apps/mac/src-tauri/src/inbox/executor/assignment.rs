@@ -33,7 +33,7 @@ pub(super) struct Assignment {
     instructions: String,
     goal: String,
     answer: Option<String>,
-    revision: Option<String>,
+    pub revision: Option<String>,
     context: Option<String>,
     steps: Vec<Step>,
 }
@@ -75,9 +75,11 @@ impl Assignment {
         if !saved.is_null() && saved != binding {
             return Err(STALE.into());
         }
-        let marker = indexer::inbox_marker(id)?;
-        std::fs::create_dir_all(marker.parent().ok_or(STALE)?).map_err(|e| e.to_string())?;
-        db::atomic(&marker, b"")?;
+        if !grant.cloud() {
+            let marker = indexer::inbox_marker(id)?;
+            std::fs::create_dir_all(marker.parent().ok_or(STALE)?).map_err(|e| e.to_string())?;
+            db::atomic(&marker, b"")?;
+        }
         db::set(&tx, &key, &binding)?;
         db::set(
             &tx,
@@ -252,7 +254,8 @@ impl Scope {
         let target = db::get(&db, &format!("inbox-assignment:{work}:{assignment_id}"))?;
         let selection = &grant.selection;
         let provider = &selection.provider;
-        if binding["owner"] != self.account
+        if grant.cloud()
+            || binding["owner"] != self.account
             || binding["project"] != json!(project_id)
             || binding["executor"] != json!(grant_id)
             || binding["provider"] != *provider

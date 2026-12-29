@@ -192,7 +192,10 @@ pub(crate) async fn run(
 ) -> Result<Value> {
     let local = matches!(
         action,
-        "localExecutors"
+        "agents"
+            | "agent"
+            | "probeAgent"
+            | "localExecutors"
             | "enableExecutor"
             | "disableExecutor"
             | "executorApproval"
@@ -230,19 +233,18 @@ pub(crate) async fn run(
     };
     let (method, path, body) = match action {
         "workers" => {
-            let path = if input.get("messageId").is_some() {
-                format!(
-                    "{WORKERS_PATH}?messageId={}",
-                    message_id(input, "messageId")?
-                )
-            } else {
-                WORKERS_PATH.into()
-            };
+            let mut path = WORKERS_PATH.to_owned();
+            if input.get("messageId").is_some() {
+                path.push_str(&format!("?messageId={}", message_id(input, "messageId")?));
+            }
             ("GET", path, None)
         }
         "work" => {
-            let body = work_action(input)?;
-            if body["orchestrationVersion"] == 1 {
+            let mut body = work_action(input)?;
+            if input["agentVersion"] == 1 {
+                executor::check_registry(account_id, service_origin).await?;
+                body["agentVersion"] = json!(1);
+            } else if body["orchestrationVersion"] == 1 {
                 executor::check_support(account_id, service_origin).await?;
             }
             ("POST", WORKERS_PATH.into(), Some(body))
@@ -314,7 +316,25 @@ pub(crate) async fn run(
     )
     .await;
     check_context(account_id, service_origin)?;
-    let data = response?;
+    let mut data = response?;
+    if action == "workers"
+        && input["agentVersion"] == 1
+        && data["experimental"] == true
+        && data["agentVersion"] == 1
+        && data["orchestrationVersion"] == 1
+    {
+        executor::check_origin(account_id, service_origin)?;
+        let separator = if path.contains('?') { '&' } else { '?' };
+        data = sync::api_at(
+            account_id,
+            service_origin,
+            "GET",
+            &format!("{path}{separator}agentVersion=1"),
+            None,
+        )
+        .await?;
+        check_context(account_id, service_origin)?;
+    }
     if action == "workers" {
         let valid_page = data["manageUrl"]
             .as_str()
@@ -379,8 +399,9 @@ fn error_code(action: &str, error: &str) -> &'static str {
         (_, Some("401" | "403" | "404")) => "unavailable",
         (_, Some("409")) => "conflict",
         ("send" | "reply", Some("413")) => "images_too_large",
-        ("work" | "enableExecutor" | "executorApproval", Some("400")) => "invalid_submission",
+        ("work" | "agent" | "probeAgent" | "enableExecutor" | "executorApproval", Some("400")) => "invalid_submission",
         _ => match error {
+            executor::PROVIDER_CHANGED => "provider_changed",
             SCOPE_CHANGED
             | "Sync authentication: Account or service changed; sync will restart with its own cache"
             | "Sync authentication: Account changed during refresh" => "scope_changed",

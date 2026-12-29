@@ -2,6 +2,7 @@
 @import "@thencee/ui/tokens.css";
 @import "./design-system.css";
 @import "./components/settings/settings.css";
+@import "./components/settings/settings-agents.css";
 @import "./components/connectors/plugin-connections.css";
 
 @import "./components/ui/toasts.css";

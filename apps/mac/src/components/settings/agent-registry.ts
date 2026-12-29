@@ -1,0 +1,189 @@
+import { listen } from "@tauri-apps/api/event";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { createRequestId } from "../../lib/request-id.js";
+import type { Snapshot } from "../../types.js";
+import {
+  inboxRequest,
+  inboxAccessLost,
+  inboxFailure,
+} from "../platform/inbox-command.js";
+import { providerNames, type Operation } from "../platform/agent-operations.js";
+import { useWorkspaceQuery } from "../platform/use-workspace-query.js";
+import { useWorkspaceScope } from "../platform/workspace-cache.js";
+
+export const agentProviders = { ...providerNames, grok: "Grokbot" };
+export type Provider = keyof typeof agentProviders;
+type State = "pending" | "verified" | "paused" | "attention";
+export interface Grant {
+  approvalRevision?: number;
+  id: string;
+  projectId: string;
+  operations: Operation[];
+  status: State;
+  online: boolean;
+  error?: string;
+}
+export interface Environment {
+  id: string;
+  name: string;
+  role: "coordinator" | "executor";
+  kind: "local" | "cloud";
+  mode: "runner" | "scheduled" | "webhook";
+  status: State;
+  operations: Operation[];
+  connectionId?: string;
+  grants: Grant[];
+  lastVerifiedAt?: string;
+  hasWebhook?: boolean;
+  testPending?: boolean;
+  prompt?: string;
+}
+export interface Agent {
+  id: string;
+  name: string;
+  provider: Provider;
+  environments: Environment[];
+}
+interface Connection {
+  id: string;
+  name: string;
+  projectIds: string[];
+  agentEligible?: boolean;
+}
+export interface Registry {
+  experimental: true;
+  agentVersion: 1;
+  agents: Agent[];
+  projects: { id: string; name: string }[];
+  localEnvironments: { id: string; cloudEnvironment?: string }[];
+  connections: Connection[];
+  routineConnectorUrl?: string;
+  agentSetupPrompt?: string;
+  routineConnections: Connection[];
+  coordinatorSetupPrompt?: string;
+}
+export interface Probe {
+  installed: boolean;
+  signedIn: boolean;
+  supported: boolean;
+  operations: Operation[];
+}
+export function useAgentRegistry(state: Snapshot, open: boolean) {
+  const accountId = state.user ?? "",
+    serviceOrigin = state.config?.apiUrl ?? "";
+  const account = { accountId, serviceOrigin };
+  const query = useWorkspaceQuery(
+    ["account-agents", accountId, serviceOrigin],
+    async () => {
+      try {
+        const data = await inboxRequest<Registry | null>(account, "agents", {});
+        return data?.experimental === true &&
+          data.agentVersion === 1 &&
+          [
+            data.agents,
+            data.projects,
+            data.connections,
+            data.routineConnections,
+            data.localEnvironments,
+          ].every(Array.isArray)
+          ? data
+          : null;
+      } catch (e) {
+        if (inboxAccessLost(e) || inboxFailure(e, "unsupported")) return null;
+        throw e;
+      }
+    },
+    null,
+    undefined,
+    !!accountId && !!serviceOrigin,
+  );
+  const client = useQueryClient();
+  const scope = useWorkspaceScope();
+  const visible = !!query.data;
+  useEffect(() => {
+    if (!open || !visible) return;
+    const listener = listen(
+      "inbox-executors-changed",
+      () =>
+        void client.invalidateQueries({ queryKey: ["account-agents", scope] }),
+    ).catch(() => undefined);
+    return () => {
+      void listener.then((stop) => stop?.());
+    };
+  }, [client, scope, open, visible]);
+  return {
+    account,
+    scope,
+    data:
+      query.result.isError || !query.result.isFetchedAfterMount
+        ? null
+        : query.data,
+    refresh: query.refresh,
+    loading: query.loading,
+  };
+}
+export type Directory = ReturnType<typeof useAgentRegistry>;
+export type Command = Record<string, unknown> & {
+  action: string;
+  environmentId: string;
+};
+export function useAgentChange(directory: Directory) {
+  const client = useQueryClient();
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const pending = useRef(false);
+  const previous = useRef<{ payload: string; id: string } | null>(null);
+  const submit = async (input: Command) => {
+    if (!directory.data || pending.current) return false;
+    const payload = JSON.stringify({
+      ...input,
+      key: undefined,
+      routineKey: undefined,
+      url: undefined,
+    });
+    if (previous.current?.payload !== payload)
+      previous.current = { payload, id: createRequestId() };
+    pending.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await inboxRequest(directory.account, "agent", {
+        ...input,
+        requestId: previous.current.id,
+        agentVersion: 1,
+      });
+      previous.current = null;
+      await Promise.all([
+        directory.refresh(),
+        client.invalidateQueries({ queryKey: ["inbox", directory.scope] }),
+      ]);
+      return true;
+    } catch (e) {
+      if (inboxAccessLost(e) || inboxFailure(e, "conflict"))
+        await directory.refresh();
+      setError(
+        inboxFailure(e, "provider_changed")
+          ? "Sign in with the account paired to this environment or connect a new environment."
+          : inboxFailure(e, "conflict")
+            ? "Access changed. Check the environment and project before retrying."
+            : inboxFailure(e, "invalid_submission")
+              ? "Check your sign-in, project and connection details."
+              : "Couldn’t confirm the change. Refresh to check access or retry.",
+      );
+      return false;
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  };
+  return {
+    submit,
+    busy,
+    error,
+    clear: () => {
+      previous.current = null;
+      setError("");
+    },
+  };
+}

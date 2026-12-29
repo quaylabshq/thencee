@@ -1,13 +1,14 @@
-export type Provider = "codex" | "claude";
-export const providerNames = { codex: "Codex", claude: "Claude Code" };
-export const operations = {
-  investigate: "Investigation",
-  implement: "Implementation",
-  test: "Testing",
-  review: "Review",
-  correct: "Corrections",
-};
-export type Operation = keyof typeof operations;
+import {
+  operations,
+  type Provider,
+  type Operation,
+} from "../platform/agent-operations.js";
+export {
+  type Provider,
+  type Operation,
+  operations,
+  providerNames,
+} from "../platform/agent-operations.js";
 export const executionLimit =
   "Only the selected agents may work in their approved project folders. A reply cannot grant more access or authorize publishing, merging or external messages.";
 
@@ -21,7 +22,14 @@ export interface Worker {
   role?: "coordinator" | "direct";
 }
 
-export interface Executor {
+interface EnvironmentInfo {
+  agentId?: string;
+  environmentId?: string;
+  kind?: "cloud" | "local";
+  environmentName?: string;
+}
+
+export interface Executor extends EnvironmentInfo {
   id: string;
   projectId: string;
   name: string;
@@ -32,7 +40,7 @@ export interface Executor {
   lastSeenAt?: string;
 }
 
-export interface Assignment {
+export interface Assignment extends EnvironmentInfo {
   id: string;
   executorId: string;
   name: string;
@@ -67,6 +75,7 @@ export interface RequestRouting {
 }
 
 export interface AgentDirectory {
+  agentVersion?: number;
   workers: Worker[];
   orchestrationVersion?: number;
   coordinators?: Worker[];
@@ -140,7 +149,7 @@ export function resolveRoute(
       reviewer.operations.includes("review") &&
       permitted.some(
         (agent) =>
-          agent.id !== reviewer.id &&
+          (agent.agentId ?? agent.id) !== (reviewer.agentId ?? reviewer.id) &&
           (agent.operations.includes("investigate") ||
             agent.operations.includes("test")),
       ),
@@ -163,7 +172,10 @@ export function resolveRoute(
           orchestrationVersion: 1,
         }
       : undefined;
-  return { workerId, ready, coordinator, local, details };
+  const cloud = local
+    ? local.kind === "cloud"
+    : !!coordinator && permitted.some((item) => item.kind === "cloud");
+  return { workerId, ready, coordinator, local, details, cloud };
 }
 
 export function agentRows(work: RequestRouting, agents?: Executor[]) {

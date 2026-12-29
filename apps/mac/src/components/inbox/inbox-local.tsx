@@ -12,7 +12,7 @@ import {
 import type { Project } from "../../types.js";
 import { useWorkspaceScope } from "../platform/workspace-cache.js";
 import {
-  activeSources,
+  agentFolders as folders,
   homeRelativePath,
 } from "../projects/project-sources.js";
 import { PlanQuestions } from "../sessions/live/plan-questions.js";
@@ -47,6 +47,7 @@ const status = {
   blocked: "Blocked",
 };
 interface LocalExecutor {
+  environmentId?: string;
   id: string;
   projectId: string;
   sourceId?: string | null;
@@ -95,7 +96,8 @@ function useDevice(account: InboxAccount, enabled: boolean) {
     enabled,
     gcTime: 0,
     retry: false,
-    queryFn: () => inboxRequest<Device>(account, "localExecutors", {}),
+    queryFn: () =>
+      inboxRequest<Device>(account, "localExecutors", { agentVersion: 1 }),
   });
   useEffect(() => {
     if (!enabled) return;
@@ -120,9 +122,20 @@ function useDevice(account: InboxAccount, enabled: boolean) {
     setBusy(true);
     setError("");
     try {
-      const result = await inboxRequest<Device>(account, action, input);
+      const result = await inboxRequest<Device>(
+        account,
+        action,
+        action === "executorApproval" &&
+          "executorId" in input &&
+          query.data?.executors.some(
+            (item) => item.id === input.executorId && item.environmentId,
+          )
+          ? { ...input, agentVersion: 1 }
+          : input,
+      );
       await client.cancelQueries({ queryKey: key });
       client.setQueryData(key, result);
+      void client.invalidateQueries({ queryKey: key });
       void client.invalidateQueries({ queryKey: ["inbox", scope, "workers"] });
       return true;
     } catch (reason) {
@@ -226,41 +239,6 @@ export function Approval({ executor }: { executor: LocalExecutor }) {
       )}
     </div>
   );
-}
-
-function folders(projects: Project[]) {
-  return projects.flatMap((project) => {
-    if (
-      project.archivedAt ||
-      project.deletedAt ||
-      project.revoked ||
-      project.detachedAt ||
-      project.hidden
-    )
-      return [];
-    const sources = project.sources
-      ? activeSources(project.sources)
-      : [
-          {
-            id: undefined,
-            path: project.path,
-            folderState: project.folderState,
-          },
-        ];
-    return sources.flatMap((source) =>
-      source.path && (!source.folderState || source.folderState === "connected")
-        ? [
-            {
-              projectId: project.id,
-              projectName: project.name,
-              sourceId: source.id,
-              path: source.path,
-              key: JSON.stringify([project.id, source.id, source.path]),
-            },
-          ]
-        : [],
-    );
-  });
 }
 
 function EnableAgent({
@@ -463,71 +441,75 @@ export function LocalAgentSetup({
                     want to allow.
                   </p>
                 )}
-                {data.executors.map((item) => (
-                  <section
-                    key={item.id}
-                    className="request-record request-agent-record"
-                  >
-                    <strong>
-                      {item.name} · {providerNames[item.provider]} ·{" "}
-                      {status[item.state]}
-                    </strong>
-                    <p>
-                      {homeRelativePath(item.folder)} ·{" "}
-                      {item.operations.map((op) => operations[op]).join(", ")}
-                    </p>
-                    {item.state === "blocked" && (
+                {data.executors
+                  .filter((item) => !item.environmentId)
+                  .map((item) => (
+                    <section
+                      key={item.id}
+                      className="request-record request-agent-record"
+                    >
+                      <strong>
+                        {item.name} · {providerNames[item.provider]} ·{" "}
+                        {status[item.state]}
+                      </strong>
                       <p>
-                        Check your connection, agent sign-in and folder access.
-                        Disable and grant access again if the folder changed.
+                        {homeRelativePath(item.folder)} ·{" "}
+                        {item.operations.map((op) => operations[op]).join(", ")}
                       </p>
-                    )}
-                    {item.state === "offline" && (
-                      <p>Reconnect this device to pick up queued work.</p>
-                    )}
-                    {item.approval && <Approval executor={item} />}
-                    {item.state !== "paused" &&
-                      (disabling === item.id ? (
-                        <>
-                          <p role="alert">
-                            Disabling {item.name} permanently removes its access
-                            to this folder. It cancels unfinished assignments
-                            and their active requests, including other agents’
-                            work on those requests. Enabling it again requires a
-                            new grant and won’t transfer old work.
-                          </p>
-                          <div className="request-actions">
-                            <Button
-                              disabled={busy}
-                              onClick={() => setDisabling("")}
-                            >
-                              Keep enabled
-                            </Button>
-                            <Button
-                              disabled={busy}
-                              onClick={() => {
-                                void change({
-                                  action: "disableExecutor",
-                                  executorId: item.id,
-                                }).then((disabled) => {
-                                  if (disabled) setDisabling("");
-                                });
-                              }}
-                            >
-                              Disable and cancel work
-                            </Button>
-                          </div>
-                        </>
-                      ) : (
-                        <Button
-                          disabled={busy}
-                          onClick={() => setDisabling(item.id)}
-                        >
-                          Disable {item.name}
-                        </Button>
-                      ))}
-                  </section>
-                ))}
+                      {item.state === "blocked" && (
+                        <p>
+                          Check your connection, agent sign-in and folder
+                          access. Disable and grant access again if the folder
+                          changed.
+                        </p>
+                      )}
+                      {item.state === "offline" && (
+                        <p>Reconnect this device to pick up queued work.</p>
+                      )}
+                      {item.approval && <Approval executor={item} />}
+                      {item.state !== "paused" &&
+                        (disabling === item.id ? (
+                          <>
+                            <p role="alert">
+                              Disabling {item.name} permanently removes its
+                              access to this folder. It cancels unfinished
+                              assignments and their active requests, including
+                              other agents’ work on those requests. Enabling it
+                              again requires a new grant and won’t transfer old
+                              work.
+                            </p>
+                            <div className="request-actions">
+                              <Button
+                                disabled={busy}
+                                onClick={() => setDisabling("")}
+                              >
+                                Keep enabled
+                              </Button>
+                              <Button
+                                disabled={busy}
+                                onClick={() => {
+                                  void change({
+                                    action: "disableExecutor",
+                                    executorId: item.id,
+                                  }).then((disabled) => {
+                                    if (disabled) setDisabling("");
+                                  });
+                                }}
+                              >
+                                Disable and cancel work
+                              </Button>
+                            </div>
+                          </>
+                        ) : (
+                          <Button
+                            disabled={busy}
+                            onClick={() => setDisabling(item.id)}
+                          >
+                            Disable {item.name}
+                          </Button>
+                        ))}
+                    </section>
+                  ))}
                 <Button
                   variant="primary"
                   disabled={busy}
