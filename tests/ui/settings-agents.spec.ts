@@ -541,9 +541,33 @@ test("separate runner checks and independent access for local and cloud", async 
   await button(page, "Allow local runs").click();
   await expect(button(page, "Choose access")).toBeDisabled();
   await button(page, "Choose runner").click();
-  await page.getByLabel("Cloud environment ID").fill("cloud-workspace");
+  const target = page.getByLabel("Cloud environment ID");
+  const link = button(page, "Link Codex Cloud");
+  const saved = "env~" + "A_9-".repeat(63);
+  await target.fill("cloud-workspace");
   await button(page, "Check sign-in").click();
-  await button(page, "Link Codex Cloud").click();
+  await expect(link).toBeEnabled();
+  await target.fill(saved);
+  await expect(link).toBeEnabled();
+  for (const invalid of [
+    " env",
+    "env ",
+    "--env",
+    "_env",
+    "env~",
+    "~env",
+    "env~~part",
+    "env~a~b",
+    "env~a/b",
+    "env~é",
+    "https://example.org/",
+    saved + "B",
+  ]) {
+    await target.fill(invalid);
+    await expect(link).toBeDisabled();
+  }
+  await target.fill(saved);
+  await link.click();
   await button(page, "Choose access").click();
   for (const name of ["This Mac", "Codex Cloud"]) {
     const panel = page.getByRole("region", { name, exact: true });
@@ -578,6 +602,8 @@ test("separate runner checks and independent access for local and cloud", async 
     "grantAgent",
   ]);
   expect(calls[0].agentId).toEqual(calls[2].agentId);
+  expect(calls[0]).not.toHaveProperty("cloudEnvironment");
+  expect(calls[2].cloudEnvironment).toBe(saved);
   expect(calls[0].environmentId).not.toEqual(calls[2].environmentId);
   expect(calls[4].operations).toEqual(["test"]);
   expect(calls[5].operations).toEqual(["review"]);

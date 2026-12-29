@@ -149,7 +149,10 @@ export function useAgentSetup({
               name: agent?.name ?? agentProviders[provider],
               environmentName: plan.label.trim(),
               ...(plan.connectionId && { connectionId: plan.connectionId }),
-              ...(plan.target && { cloudEnvironment: plan.target.trim() }),
+              ...(plan.target && {
+                cloudEnvironment:
+                  provider === "codex" ? plan.target : plan.target.trim(),
+              }),
               ...(plan.key && { routineKey: plan.key.trim() }),
             }))
           )

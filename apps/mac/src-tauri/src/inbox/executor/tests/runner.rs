@@ -55,7 +55,7 @@ case "$*" in
     exit 0 ;;
   '--version') echo 'codex-cli 0.178.0'; exit 0 ;;
   'exec --help'|'exec resume --help') echo '--cloud --env <ID> --json'; exit 0 ;;
-  'exec --cloud --env env_123 --json -') result='WAITING' ;;
+  'exec --cloud --env env_123~opaque-A_B --json -') result='WAITING' ;;
   'exec resume --cloud SESSION --json -') result='FINISHED' ;;
   *) exit 2 ;;
 esac
@@ -237,7 +237,7 @@ async fn verified_cloud_grant_resumes_exactly_once_and_reconciles_lost_reports()
         api.grants().unwrap().pop().unwrap()
     });
     let mut input = json!({"action":"connectAgent","requestId":Uuid::new_v4(),"agentId":agent,"environmentId":environment,
-        "kind":"cloud","provider":"codex","mode":"runner","name":"Owner","environmentName":"Cloud","cloudEnvironment":"env_123",
+        "kind":"cloud","provider":"codex","mode":"runner","name":"Owner","environmentName":"Cloud","cloudEnvironment":"env_123~opaque-A_B",
         "routineKey":"not-for-service","confirmed":true});
     let probe = registry::command(scope.clone(), "probeAgent", &input)
         .await
@@ -260,6 +260,10 @@ async fn verified_cloud_grant_resumes_exactly_once_and_reconciles_lost_reports()
         .await
         .unwrap();
     assert_eq!(view["localEnvironments"][0]["id"], json!(environment));
+    assert_eq!(
+        view["localEnvironments"][0]["cloudEnvironment"],
+        input["cloudEnvironment"]
+    );
     assert!(!view.to_string().contains("deviceKey"));
     assert!(!view.to_string().contains("original-profile"));
     let switch = home.path().join("different-account");
@@ -300,7 +304,7 @@ async fn verified_cloud_grant_resumes_exactly_once_and_reconciles_lost_reports()
     let commands = fs::read_to_string(home.path().join("dispatches")).unwrap();
     assert_eq!(
         commands,
-        format!("exec --cloud --env env_123 --json -\nexec resume --cloud {session} --json -\n")
+        format!("exec --cloud --env env_123~opaque-A_B --json -\nexec resume --cloud {session} --json -\n")
     );
     let tasks = fs::read_to_string(home.path().join("tasks")).unwrap();
     assert_eq!(tasks.matches("approved-answer").count(), 1);
