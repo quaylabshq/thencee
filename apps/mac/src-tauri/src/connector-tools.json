@@ -274,7 +274,7 @@
   },
   {
     "name": "prepare_claude_handoff",
-    "description": "Prepare a Markdown handoff and starter prompt for a NEW Claude Code conversation. Include explicitly selected Orka sessions/resources and a faithful account of the current chat when available. It returns text only: no shared publication, app launch, file transfer or model turn. Partial excerpts are labeled. Read sessions one page at a time. Fetch another page only when needed for the request. Keep conclusions tied to the pages read. Repository details are caller supplied and must be checked locally.",
+    "description": "Prepare a Markdown handoff and starter prompt for a NEW Claude Code conversation. Include explicitly selected Orka sessions/resources and a faithful account of the current chat when available. It returns text only: no shared publication, app launch, file transfer or model turn. When sessionIds are provided and resourceIds is omitted, the result also suggests context. First call with suggestContext true to obtain relevant shared memory and skill candidates based on the selected sessions. Show the candidates to the user to keep or remove, then call again with only the selected resourceIds and expectedRevisions for the reviewed sessions and resources. An empty resourceIds array includes no extra context. Partial excerpts are labeled. Read sessions one page at a time. Fetch another page only when needed for the request. Keep conclusions tied to the pages read. Repository details are caller supplied and must be checked locally.",
     "scope": "orka.read",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -302,13 +302,39 @@
           }
         },
         "resourceIds": {
-          "default": [],
           "maxItems": 10,
           "type": "array",
           "items": {
             "type": "string",
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "suggestContext": {
+          "type": "boolean"
+        },
+        "expectedRevisions": {
+          "maxItems": 15,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "revision": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "id",
+              "revision"
+            ],
+            "additionalProperties": false
           }
         },
         "currentContext": {
