@@ -236,6 +236,54 @@ const actions = (page: Page) =>
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 
+test("My Agents keeps the Settings frame, navigation and theme during setup", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await setup(page);
+  const settings = await openSettings(page, "Devices");
+  const frame = await settings.boundingBox();
+  const sidebar = settings.getByRole("navigation", {
+    name: "Settings sections",
+  });
+  const agents = sidebar.getByRole("button", { name: "My Agents" });
+  await agents.click();
+  const heading = settings.getByRole("heading", {
+    name: /My Agents/,
+    level: 2,
+  });
+  await expect(heading).toBeVisible();
+  expect(await settings.boundingBox()).toEqual(frame);
+  await expect(agents).toHaveAttribute("aria-current", "page");
+  await expect(heading).toBeFocused();
+  const directory = settings.getByRole("navigation", { name: "Choose agent" });
+  const local = settings.getByRole("region", { name: "Studio Mac" });
+  const list = await directory.boundingBox();
+  const card = await local.boundingBox();
+  expect(list!.x + list!.width).toBeLessThan(card!.x);
+  const theme = await settings.evaluate(
+    (el) => getComputedStyle(el).colorScheme,
+  );
+  await expect(directory).toHaveCSS("color-scheme", theme);
+  await local.getByRole("button", { name: "Manage access" }).click();
+  const access = page.getByRole("dialog", { name: "Manage access" });
+  await expect(access).toHaveCSS("color-scheme", theme);
+  await page.keyboard.press("Escape");
+  await expect(access).toBeHidden();
+  const connect = button(page, "Connect agent");
+  const trigger = await connect.boundingBox();
+  await connect.click();
+  await expect(settings.getByText("Choose an agent")).toBeVisible();
+  expect(await button(page, "Cancel").boundingBox()).toEqual(trigger);
+  expect((await directory.boundingBox())?.y).toBe(list?.y);
+  expect(await settings.boundingBox()).toEqual(frame);
+  await sidebar.getByRole("button", { name: "Devices" }).click();
+  await expect(
+    settings.getByRole("heading", { name: "Devices" }),
+  ).toBeFocused();
+  expect(await settings.boundingBox()).toEqual(frame);
+});
+
 test("My Agents requires both service eligibility and versioned discovery", async ({
   page,
 }) => {
@@ -415,6 +463,17 @@ test("different project permissions remain distinct in a narrow window", async (
   await page.setViewportSize({ width: 820, height: 660 });
   const settings = await setup(page, "varied");
   await expect(settings.getByText(/Access varies by project/)).toBeVisible();
+  const list = settings.getByRole("navigation", { name: "Choose agent" });
+  await expect(list).toBeVisible();
+  expect(
+    await list
+      .getByRole("button")
+      .evaluateAll(
+        (buttons) =>
+          new Set(buttons.map((button) => button.getBoundingClientRect().top))
+            .size,
+      ),
+  ).toBe(1);
   const card = settings.getByRole("region", { name: /LongLong/ });
   expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
     true,
