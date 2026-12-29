@@ -47,9 +47,9 @@ export function CoordinatorPermissions({
   ];
   const enabled = reads.length > 0;
   const updates = permissions.has("update_memories")
-    ? "Can propose updates and edit memories."
+    ? "Can create and edit Team memories and update plans."
     : permissions.has("propose_updates")
-      ? "Can propose updates."
+      ? "Can create Team memories and update plans."
       : "Updates are off.";
 
   async function manage() {

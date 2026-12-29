@@ -678,7 +678,7 @@ test("Coordinator permissions follow the owner’s connection, separate from ass
   });
   await button(page, "Refresh status").click();
   await expect(
-    card.getByText(/Can propose updates and edit memories/),
+    card.getByText(/Can create and edit Team memories and update plans/),
   ).toBeVisible();
   expect(await actions(page)).toEqual([]);
 });

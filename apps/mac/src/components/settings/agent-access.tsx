@@ -117,8 +117,9 @@ export function AgentAccess({
             <>
               {!env.grants.length && (
                 <p>
-                  No project access yet. Approve only the projects this
-                  environment needs.
+                  {coordinator
+                    ? "No delegation destinations yet."
+                    : "No project access yet. Approve only the projects this environment needs."}
                 </p>
               )}
               {env.grants.map((item) => (
@@ -344,9 +345,13 @@ export function AgentAccess({
               <p>
                 {panel === "pause"
                   ? "Block active assignments and stop pickup. Choose Resume to reconnect or change the trigger."
-                  : "Cancel outstanding assignments and remove access. History stays visible. Reconnecting requires new approval."}{" "}
+                  : coordinator && grant
+                    ? "Cancel outstanding assignments and stop delegation for this project."
+                    : "Cancel outstanding assignments and remove access. History stays visible. Reconnecting requires new approval."}{" "}
                 {grant
-                  ? "This affects only this project."
+                  ? coordinator
+                    ? "This changes delegation only. To change project reads or updates, manage project context on the connection."
+                    : "This affects only this project."
                   : "This affects all projects in this environment."}{" "}
                 Check the provider separately for any work already running.
               </p>
