@@ -199,6 +199,99 @@ fn tag<'a>(text: &'a str, name: &str) -> Option<&'a str> {
         .map(|(value, _)| value.trim())
 }
 
+/// Skill use visible in the exact transcript being reviewed. No scan of other
+/// chats or later records is needed to decide which skills follow a handoff.
+pub(crate) fn session_keys(
+    source: &str,
+    records: &[Value],
+    turns: &[crate::handoffs::Turn],
+    cwd: &Path,
+) -> Result<BTreeSet<String>> {
+    let homes = Homes::current()?;
+    let mut keys = BTreeSet::new();
+    if source == "codex" {
+        for record in records {
+            let payload = &record["payload"];
+            if record["type"] != "response_item"
+                || payload["type"] != "message"
+                || payload["role"] != "user"
+            {
+                continue;
+            }
+            for block in payload["content"].as_array().into_iter().flatten() {
+                let text = block["text"].as_str().unwrap_or("").trim_start();
+                if text.starts_with("<skill>") {
+                    keys.extend(tag(text, "path").and_then(|path| homes.skill_key(path, cwd)));
+                }
+            }
+        }
+    }
+    for tool in turns.iter().flat_map(|turn| &turn.tools) {
+        if tool.is_error || tool.output.is_empty() || FAILED_OUTPUT.is_match(&tool.output) {
+            continue;
+        }
+        let args: Value = serde_json::from_str(&tool.input).unwrap_or(Value::Null);
+        let name = tool.name.rsplit('.').next().unwrap_or("");
+        match name {
+            "Skill" | "skill" => {
+                if let Some(name) = args["skill"].as_str().or(args["name"].as_str()) {
+                    keys.insert(format!("{source}:{name}"));
+                }
+            }
+            "Read" | "read" | "read_file" => {
+                if let Some(path) = args["file_path"]
+                    .as_str()
+                    .or(args["path"].as_str())
+                    .or(args["filePath"].as_str())
+                {
+                    keys.extend(homes.skill_key(path, cwd));
+                }
+            }
+            "Bash" | "bash" => {
+                if let Some(command) = args["command"].as_str() {
+                    keys.extend(homes.reads(command, cwd));
+                }
+            }
+            "commandExecution" => keys.extend(homes.reads(&tool.input, cwd)),
+            _ => keys.extend(command_keys(
+                &serde_json::json!({"name": name, "arguments": tool.input}),
+                &homes,
+                cwd,
+            )),
+        }
+    }
+    Ok(keys)
+}
+
+/// Match historical reads against the installed paths of this specific project
+/// skill, including its explicitly selected global copy.
+pub(crate) fn project_skill_keys(
+    db: &Connection,
+    project: &Value,
+    resource: &Value,
+) -> Result<BTreeSet<String>> {
+    let homes = Homes::current()?;
+    let Some(root) = project["path"].as_str().map(Path::new) else {
+        return Ok(BTreeSet::new());
+    };
+    let logical = packages::safe_relative(
+        resource["logicalPath"]
+            .as_str()
+            .ok_or("Missing skill path")?,
+    )?;
+    let binding =
+        crate::indexer::binding(db, resource["resourceId"].as_str().ok_or("Missing skill")?)?;
+    let global = crate::shared_skills::selected(&binding, resource)
+        .ok()
+        .flatten();
+    Ok([".agents/skills", ".claude/skills"]
+        .into_iter()
+        .map(|folder| root.join(folder).join(&logical))
+        .chain(global)
+        .filter_map(|path| homes.skill_key(&path.join("SKILL.md").to_string_lossy(), root))
+        .collect())
+}
+
 fn parse(
     reader: &mut impl BufRead,
     source: &str,
@@ -596,12 +689,9 @@ pub fn collect_project(db: &Connection, project: &Value) -> Result<Usage> {
         }
         return Ok(Usage { counts, partial });
     }
-    let root = Path::new(
-        project["path"]
-            .as_str()
-            .ok_or("Connect a project folder to check skill usage.")?,
-    );
-    let homes = Homes::current()?;
+    project["path"]
+        .as_str()
+        .ok_or("Connect a project folder to check skill usage.")?;
     let (events, partial) = history_events(db)?;
     let mut counts = BTreeMap::new();
     let mut resources = db::rows(
@@ -617,25 +707,15 @@ pub fn collect_project(db: &Connection, project: &Value) -> Result<Usage> {
         if resource["kind"] != "skill" || resource["deleted"] == true {
             continue;
         }
-        let (Some(id), Some(logical)) = (
+        let (Some(id), Some(_)) = (
             resource["resourceId"].as_str(),
             resource["logicalPath"].as_str(),
         ) else {
             continue;
         };
-        packages::safe_relative(logical)?;
         // Keep earlier chats that loaded the project mirrors. A global read
         // counts only for the package this source actually selected.
-        let binding = crate::indexer::binding(db, id)?;
-        let global = crate::shared_skills::selected(&binding, &resource)
-            .ok()
-            .flatten();
-        let keys: BTreeSet<_> = [".agents/skills", ".claude/skills"]
-            .into_iter()
-            .map(|folder| root.join(folder).join(logical))
-            .chain(global)
-            .filter_map(|path| homes.skill_key(&path.join("SKILL.md").to_string_lossy(), root))
-            .collect();
+        let keys = project_skill_keys(db, project, &resource)?;
         let chats: BTreeSet<_> = events
             .values()
             .filter(|event| keys.contains(&event.key))

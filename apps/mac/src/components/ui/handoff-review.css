@@ -283,3 +283,11 @@
   font-size: var(--body-xs-font-size);
   text-transform: uppercase;
 }
+
+.modal.toast-host-modal.ui-modal.session-context-review {
+  height: min(480px, calc(100vh - var(--space-12)));
+}
+
+.session-context-review h3.browser-handoff-row {
+  margin: 0;
+}

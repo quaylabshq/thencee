@@ -55,6 +55,95 @@ fn review(home: &Home, repo: &Checkout) -> String {
 }
 
 #[test]
+fn suggests_session_context_and_exports_only_reviewed_attachments() {
+    let (home, repo) = checkout();
+    let folder =
+        orka_sync::native_session::claude_directory(&home.path.join(".claude"), &repo.root)
+            .join("memory");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join("search-field.md"),
+        "Search field uses a debounced query.",
+    )
+    .unwrap();
+    fs::write(folder.join("brochure.md"), "Choose colored pencils.").unwrap();
+    repo.write(".agents/skills/search-field/SKILL.md", "---\nname: search-field\ndescription: Search field review\n---\nVerify focused search input.");
+    repo.write(
+        ".agents/skills/brochure/SKILL.md",
+        "---\nname: brochure\ndescription: Marketing\n---\nChoose colored pencils.",
+    );
+    let preview = |extra: &[&str]| {
+        let mut args = vec!["handoff", "preview", "--session", KEY, "--json"];
+        args.extend(extra);
+        let output = home.run(&repo.root, &args).json();
+        assert_eq!(output["ok"], true, "{output}");
+        output
+    };
+    repo.write(
+        ".thencee/memory/codex/entries/cache.md",
+        "Search field caches suggestions.",
+    );
+    repo.write(
+        "AGENTS.md",
+        "Search field tests must cover keyboard navigation.",
+    );
+    let native = home.path.join(".codex/memories_v2/rollout_summaries");
+    fs::create_dir_all(&native).unwrap();
+    fs::write(
+        native.join("search-summary.md"),
+        format!("cwd: {}\n\nSearch field test setup.", repo.root.display()),
+    )
+    .unwrap();
+    fs::write(
+        native.join("foreign.md"),
+        "cwd: /foreign/project\n\nSearch field secret.",
+    )
+    .unwrap();
+    let suggested = preview(&[]);
+    assert_eq!(
+        suggested["context"]["memories"].as_array().unwrap().len(),
+        4,
+        "{suggested}"
+    );
+    assert_eq!(
+        suggested["context"]["skills"].as_array().unwrap().len(),
+        1,
+        "{suggested}"
+    );
+    let memory = suggested["context"]["memories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["id"].as_str().unwrap())
+        .collect::<Vec<_>>()
+        .join(",");
+    assert!(!suggested.to_string().contains("foreign.md"));
+    let reviewed = preview(&["--exclude-context", &memory]);
+    assert_eq!(reviewed["context"]["memories"], json!([]));
+    assert_eq!(reviewed["context"]["skills"].as_array().unwrap().len(), 1);
+    let key = reviewed["reviewId"].as_str().unwrap();
+    let exported = home.run(
+        &repo.root,
+        &[
+            "handoff",
+            "export",
+            "--review",
+            key,
+            "--out",
+            "context.md",
+            "--json",
+        ],
+    );
+    assert_eq!(exported.code, 0, "{}", exported.stdout);
+    let md = repo.read("context.md");
+    assert!(md.contains("Verify focused search input."));
+    assert!(!md.contains("debounced query"));
+    assert!(!md.contains("colored pencils"));
+    let empty = preview(&["--no-context"]);
+    assert_eq!(empty["context"], json!({"memories":[], "skills":[]}));
+}
+
+#[test]
 fn local_review_and_private_export_do_not_sign_in_link_or_send() {
     let (home, repo) = checkout();
     home.install_desktop();

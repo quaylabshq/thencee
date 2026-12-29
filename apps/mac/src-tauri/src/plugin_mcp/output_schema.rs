@@ -313,7 +313,8 @@ pub(crate) fn for_tool(name: &str) -> Option<Value> {
                 "handoff":{"type":"string","description":"Exported transcript path for a cross-provider handoff."},
                 "forked":{"type":"boolean"},
                 "nativeId":{"type":"string"},
-                "resourceId":nullable("string")
+                "resourceId":nullable("string"),
+                "context":{"type":"object","properties":{"memories":objects(),"skills":objects(),"sessionRevision":{},"sessionHash":{}},"required":["memories","skills"]}
             }),
             &["opened"],
         ),

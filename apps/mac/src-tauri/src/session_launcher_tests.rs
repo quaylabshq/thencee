@@ -3157,6 +3157,12 @@ fn handoff_prompt_includes_project_decisions_and_creates_handoffs_gitignore() {
     .unwrap();
 
     let mut resource = session(&f, "claude", true);
+    let mut records = crate::history::resource_records(&resource).unwrap();
+    records[0]["message"]["content"] =
+        json!("Continue this task: SQLite WAL reader contention during sync");
+    let bytes = native::encode(&records);
+    resource["files"] =
+        json!([{"path":"session.jsonl","hash":db::blob(&bytes).unwrap(),"size":bytes.len()}]);
     resource["sourceId"] = json!(source_id);
     let id = resource["resourceId"].as_str().unwrap().to_owned();
     db::upsert(&f.db, "resources", &id, project_id, &resource).unwrap();
@@ -3184,7 +3190,19 @@ fn handoff_prompt_includes_project_decisions_and_creates_handoffs_gitignore() {
         .unwrap()
         .unwrap();
     let during_sync =
-        session_launcher::resume_with(&id, Tool::Codex, Destination::Terminal, &host).unwrap();
+        session_launcher::resume_with(&id, Tool::Codex, Destination::Terminal, &host).unwrap_err();
+    assert!(during_sync.contains("project is syncing"));
+    let preview = session_launcher::handoff_context_candidates(&id, None).unwrap();
+    let empty_selection = json!({"memories": [], "skills": [],
+        "sessionHash": preview["sessionHash"], "sessionRevision": preview["sessionRevision"]});
+    let during_sync = session_launcher::launch_reviewed_with(
+        &id,
+        Tool::Codex,
+        Destination::Terminal,
+        &host,
+        &empty_selection,
+    )
+    .unwrap();
     let transcript_only = fs::read_to_string(during_sync["handoff"].as_str().unwrap()).unwrap();
     assert!(transcript_only.contains("Continue this task"));
     assert!(!transcript_only.contains("Prevents reader contention during sync"));
@@ -3212,7 +3230,7 @@ fn copying_a_reader_selection_uses_only_the_confirmed_live_folder() {
         sessions.join(format!("rollout-{native_id}.jsonl")),
         native::encode(&[
             json!({"type":"session_meta","payload":{"id":native_id,"cwd":folder,"source":"cli"}}),
-            json!({"type":"event_msg","payload":{"type":"user_message","message":"Continue ingestion work"}}),
+            json!({"type":"event_msg","payload":{"type":"user_message","message":"Continue ingestion work: bounded concurrency after excess workers exhausted the pool"}}),
         ]),
     )
     .unwrap();
@@ -4160,4 +4178,136 @@ fn a_private_session_fork_inherits_context_without_linking_a_local_id() {
     db::upsert(&f.db, "resources", &id, project, &published).unwrap();
     assert_eq!(read(), json!(["inherited", id]));
     assert!(f.outbox().is_empty());
+}
+
+/// Run against recordings made by the installed agents in an isolated test project.
+/// The directory contains codex-source.jsonl and claude-source.jsonl from actual
+/// agent turns about the SQLite WAL skill and checkpoint policy.
+#[test]
+#[ignore = "requires recordings from installed agents"]
+fn reviewed_handoff_with_real_agent_recordings() {
+    let recordings = PathBuf::from(std::env::var_os("THENCEE_HANDOFF_RECORDINGS").unwrap());
+    let f = Fixture::new();
+    let project = f.project["id"].as_str().unwrap();
+    let mut items = Vec::new();
+    for (kind, name, body) in [
+        ("memory", "SQLite WAL checkpoint policy", "# SQLite WAL checkpoint policy\nUse PASSIVE checkpoints and a 5000ms busy timeout. Verification marker: WAL-CONTEXT-REVIEWED."),
+        ("memory", "Marketing campaign", "# Marketing campaign\nThe brochure uses lavender cardstock."),
+        ("skill", "sqlite-wal-review", "---\nname: sqlite-wal-review\ndescription: Review SQLite WAL checkpoint policies.\n---\nVerification marker: WAL-SKILL-REVIEWED."),
+        ("skill", "brochure-layout", "---\nname: brochure-layout\ndescription: Design marketing brochures.\n---\nVerification marker: BROCHURE-SKILL."),
+    ] {
+        let id = uuid::Uuid::new_v4().to_string();
+        let file = if kind == "skill" { "SKILL.md" } else { "content.md" };
+        let value = json!({
+            "resourceId":id, "projectId":project, "kind":kind, "source":"shared",
+            "logicalPath":format!("context/{name}"), "title":name, "revision":1,
+            "deleted":false, "owner":db::get(&f.db,"user").unwrap(),
+            "access":{"mode":"publish"}, "files":[{"path":file,"hash":db::blob(body.as_bytes()).unwrap(),"size":body.len()}],
+        });
+        db::upsert(&f.db,"resources",&id,project,&value).unwrap();
+        items.push(id);
+    }
+    for (source, target) in [("codex", Tool::Claude), ("claude", Tool::Codex)] {
+        let mut resource = session(&f, source, true);
+        let id = resource["resourceId"].as_str().unwrap().to_owned();
+        let bytes = fs::read(recordings.join(format!("{source}-source.jsonl"))).unwrap();
+        resource["files"] =
+            json!([{"path":"session.jsonl","hash":db::blob(&bytes).unwrap(),"size":bytes.len()}]);
+        f.db.execute("DELETE FROM bindings WHERE id=?", [&id])
+            .unwrap();
+        db::upsert(&f.db, "resources", &id, project, &resource).unwrap();
+        let preview = session_launcher::handoff_context_candidates(&id, None).unwrap();
+        let chosen = |kind: &str| {
+            preview[kind]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|item| item["preselected"] == true)
+                .map(|item| json!({"id":item["id"],"version":item["version"]}))
+                .collect::<Vec<_>>()
+        };
+        let memories = chosen("memories");
+        let skills = chosen("skills");
+        let browser = crate::handoffs::candidates_with(&f.db, &id, None, true).unwrap();
+        for (kind, relevant, unrelated) in [
+            ("memories", &items[0], &items[1]),
+            ("skills", &items[2], &items[3]),
+        ] {
+            let candidates = browser[kind].as_array().unwrap();
+            assert!(
+                candidates
+                    .iter()
+                    .any(|item| item["id"] == *relevant && item["preselected"] == true),
+                "{source} browser {kind}: {browser}"
+            );
+            assert!(
+                !candidates
+                    .iter()
+                    .any(|item| item["id"] == *unrelated && item["preselected"] == true),
+                "{source} browser {kind}: {browser}"
+            );
+        }
+        assert!(
+            memories.iter().any(|item| item["id"] == items[0]),
+            "{source} memory preview: {preview}"
+        );
+        assert!(
+            !memories.iter().any(|item| item["id"] == items[1]),
+            "{source} memory preview: {preview}"
+        );
+        assert!(
+            skills.iter().any(|item| item["id"] == items[2]),
+            "{source} skill preview: {preview}"
+        );
+        assert!(
+            !skills.iter().any(|item| item["id"] == items[3]),
+            "{source} skill preview: {preview}"
+        );
+        let reviewed = json!({"memories":memories,"skills":skills,"sessionHash":preview["sessionHash"],"sessionRevision":preview["sessionRevision"]});
+        let host = FakeHost::default();
+        let launched = session_launcher::launch_reviewed_with(
+            &id,
+            target,
+            Destination::Terminal,
+            &host,
+            &reviewed,
+        )
+        .unwrap();
+        let text = fs::read_to_string(launched["handoff"].as_str().unwrap()).unwrap();
+        assert!(text.contains("WAL-CONTEXT-REVIEWED"));
+        assert!(text.contains("WAL-SKILL-REVIEWED"));
+        assert!(!text.contains("BROCHURE-SKILL"));
+        let snapshot = crate::session_forks::reading_snapshot(&f.db, &resource).unwrap();
+        let copied = session_launcher::snapshot_handoff_prompt_with_context(
+            &f.db,
+            &snapshot,
+            &resource["revision"],
+            Some(&reviewed),
+        )
+        .unwrap();
+        assert!(copied["text"]
+            .as_str()
+            .unwrap()
+            .contains("WAL-CONTEXT-REVIEWED"));
+        let mut removed = reviewed.clone();
+        removed["memories"] = json!([]);
+        let launched_without_memory = session_launcher::launch_reviewed_with(
+            &id,
+            target,
+            Destination::Terminal,
+            &host,
+            &removed,
+        )
+        .unwrap();
+        let text_without_memory =
+            fs::read_to_string(launched_without_memory["handoff"].as_str().unwrap()).unwrap();
+        assert!(!text_without_memory.contains("WAL-CONTEXT-REVIEWED"));
+        assert!(text_without_memory.contains("WAL-SKILL-REVIEWED"));
+        fs::write(recordings.join(format!("{source}-handoff.md")), text).unwrap();
+        fs::write(
+            recordings.join(format!("{source}-without-memory.md")),
+            text_without_memory,
+        )
+        .unwrap();
+    }
 }

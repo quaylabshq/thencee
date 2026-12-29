@@ -70,6 +70,9 @@ pub enum Command {
         project: Option<String>,
         out: Option<String>,
         native: Option<String>,
+        preview_context: bool,
+        context_selection: Option<String>,
+        no_context: bool,
     },
 }
 
@@ -140,10 +143,10 @@ pub fn help(command: Option<&str>) -> String {
         Some("daemon") => "Usage: thencee daemon <enable [--engine [--publish]] | status | uninstall>\n\nManages background sync for your linked checkouts on a machine without Orka.\nUse --engine for checkouts set up with thencee sync --engine. Add --publish for\nbackground Team sharing of local memories and skills. Install is an alias for\nenable. Uses the sign-in saved by thencee login. The scheduler runs the copy\nthat enable pins in ~/.thencee/bin.\n",
         Some("hook") => "Usage: thencee hook install|remove claude|codex\n\nInstalls or removes the provider's local prompt hook in this linked checkout.\nThe hook runs the copy that install pins in ~/.thencee/bin. Run thencee pull\nor sync to refresh authorized project memory locally.\n",
         Some("sessions") => "Usage: thencee sessions list\n\nList local sessions for this Git checkout without signing in or syncing. Use the ID\nor a unique title with thencee handoff preview --session <title-or-id>.\n",
-        Some("handoff") => "Usage: thencee handoff preview --session <title-or-id> [--memory <file.md>]\n       thencee handoff export --review <id> --out <new-file.md>\n       thencee handoff create --review <id> (--project <id> | --unlisted) [--retry]\n       thencee handoff status\n       thencee handoff list\n       thencee handoff revoke <id>\n\nPreview and export work offline in this Git checkout. Preview checks dialogue\nand one optional Markdown memory. It excludes tools and never prints dialogue.\nInspect the redacted export before sharing. Reviews expire in 30 minutes.\nCheck access with `thencee handoff status` before creating a link.\nCreate needs a current sign-in with handoff and write access. Use --project for\nsigned-in members, or --unlisted for anyone with the link. Only use --retry\nafter missing confirmation. It can replace a working unlisted link.\nList active links by ID without their secret URLs. Revoke stops future access.\n",
+        Some("handoff") => "Usage: thencee handoff preview --session <title-or-id> [--memory <file.md> | --no-context | --exclude-context <ids>]\n       thencee handoff export --review <id> --out <new-file.md>\n       thencee handoff create --review <id> (--project <id> | --unlisted) [--retry]\n       thencee handoff status\n       thencee handoff list\n       thencee handoff revoke <id>\n\nPreview and export work offline in this Git checkout. Preview selects relevant local memories and skills from the session.\nUse --exclude-context with comma-separated IDs from the preview, or --no-context\nto include none. Use --memory to select a single Markdown memory explicitly.\nPreview excludes tools and never prints dialogue.\nInspect the redacted export before sharing. Reviews expire in 30 minutes.\nCheck access with `thencee handoff status` before creating a link.\nCreate needs a current sign-in with handoff and write access. Use --project for\nsigned-in members, or --unlisted for anyone with the link. Only use --retry\nafter missing confirmation. It can replace a working unlisted link.\nList active links by ID without their secret URLs. Revoke stops future access.\n",
         Some("share") => "Usage: thencee share <path> [--project <id>]\n\nShares one file or skill folder with the linked project, or with --project.\nNeeds a sign-in that can save changes. Published skills install globally.\nThencee removes matching, clean Git copies from the linked checkout. Review\nthe unstaged removals with git diff.\n",
         Some("join") => "Usage: thencee join <invite link | token>\n\nShows the invite's project, role and expiry, opens the join page in your browser,\nand says what to do next. Joining happens in the browser; thencee never joins\nfor you. It prints the link too, in case the page doesn't show. A bare token goes\nto THENCEE_SERVER, the signed-in server or https://api.thencee.com.\n",
-        Some("open") => "Usage: thencee open <handoff link | session ID> [--project <id>] [--out <file> | --native <codex|claude>]\n\nSaves a browser handoff link's prompt, or a team session as a Markdown handoff,\nfor a new conversation with your assistant. An unlisted link needs no sign-in. Open a project link\nin your browser and sign in as a member. A Team session\nneeds a sign-in with session access and its project from the checkout or --project.\nIn a linked checkout a handoff saves to .thencee/handoffs/ and preserves earlier files.\n--out saves to the named Markdown file. On a machine without Orka, --native\nmakes a new local Codex or Claude Code session from a Team session\nin the current Git checkout. It prints the resume command.\n",
+        Some("open") => "Usage: thencee open <handoff link | session ID> [--project <id>] [--out <file> | --native <codex|claude>]\n\nSaves a browser handoff link's prompt, or a team session as a Markdown handoff,\nfor a new conversation with your assistant. An unlisted link needs no sign-in. Open a project link\nin your browser and sign in as a member. A Team session\nneeds a sign-in with session access and its project from the checkout or --project.\nIn a linked checkout a handoff saves to .thencee/handoffs/ and preserves earlier files.\n--out saves to the named Markdown file. On a machine without Orka, --native\nmakes a new local Codex or Claude Code session from a Team session\nin the current Git checkout. It prints the resume command.\nFor a Team handoff, --preview-context --json lists suggested context for review.\nPass --context-selection with the reviewed context JSON, or --no-context to omit attachments.\n",
         _ => USAGE,
     };
     text.into()
@@ -169,17 +172,19 @@ const COMMANDS: [&str; 18] = [
     "join",
     "open",
 ];
-const VALUE_OPTIONS: [&str; 12] = [
+const VALUE_OPTIONS: [&str; 14] = [
     "--confirm",
     "--session",
     "--review",
     "--memory",
+    "--exclude-context",
     "--ticket",
     "--server",
     "--label",
     "--project",
     "--out",
     "--native",
+    "--context-selection",
     "--account",
     "--wait",
 ];
@@ -348,6 +353,9 @@ pub fn parse(raw: impl IntoIterator<Item = OsString>) -> Result<Args> {
             project: options.value("--project")?,
             out: options.value("--out")?,
             native: options.value("--native")?,
+            preview_context: options.flag("--preview-context")?,
+            context_selection: options.value("--context-selection")?,
+            no_context: options.flag("--no-context")?,
         },
         _ => Command::Share {
             path: rest
@@ -401,7 +409,7 @@ impl Options<'_> {
     fn handoff(&mut self, rest: &[String]) -> Result<commands::HandoffAction> {
         use commands::HandoffAction::*;
         Ok(match rest.first().map(String::as_str) {
-            Some("preview") => Preview { session: self.required("--session")?, memory:self.value("--memory")? },
+            Some("preview") => Preview { session: self.required("--session")?, memory:self.value("--memory")?, exclude_context:self.value("--exclude-context")?, no_context:self.flag("--no-context")? },
             Some("export") => Export {review:self.required("--review")?, out:self.required("--out")?},
             Some("create") => {
                 let review = self.required("--review")?;
@@ -590,6 +598,9 @@ mod tests {
                 project: Some("p".into()),
                 out: Some("a.md".into()),
                 native: None,
+                preview_context: false,
+                context_selection: None,
+                no_context: false,
             }
         );
         for words in [

@@ -87,7 +87,7 @@ export const orkaTools = [
   ),
   define(
     "create_handoff",
-    "Create a browser handoff only when the user explicitly requests sharing the supplied redacted content. A projectId makes the link available to current project members; otherwise anyone with the link can open it. Use a stable requestId to retry the same submission. Retrying a personal handoff replaces its previous link. Returns the ID, link and expiry.",
+    "Create a browser handoff only when the user explicitly requests sharing the supplied redacted content. For a selected shared session, use prepare_claude_handoff with suggestContext first and review the suggested memories and skills with the user before supplying their selected content. A projectId makes the link available to current project members; otherwise anyone with the link can open it. Use a stable requestId to retry the same submission. Retrying a personal handoff replaces its previous link. Returns the ID, link and expiry.",
     z
       .object({
         requestId: operation.requestId,
@@ -227,13 +227,18 @@ export const orkaTools = [
   ),
   define(
     "prepare_claude_handoff",
-    "Prepare a Markdown handoff and starter prompt for a NEW Claude Code conversation. Include explicitly selected Orka sessions/resources and a faithful account of the current chat when available. It returns text only: no shared publication, app launch, file transfer or model turn. Partial excerpts are labeled. Read sessions one page at a time. Fetch another page only when needed for the request. Keep conclusions tied to the pages read. Repository details are caller supplied and must be checked locally.",
+    "Prepare a Markdown handoff and starter prompt for a NEW Claude Code conversation. Include explicitly selected Orka sessions/resources and a faithful account of the current chat when available. It returns text only: no shared publication, app launch, file transfer or model turn. When sessionIds are provided and resourceIds is omitted, the result also suggests context. First call with suggestContext true to obtain relevant shared memory and skill candidates based on the selected sessions. Show the candidates to the user to keep or remove, then call again with only the selected resourceIds and expectedRevisions for the reviewed sessions and resources. An empty resourceIds array includes no extra context. Partial excerpts are labeled. Read sessions one page at a time. Fetch another page only when needed for the request. Keep conclusions tied to the pages read. Repository details are caller supplied and must be checked locally.",
     z
       .object({
         ...project,
         goal: z.string().trim().min(1).max(4000),
         sessionIds: z.array(id).max(5).default([]),
-        resourceIds: z.array(id).max(10).default([]),
+        resourceIds: z.array(id).max(10).optional(),
+        suggestContext: z.boolean().optional(),
+        expectedRevisions: z
+          .array(z.object({ id, revision }).strict())
+          .max(15)
+          .optional(),
         currentContext: z.string().max(32000).optional(),
         decisions: z.array(z.string().max(2000)).max(20).optional(),
         nextSteps: z.array(z.string().max(2000)).max(20).optional(),

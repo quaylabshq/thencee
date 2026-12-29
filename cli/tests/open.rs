@@ -138,6 +138,69 @@ fn saved(checkout: &Checkout, name: &str) -> std::path::PathBuf {
 }
 
 #[test]
+fn team_context_review_respects_deselection_and_distinct_saved_copies() {
+    const MEMORY: &str = "f9f5a658-1667-455e-ae10-d487df47b106";
+    let server = service(|request| {
+        let args = request.json();
+        let mut answer = contract()["handoffResponse"].clone();
+        let mut candidate = answer["sources"][0].clone();
+        candidate["id"] = json!(MEMORY);
+        candidate["title"] = json!("Relevant memory");
+        candidate["kind"] = json!("memory");
+        candidate["revision"] = json!(2);
+        if args.get("resourceIds").is_none() {
+            answer["contextSuggestions"] = json!([candidate]);
+        } else {
+            assert_eq!(args["expectedRevisions"][0]["revision"], 3);
+            if args["resourceIds"]
+                .as_array()
+                .is_some_and(|ids| !ids.is_empty())
+            {
+                assert_eq!(
+                    args["expectedRevisions"][1],
+                    json!({"id": MEMORY, "revision": 2})
+                );
+                answer["sources"].as_array_mut().unwrap().push(candidate);
+                answer["markdown"] = json!("# Handoff with reviewed memory");
+            }
+        }
+        reply(200, answer)
+    });
+    let home = Home::new();
+    home.sign_in(&server.origin, json!({"write":false}));
+    let checkout = Checkout::new("app", None);
+    link(&home, &checkout, &server.origin);
+    let preview = home
+        .run(
+            &checkout.root,
+            &["open", session(), "--preview-context", "--json"],
+        )
+        .json();
+    assert_eq!(preview["context"]["resources"][0]["id"], MEMORY);
+    assert!(!checkout.root.join(".thencee/handoffs").exists());
+    let all = home
+        .run(&checkout.root, &["open", session(), "--json"])
+        .json();
+    assert_eq!(all["sources"].as_array().unwrap().len(), 2);
+    let mut context = preview["context"].clone();
+    context["resources"] = json!([]);
+    let reviewed = home
+        .run(
+            &checkout.root,
+            &[
+                "open",
+                session(),
+                "--context-selection",
+                &context.to_string(),
+                "--json",
+            ],
+        )
+        .json();
+    assert_eq!(reviewed["sources"].as_array().unwrap().len(), 1);
+    assert_ne!(all["path"], reviewed["path"]);
+}
+
+#[test]
 fn saves_a_session_in_the_linked_checkout() {
     let server = service(handoff_for);
     let home = Home::new();
