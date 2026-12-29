@@ -1248,6 +1248,11 @@ fn suppressed_memories(
         .collect())
 }
 
+enum ContextMode {
+    Local,
+    Browser { include_skills: bool },
+}
+
 fn context_options(
     db: &Connection,
     resource: &Value,
@@ -1255,9 +1260,12 @@ fn context_options(
     records: &[Value],
     turns: &[Turn],
     live: bool,
-    include_skills: bool,
-    local_only: bool,
+    mode: ContextMode,
 ) -> Result<ContextOptions> {
+    let (include_skills, local_only) = match mode {
+        ContextMode::Local => (true, true),
+        ContextMode::Browser { include_skills } => (include_skills, false),
+    };
     let source = context_source(project, resource);
     let cwd = context_cwd(db, resource, records, live, &source);
     let project_id = project["id"].as_str().ok_or("Missing project")?;
@@ -1371,7 +1379,16 @@ pub(crate) fn local_candidates_with(
     let project =
         governance::project(db, resource["projectId"].as_str().ok_or("Missing project")?)?;
     let turns = transcript(records, true)?;
-    Ok(context_options(db, resource, &project, records, &turns, live, true, true)?.candidates())
+    Ok(context_options(
+        db,
+        resource,
+        &project,
+        records,
+        &turns,
+        live,
+        ContextMode::Local,
+    )?
+    .candidates())
 }
 
 pub(crate) struct LocalContext {
@@ -1463,7 +1480,15 @@ pub(crate) fn local_context_with(
     let project = governance::project(db, project_id)?;
     let references_only = references_only && project["governed"] == true;
     let turns = transcript(records, true)?;
-    let options = context_options(db, resource, &project, records, &turns, live, true, true)?;
+    let options = context_options(
+        db,
+        resource,
+        &project,
+        records,
+        &turns,
+        live,
+        ContextMode::Local,
+    )?;
     let empty = json!([]);
     let selection_for = |kind: &str| selected.map(|value| value.get(kind).unwrap_or(&empty));
     let memories = checked_selection(&options.memory_candidates, selection_for("memories"))?;
@@ -1608,8 +1633,7 @@ pub(crate) fn candidates_with(
         &session.records,
         &turns,
         session.live,
-        include_skills,
-        false,
+        ContextMode::Browser { include_skills },
     )?;
     let counts = (message_count(&turns), tool_count(&turns));
     if session.live && session.resource["owner"] == db::get(db, "user")? {
