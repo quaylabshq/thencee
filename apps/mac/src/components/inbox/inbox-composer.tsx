@@ -21,6 +21,8 @@ import {
   type InboxDestinations,
 } from "./use-inbox.js";
 
+import { useAssignment } from "./inbox-agents.js";
+import { projectAgents, type AgentDirectory } from "./inbox-routing.js";
 const PRIVATE = "private";
 const AUTHOR_LIMIT = 120;
 const METADATA_LIMIT = 8192;
@@ -87,13 +89,15 @@ function parseMetadata(text: string): Record<string, unknown> | undefined {
 export function InboxComposer({
   account,
   destinations,
+  directory,
   onClose,
   onSent,
 }: {
   account: InboxAccount;
   destinations: InboxDestinations;
+  directory?: AgentDirectory;
   onClose: () => void;
-  onSent: () => void;
+  onSent: (assigned?: string) => void;
 }) {
   const destinationId = useId();
   const formId = useId();
@@ -114,7 +118,19 @@ export function InboxComposer({
   const attempted = useRef<{ payload: string; id: string } | null>(null);
   const submitting = useRef(false);
   const mutation = useSendInboxMessage(account);
+  const agents = projectAgents(
+    directory,
+    destination === PRIVATE ? "" : destination,
+  );
+  const route = useAssignment(agents, true);
+  const [revision, setRevision] = useState("");
+  const assigning = !!route.selection;
   const canSend =
+    (!assigning ||
+      (route.ready &&
+        !!route.workerId &&
+        body.trim().length <= 4000 &&
+        (!route.cloud || /^[a-f0-9]{40}([a-f0-9]{24})?$/.test(revision)))) &&
     Boolean(title.trim() && body.trim()) &&
     (destination === PRIVATE
       ? destinations.privateAvailable
@@ -161,6 +177,17 @@ export function InboxComposer({
       const draft = {
         projectId: destination === PRIVATE ? undefined : destination,
         title: title.trim(),
+        ...(assigning && {
+          dispatch: {
+            workerId: route.workerId,
+            goal: body.trim(),
+            ...route.details,
+            ...(route.cloud && { revision }),
+            dispatchVersion: 1,
+            agentVersion: 1,
+            orchestrationVersion: 1,
+          },
+        }),
         body: body.trim(),
         ...(label && { author: label }),
         ...(parsed && { metadata: parsed }),
@@ -169,8 +196,11 @@ export function InboxComposer({
       const payload = JSON.stringify(draft);
       if (attempted.current?.payload !== payload)
         attempted.current = { payload, id: createRequestId() };
-      await mutation.mutateAsync({ ...draft, id: attempted.current.id });
-      onSent();
+      const sent = await mutation.mutateAsync({
+        ...draft,
+        id: attempted.current.id,
+      });
+      onSent(assigning ? sent.id : undefined);
     } catch {
       // Mutation state carries the failure and the request ID is kept for retry.
     } finally {
@@ -213,7 +243,11 @@ export function InboxComposer({
             type="submit"
             disabled={!canSend || busy}
           >
-            {busy ? "Sending…" : "Send message"}
+            {busy
+              ? "Sending…"
+              : assigning
+                ? "Create and assign"
+                : "Send message"}
           </Button>
         </>
       }
@@ -230,7 +264,11 @@ export function InboxComposer({
             value={destination}
             required
             disabled={busy}
-            onChange={(event) => edit(setDestination, event.target.value)}
+            onChange={(event) => {
+              route.reset();
+              setRevision("");
+              edit(setDestination, event.target.value);
+            }}
           >
             <option value="" disabled>
               Choose a destination
@@ -266,6 +304,38 @@ export function InboxComposer({
           disabled={busy}
           onChange={(event) => edit(setBody, event.target.value)}
         />
+        {destination && (agents.available || assigning) && (
+          <div className="inbox-assignment">
+            {route.fields(busy)}
+            {assigning && (
+              <>
+                {route.cloud && (
+                  <TextField
+                    label="Revision"
+                    value={revision}
+                    onChange={(event) => setRevision(event.target.value.trim())}
+                    disabled={busy}
+                    placeholder="Full Git commit hash"
+                    required
+                  />
+                )}
+                <small>
+                  {destination === PRIVATE
+                    ? "Only you can see this message."
+                    : "The team sees the message. Agent work stays private."}{" "}
+                  {route.local || route.coordinator
+                    ? "Starts automatically when the approved agents are online."
+                    : "The connected agent picks up this request automatically."}
+                </small>
+                {body.trim().length > 4000 && (
+                  <p role="alert">
+                    Keep the task under 4,001 characters or send it unassigned.
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        )}
         {destinations.imagesSupported && (
           <InboxImagePicker
             selection={selection}

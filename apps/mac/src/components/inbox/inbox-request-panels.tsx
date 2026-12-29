@@ -268,7 +268,11 @@ function BriefEditor({
           (start && (!route.ready || !goal.trim()))
         }
       >
-        {start ? "Send to agent" : "Save brief"}
+        {start
+          ? state.dispatchVersion === 1
+            ? "Assign"
+            : "Send to agent"
+          : "Save brief"}
       </Button>
     </>
   );

@@ -4,18 +4,33 @@ use std::fs::{File, OpenOptions};
 
 pub(super) const INTERRUPTED: &str =
     "Delivery was interrupted. Check the original session and its changes before retrying.";
-pub(super) const UNAVAILABLE: &str =
-    "Check the connected folder, agent sign-in and whether another session is using this checkout.";
+pub(super) const BUSY: &str = "Waiting for the other session to release this checkout.";
+pub(super) const BINDING: &str =
+    "This assignment no longer matches its saved project or session. Check the original assignment.";
+pub(super) const AMBIGUOUS: &str =
+    "Could not confirm that the original session has no turns or queued input. Check it before retrying.";
+pub(super) const SESSION: &str =
+    "The provider could not open a private session with the approved access. Check the provider settings and update the CLI.";
+pub(super) const CLI: &str =
+    "Could not find the provider CLI. Restore it on this Mac to resume pickup.";
+pub(super) const UNMOUNTED: &str =
+    "Waiting for the original project folder. Reconnect its drive or restore folder access on this Mac.";
+pub(super) const FOLDER: &str =
+    "The connected project folder changed or is unavailable. Reconnect the original folder.";
+pub(super) const STORAGE: &str =
+    "Could not save the private session binding. Check this device’s storage and folder permissions.";
+pub(super) const INPUT: &str =
+    "This assignment exceeds the provider input limit. Shorten the task and retry.";
 const NO_RESULT: &str =
     "The agent did not return verifiable evidence. Check the session before retrying.";
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 struct Step {
     id: String,
     label: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Assignment {
     pub assignment_id: Uuid,
@@ -27,6 +42,13 @@ pub(super) struct Assignment {
     pub operation: Operation,
     #[serde(default)]
     pub coordinated: bool,
+    #[serde(default)]
+    pub dispatch_version: u64,
+    #[serde(default)]
+    pub isolated: bool,
+    pub base_revision: Option<String>,
+    #[serde(default)]
+    pub legacy_recovery: bool,
     #[serde(default)]
     pub snapshot: String,
     pub session_id: Option<String>,
@@ -45,6 +67,9 @@ pub(super) fn status(mode: &str, summary: &str) -> Value {
 impl Assignment {
     pub fn report(&self, session: Option<&str>, mut fields: Value) -> Value {
         fields["action"] = json!("reportExecutor");
+        if self.dispatch_version == 1 {
+            fields["dispatchVersion"] = json!(1);
+        }
         fields["assignmentId"] = json!(self.assignment_id);
         fields["attemptId"] = json!(self.attempt_id);
         fields["version"] = json!(self.version);
@@ -64,6 +89,46 @@ impl Assignment {
         format!("inbox-assignment:{}:{}", self.work_id, self.assignment_id)
     }
 
+    fn unsent_key(&self) -> String {
+        format!("inbox-unsent:{}:{}", self.work_id, self.assignment_id)
+    }
+
+    fn unsent(&self, grant: &Grant, session: &str) -> Value {
+        json!({"executor":grant.id,"generation":grant.generation,"session":session,
+            "attempt":self.attempt_id,"fence":self.fence})
+    }
+
+    pub(super) fn first_turn(&self) -> bool {
+        self.answer.is_none() && self.operation != Operation::Correct
+    }
+
+    pub(super) fn awaiting_submission(&self, grant: &Grant, db: &Connection) -> Result<bool> {
+        let Some(session) = self.session_id.as_deref() else {
+            return Ok(false);
+        };
+        Ok(self.dispatch_version == 1
+            && !grant.cloud()
+            && db::get(db, &self.unsent_key())? == self.unsent(grant, session))
+    }
+
+    // Clear the durable non-delivery proof before calling the provider.
+    // This write and the outstanding receipt must belong to the same lane.
+    pub(super) fn before_submission(&self, grant: &Grant, scope: &Scope, id: &str) -> Result<()> {
+        let mut db = grant.check(scope)?;
+        let tx = db
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
+        if grant.journal(&tx)?.1 != grant.pending
+            || grant.pending["phase"] != "sending"
+            || grant.pending["sessionId"] != id
+            || db::get(&tx, &self.unsent_key())? != self.unsent(grant, id)
+        {
+            return Err(STALE.into());
+        }
+        db::set(&tx, &self.unsent_key(), &Value::Null)?;
+        tx.commit().map_err(|e| e.to_string())
+    }
+
     pub fn bind(&self, grant: &Grant, scope: &Scope, id: &str) -> Result<()> {
         let mut db = grant.check(scope)?;
         let tx = db
@@ -81,12 +146,50 @@ impl Assignment {
             db::atomic(&marker, b"")?;
         }
         db::set(&tx, &key, &binding)?;
+        if self.dispatch_version == 1 && !grant.cloud() {
+            if grant.pending["phase"] == "sending" && !self.awaiting_submission(grant, &tx)? {
+                return Err(STALE.into());
+            }
+            db::set(&tx, &self.unsent_key(), &self.unsent(grant, id))?;
+        }
         db::set(
             &tx,
             &self.assignment_key(),
             &json!({"session":id,"executor":grant.id}),
         )?;
         tx.commit().map_err(|e| e.to_string())
+    }
+
+    // A binding may commit just before the process dies, while the
+    // service still has no session ID. Restore only this exact assignment
+    // and validate the reciprocal binding before opening its provider.
+    pub fn reconcile(&mut self, grant: &Grant, db: &Connection) -> Result<bool> {
+        let mut inspect = self.legacy_recovery;
+        if self.dispatch_version == 1 && self.session_id.is_none() && !grant.cloud() {
+            let known = db::get(db, &self.assignment_key())?;
+            if !known.is_null() {
+                if known["executor"] != json!(grant.id) {
+                    return Err(BINDING.into());
+                }
+                let candidate = Self {
+                    session_id: Some(known["session"].as_str().ok_or(BINDING)?.to_owned()),
+                    ..self.clone()
+                };
+                // Never attach an unverified local ID to a service report.
+                candidate.validate(grant, db).map_err(|_| BINDING)?;
+                self.session_id = candidate.session_id;
+                inspect = true;
+            }
+        }
+        self.validate(grant, db).map_err(|_| BINDING)?;
+        if inspect
+            && (self.answer.is_some()
+                || self.session_id.is_none()
+                || grant.selection.provider != "codex")
+        {
+            return Err(AMBIGUOUS.into());
+        }
+        Ok(inspect)
     }
 
     pub fn validate(&self, grant: &Grant, db: &Connection) -> Result<()> {
@@ -238,7 +341,7 @@ Task data
 impl Scope {
     /// Resolve an owner-only Library entry. A service claim or native ID on
     /// its own cannot authorize opening an arbitrary private session.
-    pub(super) fn session(&self, input: &Value) -> Result<Value> {
+    fn session_grant(&self, input: &Value) -> Result<Grant> {
         let id = |key| super::super::message_id(input, key);
         let (grant_id, project_id, assignment_id) =
             (id("executorId")?, id("projectId")?, id("assignmentId")?);
@@ -265,7 +368,67 @@ impl Scope {
         {
             return Err(STALE.into());
         }
-        let project = crate::governance::project(&db, &project_id.to_string())?;
+        Ok(grant)
+    }
+
+    pub(super) async fn open_session(self: Arc<Self>, input: &Value) -> Result<Value> {
+        let grant = self.session_grant(input)?;
+        let id = super::super::message_id(input, "sessionId")?;
+        if !grant.enabled
+            || grant.selection.provider != "codex"
+            || !indexer::inbox_marker(&id.to_string())?.is_file()
+        {
+            return Err(STALE.into());
+        }
+        if let Some(env) = &grant.environment {
+            let info = self.agents().await?;
+            let remote = env.remote(&info).ok_or(STALE)?;
+            if remote["status"] != "verified"
+                || !remote["grants"].as_array().is_some_and(|rows| {
+                    rows.iter().any(|g| {
+                        g["id"] == json!(grant.id)
+                            && g["status"] == "verified"
+                            && g["projectId"] == json!(grant.selection.project_id)
+                    })
+                })
+            {
+                return Err(STALE.into());
+            }
+            env.check_account().await?;
+        } else {
+            // Legacy local executors have no environment or provider account
+            // pin. Require their exact, still-active service grant as well.
+            let info = self.supported().await?;
+            if !info["executors"].as_array().is_some_and(|rows| {
+                rows.iter().any(|row| {
+                    row["id"] == json!(grant.id)
+                        && row["projectId"] == json!(grant.selection.project_id)
+                        && row["environmentId"].is_null()
+                        && row["provider"] == grant.selection.provider
+                        && row["status"] == "verified"
+                })
+            }) {
+                return Err(STALE.into());
+            }
+        }
+        let input = input.clone();
+        tokio::task::spawn_blocking(move || {
+            grant.checkout(&self)?;
+            self.session_grant(&input)?;
+            crate::session_launcher::open_bound_thread(id)
+        })
+        .await
+        .map_err(|_| STALE)??;
+        Ok(json!({"opened":true}))
+    }
+
+    pub(super) fn session(&self, input: &Value) -> Result<Value> {
+        let grant = self.session_grant(input)?;
+        let db = grant.check(self)?;
+        let selection = &grant.selection;
+        let provider = &selection.provider;
+        let session = super::super::message_id(input, "sessionId")?.to_string();
+        let project = crate::governance::project(&db, &selection.project_id.to_string())?;
         let source = sources::select(&project, selection.source_id.as_deref())?;
         let resource_id = indexer::agent_session_id(
             &db,
@@ -319,6 +482,12 @@ pub(super) fn reserve(folder: &Folder, operation: Operation) -> Result<File> {
     } else {
         fs2::FileExt::try_lock_exclusive(&file)
     }
-    .map_err(|_| STALE)?;
+    .map_err(|e| {
+        if e.kind() == std::io::ErrorKind::WouldBlock {
+            BUSY
+        } else {
+            STORAGE
+        }
+    })?;
     Ok(file)
 }

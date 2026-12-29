@@ -42,6 +42,7 @@ export function inboxRequest<T>(
     | "localExecutors"
     | "enableExecutor"
     | "disableExecutor"
+    | "openExecutorSession"
     | "executorSession"
     | "executorApproval"
     | "agents"

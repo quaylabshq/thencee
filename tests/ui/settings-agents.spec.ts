@@ -18,6 +18,7 @@ async function setup(
     | "denied"
     | "legacy"
     | "approval"
+    | "isolation"
     | "varied"
     | "requested"
     | "switched" = "populated",
@@ -63,6 +64,8 @@ async function setup(
         },
       ],
     };
+    if (mode === "isolation")
+      Object.assign(environment.grants[0], { approvalRevision: 4 });
     if (mode === "approval")
       Object.assign(environment.grants[0], {
         status: "pending",
@@ -80,6 +83,7 @@ async function setup(
     }
     const data: any = {
       experimental: mode !== "denied",
+      dispatchVersion: mode === "isolation" ? 1 : undefined,
       agentVersion: mode === "legacy" ? undefined : 1,
       bridgeVersion: 1,
       agentSetupPrompt:
@@ -770,4 +774,32 @@ test("A paused coordinator shows saved scope without implying active permissions
   });
   await button(page, "Refresh status").click();
   await expect(button(page, "Manage permissions")).toHaveCount(0);
+});
+
+test("isolated checkouts require explicit approval for an existing folder", async ({
+  page,
+}) => {
+  const settings = await setup(page, "isolation");
+  await settings
+    .getByRole("region", { name: "Studio Mac" })
+    .getByRole("button", { name: "Manage access" })
+    .click();
+  await button(page, "Folder settings").click();
+  const isolation = page.getByRole("switch", {
+    name: "Allow isolated Git worktrees",
+  });
+  await expect(isolation).not.toBeChecked();
+  await isolation.click();
+  await expect(button(page, "Approve folder")).toBeDisabled();
+  await page.getByLabel("Project folder").selectOption({ index: 1 });
+  await expect(page.getByRole("switch", { name: "Testing" })).toBeDisabled();
+  await button(page, "Approve folder").click();
+  expect((await actions(page))[0]).toMatchObject({
+    action: "approveAgent",
+    executorId: "website",
+    approvalRevision: 4,
+    sourceId: "source-one",
+    allowWorktree: true,
+    operations: ["implement", "test"],
+  });
 });

@@ -36,6 +36,12 @@ export function AgentGrant({
   const [id] = useState(createRequestId);
   const [project, setProject] = useState(grant?.projectId ?? ""),
     [folder, setFolder] = useState("");
+  const [isolated, setIsolated] = useState(grant?.allowWorktree === true);
+  const canIsolate =
+    local &&
+    env.kind === "local" &&
+    env.role === "executor" &&
+    data.dispatchVersion === 1;
   const [scope, setScope] = useState<Operation[]>(grant?.operations ?? []);
   const [destinations, setDestinations] = useState<Kind[]>(
     grant?.destinations ?? [],
@@ -67,6 +73,7 @@ export function AgentGrant({
         value={project}
         onChange={(v) => {
           setProject(v);
+          setIsolated(false);
           setFolder("");
         }}
         disabled={!!grant}
@@ -142,6 +149,23 @@ export function AgentGrant({
               {operations[op]}
             </label>
           ))}
+          {canIsolate && (
+            <>
+              <label className="request-permission" htmlFor={id}>
+                <Switch
+                  id={id}
+                  checked={isolated}
+                  onChange={() => setIsolated(!isolated)}
+                />
+                Allow isolated Git worktrees
+              </label>
+              <p>
+                Run up to two tasks at once in separate folders from the same
+                committed revision. Uncommitted edits stay in your original
+                folder.
+              </p>
+            </>
+          )}
           {!local ? (
             <p>
               The paired Mac must approve this folder and these permissions
@@ -168,6 +192,7 @@ export function AgentGrant({
             ...(grant && { approvalRevision: grant.approvalRevision }),
             projectId: project,
             operations: scope,
+            ...(canIsolate && { allowWorktree: isolated }),
             ...(coordinator && { destinations }),
             confirmed: true,
             ...(source?.sourceId && { sourceId: source.sourceId }),

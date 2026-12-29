@@ -46,6 +46,11 @@ const status = {
   offline: "Offline",
   blocked: "Blocked",
 };
+interface LocalApproval {
+  id: string;
+  description: string;
+  questions?: PlanQuestion[];
+}
 interface LocalExecutor {
   environmentId?: string;
   id: string;
@@ -58,7 +63,14 @@ interface LocalExecutor {
   state: keyof typeof status;
   assignmentId?: string;
   sessionId?: string;
-  approval?: { id: string; description: string; questions?: PlanQuestion[] };
+  approval?: LocalApproval;
+  approvals?: {
+    assignmentId: string;
+    sessionId?: string;
+    approval: LocalApproval;
+  }[];
+  summary?: string;
+  retrying?: boolean;
 }
 interface Device {
   providers: Provider[];
@@ -80,6 +92,7 @@ type Change =
       action: "executorApproval";
       executorId: string;
       approvalId: string;
+      assignmentId?: string;
       allow: boolean;
       answers?: Record<string, string[]>;
     };
@@ -194,6 +207,12 @@ export function useLocalAgents() {
   return useContext(Context);
 }
 
+export function pendingApprovals(item: LocalExecutor): LocalExecutor[] {
+  if (item.approvals)
+    return item.approvals.map((entry) => ({ ...item, ...entry }));
+  return item.approval ? [item] : [];
+}
+
 export function Approval({ executor }: { executor: LocalExecutor }) {
   const device = useLocalAgents();
   const approval = executor.approval;
@@ -204,6 +223,7 @@ export function Approval({ executor }: { executor: LocalExecutor }) {
       action: "executorApproval",
       executorId: executor.id,
       approvalId: approval.id,
+      ...(executor.approvals && { assignmentId: executor.assignmentId }),
       allow,
       ...(answers && { answers }),
     });
@@ -393,9 +413,7 @@ export function LocalAgentSetup({
   const [disabling, setDisabling] = useState("");
   if (!device) return null;
   const { data, busy, change, refresh, error } = device;
-  const approvals = data?.executors.filter(
-    (executor) => executor.approval,
-  ).length;
+  const approvals = data?.executors.flatMap(pendingApprovals).length;
   const label = "Local agents" + (approvals ? " · " + approvals : "");
   const show = () => {
     setAdding(false);
@@ -456,17 +474,28 @@ export function LocalAgentSetup({
                         {homeRelativePath(item.folder)} ·{" "}
                         {item.operations.map((op) => operations[op]).join(", ")}
                       </p>
-                      {item.state === "blocked" && (
-                        <p>
-                          Check your connection, agent sign-in and folder
-                          access. Disable and grant access again if the folder
-                          changed.
-                        </p>
+                      {item.state === "blocked" &&
+                      item.retrying &&
+                      item.summary ? (
+                        <p>{item.summary}</p>
+                      ) : (
+                        item.state === "blocked" && (
+                          <p>
+                            Check your connection, agent sign-in and folder
+                            access. Disable and grant access again if the folder
+                            changed.
+                          </p>
+                        )
                       )}
                       {item.state === "offline" && (
                         <p>Reconnect this device to pick up queued work.</p>
                       )}
-                      {item.approval && <Approval executor={item} />}
+                      {pendingApprovals(item).map((row) => (
+                        <Approval
+                          key={row.assignmentId ?? row.approval?.id}
+                          executor={row}
+                        />
+                      ))}
                       {item.state !== "paused" &&
                         (disabling === item.id ? (
                           <>

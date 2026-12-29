@@ -12,7 +12,7 @@ use tokio::{
 const REVISION_COMMAND: &str = "git rev-parse HEAD && git status --porcelain";
 const MAX_OUTPUT: u64 = 16 * 1024 * 1024;
 
-async fn git(grant: &Grant, args: &[&str]) -> Result<std::process::Output> {
+pub(super) async fn git(grant: &Grant, args: &[&str]) -> Result<std::process::Output> {
     let mut cmd = Command::new(if cfg!(target_os = "macos") {
         "/usr/bin/git"
     } else {
@@ -32,6 +32,8 @@ async fn git(grant: &Grant, args: &[&str]) -> Result<std::process::Output> {
             "core.fsmonitor=false",
             "-c",
             "core.untrackedCache=false",
+            "-c",
+            "core.hooksPath=/dev/null",
         ])
         .args(args)
         .kill_on_drop(true)
@@ -220,7 +222,7 @@ pub(super) async fn dispatch(
     let mut child = command(grant, work.session_id.as_deref())?
         .kill_on_drop(true)
         .spawn()
-        .map_err(|_| assignment::UNAVAILABLE)?;
+        .map_err(|_| assignment::SESSION)?;
     let mut input = child.stdin.take().ok_or(STALE)?;
     let mut output = BufReader::new(child.stdout.take().ok_or(STALE)?.take(MAX_OUTPUT));
     let mut line = vec![];

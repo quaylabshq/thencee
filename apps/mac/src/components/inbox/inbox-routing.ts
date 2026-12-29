@@ -40,6 +40,7 @@ export interface Executor extends EnvironmentInfo {
   status: "verified" | "paused";
   online: boolean;
   lastSeenAt?: string;
+  allowWorktree?: boolean;
 }
 
 export interface Assignment extends EnvironmentInfo {
@@ -58,6 +59,15 @@ export interface Assignment extends EnvironmentInfo {
     | "cancelled";
   stepIds: string[];
   sessionId?: string;
+  phase?: "claimed" | "preparing" | "sending" | "accepted" | "working";
+  assignedAt?: string;
+  claimedAt?: string;
+  preparingAt?: string;
+  sendingAt?: string;
+  acceptedAt?: string;
+  workingAt?: string;
+  isolated?: boolean;
+  retryBlocked?: boolean;
   snapshot?: string;
   stepEvidence?: { id: string; evidence?: string; revision?: string }[];
   summary?: string;
@@ -77,6 +87,7 @@ export interface RequestRouting {
 }
 
 export interface AgentDirectory {
+  dispatchVersion?: number;
   ownerReviewVersion?: number;
   agentVersion?: number;
   workers: Worker[];
@@ -94,6 +105,70 @@ export const assignmentStatus = {
   failed: "Failed",
   cancelled: "Cancelled",
 };
+
+export function assignmentLabel(item: Assignment) {
+  if (item.status !== "running" || !item.phase)
+    return assignmentStatus[item.status];
+  return {
+    claimed: "Claimed",
+    preparing: "Preparing workspace",
+    sending: "Waiting for prompt acceptance",
+    accepted: "Prompt accepted",
+    working: "Working",
+  }[item.phase];
+}
+
+export function currentDelivery(work?: RequestRouting | null) {
+  const rows = work?.assignments ?? [];
+  return (
+    rows.find((row) => row.status === "waiting") ??
+    rows.find((row) => row.status === "running") ??
+    rows.find((row) => row.status === "queued") ??
+    rows[rows.length - 1]
+  );
+}
+
+export function handoffSteps(item: Assignment) {
+  const operation = {
+    investigate: "Investigating",
+    implement: "Implementing",
+    test: "Testing",
+    review: "Reviewing",
+    correct: "Correcting",
+  };
+  const steps = [{ label: "Assigned", at: item.assignedAt }];
+  if (item.claimedAt) steps.push({ label: "Claimed", at: item.claimedAt });
+  if (item.preparingAt)
+    steps.push({ label: "Preparing workspace", at: item.preparingAt });
+  if (item.sendingAt && !item.acceptedAt)
+    steps.push({ label: "Awaiting prompt acceptance", at: item.sendingAt });
+  if (item.acceptedAt)
+    steps.push({ label: "Prompt accepted", at: item.acceptedAt });
+  if (item.workingAt)
+    steps.push({ label: operation[item.operation], at: item.workingAt });
+  if (item.status !== "running" && item.status !== "queued")
+    steps.push({ label: assignmentLabel(item), at: undefined });
+  return steps;
+}
+
+export function projectAgents(
+  directory: AgentDirectory | undefined,
+  projectId: string,
+) {
+  const active =
+    directory?.dispatchVersion === 1 && directory.agentVersion === 1;
+  return availableAgents(
+    active
+      ? {
+          ...directory,
+          workers: directory.workers.filter(
+            (worker) => (worker.projectId ?? "") === projectId,
+          ),
+        }
+      : { workers: [] },
+    projectId,
+  );
+}
 
 export function availableAgents(
   directory: AgentDirectory,
@@ -254,7 +329,7 @@ export function agentRows(work: RequestRouting, agents?: Executor[]) {
     const agent = agents?.find((item) => item.id === id);
     const status =
       assignment && assignment.status !== "queued"
-        ? assignmentStatus[assignment.status]
+        ? assignmentLabel(assignment)
         : agent?.status === "paused"
           ? "Disabled"
           : agent && !agent.online
@@ -290,6 +365,8 @@ export function executionProgress(
   );
   if (!active) return;
   const agent = agents?.find((item) => item.id === active.executorId);
+  if (active.status === "running" && active.phase && active.phase !== "working")
+    return active.name + " · " + assignmentLabel(active);
   if (active.status === "running")
     return (
       active.name +
@@ -315,7 +392,7 @@ export function stepAttribution(
       ["queued", "running", "waiting", "blocked"].includes(item.status) &&
       item.stepIds?.includes(step.id),
   );
-  if (active) return active.name + " · " + assignmentStatus[active.status];
+  if (active) return active.name + " · " + assignmentLabel(active);
   if (step.agentName)
     return (
       step.agentName +

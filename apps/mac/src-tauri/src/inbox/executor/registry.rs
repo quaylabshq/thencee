@@ -93,7 +93,7 @@ impl Environment {
         Ok(result["operations"].clone())
     }
 
-    fn remote<'a>(&self, info: &'a Value) -> Option<&'a Value> {
+    pub(super) fn remote<'a>(&self, info: &'a Value) -> Option<&'a Value> {
         info["agents"]
             .as_array()?
             .iter()
@@ -229,6 +229,8 @@ impl Scope {
             device: env.device.clone(),
             selection,
             folder,
+            allow_worktree: env.kind == "local" && input["allowWorktree"] == true,
+            secondary: false,
             environment: Some(env),
             enabled: true,
             pending: Value::Null,
@@ -264,12 +266,28 @@ impl Scope {
             {
                 return Err(STALE.into());
             }
-            if old.enabled
-                && (!reapprove
-                    || (old.pending["action"] == "approveAgent"
-                        && old.pending["approvalRevision"] == revision))
-            {
-                return Ok(old);
+            if old.enabled {
+                if !reapprove {
+                    return Ok(old);
+                }
+                if old.pending["action"] == "approveAgent"
+                    && old.pending["approvalRevision"] == revision
+                {
+                    if old.allow_worktree != grant.allow_worktree {
+                        return Err(STALE.into());
+                    }
+                    return Ok(old);
+                }
+                if old.allow_worktree != grant.allow_worktree {
+                    // Never replace the journal of a live or interrupted turn.
+                    let mut secondary = old.clone();
+                    secondary.secondary = true;
+                    if (!old.pending.is_null() && old.pending["action"] != "approveAgent")
+                        || (old.allow_worktree && !secondary.journal(&tx)?.1.is_null())
+                    {
+                        return Err("Wait for the active assignment to finish before changing checkout access.".into());
+                    }
+                }
             }
             // A fresh approval invalidates any worker from the earlier grant.
             grant.generation = Uuid::new_v4();
@@ -279,6 +297,9 @@ impl Scope {
         }
         grant.pending = json!({"action":"approveAgent","requestId":request_id,"approvalRevision":revision,
             "environmentId":grant.environment.as_ref().ok_or(STALE)?.id});
+        if grant.allow_worktree {
+            grant.pending["allowWorktree"] = json!(true);
+        }
         db::set(&tx, &grant.key(), &json!(grant))?;
         tx.commit().map_err(|e| e.to_string())?;
         Ok(grant)
@@ -305,14 +326,16 @@ impl Scope {
         }
         tx.commit().map_err(|e| e.to_string())?;
         for (id, generation) in stopped {
-            let worker = WORKERS
-                .lock()
-                .map_err(|_| STALE)?
-                .get(&id)
-                .filter(|w| w.generation == generation)
-                .cloned();
-            if let Some(worker) = worker {
-                worker.cancel();
+            for secondary in [false, true] {
+                let worker = WORKERS
+                    .lock()
+                    .map_err(|_| STALE)?
+                    .get(&(id, secondary))
+                    .filter(|w| w.generation == generation)
+                    .cloned();
+                if let Some(worker) = worker {
+                    worker.cancel();
+                }
             }
         }
         Ok(())
@@ -513,10 +536,20 @@ pub(super) async fn command(scope: Arc<Scope>, command: &str, input: &Value) -> 
         "grantAgent" | "approveAgent" => {
             let remote = remote.ok_or(STALE)?;
             let grant = scope.project_grant(env, remote, input)?;
+            if input["allowWorktree"] == true {
+                if !grant.allow_worktree || info["dispatchVersion"] != 1 {
+                    return Err(INVALID.into());
+                }
+                request["allowWorktree"] = json!(true);
+            }
             let reapprove = action == "approveAgent"
                 && remote["grants"].as_array().is_some_and(|rows| {
-                    rows.iter()
-                        .any(|row| row["id"] == json!(grant.id) && row["status"] == "pending")
+                    rows.iter().any(|row| {
+                        row["id"] == json!(grant.id)
+                            && (row["status"] == "pending"
+                                || (input["allowWorktree"].is_boolean()
+                                    && (row["allowWorktree"] == true) != grant.allow_worktree))
+                    })
                 });
             let request_id = message_id(input, "requestId")?;
             // Keep the original grant revision on every retry. A later
@@ -728,6 +761,7 @@ mod tests {
                 .project_grant(env.clone(), &server, &approval)
                 .is_err());
             approval["approvalRevision"] = json!(1);
+            approval["allowWorktree"] = json!(id == project);
             let selected = scope
                 .project_grant(env.clone(), &server, &approval)
                 .unwrap();
@@ -739,6 +773,13 @@ mod tests {
                 .unwrap();
             assert_eq!(duplicate.generation, saved.generation);
             assert_eq!(duplicate.pending, saved.pending);
+            assert_eq!(saved.allow_worktree, id == project);
+            assert_eq!(saved.pending["allowWorktree"] == true, id == project);
+            let mut conflicting = selected.clone();
+            conflicting.allow_worktree = !saved.allow_worktree;
+            assert!(scope
+                .save_approval(conflicting.clone(), Uuid::new_v4(), true, 1)
+                .is_err());
             assert!(saved.checkout(&scope).is_ok());
             let refreshed = scope
                 .save_approval(selected, Uuid::new_v4(), true, 2)
@@ -747,8 +788,25 @@ mod tests {
             assert!(saved.checkout(&scope).is_err());
             assert!(scope.save_approval(saved, Uuid::new_v4(), true, 1).is_err());
             assert_eq!(refreshed.pending["approvalRevision"], 2);
-            let saved = refreshed;
-            grants.push(saved);
+            let mut saved = refreshed;
+            saved.save(&scope, Value::Null).unwrap();
+            if saved.allow_worktree {
+                let mut secondary = saved.clone();
+                secondary.secondary = true;
+                secondary
+                    .save(&scope, json!({"action":"pollExecutor"}))
+                    .unwrap();
+                assert!(scope
+                    .save_approval(conflicting.clone(), Uuid::new_v4(), true, 2)
+                    .is_err());
+                secondary.save(&scope, Value::Null).unwrap();
+            }
+            let changed = scope
+                .save_approval(conflicting, Uuid::new_v4(), true, 2)
+                .unwrap();
+            assert_ne!(saved.allow_worktree, changed.allow_worktree);
+            assert_ne!(saved.generation, changed.generation);
+            grants.push(changed);
         }
         assert_eq!(scope.grants().unwrap().len(), 2);
         let work: assignment::Assignment =

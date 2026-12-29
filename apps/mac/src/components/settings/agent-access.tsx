@@ -143,16 +143,24 @@ export function AgentAccess({
                         (item.destinations ?? []).join(" and ")
                       : item.operations.map((op) => operations[op]).join(", ")}
                   </p>
+                  {item.allowWorktree && (
+                    <small>Isolated Git worktrees allowed</small>
+                  )}
                   {item.error && <p>{item.error}</p>}
                   <div className="agent-row">
                     {!paused && (
                       <>
-                        {item.status === "pending" &&
+                        {(item.status === "pending" ||
+                          (item.status === "verified" &&
+                            data.dispatchVersion === 1 &&
+                            env.kind === "local")) &&
                           !coordinator &&
                           local &&
                           canGrant && (
                             <Button onClick={() => go("approve", item)}>
-                              Approve folder
+                              {item.status === "verified"
+                                ? "Folder settings"
+                                : "Approve folder"}
                             </Button>
                           )}
                         {coordinator && item.status !== "paused" && (

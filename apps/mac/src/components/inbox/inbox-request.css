@@ -602,3 +602,42 @@
   overflow-wrap: anywhere;
   text-align: left;
 }
+
+.inbox-assignment,
+.request-delivery ol {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-block);
+  background: var(--bg-tint);
+  list-style: none;
+  margin: 0;
+}
+.inbox-assignment small,
+.request-delivery time {
+  font: var(--text-small);
+  color: var(--fg-muted);
+}
+.request-delivery li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.request-delivery li::before {
+  content: "✓";
+}
+.request-delivery li:last-child::before {
+  content: "●";
+}
+.request-delivery time {
+  margin-left: auto;
+}
+.request-delivery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.request-delivery ol {
+  width: 100%;
+}

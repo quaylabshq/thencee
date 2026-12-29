@@ -1,7 +1,7 @@
 use super::*;
 use std::{fs, os::unix::fs::PermissionsExt};
 
-fn repository(root: &Path) -> String {
+pub(super) fn repository(root: &Path) -> String {
     let git = |args: &[&str]| {
         let out = std::process::Command::new("git")
             .current_dir(root)

@@ -98,6 +98,7 @@ export type InboxDestinations = Pick<
 >;
 
 interface SendMessage {
+  dispatch?: object;
   id: string;
   projectId?: string;
   title: string;

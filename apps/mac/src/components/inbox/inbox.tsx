@@ -873,12 +873,17 @@ export function Inbox({
         <InboxComposer
           account={account}
           destinations={destinations}
+          directory={workers || undefined}
           onClose={() => setComposing(false)}
-          onSent={() => {
+          onSent={(assigned) => {
             setComposing(false);
             setRequests(false);
             if (filter !== "open") setFilter("all");
-            notify({ title: "Message sent" });
+            if (assigned) {
+              setThreadId(null);
+              readMessage(assigned);
+            }
+            notify({ title: assigned ? "Task assigned" : "Message sent" });
           }}
         />
       )}

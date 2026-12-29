@@ -372,7 +372,13 @@ pub(super) fn open(
             "read-only"
         });
         params["config"]["web_search"] = json!("disabled");
-        for feature in ["multi_agent", "multi_agent_v2", "goals"] {
+        // A thread-level feature map replaces the process-level map.
+        // Repeat the private settings on both launch and resume.
+        for feature in DISABLED
+            .iter()
+            .copied()
+            .chain(["multi_agent", "multi_agent_v2", "goals"])
+        {
             params["config"]["features"][feature] = json!(false);
         }
         params["config"]["sandbox_workspace_write"] =
@@ -470,6 +476,20 @@ pub(super) fn open(
     }
     c.session.id = id.into();
     bind_settings(&mut c.session, &result, &account)?;
+    if c.session.assignment.is_some() {
+        let page = rpc(&mut c, "mcpServerStatus/list", json!({"threadId":id}))
+            .map_err(|_| super::ASSIGNMENT_TOOLS)?;
+        let entries = page["data"].as_array().ok_or(super::ASSIGNMENT_TOOLS)?;
+        if !page["nextCursor"].is_null()
+            || entries.iter().any(|server| {
+                !server["tools"]
+                    .as_object()
+                    .is_some_and(|tools| tools.is_empty())
+            })
+        {
+            return Err(super::ASSIGNMENT_TOOLS.into());
+        }
+    }
     if c.session.joined {
         super::valid_id(id)?;
         shared::check_start(&c.session, &result)?;
@@ -483,9 +503,36 @@ pub(super) fn rpc(c: &mut Connection, method: &str, params: Value) -> Result<Val
     c.write(json!({"id":id, "method":method, "params":params}))?;
     let mut reply = c.until(|_, v| v["id"] == id && v["method"].is_null())?;
     if !reply["error"].is_null() || !reply["result"].is_object() {
+        if c.session.assignment.is_some()
+            && method == "thread/resume"
+            && reply["error"]["code"] == -32600
+            && reply["error"]["message"]
+                .as_str()
+                .is_some_and(|m| m.starts_with("no rollout found"))
+        {
+            return Err(super::ASSIGNMENT_MISSING.into());
+        }
         return Err(MISMATCH.into());
     }
     Ok(reply["result"].take())
+}
+
+pub(super) fn empty_thread(c: &mut Connection) -> Result<()> {
+    let id = c.session.id.clone();
+    let history = rpc(c, "thread/read", json!({"threadId":id,"includeTurns":true}))?;
+    let thread = &history["thread"];
+    if thread["id"] != id
+        || !same_path(&thread["cwd"], &c.session.root)
+        || thread["status"]["type"] != "idle"
+        || thread["turns"] != json!([])
+    {
+        return Err(MISMATCH.into());
+    }
+    let queue = rpc(c, "thread/queue/list", json!({"threadId":id,"limit":1}))?;
+    if queue["data"] != json!([]) || !queue["nextCursor"].is_null() {
+        return Err(MISMATCH.into());
+    }
+    Ok(())
 }
 
 pub(super) fn verify(c: &mut Connection) -> Result<()> {
@@ -753,6 +800,9 @@ pub(super) fn event(s: &mut Session, v: &Value) -> Result<Option<Value>> {
         }
         "serverRequest/resolved" => s.withdraw(&p["requestId"]),
         "mcpServer/startupStatus/updated" if s.integrations => (),
+        "mcpServer/startupStatus/updated" if s.assignment.is_some() => {
+            return Err(super::ASSIGNMENT_TOOLS.into());
+        }
         "thread/status/changed" if s.joined && p["status"]["type"] == "notLoaded" => {
             return Err(MISMATCH.into())
         }

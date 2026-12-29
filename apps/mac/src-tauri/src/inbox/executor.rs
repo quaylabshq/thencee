@@ -11,6 +11,7 @@ mod snapshot;
 #[cfg(test)]
 mod tests;
 mod worker;
+mod worktree;
 
 use super::{check_context, InboxClient, SCOPE_CHANGED, WORKERS_PATH};
 use crate::{
@@ -39,7 +40,8 @@ const STALE: &str = "409: The executor or approval changed";
 const INVALID: &str = "400: Choose an installed agent, connected folder and permitted operations";
 const PREFIX: &str = "inbox-executor:";
 static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
-static WORKERS: LazyLock<Mutex<HashMap<Uuid, Arc<Worker>>>> = LazyLock::new(Mutex::default);
+type Lanes = HashMap<(Uuid, bool), Arc<Worker>>;
+static WORKERS: LazyLock<Mutex<Lanes>> = LazyLock::new(Mutex::default);
 
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -88,11 +90,16 @@ struct Grant {
     enabled: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     environment: Option<Environment>,
+    #[serde(default)]
+    allow_worktree: bool,
+    #[serde(skip)]
+    secondary: bool,
     // Exactly one mutation in flight, including claims and heartbeats.
     // Its authentication proof lives in Keychain, never in the journal.
     pending: Value,
 }
 
+#[derive(Clone)]
 struct Scope {
     account: String,
     origin: String,
@@ -222,6 +229,8 @@ impl Scope {
                 selection,
                 enabled: true,
                 environment: None,
+                allow_worktree: false,
+                secondary: false,
                 pending: Value::Null,
             }
         } else {
@@ -281,11 +290,35 @@ impl Scope {
             }
             row["folder"] = json!(g.folder.root);
             row["state"] = json!(if g.enabled { "blocked" } else { "paused" });
-            if let Some(w) = workers.get(&g.id).filter(|w| w.generation == g.generation) {
-                let state = w.state.lock().map_err(|_| STALE)?;
-                if let Some(fields) = state.as_object() {
-                    row.as_object_mut().unwrap().extend(fields.clone());
+            row["allowWorktree"] = json!(g.allow_worktree);
+            // Keep approval controls reachable even when the other lane is idle.
+            let mut best = None;
+            let mut approvals = Vec::new();
+            for worker in [false, true]
+                .iter()
+                .filter_map(|lane| workers.get(&(g.id, *lane)))
+                .filter(|w| w.generation == g.generation)
+            {
+                let state = worker.state.lock().map_err(|_| STALE)?;
+                let rank = match state["state"].as_str() {
+                    Some("approval") => {
+                        approvals.push(json!({"assignmentId":state["assignmentId"],
+                            "sessionId":state["sessionId"],"approval":state["approval"]}));
+                        3
+                    }
+                    Some("running") => 2,
+                    Some("ready") => 1,
+                    _ => 0,
+                };
+                if best.as_ref().is_none_or(|(score, _)| rank > *score) {
+                    best = Some((rank, state.clone()));
                 }
+            }
+            if let Some((_, Value::Object(fields))) = best {
+                row.as_object_mut().unwrap().extend(fields);
+            }
+            if !approvals.is_empty() {
+                row["approvals"] = Value::Array(approvals);
             }
             rows.push(row);
         }
@@ -311,11 +344,39 @@ impl Grant {
 
     fn checkout(&self, scope: &Scope) -> Result<()> {
         let db = self.check(scope)?;
-        if !self.enabled || scope.folder(&db, &self.selection)? != self.folder {
+        if !self.enabled {
             return Err(STALE.into());
         }
-        native::binary(&self.selection.provider)?;
+        // A removable volume or the CLI can return without reopening the app.
+        // Only these local availability checks are retryable. A replaced
+        // folder or changed consent still invalidates this grant.
+        std::fs::metadata(&self.folder.root).map_err(|_| assignment::UNMOUNTED)?;
+        if scope.folder(&db, &self.selection)? != self.folder {
+            return Err(STALE.into());
+        }
+        native::binary(&self.selection.provider).map_err(|_| assignment::CLI)?;
         Ok(())
+    }
+
+    // The two lanes are independent journals. Both are fenced by the same
+    // grant generation, so pause and reauthorization invalidate both.
+    fn journal(&self, db: &Connection) -> Result<(String, Value)> {
+        let mut key = self.key();
+        let mut current = db::get(db, &key)?;
+        if current["generation"] != json!(self.generation) {
+            return Err(STALE.into());
+        }
+        if self.secondary {
+            if current["allow_worktree"] != true || current["enabled"] != true {
+                return Err(STALE.into());
+            }
+            key = format!("inbox-parallel:{}", self.id);
+            current = db::get(db, &key)?;
+            if current["generation"] != json!(self.generation) {
+                return Ok((key, Value::Null));
+            }
+        }
+        Ok((key, current["pending"].take()))
     }
 
     fn save(&mut self, scope: &Scope, mut request: Value) -> Result<()> {
@@ -323,17 +384,23 @@ impl Grant {
         let tx = db
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|e| e.to_string())?;
-        let key = self.key();
-        let current = db::get(&tx, &key)?;
-        if current["generation"] != json!(self.generation) || current["pending"] != self.pending {
+        let (key, current) = self.journal(&tx)?;
+        if current != self.pending {
             return Err(STALE.into());
         }
         if request.is_object() {
             request["requestId"] = json!(Uuid::new_v4());
         }
-        self.pending = request;
-        db::set(&tx, &key, &json!(self))?;
-        tx.commit().map_err(|e| e.to_string())
+        let mut saved = if self.secondary {
+            json!({"generation":self.generation})
+        } else {
+            json!(self)
+        };
+        saved["pending"] = request;
+        db::set(&tx, &key, &saved)?;
+        tx.commit().map_err(|e| e.to_string())?;
+        self.pending = saved["pending"].take();
+        Ok(())
     }
 }
 
@@ -369,6 +436,26 @@ impl Worker {
     }
 }
 
+fn approval_channel(grant: &Grant, input: &Value) -> Result<mpsc::Sender<Approval>> {
+    let workers = WORKERS.lock().map_err(|_| STALE)?;
+    let mut matches = workers.iter().filter(|((executor, _), worker)| {
+        *executor == grant.id
+            && worker.generation == grant.generation
+            && worker.state.lock().is_ok_and(|state| {
+                state["state"] == "approval"
+                    && state["approval"]["id"] == input["approvalId"]
+                    && input
+                        .get("assignmentId")
+                        .is_none_or(|id| *id == state["assignmentId"])
+            })
+    });
+    let channel = matches.next().ok_or(STALE)?.1.approval.clone();
+    if matches.next().is_some() {
+        return Err(STALE.into());
+    }
+    Ok(channel)
+}
+
 fn start(scope: Arc<Scope>, grant: Grant) -> Result<()> {
     let (stop, mut stopped) = watch::channel(false);
     let (approval, mut approvals) = mpsc::channel(1);
@@ -379,18 +466,30 @@ fn start(scope: Arc<Scope>, grant: Grant) -> Result<()> {
         runtime: Mutex::default(),
         state: Mutex::new(json!({"state":if grant.enabled {"connecting"}else{"paused"}})),
     });
-    let previous = {
+    let (previous, sibling) = {
         let mut workers = WORKERS.lock().map_err(|_| STALE)?;
         grant.check(&scope)?;
         if workers
-            .get(&grant.id)
+            .get(&(grant.id, grant.secondary))
             .is_some_and(|w| w.generation == grant.generation && !w.approval.is_closed())
         {
             return Ok(());
         }
-        workers.insert(grant.id, worker.clone())
+        let sibling = if !grant.secondary
+            && workers
+                .get(&(grant.id, true))
+                .is_some_and(|w| w.generation != grant.generation)
+        {
+            workers.remove(&(grant.id, true))
+        } else {
+            None
+        };
+        (
+            workers.insert((grant.id, grant.secondary), worker.clone()),
+            sibling,
+        )
     };
-    if let Some(old) = previous {
+    for old in previous.into_iter().chain(sibling) {
         old.cancel();
     }
     if !grant.enabled && grant.pending.is_null() {
@@ -457,6 +556,25 @@ pub(super) fn check_origin(account: &str, origin: &str) -> Result<()> {
     Ok(())
 }
 
+pub(super) async fn check_dispatch(account: &str, origin: &str, review: bool) -> Result<()> {
+    let scope = Scope::current()?;
+    if scope.account != account || scope.origin != origin {
+        return Err(SCOPE_CHANGED.into());
+    }
+    let info = if review {
+        scope.agents().await?
+    } else {
+        scope.supported().await?
+    };
+    if info["dispatchVersion"] != 1
+        || info["agentVersion"] != 1
+        || (review && !super::owner_review_supported(&info))
+    {
+        return Err("404: Automatic assignment unavailable".into());
+    }
+    Ok(())
+}
+
 pub(super) async fn check_registry(account: &str, origin: &str) -> Result<()> {
     let scope = Scope::current()?;
     if scope.account != account || scope.origin != origin {
@@ -501,14 +619,7 @@ pub(super) async fn command(
                 .into_iter()
                 .find(|g| g.id == id && g.enabled && (registry || g.environment.is_none()))
                 .ok_or(STALE)?;
-            let channel = WORKERS
-                .lock()
-                .map_err(|_| STALE)?
-                .get(&id)
-                .filter(|w| w.generation == grant.generation)
-                .ok_or(STALE)?
-                .approval
-                .clone();
+            let channel = approval_channel(&grant, input)?;
             let (reply, result) = oneshot::channel();
             channel
                 .try_send(Approval {
@@ -517,6 +628,12 @@ pub(super) async fn command(
                 })
                 .map_err(|_| STALE)?;
             result.await.map_err(|_| STALE)??;
+        }
+        "openExecutorSession" => {
+            if !registry {
+                return Err(STALE.into());
+            }
+            return scope.open_session(input).await;
         }
         "executorSession" => {
             let input = input.clone();

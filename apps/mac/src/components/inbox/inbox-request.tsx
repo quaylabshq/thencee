@@ -42,9 +42,11 @@ import {
   type Change,
   type Panel,
 } from "./inbox-request-panels.js";
-import { AgentRows } from "./inbox-agents.js";
+import { AgentRows, Delivery } from "./inbox-agents.js";
 import {
   availableAgents,
+  currentDelivery,
+  assignmentLabel,
   executionProgress,
   stepAttribution,
 } from "./inbox-routing.js";
@@ -433,7 +435,14 @@ function RequestView({
     if (busy || agent || staleEditor) return;
     const body =
       change.action === "start"
-        ? { ...change, expectedRevision: message.revision }
+        ? {
+            ...change,
+            ...(state.dispatchVersion === 1 && {
+              dispatchVersion: 1,
+              agentVersion: 1,
+            }),
+            expectedRevision: message.revision,
+          }
         : { ...change, workId: work?.id, version: work?.version };
     submit(body, () => {
       setPanel(undefined);
@@ -482,6 +491,7 @@ function RequestView({
   const suggested =
     activeWorkers.direct.length === 1 ? activeWorkers.direct[0] : undefined;
   const threads = (brief.linked?.length ?? 0) + 1;
+  const delivery = currentDelivery(work);
   const status = !work
     ? "New request"
     : prompt?.kind === "event"
@@ -490,9 +500,11 @@ function RequestView({
         ? agent
           ? "Waiting for you"
           : "Needs you"
-        : brief.operation === "resume" && !terminal
-          ? "Resuming"
-          : statusLabels[work.status];
+        : delivery?.status === "running" && delivery.phase
+          ? assignmentLabel(delivery)
+          : brief.operation === "resume" && !terminal
+            ? "Resuming"
+            : statusLabels[work.status];
   const kicker = agent
     ? waiting
       ? "Waiting on you"
@@ -514,10 +526,12 @@ function RequestView({
         ? work?.routing
           ? "Work complete"
           : "Review complete"
-        : brief.operation === "resume" && !terminal
-          ? "A new run picks up the same request"
-          : brief.steps?.find((step) => step.status === "active")?.label ||
-            status;
+        : delivery?.status === "running" && delivery.phase
+          ? assignmentLabel(delivery)
+          : brief.operation === "resume" && !terminal
+            ? "A new run picks up the same request"
+            : brief.steps?.find((step) => step.status === "active")?.label ||
+              status;
   const description = !work
     ? message.body
     : waiting || prompt?.kind === "event"
@@ -664,6 +678,9 @@ function RequestView({
             <h2>{title}</h2>
             <p>{description}</p>
             {work?.error && <p role="alert">{work.error}</p>}
+            {work && state.dispatchVersion === 1 && (
+              <Delivery work={work} projectId={message.projectId} />
+            )}
             {progress && <small>{progress}</small>}
             {!progress &&
               work?.status === "queued" &&
@@ -731,7 +748,9 @@ function RequestView({
                       >
                         {!work && suggested
                           ? "Assign to " + suggested.name
-                          : "Start work"}
+                          : state.dispatchVersion === 1
+                            ? "Assign agent"
+                            : "Start work"}
                         <Icon icon={ArrowRightIcon} />
                       </Button>
                     )}
@@ -766,15 +785,24 @@ function RequestView({
                         <Icon icon={ArrowRightIcon} />
                       </Button>
                     )}
-                  {(work?.status === "attention" ||
-                    work?.status === "blocked") && (
-                    <Button
-                      disabled={!writable || busy}
-                      onClick={() => send({ action: "retry" })}
-                    >
-                      Retry work
-                    </Button>
-                  )}
+                  {delivery?.retryBlocked &&
+                    (work?.status === "attention" ||
+                      work?.status === "blocked") && (
+                      <p role="alert">
+                        Delivery is uncertain. Check the original session before
+                        taking any further action.
+                      </p>
+                    )}
+                  {!delivery?.retryBlocked &&
+                    (work?.status === "attention" ||
+                      work?.status === "blocked") && (
+                      <Button
+                        disabled={!writable || busy}
+                        onClick={() => send({ action: "retry" })}
+                      >
+                        Retry work
+                      </Button>
+                    )}
                   {work && !waiting && !terminal && (
                     <Button onClick={() => setAgent(true)}>
                       <span className="request-caption">

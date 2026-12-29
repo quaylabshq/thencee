@@ -679,4 +679,135 @@ async fn offline_pause_preserves_identity_and_replays_only_unconfirmed_mutations
 }
 
 #[cfg(unix)]
+mod dispatch;
+#[cfg(unix)]
 mod runner;
+
+struct Interruption {
+    executor: Uuid,
+    saved: Option<(Uuid, Uuid, String)>,
+}
+
+static INTERRUPTION: Mutex<Option<Interruption>> = Mutex::new(None);
+
+// Exercise the durable preparing journal after the provider has created a
+// session and before the first input. Only the opt-in loopback test arms it.
+pub(super) fn interrupt_once(executor: Uuid, work: &Assignment, runtime: Option<&Runtime>) -> bool {
+    let mut guard = INTERRUPTION.lock().unwrap();
+    let Some(state) = guard.as_mut().filter(|s| s.executor == executor) else {
+        return false;
+    };
+    let session = runtime.unwrap().native_id();
+    if let Some((assignment, attempt, original)) = &state.saved {
+        if *assignment == work.assignment_id {
+            assert_eq!(work.attempt_id, *attempt);
+            if session == original {
+                eprintln!("Recovered the original empty session and attempt before delivery.");
+            } else {
+                eprintln!("Restored the original unsubmitted attempt on a fresh thread.");
+            }
+            *guard = None;
+        }
+        return false;
+    }
+    state.saved = Some((work.assignment_id, work.attempt_id, session.to_owned()));
+    eprintln!("Simulating an interruption after binding and before delivery.");
+    true
+}
+
+/// Opt-in integration harness. Each invocation needs a new disposable account
+/// on the local test service, an isolated app profile and a signed-in CLI.
+/// Never approve a permission prompt or open a user project from this test.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires explicit subscription approval and a disposable loopback service"]
+async fn installed_dispatch() {
+    assert_eq!(std::env::var("TEST_INBOX_SUBSCRIPTION").as_deref(), Ok("1"));
+    let root = std::env::current_dir().unwrap();
+    let parent = root.parent().unwrap();
+    assert!(root.starts_with(Path::new("/tmp").canonicalize().unwrap()));
+    assert_eq!(db::home().unwrap(), parent.join("home"));
+    assert_eq!(root, parent.join("workspace"));
+    assert!(!parent.join("done").exists());
+    assert!(std::env::var_os("CODEX_HOME").is_some());
+    let origin = std::env::var("TEST_API").unwrap();
+    let port: u16 = origin
+        .strip_prefix("http://127.0.0.1:")
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_ne!(port, 0);
+    let uuid = |key: &str| Uuid::parse_str(&std::env::var(key).unwrap()).unwrap();
+    let (scope, project) =
+        guest_project(&root, &origin, uuid("TEST_ACCOUNT"), uuid("TEST_PROJECT"));
+    let scope = Arc::new(scope);
+    let mut request = json!({"agentId":Uuid::new_v4(),"environmentId":Uuid::new_v4(),
+        "kind":"local","provider":"codex","mode":"runner","name":"Local runner",
+        "environmentName":"Test device","confirmed":true,"agentVersion":1});
+    let executor = Uuid::new_v4();
+    if std::env::var("TEST_INTERRUPT_PREPARE").as_deref() == Ok("1") {
+        *INTERRUPTION.lock().unwrap() = Some(Interruption {
+            executor,
+            saved: None,
+        });
+    }
+    for action in ["connectAgent", "verifyAgent", "grantAgent"] {
+        request["action"] = json!(action);
+        request["requestId"] = json!(Uuid::new_v4());
+        if action == "grantAgent" {
+            request["executorId"] = json!(executor);
+            request["projectId"] = json!(project);
+            request["operations"] =
+                json!(["implement", "investigate", "review", "test", "correct"]);
+            request["allowWorktree"] = json!(std::env::var("TEST_WORKTREES").as_deref() == Ok("1"));
+        }
+        super::super::run(
+            "agent",
+            &scope.account,
+            &origin,
+            &request,
+            InboxClient::Desktop,
+        )
+        .await
+        .unwrap();
+    }
+    let mut open = std::env::var("TEST_OPEN_SESSION").as_deref() == Ok("1");
+    tokio::time::timeout(Duration::from_secs(600), async {
+        while !parent.join("done").exists() {
+            if open && parent.join("open").is_file() {
+                let selected: Value = serde_json::from_slice(&std::fs::read(parent.join("open")).unwrap()).unwrap();
+                let link = json!({"agentVersion":1,"assignmentId":selected["assignmentId"],"sessionId":selected["sessionId"],
+                    "projectId":project,"executorId":executor});
+                let mut forged = link.clone();
+                forged["sessionId"] = json!(Uuid::new_v4());
+                assert!(super::super::run("openExecutorSession",&scope.account,&origin,&forged,InboxClient::Desktop).await.is_err());
+                let result = super::super::run("openExecutorSession",&scope.account,&origin,&link,InboxClient::Desktop).await.unwrap();
+                assert_eq!(result["opened"], true);
+                open=false;
+                std::fs::write(parent.join("opened"),"ok").unwrap();
+            }
+            if parent.join("restart").exists() && !parent.join("restarted").exists() {
+                disconnect();
+                for saved in scope.grants().unwrap() {
+                    start(scope.clone(), saved).unwrap();
+                }
+                std::fs::write(parent.join("restarted"), "ok").unwrap();
+            }
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            let view = scope.view().unwrap();
+            let row = &view["executors"][0];
+            assert_ne!(row["state"], "approval", "Test task requested permission");
+            assert_ne!(
+                row["state"], "blocked",
+                "Runner unavailable: {}",
+                row["summary"]
+            );
+            if row["state"] == "ready" && !parent.join("ready").exists() {
+                std::fs::write(parent.join("ready"), executor.to_string()).unwrap();
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert!(INTERRUPTION.lock().unwrap().is_none());
+    disconnect();
+}
