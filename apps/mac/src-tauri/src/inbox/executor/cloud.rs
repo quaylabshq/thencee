@@ -43,6 +43,31 @@ async fn git(grant: &Grant, args: &[&str]) -> Result<std::process::Output> {
         .map_err(|_| snapshot::CHANGED.into())
 }
 
+async fn check_head(grant: &Grant, revision: &str) -> Result<()> {
+    let head = git(grant, &["rev-parse", "--verify", "HEAD"]).await?;
+    if !head.status.success()
+        || !head
+            .stdout
+            .trim_ascii()
+            .eq_ignore_ascii_case(revision.as_bytes())
+    {
+        return Err(snapshot::CHANGED.into());
+    }
+    Ok(())
+}
+
+// Local work may name a draft or a branch. A full object ID pins the
+// checkout even if two commits have exactly the same working-tree files.
+pub(super) async fn check_local_revision(grant: &Grant, work: &Assignment) -> Result<()> {
+    let Some(revision) = work.revision.as_deref().map(str::trim) else {
+        return Ok(());
+    };
+    if matches!(revision.len(), 40 | 64) && revision.bytes().all(|b| b.is_ascii_hexdigit()) {
+        check_head(grant, revision).await?;
+    }
+    Ok(())
+}
+
 pub(super) async fn check_revision(grant: &Grant, work: &Assignment) -> Result<()> {
     let revision = work.revision.as_deref().ok_or(snapshot::CHANGED)?;
     if !matches!(revision.len(), 40 | 64)
@@ -63,10 +88,7 @@ pub(super) async fn check_revision(grant: &Grant, work: &Assignment) -> Result<(
     {
         return Err(snapshot::CHANGED.into());
     }
-    let head = git(grant, &["rev-parse", "--verify", "HEAD"]).await?;
-    if !head.status.success() || head.stdout.trim_ascii() != revision.as_bytes() {
-        return Err(snapshot::CHANGED.into());
-    }
+    check_head(grant, revision).await?;
     let status = git(
         grant,
         &["status", "--porcelain", "--untracked-files=normal"],

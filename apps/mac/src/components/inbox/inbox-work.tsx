@@ -58,6 +58,14 @@ export interface Decision {
   draft?: string;
 }
 export interface Brief {
+  ownerReview?: {
+    id: string;
+    revision?: string;
+    snapshot: string;
+    writeId: string;
+    testId: string;
+    summary: string;
+  };
   target?: string;
   revision?: string;
   deliverable?: string;

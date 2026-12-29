@@ -33,6 +33,12 @@ export type Panel =
   | "Cancel work"
   | { choice?: string; replace?: Decision };
 export type Change =
+  | {
+      action: "reviewWork";
+      reviewId: string;
+      verdict: "approved" | "changes";
+      detail: string;
+    }
   | { action: "cancel" | "retry" }
   | { action: "start"; workerId: string; goal: string }
   | { action: "answer"; answer: string; detail?: string; hold?: string }
@@ -513,6 +519,7 @@ export function RequestPanel(props: Props) {
                 </small>
                 <p>{step.evidence || "No evidence yet."}</p>
                 {editable &&
+                  !work?.brief?.ownerReview &&
                   step.status === "done" &&
                   !step.verified &&
                   step.evidence && (

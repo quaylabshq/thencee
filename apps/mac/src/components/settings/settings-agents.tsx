@@ -1,10 +1,15 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  CircleCheckIcon,
   CloudIcon,
+  InboxIcon,
   LaptopIcon,
   PauseIcon,
   PlayIcon,
   PlusIcon,
+  SlidersHorizontalIcon,
   SparklesIcon,
   SquareTerminalIcon,
   WorkflowIcon,
@@ -13,14 +18,16 @@ import type { Project } from "../../types.js";
 import { Button } from "../ui/button.js";
 import { Icon } from "../ui/icon.js";
 import { operations } from "../platform/agent-operations.js";
-import { SettingsHeading } from "./settings-shared.js";
 import {
-  type Agent,
+  agentProviders,
   type Environment,
   type Registry,
   type Directory,
+  type Kind,
+  type Provider,
 } from "./agent-registry.js";
-import { AgentSetup } from "./agent-setup.js";
+import { AgentWizard } from "./agent-wizard.js";
+import { Notice } from "./agent-setup-parts.js";
 import { AgentAccess, type Panel } from "./agent-access.js";
 
 const glyphs = {
@@ -28,32 +35,33 @@ const glyphs = {
   claude: SparklesIcon,
   grok: WorkflowIcon,
 };
-const labels = {
-  pending: "Needs test",
-  verified: "Verified",
-  paused: "Paused",
-  attention: "Needs attention",
-};
-
-function availability(env: Environment) {
-  if (env.status === "paused") return labels.paused;
+const providers: Provider[] = ["grok", "codex", "claude"];
+function kinds(provider: Provider): Kind[] {
+  return provider === "grok" ? ["cloud"] : ["local", "cloud"];
+}
+function available(env: Environment) {
+  if (env.status === "paused") return "Paused";
   if (env.testPending)
     return env.role === "executor" ? "Check requested" : "Testing…";
-  if (env.status !== "verified") return labels[env.status];
+  if (env.status !== "verified")
+    return env.status === "pending" ? "Needs test" : "Needs attention";
   if (!env.grants.length) return "Add project";
   if (
     env.grants.some(
       (g) =>
-        g.status === "verified" && (env.role === "coordinator" || g.online),
+        g.status === "verified" &&
+        ((env.role === "coordinator" && env.mode !== "bridge") || g.online),
     )
   )
-    return "Available";
-  if (env.grants.some((g) => g.status === "pending")) return "Needs approval";
+    return env.kind === "cloud" && env.role === "executor"
+      ? "Read-only"
+      : "Available";
+  if (env.grants.some((g) => g.status === "pending"))
+    return env.role === "coordinator" ? "Needs test" : "Needs approval";
   return env.grants.some((g) => g.status === "verified")
     ? "Offline"
     : "Check access";
 }
-
 function EnvironmentCard({
   env,
   data,
@@ -63,239 +71,446 @@ function EnvironmentCard({
   data: Registry;
   open: (panel: Panel) => void;
 }) {
-  const local = data.localEnvironments.some((row) => row.id === env.id);
-  const coordinator = env.role === "coordinator";
-  const paused = env.status === "paused";
-  const label = availability(env);
-  const compact =
-    !coordinator && env.status === "pending" && !env.grants.length;
-  const approved = env.grants.filter((item) => item.status === "verified");
+  const [details, show] = useState(false);
+  const paired = data.localEnvironments.find((item) => item.id === env.id);
+  const coordinator = env.role === "coordinator",
+    paused = env.status === "paused",
+    label = available(env);
+  const approved = env.grants.filter((g) => g.status === "verified");
   const names = approved
-    .map((item) => data.projects.find((p) => p.id === item.projectId)?.name)
+    .map((g) => data.projects.find((p) => p.id === g.projectId)?.name)
     .filter(Boolean)
     .join(", ");
-  const permissions = approved.map((g) => [...g.operations].sort().join(","));
   const scope =
-    new Set(permissions).size > 1
+    new Set(approved.map((g) => [...g.operations].sort().join(","))).size > 1
       ? "Access varies by project"
-      : approved[0]?.operations.map((op) => operations[op]).join(", ");
+      : approved[0]?.operations.map((op) => operations[op]).join(" · ");
+  const trigger =
+    env.mode === "bridge"
+      ? "Local bridge"
+      : env.mode === "scheduled"
+        ? "Every 5 minutes"
+        : "Webhook";
+  const local = coordinator ? env.mode !== "bridge" || !!paired : !!paired;
   return (
     <section className="agent-card" aria-label={env.name}>
       <div className="agent-row">
         <Icon icon={env.kind === "local" ? LaptopIcon : CloudIcon} />
         <div className="agent-label">
-          {compact ? (
-            <Button size="sm" variant="tertiary" onClick={() => open("manage")}>
-              {env.kind === "local" ? "Local" : "Cloud"} · {env.name}
-            </Button>
-          ) : (
-            <strong>
-              {env.kind === "local" ? "Local" : "Cloud"} · {env.name}
-            </strong>
-          )}
-          {names && (
-            <span>
-              {names}
-              {scope && " · " + scope}
-            </span>
-          )}
+          <strong>
+            {env.kind === "local" ? "Local" : "Cloud"} · {env.name}
+          </strong>
           <span>
-            {coordinator
-              ? env.mode === "scheduled"
-                ? "Coordinator · Every 5 minutes"
-                : "Coordinator · Webhook"
-              : local
-                ? "Requires this Mac online"
-                : "Requires the paired Mac online"}
+            {[names, coordinator ? "Coordinate only · " + trigger : scope]
+              .filter(Boolean)
+              .join(" · ")}
           </span>
+          {(!coordinator || env.mode === "bridge") && (
+            <span>Requires {paired ? "this" : "the paired"} Mac online</span>
+          )}
         </div>
-        <span className="agent-state" data-ready={label === "Available"}>
+        <span
+          className="agent-state"
+          data-ready={label === "Available" || label === "Read-only"}
+        >
           {label}
         </span>
-        {compact ? (
-          <Button
-            size="sm"
-            disabled={env.testPending && !local}
-            onClick={() => open("test")}
-          >
-            Test
-          </Button>
-        ) : (
-          <Button size="sm" onClick={() => open("manage")}>
-            Manage
-          </Button>
-        )}
+        <Button
+          aria-expanded={details}
+          size="sm"
+          onClick={() => show(!details)}
+        >
+          {details ? "Close" : "Manage"}
+          <Icon icon={ChevronDownIcon} size="sm" />
+        </Button>
       </div>
+      {details && (
+        <div className="agent-inset">
+          <p>
+            {coordinator
+              ? "Delegate only to approved workers."
+              : paired
+                ? "Use the paired account. Changing computers or cloud environments requires a new connection."
+                : "Open My Agents on the paired Mac to approve access."}
+          </p>
+          {paired?.cloudEnvironment && <p>{paired.cloudEnvironment}</p>}
+          {env.lastVerifiedAt && (
+            <p>
+              Last connection check ·{" "}
+              {new Date(env.lastVerifiedAt).toLocaleString()}
+            </p>
+          )}
+          <div className="agent-row">
+            {local && (
+              <Button
+                variant="tertiary"
+                onClick={() => open(paused ? "reconnect" : "pause")}
+              >
+                {coordinator ? "Change trigger" : "Reconnect"}
+              </Button>
+            )}
+            <Button
+              variant="tertiary"
+              className="agent-danger"
+              onClick={() => open("revoke")}
+            >
+              Disconnect
+            </Button>
+          </div>
+        </div>
+      )}
       {env.testPending && !coordinator && (
         <p>
           {local
-            ? "Open Test and choose Check runner to finish the requested sign-in check."
+            ? "Choose Test, then Check runner to finish the requested sign-in check."
             : "Open My Agents on the paired Mac and choose Test, then Check runner."}
         </p>
       )}
-      {!compact && (
-        <div className="agent-tools">
-          {!paused && (
-            <>
-              <Button
-                size="sm"
-                disabled={env.testPending && !local}
-                onClick={() =>
-                  open(coordinator && !env.grants.length ? "access" : "test")
-                }
-              >
-                <Icon size="sm" icon={PlayIcon} /> Test
-              </Button>
-              <Button size="sm" onClick={() => open("pause")}>
-                <Icon size="sm" icon={PauseIcon} /> Pause
-              </Button>
-            </>
-          )}
-          {paused && (coordinator || local) && (
-            <Button size="sm" onClick={() => open("reconnect")}>
-              Reauthorize
-            </Button>
-          )}
-          <Button size="sm" onClick={() => open("access")}>
-            Manage access
+      <div className="agent-tools">
+        <Button
+          size="sm"
+          disabled={
+            paused ||
+            (!!env.testPending && (coordinator || !local)) ||
+            (coordinator && !local)
+          }
+          onClick={() =>
+            open(coordinator && !env.grants.length ? "access" : "test")
+          }
+        >
+          <Icon size="sm" icon={PlayIcon} />
+          Test
+        </Button>
+        {paused ? (
+          <Button size="sm" disabled={!local} onClick={() => open("reconnect")}>
+            <Icon icon={PlayIcon} size="sm" />
+            Resume
           </Button>
-        </div>
-      )}
+        ) : (
+          <Button size="sm" onClick={() => open("pause")}>
+            <Icon size="sm" icon={PauseIcon} />
+            Pause
+          </Button>
+        )}
+        <Button
+          size="sm"
+          className="agent-quiet"
+          onClick={() => open("access")}
+        >
+          <Icon icon={SlidersHorizontalIcon} size="sm" />
+          Manage access
+        </Button>
+      </div>
     </section>
   );
 }
-
+function watchTheme(refresh: () => void) {
+  const media = window.matchMedia("(prefers-color-scheme: light)");
+  media.addEventListener("change", refresh);
+  return () => media.removeEventListener("change", refresh);
+}
+function panelTheme(): "light" | "dark" {
+  return window.matchMedia("(prefers-color-scheme: light)").matches
+    ? "light"
+    : "dark";
+}
 export function SettingsAgents({
   directory,
   data,
   projects,
+  inbox,
+  back,
 }: {
   directory: Directory;
   data: Registry;
   projects: Project[];
+  inbox?: () => void;
+  back: () => void;
 }) {
-  const [selected, select] = useState("");
-  const [dialog, show] = useState<{
-    panel: "connect" | "add" | Panel;
-    id?: string;
+  const theme = useSyncExternalStore(watchTheme, panelTheme);
+  const [selected, select] = useState(data.agents[0]?.id ?? "grok");
+  const [picker, choose] = useState(false);
+  const [setup, start] = useState<{
+    provider: Provider;
+    targets: Kind[];
+    agentId?: string;
   }>();
+  const [dialog, show] = useState<{ id: string; panel: Panel }>();
+  const list = providers.flatMap((provider) => {
+    const records = data.agents.filter((a) => a.provider === provider);
+    return records.length
+      ? records
+      : [
+          {
+            provider,
+            id: provider,
+            name: agentProviders[provider],
+            environments: [],
+          },
+        ];
+  });
   const current =
-    data.agents.find((item) => item.id === selected) ?? data.agents[0];
-  const env = current?.environments.find((item) => item.id === dialog?.id);
-  const close = () => show(undefined);
-  function pick(agent: Agent) {
-    select(agent.id);
-    close();
+    list.find((a) => a.id === selected) ??
+    list.find((a) => a.provider === selected) ??
+    list[0];
+  const { provider, environments } = current;
+  const active = data.agents.find((a) => a.id === current.id);
+  const env = environments.find((item) => item.id === dialog?.id);
+  const connected = providers.filter((p) =>
+    list.some(
+      (a) =>
+        a.provider === p &&
+        a.environments.some(
+          (e) =>
+            !!e.lastVerifiedAt ||
+            e.status === "verified" ||
+            e.status === "paused",
+        ),
+    ),
+  ).length;
+  const remaining = (item: typeof current) =>
+    kinds(item.provider).filter(
+      (k) => !item.environments.some((e) => e.kind === k),
+    );
+  const all = list.every((item) => !remaining(item).length);
+  function pick(id: string) {
+    select(id);
+    choose(false);
+    show(undefined);
+    start(undefined);
   }
+  function add(item: typeof current) {
+    pick(item.id);
+    const missing = remaining(item);
+    start({
+      provider: item.provider,
+      agentId: item.environments.length ? item.id : undefined,
+      targets: missing.length ? missing : kinds(item.provider),
+    });
+  }
+  const wizard =
+    setup ??
+    (!active || selected === provider
+      ? { provider, targets: kinds(provider), agentId: undefined }
+      : undefined);
+  const worker = list.find((a) => a.provider === "codex");
   return (
     <>
-      <SettingsHeading
-        title="My Agents"
-        description="Connect once, then choose where each agent can work."
-        action={
-          <Button variant="primary" onClick={() => show({ panel: "connect" })}>
-            <Icon icon={PlusIcon} />
-            Connect agent
+      <div className="agent-crumb" data-theme={theme}>
+        <Button size="sm" className="agent-quiet" onClick={back}>
+          Settings
+        </Button>
+        <Icon icon={ChevronRightIcon} size="sm" />
+        <span>My Agents</span>
+        {inbox && (
+          <Button size="sm" onClick={inbox}>
+            <Icon icon={InboxIcon} size="sm" />
+            Inbox
           </Button>
-        }
-      />
-      <div className="agent-directory">
-        {current ? (
-          <div className="agent-split">
-            <div className="agent-list">
-              {data.agents.map((agent) => (
-                <Button
-                  key={agent.id}
-                  variant="secondary"
-                  aria-pressed={agent.id === current.id}
-                  onClick={() => pick(agent)}
-                >
-                  <Icon icon={glyphs[agent.provider]} />
-                  <span className="agent-label">
-                    <strong>{agent.name}</strong>
-                    <span>
-                      {agent.provider === "grok"
-                        ? "Coordinator"
-                        : agent.environments.length === 1
-                          ? "1 environment"
-                          : agent.environments.length + " environments"}
-                    </span>
-                  </span>
-                </Button>
-              ))}
-            </div>
-            <div className="agent-detail">
-              <div className="agent-row">
-                <h3>{current.name}</h3>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  className="agent-add"
-                  onClick={() => show({ panel: "add" })}
-                >
-                  <Icon icon={PlusIcon} size="sm" />
-                  Add environment
-                </Button>
-              </div>
-              {current.environments.map((item) => (
-                <EnvironmentCard
-                  key={item.id}
-                  env={item}
-                  data={data}
-                  open={(panel) => show({ panel, id: item.id })}
-                />
-              ))}
-              {current.environments.some(
-                (e) =>
-                  e.testPending || e.grants.some((g) => g.status === "pending"),
-              ) && (
-                <Button
-                  variant="secondary"
-                  disabled={directory.loading}
-                  onClick={() => void directory.refresh()}
-                >
-                  Refresh status
-                </Button>
-              )}
-            </div>
-          </div>
-        ) : (
-          <div className="agent-card">
-            <strong>Connect your first agent</strong>
-            <p>
-              Choose a local or cloud environment and give it access to specific
-              projects. Your existing Inbox agents keep working.
-            </p>
-          </div>
         )}
       </div>
-      {dialog &&
-        (dialog.panel === "connect" || dialog.panel === "add" ? (
-          <AgentSetup
-            directory={directory}
-            data={data}
-            existing={dialog.panel === "add" ? current : undefined}
-            close={close}
-            connected={(id, environment) => {
-              select(id);
-              show({ id: environment, panel: "access" });
-            }}
-          />
-        ) : (
-          env &&
-          current && (
-            <AgentAccess
-              key={env.id}
-              directory={directory}
-              data={data}
-              projects={projects}
-              agent={current}
-              env={env}
-              initial={dialog.panel}
-              close={close}
-            />
-          )
-        ))}
+      <div className="agent-directory" data-theme={theme}>
+        <div className="agent-row agent-title">
+          <div className="agent-label">
+            <div className="agent-row">
+              <h2>My Agents</h2>
+              <span className="agent-pill">Experimental</span>
+            </div>
+            <p>Connect once, then choose where each agent can work.</p>
+          </div>
+          {all && inbox ? (
+            <Button variant="primary" onClick={inbox}>
+              Try in Inbox
+            </Button>
+          ) : (
+            <Button variant="primary" onClick={() => choose(!picker)}>
+              <Icon icon={PlusIcon} />
+              {picker ? "Cancel" : "Connect agent"}
+            </Button>
+          )}
+        </div>
+        <div className="agent-split">
+          <nav className="agent-list" aria-label="Choose agent">
+            {list.map((item) => {
+              const envs = item.environments,
+                checked = envs.some(
+                  (e) =>
+                    e.status === "verified" ||
+                    e.status === "paused" ||
+                    e.lastVerifiedAt,
+                );
+              return (
+                <Button
+                  key={item.id}
+                  aria-pressed={current.id === item.id}
+                  onClick={() => pick(item.id)}
+                >
+                  <Icon icon={glyphs[item.provider]} />
+                  <span className="agent-label">
+                    <strong>{item.name}</strong>
+                    <span>
+                      {current.id === item.id &&
+                      wizard &&
+                      !picker &&
+                      !envs.length
+                        ? "Setup in progress"
+                        : !envs.length
+                          ? item.provider === "grok"
+                            ? "Cloud coordinator"
+                            : "Local and cloud"
+                          : !checked
+                            ? "Setup in progress"
+                            : item.provider === "grok"
+                              ? "Coordinator"
+                              : envs.length > 1
+                                ? envs.length + " environments"
+                                : envs[0].kind === "local"
+                                  ? "Local"
+                                  : "Cloud"}
+                    </span>
+                  </span>
+                  <Icon
+                    size="sm"
+                    className={
+                      envs.some((e) =>
+                        ["Available", "Read-only"].includes(available(e)),
+                      )
+                        ? "agent-ok"
+                        : ""
+                    }
+                    icon={
+                      checked
+                        ? CircleCheckIcon
+                        : current.id === item.id
+                          ? ChevronRightIcon
+                          : PlusIcon
+                    }
+                  />
+                </Button>
+              );
+            })}
+            <div className="agent-count agent-rule">
+              <div className="agent-row">
+                <span>Connected</span>
+                <span>{connected} of 3</span>
+              </div>
+              <progress
+                max={3}
+                value={connected}
+                aria-label="Connected providers"
+              />
+              <p>
+                {connected === 3
+                  ? "Choose your agents in Inbox."
+                  : connected
+                    ? "Use one worker or connect a team."
+                    : "Start with a single worker or a team."}
+              </p>
+            </div>
+          </nav>
+          <div className="agent-detail">
+            {picker ? (
+              <>
+                <h3>Connect agent</h3>
+                <section className="agent-card">
+                  <div>
+                    <h4>Choose an agent</h4>
+                    <p>Add a connection or open an existing one.</p>
+                  </div>
+                  {list.map((item) => (
+                    <div key={item.id} className="agent-row agent-rule">
+                      <Icon icon={glyphs[item.provider]} />
+                      <div className="agent-label">
+                        <strong>{item.name}</strong>
+                        <span>
+                          {item.provider === "grok"
+                            ? "Cloud coordinator"
+                            : "Local and cloud"}
+                        </span>
+                      </div>
+                      <Button
+                        onClick={() =>
+                          remaining(item).length ? add(item) : pick(item.id)
+                        }
+                      >
+                        {!item.environments.length
+                          ? "Connect"
+                          : remaining(item).length
+                            ? "Add environment"
+                            : "Manage"}
+                      </Button>
+                    </div>
+                  ))}
+                </section>
+              </>
+            ) : wizard ? (
+              <AgentWizard
+                key={wizard.agentId ?? wizard.provider + selected}
+                provider={wizard.provider}
+                targets={wizard.targets}
+                existing={data.agents.find((a) => a.id === wizard.agentId)}
+                directory={directory}
+                data={data}
+                projects={projects}
+                inbox={inbox}
+                close={(id) => {
+                  if (id && data.agents.some((a) => a.id === id)) pick(id);
+                  else {
+                    pick(current.id);
+                    choose(!active);
+                  }
+                }}
+                addWorker={() => worker && pick(worker.id)}
+              />
+            ) : (
+              <>
+                <div className="agent-row">
+                  <h3>{current.name}</h3>
+                </div>
+                {environments.map((item) => (
+                  <EnvironmentCard
+                    key={item.id}
+                    env={item}
+                    data={data}
+                    open={(panel) => show({ id: item.id, panel })}
+                  />
+                ))}
+                <div className="agent-row">
+                  <Button onClick={() => add(current)}>
+                    <Icon icon={PlusIcon} size="sm" />
+                    Add environment
+                  </Button>
+                  <Button
+                    variant="tertiary"
+                    disabled={directory.loading}
+                    onClick={() => void directory.refresh()}
+                  >
+                    Refresh status
+                  </Button>
+                </div>
+                <Notice>
+                  {provider === "grok"
+                    ? "Only approved workers can do the work."
+                    : "Only your approved projects can use these connections."}
+                </Notice>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+      {dialog && env && active && (
+        <AgentAccess
+          theme={theme}
+          key={env.id}
+          directory={directory}
+          data={data}
+          projects={projects}
+          agent={active}
+          env={env}
+          initial={dialog.panel}
+          close={() => show(undefined)}
+        />
+      )}
     </>
   );
 }

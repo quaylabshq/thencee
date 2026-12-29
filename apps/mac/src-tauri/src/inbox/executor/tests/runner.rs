@@ -53,6 +53,7 @@ case "$*" in
       esac
     done
     exit 0 ;;
+  '--version') echo 'codex-cli 0.178.0'; exit 0 ;;
   'exec --help'|'exec resume --help') echo '--cloud --env <ID> --json'; exit 0 ;;
   'exec --cloud --env env_123 --json -') result='WAITING' ;;
   'exec resume --cloud SESSION --json -') result='FINISHED' ;;
@@ -238,6 +239,15 @@ async fn verified_cloud_grant_resumes_exactly_once_and_reconciles_lost_reports()
     let mut input = json!({"action":"connectAgent","requestId":Uuid::new_v4(),"agentId":agent,"environmentId":environment,
         "kind":"cloud","provider":"codex","mode":"runner","name":"Owner","environmentName":"Cloud","cloudEnvironment":"env_123",
         "routineKey":"not-for-service","confirmed":true});
+    let probe = registry::command(scope.clone(), "probeAgent", &input)
+        .await
+        .unwrap();
+    assert_eq!(probe["cliVersion"], "0.178.0");
+    assert_eq!(probe["runner"], "thisDevice");
+    assert_eq!(probe["requiresDevice"], true);
+    assert_eq!(probe["readOnly"], true);
+    assert_eq!(probe["launch"], "cloud");
+    assert_eq!(probe["resumeSupported"], true);
     registry::command(scope.clone(), "agent", &input)
         .await
         .unwrap();
@@ -315,4 +325,41 @@ async fn verified_cloud_grant_resumes_exactly_once_and_reconciles_lost_reports()
         .is_err());
     assert!(grant.checkout(&scope).is_err());
     assert!(!scope.grants().unwrap()[0].enabled);
+}
+
+#[tokio::test]
+async fn local_full_revision_is_checked_at_pickup_and_before_results_or_questions() {
+    let (_home, scope, project) = fixture();
+    let grant = scope.change(true, &selection(project, "claude")).unwrap();
+    let root = &grant.folder.root;
+    let first = repository(root);
+    let mut work: Assignment = serde_json::from_value(claim(project, "review")).unwrap();
+    work.revision = Some(first.to_uppercase());
+    cloud::check_local_revision(&grant, &work).await.unwrap();
+    let before = worker::revision(&grant).await.unwrap();
+    let second = repository(root);
+    assert_ne!(first, second);
+    assert_eq!(before, worker::revision(&grant).await.unwrap());
+    assert!(cloud::check_local_revision(&grant, &work).await.is_err());
+    for mode in ["finished", "waiting"] {
+        for snapshot in [None, Some(before.clone())] {
+            let outcome =
+                worker::local_outcome(&grant, &work, snapshot, status(mode, "Done")).await;
+            assert_eq!(outcome, status("blocked", snapshot::CHANGED));
+        }
+    }
+    work.revision = Some("f".repeat(64));
+    assert!(cloud::check_local_revision(&grant, &work).await.is_err());
+    for label in [None, Some(second), Some("current draft".into())] {
+        work.revision = label;
+        cloud::check_local_revision(&grant, &work).await.unwrap();
+        let result = worker::local_outcome(
+            &grant,
+            &work,
+            Some(before.clone()),
+            status("finished", "Done"),
+        )
+        .await;
+        assert_eq!(result["snapshot"], before);
+    }
 }

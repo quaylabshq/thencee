@@ -42,6 +42,32 @@ pub(super) async fn account(provider: &str) -> Result<String> {
         .map_err(|_| PROVIDER_CHANGED.into())
 }
 
+fn version_number(raw: &[u8]) -> Option<&str> {
+    // Allow only the version, never arbitrary CLI output or account details.
+    std::str::from_utf8(raw)
+        .ok()?
+        .split_ascii_whitespace()
+        .take(2)
+        .find(|word| {
+            word.len() <= 32
+                && word.split('.').count() == 3
+                && word
+                    .split('.')
+                    .all(|part| !part.is_empty() && part.bytes().all(|c| c.is_ascii_digit()))
+        })
+}
+
+async fn version(provider: &str) -> Option<String> {
+    let mut cmd = live_runtime::private_command(provider, &db::home().ok()?).ok()?;
+    cmd.arg("--version");
+    version_number(&output(cmd).await?).map(str::to_owned)
+}
+
+pub(super) fn has_flag(help: &str, flag: &str) -> bool {
+    help.split_ascii_whitespace()
+        .any(|item| item.trim_end_matches(',') == flag)
+}
+
 async fn supports_cloud() -> Result<bool> {
     let root = db::home()?;
     for resume in [false, true] {
@@ -55,9 +81,9 @@ async fn supports_cloud() -> Result<bool> {
             return Ok(false);
         };
         let help = String::from_utf8_lossy(&bytes);
-        if !help.contains("--cloud")
-            || !help.contains("--json")
-            || !resume && !help.contains("--env ")
+        if !has_flag(&help, "--cloud")
+            || !has_flag(&help, "--json")
+            || !resume && !has_flag(&help, "--env")
         {
             return Ok(false);
         }
@@ -72,6 +98,11 @@ pub(super) async fn check(input: &Value, expected: Option<&str>) -> Result<Value
         return Err(INVALID.into());
     }
     let installed = native::binary(provider).is_ok();
+    let cli_version = if installed {
+        version(provider).await
+    } else {
+        None
+    };
     let current = account(provider).await.ok();
     if expected.is_some() && current.as_deref() != expected {
         return Err(PROVIDER_CHANGED.into());
@@ -91,7 +122,34 @@ pub(super) async fn check(input: &Value, expected: Option<&str>) -> Result<Value
     } else {
         json!(["investigate", "implement", "test", "review", "correct"])
     };
-    Ok(
-        json!({"installed":installed,"signedIn":signed,"supported":supported,"operations":operations}),
-    )
+    let launch = match (kind, provider) {
+        ("cloud", "claude") => "routine",
+        ("cloud", _) => "cloud",
+        _ => "local",
+    };
+    let mut result = json!({
+        "installed":installed,"signedIn":signed,"supported":supported,"operations":operations,
+        "runner":"thisDevice","requiresDevice":true,"launch":launch,
+        "resumeSupported":supported,"readOnly":kind == "cloud"
+    });
+    if let Some(version) = cli_version {
+        result["cliVersion"] = json!(version);
+    }
+    Ok(result)
+}
+
+#[test]
+fn only_a_numeric_cli_version_can_reach_the_renderer() {
+    assert_eq!(version_number(b"codex-cli 0.178.0\n"), Some("0.178.0"));
+    assert_eq!(version_number(b"2.1.358 (Claude Code)"), Some("2.1.358"));
+    assert_eq!(version_number(b"tool version unknown"), None);
+    assert_eq!(version_number(b"tool 1.2.3-untrusted"), None);
+}
+
+#[test]
+fn unsupported_cli_options_cannot_confirm_cloud_support() {
+    assert!(has_flag("  --cloud <ID>  pick a session", "--cloud"));
+    assert!(!has_flag("--cloud-mode", "--cloud"));
+    assert!(!has_flag("--json-schema", "--json"));
+    assert!(!has_flag("--environment", "--env"));
 }

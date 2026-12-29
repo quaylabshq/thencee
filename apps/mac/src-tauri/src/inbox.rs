@@ -97,6 +97,28 @@ fn work_action(input: &Value) -> Result<Value> {
         "messageId": message_id(input, "messageId")?,
         "requestId": message_id(input, "requestId")?,
     });
+    let review = input["action"] == "reviewWork";
+    let owner = input.get("ownerReview").is_some();
+    if !review && (input.get("reviewId").is_some() || input.get("verdict").is_some()) {
+        return Err("400: Review decisions require a current review".into());
+    }
+    if review || owner {
+        if input["agentVersion"] != 1
+            || message_id(&body, "messageId")?.is_nil()
+            || message_id(&body, "requestId")?.is_nil()
+        {
+            return Err("400: Invalid owner review request".into());
+        }
+        body["agentVersion"] = json!(1);
+    }
+    if owner
+        && (input["ownerReview"] != true
+            || input["action"] != "start"
+            || input["routing"] != "coordinated"
+            || input["operation"] != "implement")
+    {
+        return Err("400: Owner review requires a coordinated implementation".into());
+    }
     match input["action"].as_str() {
         Some("start") => {
             body["workerId"] = json!(message_id(input, "workerId")?);
@@ -129,9 +151,46 @@ fn work_action(input: &Value) -> Result<Value> {
                     }
                     body["operation"] = json!(operation);
                 }
+                if owner {
+                    let coordinator = message_id(&body, "workerId")?;
+                    if coordinator.is_nil() || ids.len() != 1 || ids[0] == coordinator {
+                        return Err("400: Choose one implementation executor".into());
+                    }
+                    body["ownerReview"] = json!(true);
+                }
                 body["routing"] = input["routing"].clone();
                 body["executorIds"] = json!(ids);
                 body["orchestrationVersion"] = json!(1);
+            }
+        }
+        Some("reviewWork") => {
+            let work = message_id(input, "workId")?;
+            let id = message_id(input, "reviewId")?;
+            let detail = match input.get("detail") {
+                Some(value) => value.as_str().ok_or("400: Invalid review detail")?,
+                None => "",
+            };
+            if work.is_nil()
+                || id.is_nil()
+                || !input["version"].as_i64().is_some_and(|v| v > 0)
+                || !matches!(input["verdict"].as_str(), Some("approved" | "changes"))
+                || (input["verdict"] == "changes" || !detail.is_empty()) && detail.trim().is_empty()
+                || detail.chars().count() > 2000
+                || detail.contains('\0')
+                || input.get("answer").is_some()
+                || input.get("supersedes").is_some()
+            {
+                return Err(
+                    "400: Approve this review or describe the changes in up to 2000 characters"
+                        .into(),
+                );
+            }
+            body["workId"] = json!(work);
+            body["reviewId"] = json!(id);
+            body["version"] = input["version"].clone();
+            body["verdict"] = input["verdict"].clone();
+            if input.get("detail").is_some() {
+                body["detail"] = json!(detail);
             }
         }
         Some("answer" | "edit" | "cancel" | "retry") => {
@@ -183,6 +242,13 @@ fn work_action(input: &Value) -> Result<Value> {
     Ok(body)
 }
 
+fn owner_review_supported(info: &Value) -> bool {
+    info["experimental"] == true
+        && info["orchestrationVersion"] == 1
+        && info["agentVersion"] == 1
+        && info["ownerReviewVersion"] == 1
+}
+
 pub(crate) async fn run(
     action: &str,
     account_id: &str,
@@ -195,6 +261,7 @@ pub(crate) async fn run(
         "agents"
             | "agent"
             | "probeAgent"
+            | "previewCoordinator"
             | "localExecutors"
             | "enableExecutor"
             | "disableExecutor"
@@ -241,7 +308,23 @@ pub(crate) async fn run(
         }
         "work" => {
             let mut body = work_action(input)?;
-            if input["agentVersion"] == 1 {
+            if body["ownerReview"] == true || body["action"] == "reviewWork" {
+                // A stale renderer must never silently fall back to a different review policy.
+                executor::check_origin(account_id, service_origin)?;
+                let id = message_id(&body, "messageId")?;
+                let state = sync::api_at(
+                    account_id,
+                    service_origin,
+                    "GET",
+                    &format!("{WORKERS_PATH}?messageId={id}&agentVersion=1"),
+                    None,
+                )
+                .await?;
+                check_context(account_id, service_origin)?;
+                if !owner_review_supported(&state) {
+                    return Err("404: Owner review unavailable".into());
+                }
+            } else if input["agentVersion"] == 1 {
                 executor::check_registry(account_id, service_origin).await?;
                 body["agentVersion"] = json!(1);
             } else if body["orchestrationVersion"] == 1 {
@@ -399,7 +482,7 @@ fn error_code(action: &str, error: &str) -> &'static str {
         (_, Some("401" | "403" | "404")) => "unavailable",
         (_, Some("409")) => "conflict",
         ("send" | "reply", Some("413")) => "images_too_large",
-        ("work" | "agent" | "probeAgent" | "enableExecutor" | "executorApproval", Some("400")) => "invalid_submission",
+        ("work" | "agent" | "probeAgent" | "previewCoordinator" | "enableExecutor" | "executorApproval", Some("400")) => "invalid_submission",
         _ => match error {
             executor::PROVIDER_CHANGED => "provider_changed",
             SCOPE_CHANGED
@@ -512,6 +595,110 @@ fn private_work_only_accepts_message_actions() {
         input["action"] = json!(action);
         assert!(work_action(&input).is_err());
     }
+}
+
+#[cfg(test)]
+#[test]
+fn only_a_versioned_coordinated_implementation_can_choose_owner_review() {
+    let mut start = json!({"action":"start","requestId":Uuid::new_v4(),"messageId":Uuid::new_v4(),
+        "workerId":Uuid::new_v4(),"expectedRevision":2,"goal":"Implement","ownerReview":true,
+        "routing":"coordinated","operation":"implement","agentVersion":1,
+        "orchestrationVersion":1,"executorIds":[Uuid::new_v4()]});
+    let mut forged = start.clone();
+    forged["deviceKey"] = json!("unused");
+    assert_eq!(work_action(&forged).unwrap(), start);
+    for (field, value) in [
+        ("action", json!("edit")),
+        ("routing", json!("direct")),
+        ("routing", json!("local")),
+        ("ownerReview", json!("true")),
+        ("agentVersion", Value::Null),
+        ("orchestrationVersion", json!(2)),
+        ("operation", json!("test")),
+        ("executorIds", json!([])),
+        ("executorIds", json!([start["workerId"]])),
+        ("executorIds", json!([Uuid::new_v4(), Uuid::new_v4()])),
+        ("reviewId", json!(Uuid::new_v4())),
+        ("verdict", json!("approved")),
+    ] {
+        let mut invalid = start.clone();
+        invalid[field] = value;
+        assert!(work_action(&invalid).is_err(), "{field}");
+    }
+    start.as_object_mut().unwrap().remove("ownerReview");
+    start["executorIds"] = json!([Uuid::new_v4(), Uuid::new_v4()]);
+    assert!(work_action(&start).unwrap().get("ownerReview").is_none());
+    let capabilities = json!({"experimental":true,"agentVersion":1,"orchestrationVersion":1,"ownerReviewVersion":1});
+    assert!(owner_review_supported(&capabilities));
+    for field in [
+        "experimental",
+        "agentVersion",
+        "orchestrationVersion",
+        "ownerReviewVersion",
+    ] {
+        let mut missing = capabilities.clone();
+        missing.as_object_mut().unwrap().remove(field);
+        assert!(!owner_review_supported(&missing));
+    }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn only_the_desktop_owner_can_submit_a_versioned_review_decision() {
+    let mut decision = json!({"action":"reviewWork","messageId":Uuid::new_v4(),"requestId":Uuid::new_v4(),
+        "workId":Uuid::new_v4(), "reviewId":Uuid::new_v4(), "agentVersion":1, "version":2,
+        "verdict":"approved"});
+    assert_eq!(work_action(&decision).unwrap(), decision);
+    let denied = run(
+        "work",
+        "",
+        "",
+        &decision,
+        InboxClient::Connector(Some("codex")),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error_code("work", &denied), "unavailable");
+    decision["verdict"] = json!("changes");
+    assert!(work_action(&decision).is_err());
+    decision["detail"] = json!("界".repeat(2000));
+    let mut forged = decision.clone();
+    forged["key"] = json!("unused");
+    forged["verified"] = json!(true);
+    assert_eq!(work_action(&forged).unwrap(), decision);
+    for (field, value) in [
+        ("agentVersion", json!(2)),
+        ("reviewId", json!("invalid")),
+        ("workId", json!(Uuid::nil())),
+        ("version", json!(0)),
+        ("version", json!(-1)),
+        ("verdict", json!("complete")),
+        ("detail", json!("x".repeat(2001))),
+        ("detail", json!("  ")),
+        ("detail", json!(123)),
+        ("detail", json!("text\0")),
+        ("answer", json!("yes")),
+        ("supersedes", json!(Uuid::new_v4())),
+    ] {
+        let mut invalid = decision.clone();
+        invalid[field] = value;
+        assert!(work_action(&invalid).is_err(), "{field}");
+    }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn connectors_cannot_open_coordinator_drafts() {
+    let err = run(
+        "previewCoordinator",
+        "",
+        "",
+        &json!({"prompt":"example"}),
+        InboxClient::Connector(None),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error_code("previewCoordinator", &err), "unavailable");
 }
 
 #[cfg(test)]

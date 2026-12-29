@@ -3,11 +3,10 @@ import type { Project } from "../../types.js";
 import { operations } from "../platform/agent-operations.js";
 import { Button } from "../ui/button.js";
 import { Modal } from "../ui/modal.js";
-import { TextField } from "../ui/text-field.js";
+
 import { AgentGrant } from "./agent-grant.js";
 import {
   useAgentChange,
-  agentProviders,
   type Agent,
   type Directory,
   type Environment,
@@ -15,10 +14,10 @@ import {
   type Registry,
   type Command,
 } from "./agent-registry.js";
-import { Connector, Instructions, TriggerSecret } from "./agent-setup.js";
+import { TriggerFields } from "./agent-trigger.js";
+import { Choice, Connector, TriggerSecret } from "./agent-setup.js";
 
 const titles = {
-  manage: "Manage environment",
   test: "Test connection",
   pause: "Pause access",
   reconnect: "Reauthorize",
@@ -30,6 +29,7 @@ const titles = {
 export type Panel = keyof typeof titles;
 
 export function AgentAccess({
+  theme,
   initial,
   agent,
   directory,
@@ -38,6 +38,7 @@ export function AgentAccess({
   projects,
   close,
 }: {
+  theme: "light" | "dark";
   initial: Panel;
   agent: Agent;
   directory: Directory;
@@ -46,6 +47,7 @@ export function AgentAccess({
   projects: Project[];
   close: () => void;
 }) {
+  const [mode, setMode] = useState(env.mode);
   const [panel, setPanel] = useState(initial),
     [grantId, select] = useState("");
   const [url, setUrl] = useState(""),
@@ -81,9 +83,16 @@ export function AgentAccess({
     if (next) go(next);
     else close();
   }
-  const title = titles[panel];
+  const title =
+    panel === "revoke" && !grant
+      ? "Disconnect " + env.name + "?"
+      : titles[panel];
+  const stored = env.mode === "bridge" ? local?.hasWebhook : env.hasWebhook;
+  const webhook = env.mode === "bridge" || env.mode === "webhook";
   return (
     <Modal
+      theme={theme}
+      className="agent-overlay"
       title={title}
       heading={title}
       description={
@@ -104,40 +113,6 @@ export function AgentAccess({
           disabled={busy}
           onChange={() => clear()}
         >
-          {panel === "manage" && (
-            <>
-              <strong>
-                {agentProviders[agent.provider]} ·{" "}
-                {env.kind === "cloud" ? "Cloud" : "Local"}
-              </strong>
-              <p>
-                {coordinator
-                  ? "This coordinator delegates all technical work."
-                  : local
-                    ? "Keep Thencee running on this Mac. Quitting or going offline stops pickup."
-                    : "Use the original Mac to approve folders or reauthorize this environment."}
-              </p>
-              {local?.cloudEnvironment && <p>{local.cloudEnvironment}</p>}
-              {env.lastVerifiedAt && (
-                <p>
-                  Last connection check ·{" "}
-                  {new Date(env.lastVerifiedAt).toLocaleString()}
-                </p>
-              )}
-              {env.kind === "cloud" && !coordinator && (
-                <p>
-                  A connection check verifies the runner. Only an assignment
-                  with evidence confirms cloud execution.
-                </p>
-              )}
-              <Instructions
-                value={env.prompt}
-                label="Copy routine instructions"
-              />
-              <Button onClick={() => go("access")}>Manage access</Button>
-              <Button onClick={() => go("revoke")}>Revoke environment</Button>
-            </>
-          )}
           {panel === "access" && (
             <>
               {!env.grants.length && (
@@ -151,7 +126,7 @@ export function AgentAccess({
                   <strong>{projectName(item)}</strong>
                   <p>
                     {item.status === "verified"
-                      ? coordinator || item.online
+                      ? (coordinator && env.mode !== "bridge") || item.online
                         ? "Available"
                         : "Offline"
                       : item.status === "pending"
@@ -163,22 +138,26 @@ export function AgentAccess({
                           : "Needs attention"}{" "}
                     ·{" "}
                     {coordinator
-                      ? "Coordination"
+                      ? "Coordinate only · " +
+                        (item.destinations ?? []).join(" and ")
                       : item.operations.map((op) => operations[op]).join(", ")}
                   </p>
                   {item.error && <p>{item.error}</p>}
                   <div className="agent-row">
                     {!paused && (
                       <>
-                        {item.status === "pending" && local && canGrant && (
-                          <Button onClick={() => go("approve", item)}>
-                            Approve folder
-                          </Button>
-                        )}
+                        {item.status === "pending" &&
+                          !coordinator &&
+                          local &&
+                          canGrant && (
+                            <Button onClick={() => go("approve", item)}>
+                              Approve folder
+                            </Button>
+                          )}
                         {coordinator && item.status !== "paused" && (
                           <Button
                             disabled={env.testPending}
-                            onClick={() => go("test", item)}
+                            onClick={() => go("test")}
                           >
                             Test
                           </Button>
@@ -204,18 +183,6 @@ export function AgentAccess({
                     {available && (
                       <Button onClick={() => go("add")}>Add project</Button>
                     )}
-                    {coordinator && env.grants.length > 0 && (
-                      <>
-                        <p>
-                          Paste these instructions into your agent, then test
-                          pickup.
-                        </p>
-                        <Instructions
-                          value={env.prompt}
-                          label="Copy routine instructions"
-                        />
-                      </>
-                    )}
                   </>
                 ) : (
                   <>
@@ -232,7 +199,7 @@ export function AgentAccess({
               data={data}
               env={env}
               projects={projects}
-              local={!!local}
+              local={!!local && !coordinator}
               grant={grant}
               submit={(cmd) => void save(cmd, "access")}
             />
@@ -247,44 +214,33 @@ export function AgentAccess({
                     ? "Pickup may take five minutes."
                     : "Webhook delivery alone cannot verify pickup."}
                 </p>
-                <Instructions
-                  value={env.prompt}
-                  label="Copy routine instructions"
-                />
-                {env.mode === "webhook" && (
-                  <>
-                    <TextField
-                      label="Webhook URL"
-                      type="password"
-                      autoComplete="off"
-                      hint={
-                        env.hasWebhook
-                          ? "Leave both fields blank to use the saved webhook."
-                          : "Copy the HTTPS trigger URL from the routine."
-                      }
-                      value={url}
-                      onChange={(e) => setUrl(e.target.value)}
-                    />
-                    <TextField
-                      label="Webhook key"
-                      type="password"
-                      autoComplete="off"
-                      value={secret}
-                      onChange={(e) => setSecret(e.target.value)}
-                    />
-                  </>
+
+                {webhook && (
+                  <TriggerFields
+                    url={url}
+                    secret={secret}
+                    setUrl={setUrl}
+                    setSecret={setSecret}
+                    stored={stored}
+                  />
+                )}
+                {env.mode === "bridge" && (
+                  <p>Use the paired Mac. Its trigger stays in Keychain.</p>
                 )}
                 <Button
                   variant="primary"
                   disabled={
                     env.testPending ||
-                    (env.mode === "webhook" &&
-                      !((url && secret) || (!url && !secret && env.hasWebhook)))
+                    (env.mode === "bridge" && !local) ||
+                    (webhook &&
+                      !((url && secret) || (!url && !secret && stored)))
                   }
                   onClick={() =>
                     void save({
                       action: "testAgent",
-                      ...target,
+                      environmentId: env.id,
+                      mode: env.mode,
+                      confirmed: true,
                       ...(url && { url: url.trim(), key: secret.trim() }),
                     })
                   }
@@ -328,6 +284,19 @@ export function AgentAccess({
                 Check access again before this environment picks up work.
                 Existing approvals cannot expand to new operations.
               </p>
+              {!grant && coordinator && (
+                <Choice
+                  label="Trigger"
+                  value={mode}
+                  onChange={(v) => setMode(v as typeof mode)}
+                >
+                  <option value="scheduled">Cloud schedule</option>
+                  <option value="webhook">Cloud webhook</option>
+                  {data.bridgeVersion === 1 && (
+                    <option value="bridge">Local bridge</option>
+                  )}
+                </Choice>
+              )}
               {!grant && (coordinator || routine) && (
                 <>
                   <Connector
@@ -354,6 +323,7 @@ export function AgentAccess({
                       action: "reauthorizeAgent",
                       ...target,
                       confirmed: true,
+                      ...(!grant && coordinator && { mode }),
                       ...(connection && { connectionId: connection }),
                       ...(!grant &&
                         routine && {
@@ -373,7 +343,7 @@ export function AgentAccess({
             <>
               <p>
                 {panel === "pause"
-                  ? "Block active assignments and stop pickup until you reauthorize."
+                  ? "Block active assignments and stop pickup. Choose Resume to reconnect or change the trigger."
                   : "Cancel outstanding assignments and remove access. History stays visible. Reconnecting requires new approval."}{" "}
                 {grant
                   ? "This affects only this project."
@@ -392,7 +362,7 @@ export function AgentAccess({
                   )
                 }
               >
-                {title}
+                {panel === "revoke" && !grant ? "Disconnect" : title}
               </Button>
             </>
           )}

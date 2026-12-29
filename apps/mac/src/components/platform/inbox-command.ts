@@ -46,6 +46,7 @@ export function inboxRequest<T>(
     | "executorApproval"
     | "agents"
     | "agent"
+    | "previewCoordinator"
     | "probeAgent"
     | "workers"
     | "work",

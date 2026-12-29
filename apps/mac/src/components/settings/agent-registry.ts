@@ -22,14 +22,16 @@ export interface Grant {
   operations: Operation[];
   status: State;
   online: boolean;
+  destinations?: Kind[];
   error?: string;
 }
+export type Kind = "local" | "cloud";
 export interface Environment {
   id: string;
   name: string;
   role: "coordinator" | "executor";
-  kind: "local" | "cloud";
-  mode: "runner" | "scheduled" | "webhook";
+  kind: Kind;
+  mode: "runner" | "scheduled" | "webhook" | "bridge";
   status: State;
   operations: Operation[];
   connectionId?: string;
@@ -50,13 +52,20 @@ interface Connection {
   name: string;
   projectIds: string[];
   agentEligible?: boolean;
+  agentPrepared?: boolean;
 }
 export interface Registry {
   experimental: true;
   agentVersion: 1;
   agents: Agent[];
+  bridgeVersion?: number;
   projects: { id: string; name: string }[];
-  localEnvironments: { id: string; cloudEnvironment?: string }[];
+  localEnvironments: {
+    id: string;
+    cloudEnvironment?: string;
+    bridge?: boolean;
+    hasWebhook?: boolean;
+  }[];
   connections: Connection[];
   routineConnectorUrl?: string;
   agentSetupPrompt?: string;
@@ -65,6 +74,8 @@ export interface Registry {
 }
 export interface Probe {
   installed: boolean;
+  cliVersion?: string;
+  resumeSupported?: boolean;
   signedIn: boolean;
   supported: boolean;
   operations: Operation[];

@@ -43,7 +43,8 @@ pub(super) async fn supports_cloud() -> Result<bool> {
         .await
         .is_ok_and(|out| {
             out.is_ok_and(|r| {
-                r.status.success() && String::from_utf8_lossy(&r.stdout).contains("--cloud")
+                r.status.success()
+                    && probe::has_flag(&String::from_utf8_lossy(&r.stdout), "--cloud")
             })
         })
     } else {
@@ -92,11 +93,10 @@ fn session(body: &Value) -> Result<String> {
     Ok(id.to_owned())
 }
 
-async fn start(grant: &Grant, message: &str) -> Result<String> {
-    let env = grant.environment.as_ref().ok_or(STALE)?;
+async fn credential(profile: &str, env: &Environment) -> Result<(String, String)> {
     let url = endpoint(env.cloud_environment.as_deref().ok_or(CHECK)?)?;
     let id = env.id;
-    let profile = grant.profile.clone();
+    let profile = profile.to_owned();
     let (saved, token) = tokio::task::spawn_blocking(move || {
         let secret = crate::auth::routine_credential(&profile, id)?
             .get_password()
@@ -108,6 +108,19 @@ async fn start(grant: &Grant, message: &str) -> Result<String> {
     if saved != url || !valid_trigger(&token) {
         return Err(CHECK.into());
     }
+    Ok((url, token))
+}
+
+pub(super) async fn configured(profile: &str, env: &Environment) -> Result<()> {
+    if env.kind == "cloud" && env.provider == "claude" {
+        credential(profile, env).await?;
+    }
+    Ok(())
+}
+
+async fn start(grant: &Grant, message: &str) -> Result<String> {
+    let env = grant.environment.as_ref().ok_or(STALE)?;
+    let (url, token) = credential(&grant.profile, env).await?;
     // This POST has no idempotency key. Do not replay even on a protocol error.
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())

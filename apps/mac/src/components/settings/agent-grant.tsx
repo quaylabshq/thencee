@@ -14,6 +14,7 @@ import type {
   Environment,
   Registry,
   Grant,
+  Kind,
 } from "./agent-registry.js";
 import { Choice } from "./agent-setup.js";
 
@@ -36,6 +37,9 @@ export function AgentGrant({
   const [project, setProject] = useState(grant?.projectId ?? ""),
     [folder, setFolder] = useState("");
   const [scope, setScope] = useState<Operation[]>(grant?.operations ?? []);
+  const [destinations, setDestinations] = useState<Kind[]>(
+    grant?.destinations ?? [],
+  );
   const coordinator = env.role === "coordinator";
   const connector = (
     coordinator ? data.connections : data.routineConnections
@@ -53,7 +57,9 @@ export function AgentGrant({
   const source = options.find((item) => item.key === folder);
   const valid =
     choices.some((p) => p.id === project) &&
-    (coordinator || (scope.length > 0 && (!local || source)));
+    (coordinator
+      ? destinations.length > 0
+      : scope.length > 0 && (!local || source));
   return (
     <>
       <Choice
@@ -94,10 +100,29 @@ export function AgentGrant({
         </>
       )}
       {coordinator ? (
-        <p>
-          May coordinate and delegate requests in this project. Cannot perform
-          or review technical work.
-        </p>
+        <>
+          <strong>Delegate to</strong>
+          {(["local", "cloud"] as Kind[]).map((kind) => (
+            <label key={kind} className="agent-check">
+              <input
+                type="checkbox"
+                checked={destinations.includes(kind)}
+                onChange={() =>
+                  setDestinations((items) =>
+                    items.includes(kind)
+                      ? items.filter((i) => i !== kind)
+                      : [...items, kind],
+                  )
+                }
+              />
+              {kind === "local" ? "Local agents" : "Cloud agents"}
+            </label>
+          ))}
+          <p>
+            May coordinate and delegate requests in this project. Cannot perform
+            or review technical work.
+          </p>
+        </>
       ) : (
         <>
           <strong>Allowed work</strong>
@@ -143,6 +168,7 @@ export function AgentGrant({
             ...(grant && { approvalRevision: grant.approvalRevision }),
             projectId: project,
             operations: scope,
+            ...(coordinator && { destinations }),
             confirmed: true,
             ...(source?.sourceId && { sourceId: source.sourceId }),
           })

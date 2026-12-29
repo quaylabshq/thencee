@@ -45,10 +45,13 @@ export interface InboxFixture {
       coordinationVersion?: number;
       orchestrationVersion?: number;
       agentVersion?: number;
+      ownerReviewVersion?: number;
       coordinators?: {
         id: string;
         name: string;
         projectId: string;
+        destinations?: ("local" | "cloud")[];
+        online?: boolean;
         role: string;
         mode: string;
         status: string;

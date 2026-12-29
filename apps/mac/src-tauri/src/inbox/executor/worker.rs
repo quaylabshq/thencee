@@ -338,6 +338,7 @@ impl Worker {
                 prompt,
             });
         }
+        cloud::check_local_revision(grant, work).await?;
         if let Some(env) = &grant.environment {
             env.check_account().await?;
         }
@@ -424,7 +425,7 @@ impl Worker {
         }
         let delivery =
             blocking(move || rt.submit_claim(&text, &id, None, &Default::default())).await;
-        let mut outcome = loop {
+        let outcome = loop {
             if delivery.is_err() || runtime.drain().is_err() {
                 break status("blocked", assignment::INTERRUPTED);
             }
@@ -462,21 +463,33 @@ impl Worker {
                 let _ = request.reply.send(result);
             }
         };
-        if let Some(before) = turn.before {
-            if matches!(outcome["mode"].as_str(), Some("finished" | "waiting")) {
-                match revision(grant).await {
-                    Ok(after)
-                        if before == after || work.operation.access() == AssignmentAccess::Edit =>
-                    {
-                        outcome["snapshot"] = json!(after);
-                    }
-                    _ => outcome = status("blocked", snapshot::CHANGED),
-                }
-            }
-        }
+        let outcome = local_outcome(grant, work, turn.before, outcome).await;
         grant.save(scope, work.report(Some(session), outcome))?;
         Ok(true)
     }
+}
+
+pub(super) async fn local_outcome(
+    grant: &Grant,
+    work: &Assignment,
+    before: Option<String>,
+    mut outcome: Value,
+) -> Value {
+    if !matches!(outcome["mode"].as_str(), Some("finished" | "waiting")) {
+        return outcome;
+    }
+    if let Some(before) = before {
+        match revision(grant).await {
+            Ok(after) if before == after || work.operation.access() == AssignmentAccess::Edit => {
+                outcome["snapshot"] = json!(after);
+            }
+            _ => return status("blocked", snapshot::CHANGED),
+        }
+    }
+    if cloud::check_local_revision(grant, work).await.is_err() {
+        return status("blocked", snapshot::CHANGED);
+    }
+    outcome
 }
 
 fn reply(runtime: &Runtime, preview: &Value, input: &Value) -> Result<()> {

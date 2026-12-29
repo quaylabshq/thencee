@@ -106,6 +106,7 @@ export const SettingsModal = forwardRef<
     onSharingSaved: (projectId: string, sharing: ProjectSharing) => void;
     onSyncActivity: (projectId: string) => void;
     onViewInactiveProject: (projectId: string) => void;
+    onOpenInbox?: () => void;
     onClose: () => void;
   }
 >(function SettingsModal(
@@ -121,6 +122,7 @@ export const SettingsModal = forwardRef<
     onSharingSaved,
     onSyncActivity,
     onViewInactiveProject,
+    onOpenInbox,
     onClose,
   },
   ref,
@@ -1185,6 +1187,8 @@ export const SettingsModal = forwardRef<
                     <SettingsAgents
                       key={JSON.stringify(registry.account)}
                       directory={registry}
+                      back={() => request({ section: "account", projectId })}
+                      inbox={onOpenInbox}
                       data={registry.data}
                       projects={state.projects}
                     />

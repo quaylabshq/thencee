@@ -1,6 +1,7 @@
 //! The signed-in desktop owns local grants and native writers. The renderer
 //! sees status and one-shot approval previews, never a device key or a prompt.
 mod assignment;
+mod bridge;
 mod cloud;
 mod events;
 mod probe;
@@ -420,6 +421,7 @@ pub(crate) fn resume() {
         let Ok(scope) = Scope::current().map(Arc::new) else {
             return;
         };
+        bridge::resume(scope.clone());
         if let Ok(grants) = scope.grants() {
             for grant in grants {
                 let _ = start(scope.clone(), grant);
@@ -429,6 +431,7 @@ pub(crate) fn resume() {
 }
 
 pub(crate) fn disconnect() {
+    bridge::disconnect();
     if let Ok(mut workers) = WORKERS.lock() {
         let old = std::mem::take(&mut *workers);
         drop(workers);
@@ -472,7 +475,10 @@ pub(super) async fn command(
     if scope.account != account || scope.origin != origin {
         return Err(SCOPE_CHANGED.into());
     }
-    if matches!(action, "agent" | "agents" | "probeAgent") {
+    if matches!(
+        action,
+        "agent" | "agents" | "probeAgent" | "previewCoordinator"
+    ) {
         return registry::command(scope, action, input).await;
     }
     let registry = action != "disableExecutor"

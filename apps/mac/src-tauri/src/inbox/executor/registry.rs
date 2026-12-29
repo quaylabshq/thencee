@@ -125,7 +125,7 @@ impl Scope {
         Ok(())
     }
 
-    async fn agents(&self) -> Result<Value> {
+    pub(super) async fn agents(&self) -> Result<Value> {
         self.require_registry().await?;
         let info = sync::api_at(
             &self.account,
@@ -318,7 +318,7 @@ impl Scope {
         Ok(())
     }
 
-    async fn mutate(&self, body: &Value) -> Result<Value> {
+    pub(super) async fn mutate(&self, body: &Value) -> Result<Value> {
         check_context(&self.account, &self.origin)?;
         let receipt = sync::api_at(
             &self.account,
@@ -360,11 +360,11 @@ fn body(input: &Value, action: &str) -> Result<Value> {
             "mode",
             "connectionId",
         ],
-        "grantAgent" => &["projectId", "executorId", "operations"],
+        "grantAgent" => &["projectId", "executorId", "operations", "destinations"],
         "verifyAgent" => &[],
-        "testAgent" => &["executorId", "url", "key"],
+        "testAgent" => &["executorId"],
         "approveAgent" | "pauseAgent" | "revokeAgent" => &["executorId"],
-        "reauthorizeAgent" => &["executorId", "connectionId"],
+        "reauthorizeAgent" => &["executorId", "connectionId", "mode"],
         _ => return Err(INVALID.into()),
     };
     for key in fields {
@@ -375,7 +375,45 @@ fn body(input: &Value, action: &str) -> Result<Value> {
     Ok(body)
 }
 
+// The desktop can only open the current service-provided draft for the
+// primary bot. No renderer-supplied URL, bot ID or send action is accepted.
+async fn coordinator_draft(scope: &Scope, input: &Value) -> Result<String> {
+    use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
+    const TEXT: &AsciiSet = &NON_ALPHANUMERIC
+        .remove(b'-')
+        .remove(b'.')
+        .remove(b'_')
+        .remove(b'~');
+    let prompt = input["prompt"].as_str().ok_or(INVALID)?;
+    if !input.as_object().is_some_and(|fields| fields.len() == 1)
+        || prompt.trim().is_empty()
+        || prompt.chars().count() > 1000
+        || prompt.contains('\0')
+    {
+        return Err("400: Check the coordinator setup prompt".into());
+    }
+    let info = scope.agents().await?;
+    if info["agentSetupPrompt"] != prompt {
+        return Err("409: Refresh the coordinator setup prompt".into());
+    }
+    Ok(format!(
+        "grokbot://app/v1/prompt?text={}",
+        utf8_percent_encode(prompt, TEXT)
+    ))
+}
+
 pub(super) async fn command(scope: Arc<Scope>, command: &str, input: &Value) -> Result<Value> {
+    if command == "previewCoordinator" {
+        let draft = coordinator_draft(&scope, input).await?;
+        tokio::task::spawn_blocking(move || {
+            check_context(&scope.account, &scope.origin)?;
+            native::open_default(draft)
+                .map_err(|_| "Could not open the coordinator draft".to_owned())
+        })
+        .await
+        .map_err(|_| STALE)??;
+        return Ok(json!({"ok":true}));
+    }
     if command == "probeAgent" {
         scope.require_registry().await?;
         return probe::check(input, None).await;
@@ -386,7 +424,11 @@ pub(super) async fn command(scope: Arc<Scope>, command: &str, input: &Value) -> 
         for agent in info["agents"].as_array().ok_or(STALE)? {
             for row in agent["environments"].as_array().ok_or(STALE)? {
                 let id = message_id(row, "id")?;
-                if let Some(env) = scope.environment(id)? {
+                if row["mode"] == "bridge" {
+                    if let Some(view) = bridge::view(&scope, id)? {
+                        local.push(view);
+                    }
+                } else if let Some(env) = scope.environment(id)? {
                     if env.remote(&info).is_some() {
                         local.push(json!({"id":id,"cloudEnvironment":env.cloud_environment}));
                     }
@@ -407,8 +449,14 @@ pub(super) async fn command(scope: Arc<Scope>, command: &str, input: &Value) -> 
     if matches!(action, "pauseAgent" | "revokeAgent" | "reauthorizeAgent") {
         // Stop local work even when the service can't acknowledge a pause.
         scope.suspend(id, executor)?;
+        if executor.is_none() {
+            bridge::suspend(&scope, id).await?;
+        }
     }
     let info = scope.agents().await?;
+    if let Some(receipt) = bridge::command(scope.clone(), input, &info, &mut request).await? {
+        return Ok(receipt);
+    }
     let connect = action == "connectAgent";
     if connect && input["mode"] != "runner" {
         return scope.mutate(&request).await;
@@ -440,6 +488,9 @@ pub(super) async fn command(scope: Arc<Scope>, command: &str, input: &Value) -> 
     }
     if matches!(action, "reauthorizeAgent" | "grantAgent" | "approveAgent") {
         env.check_account().await?;
+    }
+    if matches!(action, "verifyAgent" | "grantAgent" | "approveAgent") {
+        routine::configured(&scope.profile, &env).await?;
     }
     match action {
         "connectAgent" | "reauthorizeAgent" if executor.is_none() => {
@@ -507,6 +558,63 @@ pub(super) async fn command(scope: Arc<Scope>, command: &str, input: &Value) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn coordinator_preview_encodes_only_the_current_authenticated_draft() {
+        use super::super::tests::signed_in;
+        use crate::test_home::TestHome;
+        let home = TestHome::new(tempfile::tempdir().unwrap());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (scope, _) = signed_in(
+            &home.create_project(),
+            &format!("http://{}", listener.local_addr().unwrap()),
+        );
+        let prompt = "Check &id=2?x# +%/界
+~";
+        let input = json!({"prompt":prompt});
+        let current = json!({"experimental":true,"orchestrationVersion":1,"agentVersion":1,
+            "agents":[],"agentSetupPrompt":prompt});
+        let mut requests = vec![];
+        for value in [
+            current.clone(),
+            json!({"agentSetupPrompt":"changed"}),
+            json!({"experimental":false}),
+            json!({"agentSetupPrompt":"界".repeat(1000)}),
+        ] {
+            let mut info = current.clone();
+            info.as_object_mut()
+                .unwrap()
+                .extend(value.as_object().unwrap().clone());
+            requests.push(("GET /v2/inbox-workers", Value::Null, 200, current.clone()));
+            requests.push((
+                "GET /v2/inbox-workers?agentVersion=1",
+                Value::Null,
+                200,
+                info,
+            ));
+        }
+        let server = tokio::spawn(crate::test_http::serve(listener, requests));
+        for bad in [
+            json!({}),
+            json!({"prompt":"  "}),
+            json!({"prompt":"界".repeat(1001)}),
+            json!({"prompt":prompt,"url":"https://example.invalid"}),
+        ] {
+            assert!(coordinator_draft(&scope, &bad).await.is_err());
+        }
+        assert_eq!(
+            coordinator_draft(&scope, &input).await.unwrap(),
+            "grokbot://app/v1/prompt?text=Check%20%26id%3D2%3Fx%23%20%2B%25%2F%E7%95%8C%0A~"
+        );
+        assert!(coordinator_draft(&scope, &input).await.is_err());
+        assert!(coordinator_draft(&scope, &input).await.is_err());
+        assert!(
+            coordinator_draft(&scope, &json!({"prompt":"界".repeat(1000)}))
+                .await
+                .is_ok()
+        );
+        server.await.unwrap();
+    }
+
     #[test]
     fn renderer_cannot_register_its_own_proof_or_forward_private_configuration() {
         let env = Uuid::new_v4();
@@ -554,6 +662,26 @@ mod tests {
         data["cloudEnvironment"] = json!("env_1");
         data["confirmed"] = json!(false);
         assert!(Environment::from_input(&data, "desktop".into(), "verified".into()).is_err());
+    }
+
+    #[tokio::test]
+    async fn a_remote_runner_needs_its_own_valid_trigger_in_keychain() {
+        use super::super::tests::signed_in;
+        use crate::test_home::TestHome;
+        let home = TestHome::new(tempfile::tempdir().unwrap());
+        let (scope, _) = signed_in(&home.create_project(), "http://127.0.0.1:1");
+        let input = json!({"agentId":Uuid::new_v4(),"environmentId":Uuid::new_v4(),
+            "provider":"claude","kind":"cloud","confirmed":true,
+            "cloudEnvironment":"trig_sample","routineKey":"sk-ant-oat01-fixture"});
+        let mut env = scope.remember(&input, "sample".into()).unwrap();
+        assert!(routine::configured(&scope.profile, &env).await.is_err());
+        routine::configure(&scope.profile, env.id, &input)
+            .await
+            .unwrap();
+        routine::configured(&scope.profile, &env).await.unwrap();
+        env.cloud_environment = Some("trig_different".into());
+        assert!(routine::configured(&scope.profile, &env).await.is_err());
+        routine::forget(&scope.profile, env.id).unwrap();
     }
 
     #[cfg(unix)]
