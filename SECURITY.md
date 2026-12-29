@@ -6,7 +6,9 @@ Security fixes land on `main` and ship in the next release. Only the newest rele
 
 ## Report a vulnerability privately
 
-[Report a vulnerability](https://github.com/quaylabshq/thencee/security/advisories/new) through GitHub’s private reporting form. You can also reach it from this repository’s **Security** tab. Do not open a public issue containing exploit details, credentials, session transcripts, or environment values.
+[Report a vulnerability](https://github.com/quaylabshq/thencee/security/advisories/new) through GitHub’s private reporting form. You can also reach it from this repository’s **Security** tab. If you can’t use the form, email [pratham@quaylabs.dev](mailto:pratham@quaylabs.dev).
+
+Do not open a public issue containing exploit details, credentials, session transcripts, or environment values.
 
 Include:
 
