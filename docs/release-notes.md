@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.3.69
+
+- Invited testers can connect an agent once in Settings → My Agents,
+  choose its projects and where it runs, then reuse it in Inbox.
+  Everyone else keeps their current Inbox.
+
 ## 0.3.68
 
 - Invited Inbox testers can follow an agent’s checklist, answer questions
