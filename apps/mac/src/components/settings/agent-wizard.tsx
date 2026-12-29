@@ -13,7 +13,11 @@ import {
   type Provider,
   type Registry,
 } from "./agent-registry.js";
-import { Connector, Instructions } from "./agent-setup.js";
+import {
+  Connector,
+  Instructions,
+  coordinatorConnections,
+} from "./agent-setup.js";
 import {
   AccessChoices,
   emptyPlan,
@@ -88,10 +92,22 @@ export function AgentWizard({
   });
   const back = () => go(step - 1),
     next = () => go(step + 1);
-  const connector = data.connections.find(
-    (c) =>
-      c.agentEligible && c.agentPrepared && c.id === plans.cloud.connectionId,
-  );
+  const options = coordinator ? coordinatorConnections(data) : [];
+  async function refreshConnections() {
+    const latest = await directory.refresh();
+    if (!latest) return;
+    const choices = coordinatorConnections(latest);
+    if (choices.length !== 1) return;
+    setPlans((prev) =>
+      prev.cloud.connectionId
+        ? prev
+        : {
+            ...prev,
+            cloud: { ...prev.cloud, connectionId: choices[0].id },
+          },
+    );
+  }
+  const connector = options.find((c) => c.id === plans.cloud.connectionId);
   const valid =
     selected.every((kind) => ready(data, projects, plans[kind], coordinator)) &&
     (!coordinator || (!!connector && isolate && destinations.length > 0));
@@ -379,7 +395,10 @@ export function AgentWizard({
             <Foot
               label="Continue in Thencee"
               disabled={!data.agentSetupPrompt}
-              next={next}
+              next={() => {
+                void refreshConnections();
+                next();
+              }}
             >
               <p>Paste once in your Grokbot chat</p>
               {data.agentSetupPrompt &&
@@ -418,7 +437,7 @@ export function AgentWizard({
             <Connector
               routine={false}
               data={data}
-              id={plans.cloud.connectionId}
+              id={connector?.id ?? ""}
               choose={(connectionId) => {
                 update("cloud", { connectionId, scopes: [] });
                 confirm(false);
@@ -426,7 +445,7 @@ export function AgentWizard({
             />
             <Button
               disabled={directory.loading}
-              onClick={() => void directory.refresh()}
+              onClick={() => void refreshConnections()}
             >
               Refresh connections
             </Button>
@@ -452,7 +471,7 @@ export function AgentWizard({
               No code, tests, review or approvals.
             </Notice>
             <Pick
-              text="I limited this routine to Thencee coordination tools."
+              text="I limited this routine to approved Thencee tools."
               detail="Disable unrelated tools and connectors in Grokbot first."
               checked={isolate}
               change={() => confirm(!isolate)}

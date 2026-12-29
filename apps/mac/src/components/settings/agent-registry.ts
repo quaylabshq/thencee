@@ -51,6 +51,8 @@ interface Connection {
   id: string;
   name: string;
   projectIds: string[];
+  role?: "direct" | "coordinator";
+  dataTypes?: string[];
   agentEligible?: boolean;
   agentPrepared?: boolean;
 }
