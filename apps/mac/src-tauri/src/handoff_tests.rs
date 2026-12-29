@@ -431,6 +431,286 @@ fn candidates_preselect_root_instructions_and_list_delivered_memories_next() {
 }
 
 #[test]
+fn actual_session_context_preselects_relevant_memories_and_used_skills() {
+    let mut f = Fixture::new();
+    signed_in(&mut f, "https://handoffs.example");
+    save_project(&mut f, false);
+    let relevant = shared_memory(
+        &f,
+        "cache-recovery.md",
+        "Quartz cache recovery requires a fresh adapter.",
+    );
+    let unrelated = shared_memory(
+        &f,
+        "marketing.md",
+        "Survey outreach uses short LinkedIn drafts.",
+    );
+    let another_repo = shared_memory(
+        &f,
+        "cache-other-repo.md",
+        "Quartz cache recovery uses a different adapter.",
+    );
+    let mut other_resource = crate::governance::resource(&f.db, &another_repo).unwrap();
+    other_resource["sourceId"] = json!(uuid::Uuid::new_v4());
+    db::upsert(
+        &f.db,
+        "resources",
+        &another_repo,
+        f.project["id"].as_str().unwrap(),
+        &other_resource,
+    )
+    .unwrap();
+    for (name, text) in [
+        ("inspection-check", "Read the package manifest."),
+        ("release-notes", "Publish a newsletter."),
+    ] {
+        let folder = f.root.join(".agents/skills").join(name);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("SKILL.md"), text).unwrap();
+    }
+    let (_, records) = claude_records(&[
+        user(json!("Fix Quartz cache recovery")),
+        assistant(
+            json!([{"type":"tool_use","id":"skill-read","name":"Skill","input":{"skill":"inspection-check"}}]),
+        ),
+        user(json!([{"type":"tool_result","tool_use_id":"skill-read","content":"Skill loaded"}])),
+        assistant(json!([{"type":"text","text":"The adapter now recovers."}])),
+    ]);
+    let (session, _) = stored_session(&f, "claude", &records);
+    let resource = crate::governance::resource(&f.db, &session).unwrap();
+    let browser = handoffs::candidates_with(&f.db, &session, None, true).unwrap();
+    let selected = |kind: &str, field: &str, name: &str| {
+        browser[kind]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item[field] == name)
+            .unwrap()["preselected"]
+            .clone()
+    };
+    assert_eq!(selected("memories", "id", &relevant), true);
+    assert_eq!(selected("memories", "id", &unrelated), false);
+    assert_eq!(selected("memories", "id", &another_repo), false);
+    assert_eq!(selected("skills", "title", "inspection-check"), true);
+    assert_eq!(selected("skills", "title", "release-notes"), false);
+
+    let local = handoffs::local_candidates_with(&f.db, &resource, &records, false).unwrap();
+    assert!(local["memories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|item| item["id"] != another_repo));
+    let reviewed = json!({
+        "memories": local["memories"].as_array().unwrap().iter().filter(|item| item["preselected"] == true).collect::<Vec<_>>(),
+        "skills": local["skills"].as_array().unwrap().iter().filter(|item| item["preselected"] == true).collect::<Vec<_>>()
+    });
+    let context = handoffs::local_context_with(
+        &f.db,
+        &resource,
+        &records,
+        false,
+        Some(&reviewed),
+        100,
+        true,
+    )
+    .unwrap();
+    assert!(context.text.contains("fresh adapter"));
+    assert!(context.text.contains("Read the package manifest."));
+    assert!(!context.text.contains("newsletter"));
+    assert!(!context.text.contains("LinkedIn"));
+    assert_eq!(context.source_ids.len(), 2);
+    let empty = handoffs::local_context_with(
+        &f.db,
+        &resource,
+        &records,
+        false,
+        Some(&json!({"memories":[],"skills":[]})),
+        100,
+        true,
+    )
+    .unwrap();
+    assert!(empty.text.is_empty());
+    assert!(empty.source_ids.is_empty());
+    fs::write(
+        f.root.join(".agents/skills/inspection-check/SKILL.md"),
+        "Changed after review.",
+    )
+    .unwrap();
+    assert!(handoffs::local_context_with(
+        &f.db,
+        &resource,
+        &records,
+        false,
+        Some(&reviewed),
+        100,
+        true
+    )
+    .is_err());
+}
+
+#[test]
+fn codex_handoff_uses_skill_envelopes_and_ignores_failed_reads() {
+    let mut f = Fixture::new();
+    signed_in(&mut f, "https://handoffs.example");
+    save_project(&mut f, false);
+    let loaded = f.root.join(".agents/skills/inspection-check");
+    let failed = f.root.join(".agents/skills/release-guide");
+    for folder in [&loaded, &failed] {
+        fs::create_dir_all(folder).unwrap();
+        fs::write(folder.join("SKILL.md"), "Read the package manifest.").unwrap();
+    }
+    let skill = format!("<skill>\n<name>inspection-check</name>\n<path>{}</path>\nRead the package manifest.\n</skill>", loaded.join("SKILL.md").display());
+    let native_id = uuid::Uuid::new_v4().to_string();
+    let records = vec![
+        json!({"type":"session_meta","payload":{"id":native_id,"cwd":f.root}}),
+        json!({"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Continue Quartz cache recovery"}]}}),
+        json!({"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":skill}]}}),
+        json!({"type":"response_item","payload":{"type":"function_call","name":"exec_command","call_id":"failed","arguments":json!({"cmd":format!("cat {}", failed.join("SKILL.md").display())}).to_string()}}),
+        json!({"type":"response_item","payload":{"type":"function_call_output","call_id":"failed","output":"Exit code: 1\nPermission denied"}}),
+    ];
+    let (id, _) = stored_session(&f, "codex", &records);
+    let candidates = handoffs::candidates_with(&f.db, &id, None, true).unwrap();
+    let skills = candidates["skills"].as_array().unwrap();
+    assert!(skills
+        .iter()
+        .any(|skill| skill["title"] == "inspection-check" && skill["preselected"] == true));
+    assert!(skills
+        .iter()
+        .any(|skill| skill["title"] == "release-guide" && skill["preselected"] == false));
+}
+
+#[test]
+fn governed_context_copies_references_and_keeps_accepted_provenance() {
+    let mut f = Fixture::new();
+    signed_in(&mut f, "https://handoffs.example");
+    save_project(&mut f, true);
+    let relevant = shared_memory(
+        &f,
+        "quartz-cache.md",
+        "Quartz cache adapter requires a fresh connection.",
+    );
+    let decision = shared_memory(
+        &f,
+        "quartz-decision.md",
+        &crate::memory_context::format_decision(
+            "Quartz cache adapter keeps the bounded pool",
+            "Prevents contention during recovery",
+        ),
+    );
+    let other_decision = shared_memory(
+        &f,
+        "release-decision.md",
+        &crate::memory_context::format_decision(
+            "Release signing uses the certificate",
+            "Required for notarization",
+        ),
+    );
+    let held = shared_memory(&f, "quartz-held.md", "Quartz cache adapter held note.");
+    let superseded = shared_memory(&f, "quartz-old.md", "Quartz cache adapter old method.");
+    let private = shared_memory(
+        &f,
+        "quartz-private.md",
+        "Quartz cache adapter private notes.",
+    );
+    let mut private_resource = crate::governance::resource(&f.db, &private).unwrap();
+    private_resource["onlyMe"] = json!(true);
+    let project_id = f.project["id"].as_str().unwrap();
+    db::upsert(&f.db, "resources", &private, project_id, &private_resource).unwrap();
+    db::set(
+        &f.db,
+        &format!("held-memory-ids:{project_id}"),
+        &json!([held]),
+    )
+    .unwrap();
+    let mut current = crate::governance::resource(&f.db, &relevant).unwrap();
+    current["memory"]["supersedes"] = json!([superseded]);
+    db::upsert(&f.db, "resources", &relevant, project_id, &current).unwrap();
+    let skill_id = uuid::Uuid::new_v4().to_string();
+    let guide = b"Read the accepted instructions.";
+    db::upsert(&f.db, "resources", &skill_id, project_id, &json!({
+        "resourceId":skill_id,"projectId":project_id,"kind":"skill","source":"shared",
+        "title":"inspection-check","logicalPath":"context/inspection-check","revision":3,"deleted":false,
+        "files":[{"path":"SKILL.md","hash":db::blob(guide).unwrap(),"size":guide.len()}]
+    })).unwrap();
+    let (_, records) = claude_records(&[
+        user(json!("Fix Quartz cache adapter")),
+        assistant(
+            json!([{"type":"tool_use","id":"skill-read","name":"Skill","input":{"skill":"inspection-check"}}]),
+        ),
+        user(json!([{"type":"tool_result","tool_use_id":"skill-read","content":"Skill loaded"}])),
+    ]);
+    let (session, _) = stored_session(&f, "claude", &records);
+    let resource = crate::governance::resource(&f.db, &session).unwrap();
+    let candidates = handoffs::local_candidates_with(&f.db, &resource, &records, false).unwrap();
+    let memories = candidates["memories"].as_array().unwrap();
+    assert!(memories
+        .iter()
+        .any(|memory| memory["id"] == decision && memory["preselected"] == true));
+    assert!(memories
+        .iter()
+        .any(|memory| memory["id"] == other_decision && memory["preselected"] == false));
+    assert!(memories.iter().all(|memory| memory["id"] != held
+        && memory["id"] != superseded
+        && memory["id"] != private));
+    let clipboard =
+        handoffs::local_context_with(&f.db, &resource, &records, false, None, 100, true).unwrap();
+    assert!(clipboard
+        .text
+        .contains(&format!("Orka memory {relevant} (revision 3)")));
+    assert!(clipboard
+        .text
+        .contains(&format!("Orka skill {skill_id} (revision 3)")));
+    assert!(clipboard
+        .text
+        .contains(&format!("Orka memory {decision} (revision 3)")));
+    assert!(!clipboard.text.contains(&other_decision));
+    assert!(!clipboard.text.contains("fresh connection"));
+    assert!(!clipboard.text.contains("accepted instructions"));
+    assert!(!clipboard.text.contains(&private));
+    let launched =
+        handoffs::local_context_with(&f.db, &resource, &records, false, None, 100, false).unwrap();
+    assert!(launched.text.contains("fresh connection"));
+    assert!(launched.text.contains("accepted instructions"));
+    assert!(launched.text.contains("bounded pool"));
+    assert!(!launched.text.contains("private notes"));
+    assert_eq!(launched.source_ids.len(), 3);
+    assert!(launched.source_ids.contains(&json!(relevant)));
+    assert!(launched.source_ids.contains(&json!(decision)));
+    assert!(launched.source_ids.contains(&json!(skill_id)));
+
+    let chosen_skill = candidates["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|candidate| candidate["id"] == skill_id)
+        .unwrap();
+    let reviewed =
+        json!({"memories": [], "skills": [{"id": skill_id, "version": chosen_skill["version"]}]});
+    db::set(
+        &f.db,
+        &format!("held-memory-ids:{project_id}"),
+        &json!([held, skill_id]),
+    )
+    .unwrap();
+    let changed = handoffs::local_candidates_with(&f.db, &resource, &records, false).unwrap();
+    assert!(changed["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|candidate| candidate["id"] != skill_id));
+    assert!(handoffs::local_context_with(
+        &f.db,
+        &resource,
+        &records,
+        false,
+        Some(&reviewed),
+        100,
+        false
+    )
+    .is_err());
+}
+
+#[test]
 fn codex_handoffs_preselect_cited_memories_without_codex_envelopes() {
     let mut f = Fixture::new();
     signed_in(&mut f, "https://handoffs.example");

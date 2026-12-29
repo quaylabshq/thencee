@@ -20,6 +20,7 @@ type Options = {
   promptError?: boolean;
   savePath?: string | null;
   resumeError?: boolean;
+  reviewedLaunchErrorOnce?: boolean;
   offline?: boolean;
   exportError?: boolean;
   manualResume?: boolean;
@@ -39,8 +40,48 @@ type Options = {
   changeEvidence?: boolean;
 };
 
+const contextCandidates = {
+  memories: [
+    {
+      id: "memory-a",
+      title: "Design decisions",
+      version: "design-v1",
+      preselected: true,
+    },
+    {
+      id: "memory-b",
+      title: "Architecture notes",
+      version: "architecture-v2",
+      preselected: false,
+    },
+  ],
+  skills: [
+    {
+      id: "skill-e",
+      title: "Review checklist",
+      version: "review-v3",
+      preselected: true,
+    },
+    {
+      id: "skill-unused",
+      title: "Deployment checklist",
+      version: "deploy-v4",
+      preselected: false,
+    },
+  ],
+  sessionRevision: 1,
+  sessionHash: "context-hash",
+};
+
+const reviewedContext = {
+  memories: [{ id: "memory-a", version: "design-v1" }],
+  skills: [{ id: "skill-e", version: "review-v3" }],
+  sessionRevision: contextCandidates.sessionRevision,
+  sessionHash: contextCandidates.sessionHash,
+};
+
 async function detailFixture(page: Page, options: Options = {}) {
-  await page.addInitScript((options: Options) => {
+  await page.addInitScript((options) => {
     const user = options.memberCatalog
       ? "11111111-1111-4111-8111-111111111111"
       : "user";
@@ -200,6 +241,7 @@ async function detailFixture(page: Page, options: Options = {}) {
     const calls: { name: string; args?: Record<string, unknown> }[] = [];
     let snapshots = 0;
     let copyRevision = 0;
+    let rejectReviewedLaunch = options.reviewedLaunchErrorOnce;
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
       value: {
@@ -492,7 +534,8 @@ async function detailFixture(page: Page, options: Options = {}) {
             if (primary) primary.isDefault = true;
             return result;
           }
-          if (name === "session_handoff_prompt") {
+          if (name === "session_handoff_context") return options.contextCandidates;
+          if (name === "session_handoff_reviewed_prompt") {
             if (options.promptError) throw new Error("Missing session history");
             return {
               text: "Continue the task from this conversation.\n\n## You\n\nOriginal request\n\n## Assistant\n\nComplete answer",
@@ -500,6 +543,10 @@ async function detailFixture(page: Page, options: Options = {}) {
             };
           }
           if (name === "resume_session") {
+            if (rejectReviewedLaunch && args?.contextSelection) {
+              rejectReviewedLaunch = false;
+              throw new Error("Could not launch destination");
+            }
             if (options.manualResume && args?.destination === "warp")
               return {
                 opened: false,
@@ -686,7 +733,7 @@ async function detailFixture(page: Page, options: Options = {}) {
         },
       },
     });
-  }, options);
+  }, { ...options, contextCandidates });
   await page.goto("/");
   await expect(
     page.getByRole("combobox", { name: "Select project", exact: true }),
@@ -908,6 +955,22 @@ const calls = (page: Page, name: string) =>
         .map((call: { args: unknown }) => call.args),
     name,
   );
+
+const contextReview = (page: Page, copy = false) =>
+  page.getByRole("dialog", {
+    name: copy ? "Copy session prompt" : "Review handoff context",
+    exact: true,
+  });
+
+async function confirmContext(page: Page, copy = false) {
+  const dialog = contextReview(page, copy);
+  await dialog
+    .getByRole("button", {
+      name: copy ? "Copy prompt" : "Continue",
+      exact: true,
+    })
+    .click();
+}
 
 const reviewedSession = (conflictId?: string) => ({
   id: "session-c",
@@ -2596,17 +2659,121 @@ test("cross-provider continuation is labeled as new context and routes to the ot
       "Starts a new conversation with this session’s context",
     );
     await handoff.click();
+    await confirmContext(page);
     await expect
       .poll(() => calls(page, "resume_session"))
       .toContainEqual({
         id: tool === "claude" ? "session-c" : "session-m",
         tool,
         destination: "desktop",
+        contextSelection: reviewedContext,
       });
     await page
       .getByRole("button", { name: "Back to Sessions", exact: true })
       .click();
   }
+});
+
+test("a handoff reviews relevant context and sends only the chosen attachment versions", async ({
+  page,
+}) => {
+  await detailFixture(page);
+  await openSession(page);
+  const openReview = async () => {
+    await page
+      .getByRole("button", { name: "Choose how to open session" })
+      .click();
+    await page
+      .getByRole("menuitem", { name: /^Continue in Claude Desktop/ })
+      .click();
+    return contextReview(page);
+  };
+  const dialog = await openReview();
+  const relevantMemory = dialog.getByRole("checkbox", {
+    name: "Design decisions",
+  });
+  const unrelatedMemory = dialog.getByRole("checkbox", {
+    name: "Architecture notes",
+  });
+  const relevantSkill = dialog.getByRole("checkbox", {
+    name: "Review checklist",
+  });
+  const unrelatedSkill = dialog.getByRole("checkbox", {
+    name: "Deployment checklist",
+  });
+  await expect(relevantMemory).toBeChecked();
+  await expect(relevantSkill).toBeChecked();
+  await expect(unrelatedMemory).not.toBeChecked();
+  await expect(unrelatedSkill).not.toBeChecked();
+  expect(await calls(page, "resume_session")).toEqual([]);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await calls(page, "resume_session")).toEqual([]);
+
+  await openReview();
+  await relevantMemory.uncheck();
+  await relevantSkill.uncheck();
+  await unrelatedSkill.check();
+  await confirmContext(page);
+  await expect
+    .poll(() => calls(page, "resume_session"))
+    .toEqual([
+      {
+        id: "session-c",
+        tool: "claude",
+        destination: "desktop",
+        contextSelection: {
+          ...reviewedContext,
+          memories: [],
+          skills: [{ id: "skill-unused", version: "deploy-v4" }],
+        },
+      },
+    ]);
+  await expect(dialog).toHaveCount(0);
+});
+
+test("a rejected reviewed handoff preserves the selection and retries only on confirmation", async ({
+  page,
+}) => {
+  await detailFixture(page, { reviewedLaunchErrorOnce: true });
+  await openSession(page);
+  await page
+    .getByRole("button", { name: "Choose how to open session" })
+    .click();
+  await page
+    .getByRole("menuitem", { name: /^Continue in Claude Desktop/ })
+    .click();
+  const dialog = contextReview(page);
+  const memory = dialog.getByRole("checkbox", { name: "Design decisions" });
+  const skill = dialog.getByRole("checkbox", { name: "Review checklist" });
+  const otherSkill = dialog.getByRole("checkbox", {
+    name: "Deployment checklist",
+  });
+  await memory.uncheck();
+  await skill.uncheck();
+  await otherSkill.check();
+  const selection = {
+    id: "session-c",
+    tool: "claude",
+    destination: "desktop",
+    contextSelection: {
+      ...reviewedContext,
+      memories: [],
+      skills: [{ id: "skill-unused", version: "deploy-v4" }],
+    },
+  };
+  await confirmContext(page);
+  await expect(
+    dialog.getByRole("alert").filter({ hasText: "Could not launch destination" }),
+  ).toBeVisible();
+  await expect(memory).not.toBeChecked();
+  await expect(skill).not.toBeChecked();
+  await expect(otherSkill).toBeChecked();
+  await expect(dialog.getByRole("button", { name: "Continue" })).toBeEnabled();
+  expect(await calls(page, "resume_session")).toEqual([selection]);
+  await confirmContext(page);
+  await expect(dialog).toHaveCount(0);
+  expect(await calls(page, "resume_session")).toEqual([selection, selection]);
 });
 
 for (const savePath of [null, "/test/export/session.zip"]) {
@@ -2781,10 +2948,16 @@ test("cross-provider continuation shows the pending route", async ({
   await page
     .getByRole("menuitem", { name: /^Continue in Claude Desktop/ })
     .click();
+  await confirmContext(page);
   const pending = page
-    .getByRole("status")
+    .getByRole("status", { includeHidden: true })
     .filter({ hasText: "Context handoff pending" });
   await expect(pending).toContainText("Codex → Claude");
+  const dialog = contextReview(page);
+  await expect(dialog.getByRole("button", { name: "Continue" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  expect(await calls(page, "resume_session")).toHaveLength(1);
   for (const width of [1160, 900]) {
     await page.setViewportSize({ width, height: width === 900 ? 640 : 800 });
     await page.screenshot({
@@ -2793,6 +2966,7 @@ test("cross-provider continuation shows the pending route", async ({
   }
   await page.evaluate(() => (window as any).finishResume());
   await expect(pending).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
 });
 
 test("download confirms success only after the ZIP write finishes", async ({
@@ -3922,14 +4096,16 @@ test("cross-provider CLI continuation names immediate startup and uses the selec
     "Starts a new conversation in Warp with this session’s context",
   );
   await cli.click();
+  await confirmContext(page);
   expect((await calls(page, "resume_session")).at(-1)).toEqual({
     id: "session-c",
     tool: "claude",
     destination: "warp",
+    contextSelection: reviewedContext,
   });
 });
 
-test("copy session prompt works without apps or a connected folder and confirms inline", async ({
+test("copy session prompt works without apps or a connected folder and confirms copying", async ({
   page,
 }) => {
   await detailFixture(page, { noApps: true, disconnected: true });
@@ -3940,21 +4116,24 @@ test("copy session prompt works without apps or a connected folder and confirms 
   const copy = page.getByRole("menuitem", {
     name: /Copy session prompt/,
   });
-  const before = await copy.evaluate((element) => element.clientWidth);
   await copy.click();
-  await expect(copy).toHaveAttribute("data-copied", "true");
+  await expect(contextReview(page, true)).toBeVisible();
+  await expect
+    .poll(() => calls(page, "session_handoff_reviewed_prompt"))
+    .toEqual([]);
+  expect(
+    (await new AxeBuilder({ page }).include('[role="dialog"]').analyze())
+      .violations,
+  ).toEqual([]);
+  await confirmContext(page, true);
+  await expect(contextReview(page, true)).toHaveCount(0);
+  await expect(page.getByRole("status")).toHaveText("Session prompt copied");
   expect(await page.evaluate(() => (window as any).copiedText)).toContain(
     "Original request",
   );
   expect(await page.evaluate(() => (window as any).copiedText)).toContain(
     "Complete answer",
   );
-  await expect(page.getByRole("menu", { name: "Open session" })).toBeVisible();
-  expect(await copy.evaluate((element) => element.clientWidth)).toBe(before);
-  expect(
-    (await new AxeBuilder({ page }).include('[role="menu"]').analyze())
-      .violations,
-  ).toEqual([]);
   expect(await calls(page, "resume_session")).toEqual([]);
 });
 
@@ -3969,17 +4148,21 @@ test("each conflict reader menu copies the displayed session version", async ({
   });
   await page.getByRole("button", { name: "More resource actions" }).click();
   await copy.click();
+  await confirmContext(page, true);
+  await expect(contextReview(page, true)).toHaveCount(0);
   await expect
-    .poll(() => calls(page, "session_handoff_prompt"))
-    .toEqual([reviewedSession()]);
+    .poll(() => calls(page, "session_handoff_reviewed_prompt"))
+    .toEqual([{ ...reviewedSession(), contextSelection: reviewedContext }]);
 
   await page.getByRole("button", { name: "View incoming version" }).click();
   await page
     .getByRole("button", { name: "Choose how to open session" })
     .click();
   await copy.click();
+  await confirmContext(page, true);
+  await expect(contextReview(page, true)).toHaveCount(0);
   await expect
-    .poll(() => calls(page, "session_handoff_prompt"))
+    .poll(() => calls(page, "session_handoff_reviewed_prompt"))
     .toHaveLength(2);
   await page.keyboard.press("Escape");
 
@@ -3994,13 +4177,19 @@ test("each conflict reader menu copies the displayed session version", async ({
     .getByRole("button", { name: "Choose how to open session" })
     .click();
   await copy.click();
+  await confirmContext(page, true);
   await expect
-    .poll(() => calls(page, "session_handoff_prompt"))
+    .poll(() => calls(page, "session_handoff_reviewed_prompt"))
     .toEqual([
-      reviewedSession(),
-      reviewedSession("conflict-1"),
-      reviewedSession("conflict-1"),
+      { ...reviewedSession(), contextSelection: reviewedContext },
+      { ...reviewedSession("conflict-1"), contextSelection: reviewedContext },
+      { ...reviewedSession("conflict-1"), contextSelection: reviewedContext },
     ]);
+  expect(await calls(page, "session_handoff_context")).toEqual([
+    reviewedSession(),
+    reviewedSession("conflict-1"),
+    reviewedSession("conflict-1"),
+  ]);
 });
 
 test("changing the displayed conflict side cancels a pending clipboard write", async ({
@@ -4013,7 +4202,7 @@ test("changing the displayed conflict side cancels a pending clipboard write", a
     const original = w.__TAURI_INTERNALS__.invoke;
     w.__TAURI_INTERNALS__.invoke = async (name: string, args: unknown) => {
       const result = await original(name, args);
-      if (name === "session_handoff_prompt")
+      if (name === "session_handoff_reviewed_prompt")
         await new Promise<void>((resolve) => {
           w.finishPrompt = resolve;
         });
@@ -4026,15 +4215,20 @@ test("changing the displayed conflict side cancels a pending clipboard write", a
   await page
     .getByRole("menuitem", { name: "Copy session prompt", exact: true })
     .click();
+  await confirmContext(page, true);
   await expect
-    .poll(() => calls(page, "session_handoff_prompt"))
+    .poll(() => calls(page, "session_handoff_reviewed_prompt"))
     .toHaveLength(1);
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "View incoming version" }).click();
+  await expect(contextReview(page, true)).toBeVisible();
+  const incoming = page.getByRole("button", {
+    name: "View incoming version",
+    includeHidden: true,
+  });
+  // Simulate a conflict side change while the bridge reply is pending.
+  await incoming.evaluate((button) => (button as HTMLButtonElement).click());
+  await expect(incoming).toHaveAttribute("aria-pressed", "true");
   await page.evaluate(() => (window as any).finishPrompt());
-  await expect(
-    page.getByRole("button", { name: "View incoming version" }),
-  ).toHaveAttribute("aria-pressed", "true");
   expect(await page.evaluate(() => (window as any).copiedText)).toBeUndefined();
 });
 
@@ -4063,10 +4257,14 @@ for (const failure of ["history", "clipboard"] as const) {
       exact: true,
     });
     await copy.click();
-    await expect(copy).toHaveAttribute("data-copied", "false");
-    await expect(page.locator(".session-launcher-copy-error")).toContainText(
-      "Couldn’t copy session prompt",
+    await confirmContext(page, true);
+    const dialog = contextReview(page, true);
+    await expect(dialog.getByRole("alert")).toContainText(
+      failure === "history" ? "Missing session history" : "Clipboard denied",
     );
+    expect(
+      await page.evaluate(() => (window as any).copiedText),
+    ).toBeUndefined();
   });
 }
 
@@ -4079,7 +4277,7 @@ test("a late prompt cannot copy context after selecting another session", async 
     const original = w.__TAURI_INTERNALS__.invoke;
     w.__TAURI_INTERNALS__.invoke = async (name: string, args: unknown) => {
       const result = await original(name, args);
-      if (name === "session_handoff_prompt")
+      if (name === "session_handoff_reviewed_prompt")
         await new Promise<void>((resolve) => {
           w.finishPrompt = resolve;
         });
@@ -4093,21 +4291,22 @@ test("a late prompt cannot copy context after selecting another session", async 
   await page
     .getByRole("menuitem", { name: "Copy session prompt", exact: true })
     .click();
+  await confirmContext(page, true);
   await expect
-    .poll(() => calls(page, "session_handoff_prompt"))
+    .poll(() => calls(page, "session_handoff_reviewed_prompt"))
     .toHaveLength(1);
-  await page.keyboard.press("Escape");
-  await page
-    .getByRole("button", { name: "Back to Sessions", exact: true })
-    .click();
-  await openSession(page, "Shared planning");
-  await page.evaluate(() => (window as any).finishPrompt());
+  await page.evaluate(() =>
+    (window as any).reviewDeepLink({
+      payload: ["orka://project/one/session-m"],
+    }),
+  );
   await expect(
     page.getByRole("button", {
       name: "Fork and open in Claude Desktop",
       exact: true,
     }),
   ).toBeEnabled();
+  await page.evaluate(() => (window as any).finishPrompt());
   expect(await page.evaluate(() => (window as any).copiedText)).toBeUndefined();
 });
 

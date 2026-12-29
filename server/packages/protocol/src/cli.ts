@@ -72,6 +72,16 @@ export const cliHandoffRequest = z
     projectId: z.uuid(),
     sessionId: z.uuid(),
     expectedRevision: z.number().int().positive().optional(),
+    suggestContext: z.boolean().optional(),
+    resourceIds: z.array(z.uuid()).max(10).optional(),
+    expectedRevisions: z
+      .array(
+        z
+          .object({ id: z.uuid(), revision: z.number().int().positive() })
+          .strict(),
+      )
+      .max(11)
+      .optional(),
   })
   .strict();
 export type CliHandoffRequest = z.infer<typeof cliHandoffRequest>;
@@ -88,13 +98,24 @@ export const cliHandoffResponse = z.object({
       id: z.uuid(),
       projectId: z.uuid(),
       title: z.string(),
-      kind: z.literal("session"),
+      kind: z.enum(["session", "memory", "skill", "plan"]),
       revision: z.number().int().positive(),
       truncated: z.boolean(),
-      excerptPosition: z.literal("end"),
+      excerptPosition: z.enum(["start", "end"]),
     }),
   ),
   starterPrompt: z.string(),
+  contextSuggestions: z
+    .array(
+      z.object({
+        id: z.uuid(),
+        projectId: z.uuid(),
+        title: z.string(),
+        kind: z.enum(["memory", "skill"]),
+        revision: z.number().int().positive(),
+      }),
+    )
+    .optional(),
 });
 export type CliHandoffResponse = z.infer<typeof cliHandoffResponse>;
 

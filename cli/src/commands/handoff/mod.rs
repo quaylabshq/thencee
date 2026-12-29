@@ -1,6 +1,7 @@
 //! A review refers to one local revision. Its contents stay on this machine
 //! until the user chooses an audience and the service confirms access.
 mod browser;
+mod context;
 mod snapshot;
 
 use super::{
@@ -26,6 +27,8 @@ pub enum HandoffAction {
     Preview {
         session: String,
         memory: Option<String>,
+        exclude_context: Option<String>,
+        no_context: bool,
     },
     Export {
         review: String,
@@ -43,7 +46,12 @@ pub enum HandoffAction {
 
 pub fn handoff(action: HandoffAction) -> Result<Output> {
     match action {
-        HandoffAction::Preview { session, memory } => preview(&session, memory),
+        HandoffAction::Preview {
+            session,
+            memory,
+            exclude_context,
+            no_context,
+        } => preview(&session, memory, exclude_context, no_context),
         HandoffAction::Export { review, out } => {
             let (_, snapshot) = reviewed(&id(&review)?)?;
             snapshot.export(&out)
@@ -130,6 +138,8 @@ struct Review {
     source: String,
     session: String,
     memory: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    selection: Option<context::Selection>,
     fingerprint: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     complete_bytes: Option<u64>,
@@ -204,7 +214,26 @@ fn identity(config: &config::Config, linked: Option<&str>) -> Result<Option<Stri
     Ok(Some(files::digest(data.to_string().as_bytes())))
 }
 
-fn preview(query: &str, memory: Option<String>) -> Result<Output> {
+fn preview(
+    query: &str,
+    memory: Option<String>,
+    exclude_context: Option<String>,
+    no_context: bool,
+) -> Result<Output> {
+    if (no_context || memory.is_some()) && exclude_context.is_some()
+        || (no_context && memory.is_some())
+    {
+        return Err(Error::usage(
+            "Choose automatic context with optional exclusions, --memory, or --no-context.",
+        ));
+    }
+    let excluded = exclude_context
+        .as_deref()
+        .unwrap_or_default()
+        .split(',')
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+        .collect();
     let root = current_checkout()?;
     let matches = resolve(&root, query)?;
     let s = match &matches[..] {
@@ -224,7 +253,8 @@ fn preview(query: &str, memory: Option<String>) -> Result<Output> {
     let memory = memory
         .map(|p| snapshot::memory_path(&root, Path::new(&p)))
         .transpose()?;
-    let snapshot = Snapshot::read(&root, s, memory.as_deref(), None)?;
+    let (snapshot, selection) = Snapshot::preview(&root, s, memory, &excluded, no_context)?;
+    let context = snapshot.context_details(&selection);
     let key = Uuid::new_v4().to_string();
     let expires = Utc::now().timestamp() + 1800;
     let identity = config::load()
@@ -233,7 +263,8 @@ fn preview(query: &str, memory: Option<String>) -> Result<Output> {
     let review = Review {
         source: s.source.clone(),
         session: s.id.clone(),
-        memory,
+        memory: None,
+        selection: Some(selection),
         fingerprint: fingerprint(&root, &snapshot),
         complete_bytes: Some(snapshot.complete_bytes),
         title_index_bytes: s.title_index_bytes,
@@ -247,6 +278,7 @@ fn preview(query: &str, memory: Option<String>) -> Result<Output> {
     paths::write_json(&folder.join(format!("{key}.json")), &review)?;
     let mut details = snapshot.details();
     details["session"] = describe(s);
+    details["context"] = context.clone();
     details["reviewId"] = json!(key);
     details["reviewExpiresAt"] =
         json!(chrono::DateTime::from_timestamp(expires, 0).map(|d| d.to_rfc3339()));
@@ -264,13 +296,33 @@ fn preview(query: &str, memory: Option<String>) -> Result<Output> {
         .unwrap_or("no branch recorded");
     let text = format!(
         "{} · {} · {branch} · {} · {} bytes on disk\n\
-         {} messages, {} redactions, {} excluded records, {}. No tools or skills.\n\
+         {} messages, {} redactions, {} excluded records, {}. No tools.\n\
          {} of {} bytes for a browser link. Nothing sent.\n\
          Review {key} expires in 30 minutes.\n\
          Inspect with `thencee handoff export --review {key} --out <private-path.md>` outside the checkout.\n{next}\n",
         snapshot.title(),s.id,s.updated_at,s.size,snapshot.count(),snapshot.redactions,
         snapshot.omitted,snapshot.memory_label(),snapshot.bytes,snapshot::LIMIT
     );
+    let mut text = text;
+    for (key, label) in [("memories", "Memory"), ("skills", "Skill")] {
+        for item in context[key].as_array().into_iter().flatten() {
+            text.push_str(&format!(
+                "{}  {}  {}\n",
+                label,
+                item["id"].as_str().unwrap_or_default(),
+                item["title"].as_str().unwrap_or_default()
+            ));
+        }
+    }
+    if context["memories"]
+        .as_array()
+        .is_some_and(|items| !items.is_empty())
+        || context["skills"]
+            .as_array()
+            .is_some_and(|items| !items.is_empty())
+    {
+        text.push_str("To remove context, preview again with --exclude-context <comma-separated IDs>, or use --no-context. Review the new snapshot before sharing.\n");
+    }
     Ok(Output::new(text, details))
 }
 
@@ -291,10 +343,14 @@ fn reviewed(key: &str) -> Result<(Review, Snapshot)> {
     if session.id != review.session || session.source != review.source {
         return Err(STALE.into());
     }
+    let legacy = context::Selection {
+        memories: review.memory.iter().cloned().collect(),
+        skills: vec![],
+    };
     let snapshot = Snapshot::read(
         &root,
         session,
-        review.memory.as_deref(),
+        review.selection.as_ref().unwrap_or(&legacy),
         review.complete_bytes,
     )?;
     if review.fingerprint != fingerprint(&root, &snapshot) {

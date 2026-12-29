@@ -11,7 +11,10 @@ use crate::{
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    path::{Path, PathBuf},
+};
 use uuid::Uuid;
 
 mod reviews;
@@ -756,7 +759,6 @@ struct Session {
     resource: Value,
     project: Value,
     source: &'static str,
-    native_id: Option<String>,
     records: Vec<Value>,
     original_turns: Option<Vec<Turn>>,
     live: bool,
@@ -857,12 +859,10 @@ fn session(
     let source = session_source(&resource)?;
     let project =
         governance::project(db, resource["projectId"].as_str().ok_or("Missing project")?)?;
-    let native_id = native_session_id(db, id, &resource)?;
     Ok(Session {
         resource,
         project,
         source,
-        native_id,
         records,
         original_turns,
         live,
@@ -1037,6 +1037,7 @@ fn memory(resource: Value) -> Option<Memory> {
     if resource["kind"] != "memory"
         || resource["deleted"] == true
         || resource["access"]["mode"] == "hidden"
+        || resource["onlyMe"] == true
         || !resource["resourceId"].is_string()
     {
         return None;
@@ -1106,6 +1107,472 @@ pub(crate) fn project_memories(db: &Connection, project: &Value) -> Result<Vec<M
     Ok(memories)
 }
 
+/// Governed local continuations may carry accepted, currently readable copies
+/// and track their resource IDs for subsequent permission refreshes.
+fn accepted_context(resource: &Value) -> bool {
+    resource["revision"].as_u64().unwrap_or(0) > 0
+        && resource["local"] != true
+        && resource["localChanges"] != true
+        && resource["onlyMe"] != true
+        && resource["access"]["mode"] != "hidden"
+        && resource["deleted"] != true
+}
+
+fn context_source(project: &Value, resource: &Value) -> Value {
+    crate::sources::registered_views(project)
+        .into_iter()
+        .find(|view| crate::sources::matches(view, resource))
+        .unwrap_or_else(|| {
+            let mut source = project.clone();
+            source["sourceId"] = resource["sourceId"].clone();
+            source["path"] = Value::Null;
+            source
+        })
+}
+
+fn context_cwd(
+    db: &Connection,
+    resource: &Value,
+    records: &[Value],
+    live: bool,
+    source: &Value,
+) -> PathBuf {
+    let root = PathBuf::from(source["path"].as_str().unwrap_or_default());
+    if live {
+        if let Ok(Some(folder)) = local_resources::launch_folder(db, resource, Some(records)) {
+            return folder.context_path;
+        }
+    }
+    root
+}
+
+fn memory_in_scope(memory: &Memory, source: &Value, cwd: &Path) -> bool {
+    let resource = &memory.resource;
+    let same_source = crate::sources::matches(source, resource)
+        || source["sourceId"].is_string()
+            && source["sources"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|alias| {
+                    alias["id"] == resource["sourceId"]
+                        && alias["mergedIntoSourceId"] == source["sourceId"]
+                });
+    let root = Path::new(source["path"].as_str().unwrap_or_default());
+    same_source && memory_context::scope_matches(resource, root, cwd)
+}
+
+fn read_memory_in_session(memory: &Memory, turns: &[Turn]) -> bool {
+    turns.iter().flat_map(|turn| &turn.tools).any(|tool| {
+        if tool.is_error || tool.output.is_empty() {
+            return false;
+        }
+        let name = tool.name.rsplit(['.', ':']).next().unwrap_or("");
+        if name.ends_with("fetch_resource") && tool.input.contains(memory.id()) {
+            return true;
+        }
+        if !matches!(
+            name,
+            "Read"
+                | "read"
+                | "read_file"
+                | "Bash"
+                | "bash"
+                | "exec_command"
+                | "shell_command"
+                | "shell"
+                | "exec"
+                | "commandExecution"
+        ) {
+            return false;
+        }
+        let logical = memory.resource["logicalPath"].as_str().unwrap_or_default();
+        // A single durable Codex file may hold many independent memory entries.
+        // Reading the aggregate file does not establish use of each entry.
+        let local_read = !logical.starts_with("codex/entries/")
+            && memory.resource["paths"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .any(|path| tool.input.contains(path));
+        local_read
+            || (!logical.is_empty() && tool.input.contains(&format!(".orka/memory/{logical}")))
+            || tool.input.contains(&format!(
+                ".orka/memory/resources/{}/content.md",
+                memory.id()
+            ))
+    })
+}
+
+struct ContextOptions {
+    memory_candidates: Vec<Value>,
+    memories: Vec<Memory>,
+    skills: Vec<Value>,
+}
+
+impl ContextOptions {
+    fn candidates(&self) -> Value {
+        json!({"memories":self.memory_candidates,"skills":self.skills})
+    }
+}
+
+fn suppressed_memories(
+    db: &Connection,
+    project_id: &str,
+    shared: &[Value],
+) -> Result<HashSet<String>> {
+    let held = db::get(db, &format!("held-memory-ids:{project_id}"))?;
+    Ok(shared
+        .iter()
+        .filter(|resource| resource["deleted"] != true)
+        .flat_map(|resource| {
+            resource["memory"]["supersedes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+        })
+        .chain(
+            shared
+                .iter()
+                .filter(|resource| {
+                    resource["deleted"] == true
+                        || resource["access"]["mode"] == "hidden"
+                        || resource["onlyMe"] == true
+                })
+                .filter_map(|resource| resource.get("resourceId")),
+        )
+        .chain(held.as_array().into_iter().flatten())
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect())
+}
+
+enum ContextMode {
+    Local,
+    Browser { include_skills: bool },
+}
+
+fn context_options(
+    db: &Connection,
+    resource: &Value,
+    project: &Value,
+    records: &[Value],
+    turns: &[Turn],
+    live: bool,
+    mode: ContextMode,
+) -> Result<ContextOptions> {
+    let (include_skills, local_only) = match mode {
+        ContextMode::Local => (true, true),
+        ContextMode::Browser { include_skills } => (include_skills, false),
+    };
+    let source = context_source(project, resource);
+    let cwd = context_cwd(db, resource, records, live, &source);
+    let project_id = project["id"].as_str().ok_or("Missing project")?;
+    let session_id = resource["resourceId"].as_str().ok_or("Missing session")?;
+    let delivered = match native_session_id(db, session_id, resource)? {
+        Some(native) => native::handoff_session_memories(db, project_id, &native)?,
+        None => Vec::new(),
+    };
+    let cited = session_translation::memory_citations(records);
+    let relevance =
+        memory_context::SessionRelevance::new(project, turns.iter().map(|turn| turn.text.as_str()));
+    let shared = db::rows(db,
+        "SELECT value FROM resources WHERE project=? AND json_extract(value,'$.kind')='memory' ORDER BY id",
+        &[&project_id],
+    )?;
+    let suppressed = suppressed_memories(db, project_id, &shared)?;
+    let governed = project["governed"] == true;
+    let available = if local_only && governed {
+        shared
+            .into_iter()
+            .filter(accepted_context)
+            .filter_map(memory)
+            .collect()
+    } else {
+        project_memories(db, project)?
+    };
+    let mut ranked = Vec::new();
+    for memory in available {
+        if suppressed.contains(memory.id()) {
+            continue;
+        }
+        let applicable = memory_in_scope(&memory, &source, &cwd);
+        let decision = memory_context::parse_decision(&memory.content).is_some();
+        let eligible = applicable && (!decision || accepted_context(&memory.resource));
+        if local_only && !eligible {
+            continue;
+        }
+        let exact = eligible
+            && (memory.root_instruction()
+                || cited.summaries.contains(&memory.title())
+                || memory_context::summary_thread(&memory.content)
+                    .is_some_and(|thread| cited.threads.contains(&thread))
+                || read_memory_in_session(&memory, turns));
+        let score = if eligible {
+            relevance.score(&memory.title(), &memory.content)
+        } else {
+            0
+        };
+        let rank = (exact, score, delivered.iter().any(|id| id == memory.id()));
+        ranked.push((rank, memory));
+    }
+    ranked.sort_by(|(a, _), (b, _)| b.cmp(a));
+    let mut contents = HashSet::new();
+    ranked.retain(|(_, memory)| contents.insert(memory.hash.clone()));
+    let mut inferred = 0;
+    let mut selected_count = 0;
+    let mut memory_candidates = Vec::new();
+    let mut memories = Vec::new();
+    for ((exact, score, _), memory) in ranked {
+        let selected = selected_count < MAX_MEMORIES
+            && (exact
+                || if score >= 4 && inferred < 4 {
+                    inferred += 1;
+                    true
+                } else {
+                    false
+                });
+        selected_count += usize::from(selected);
+        let mut redactor = Redactor::default();
+        let title = redactor.text(&memory.title());
+        redactor.text(&memory.content);
+        let mut candidate = json!({"id":memory.id(),"version":memory.version(),"slug":memory.slug(),"title":title,"scope":memory.scope,"preselected":selected,"byteSize":memory.size,"redactionCount":redactor.count});
+        if let Some(label) = skills::source_label(project, memory.resource["sourceId"].as_str()) {
+            candidate["sourceLabel"] = json!(clamp_title(&SessionRedactor::text(label)));
+        }
+        memory_candidates.push(candidate);
+        memories.push(memory);
+    }
+    let skills = if include_skills {
+        let session_source = resource["source"].as_str().unwrap_or("");
+        let observed_cwd = native::session_cwd(session_source, records).unwrap_or(cwd);
+        let used = crate::skill_usage::session_keys(session_source, records, turns, &observed_cwd)
+            .unwrap_or_default();
+        skills::candidates(
+            db,
+            project,
+            &source,
+            &relevance,
+            &used,
+            session_source,
+            local_only,
+        )?
+    } else {
+        Vec::new()
+    };
+    Ok(ContextOptions {
+        memory_candidates,
+        memories,
+        skills,
+    })
+}
+
+/// Candidate review for the local continuation and clipboard paths, using the
+/// exact records associated with the reader's selected snapshot.
+pub(crate) fn local_candidates_with(
+    db: &Connection,
+    resource: &Value,
+    records: &[Value],
+    live: bool,
+) -> Result<Value> {
+    let project =
+        governance::project(db, resource["projectId"].as_str().ok_or("Missing project")?)?;
+    let turns = transcript(records, true)?;
+    Ok(context_options(
+        db,
+        resource,
+        &project,
+        records,
+        &turns,
+        live,
+        ContextMode::Local,
+    )?
+    .candidates())
+}
+
+pub(crate) struct LocalContext {
+    pub(crate) text: String,
+    pub(crate) source_ids: Vec<Value>,
+}
+
+fn checked_selection(
+    candidates: &[Value],
+    selection: Option<&Value>,
+) -> Result<BTreeMap<String, String>> {
+    let mut selected = BTreeMap::new();
+    let values: Vec<_> = match selection {
+        Some(selection) => selection
+            .as_array()
+            .ok_or("Invalid handoff selection")?
+            .iter()
+            .collect(),
+        None => candidates
+            .iter()
+            .filter(|candidate| candidate["preselected"] == true)
+            .collect(),
+    };
+    for value in values {
+        let id = value["id"].as_str().ok_or(REVIEW_CHANGED)?;
+        let version = value["version"].as_str().ok_or(REVIEW_CHANGED)?;
+        if !candidates
+            .iter()
+            .any(|candidate| candidate["id"] == id && candidate["version"] == version)
+        {
+            return Err(REVIEW_CHANGED.into());
+        }
+        if selected.insert(id.to_owned(), version.to_owned()).is_some()
+            || selected.len() > MAX_MEMORIES
+        {
+            return Err("Invalid handoff selection".into());
+        }
+    }
+    Ok(selected)
+}
+
+fn current_memory(memory: &Memory) -> bool {
+    if memory.scope == "shared" && memory.resource["localChanges"] != true {
+        return true;
+    }
+    memory.resource["paths"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .all(|path| {
+            let path = Path::new(path);
+            if !std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file()) {
+                return false;
+            }
+            let Ok(bytes) = std::fs::read(path) else {
+                return false;
+            };
+            if memory.resource["logicalPath"]
+                .as_str()
+                .is_some_and(|logical| logical.starts_with("codex/entries/"))
+            {
+                return std::str::from_utf8(&bytes).is_ok_and(|text| {
+                    text.split("\n# ")
+                        .any(|section| db::digest(section.as_bytes()) == memory.hash)
+                });
+            }
+            db::digest(&bytes) == memory.hash
+        })
+}
+
+/// Resolve the reviewed IDs and versions again before including any selected
+/// material. An explicit empty selection stays empty.
+pub(crate) fn local_context_with(
+    db: &Connection,
+    resource: &Value,
+    records: &[Value],
+    live: bool,
+    selected: Option<&Value>,
+    source_limit: usize,
+    references_only: bool,
+) -> Result<LocalContext> {
+    if let Some(value) = selected {
+        if !value.is_object() {
+            return Err("Invalid handoff selection".into());
+        }
+    }
+    let project_id = resource["projectId"].as_str().ok_or("Missing project")?;
+    let project = governance::project(db, project_id)?;
+    let references_only = references_only && project["governed"] == true;
+    let turns = transcript(records, true)?;
+    let options = context_options(
+        db,
+        resource,
+        &project,
+        records,
+        &turns,
+        live,
+        ContextMode::Local,
+    )?;
+    let empty = json!([]);
+    let selection_for = |kind: &str| selected.map(|value| value.get(kind).unwrap_or(&empty));
+    let memories = checked_selection(&options.memory_candidates, selection_for("memories"))?;
+    let skills = checked_selection(&options.skills, selection_for("skills"))?;
+    if selected.is_some() && memories.len() + skills.len() > source_limit {
+        return Err("Choose fewer memories or skills for this handoff.".into());
+    }
+    let mut source_ids = Vec::new();
+    let mut parts = Vec::new();
+    let mut redactor = Redactor::default();
+    for memory in &options.memories {
+        if !memories.contains_key(memory.id()) || source_ids.len() >= source_limit {
+            continue;
+        }
+        if !current_memory(memory) {
+            return Err(REVIEW_CHANGED.into());
+        }
+        let part = if references_only {
+            format!(
+                "- Orka memory {} (revision {})",
+                memory.id(),
+                memory.resource["revision"]
+            )
+        } else {
+            format!(
+                "### Memory: {}\n{}",
+                redactor.text(&memory.title()),
+                memory_text(&redactor.text(&memory.content), memory.size)
+            )
+        };
+        parts.push(part);
+        source_ids.push(json!(memory.id()));
+    }
+    let skills: BTreeMap<_, _> = options
+        .skills
+        .iter()
+        .filter_map(|candidate| {
+            let id = candidate["id"].as_str()?;
+            skills
+                .get(id)
+                .map(|version| (id.to_owned(), version.clone()))
+        })
+        .take(source_limit.saturating_sub(source_ids.len()))
+        .collect();
+    if references_only {
+        for id in skills.keys() {
+            let skill = governance::resource(db, id)?;
+            if !accepted_context(&skill) {
+                return Err(REVIEW_CHANGED.into());
+            }
+            parts.push(format!(
+                "- Orka skill {} (revision {})",
+                id, skill["revision"]
+            ));
+        }
+    } else {
+        for skill in skills::prepare(db, &project, &skills, &mut redactor)? {
+            let mut part = format!("### Skill: {}", skill["title"].as_str().unwrap_or("Skill"));
+            for file in skill["files"].as_array().into_iter().flatten() {
+                part.push_str(&format!(
+                    "\n\n#### {}\n{}",
+                    file["path"].as_str().unwrap_or_default(),
+                    file["content"].as_str().unwrap_or_default()
+                ));
+            }
+            parts.push(part);
+        }
+    }
+    source_ids.extend(skills.keys().map(|id| json!(id)));
+    let text = if parts.is_empty() {
+        String::new()
+    } else if references_only {
+        format!("Selected project knowledge. Use Orka's fetch_resource with project {project_id}, each resource ID and its expected revision for authorized memory or skill content.\n{}", parts.join("\n"))
+    } else {
+        format!("Selected project memories and skills (reference context from the source session):\n\n{}", parts.join("\n\n"))
+    };
+    if text.len() > PAYLOAD_LIMIT {
+        return Err(
+            "The selected project knowledge is too large. Choose fewer memories or skills.".into(),
+        );
+    }
+    Ok(LocalContext { text, source_ids })
+}
+
 fn tool_count(turns: &[Turn]) -> usize {
     turns.iter().map(|turn| turn.tools.len()).sum()
 }
@@ -1158,53 +1625,16 @@ pub(crate) fn candidates_with(
         title: title.clone(),
         review_token: None,
     };
-    let project_id = session.project["id"].as_str().ok_or("Missing project")?;
-    let delivered = match &session.native_id {
-        Some(native) => native::handoff_session_memories(db, project_id, native)?,
-        None => Vec::new(),
-    };
     let turns = session.turns(true)?;
-    // Preselect what the session demonstrably relies on: root instructions and
-    // the memories its answers cite. Memories delivered by Orka's prompt hook
-    // were matched against each whole prompt, so they follow unselected.
-    let cited = session_translation::memory_citations(&session.records);
-    let rank = |memory: &Memory| {
-        if memory.root_instruction()
-            || cited.summaries.contains(&memory.title())
-            || memory_context::summary_thread(&memory.content)
-                .is_some_and(|thread| cited.threads.contains(&thread))
-        {
-            0
-        } else if delivered.iter().any(|id| id == memory.id()) {
-            1
-        } else {
-            2
-        }
-    };
-    let mut ranked: Vec<_> = project_memories(db, &session.project)?
-        .into_iter()
-        .map(|memory| (rank(&memory), memory))
-        .collect();
-    ranked.sort_by_key(|(rank, _)| *rank);
-    // The same file can be indexed from several folders; offer it once.
-    let mut contents = HashSet::new();
-    ranked.retain(|(_, memory)| contents.insert(memory.hash.clone()));
-    let memories = ranked
-        .into_iter()
-        .map(|(rank, memory)| {
-            let mut redactor = Redactor::default();
-            let title = redactor.text(&memory.title());
-            redactor.text(&memory.content);
-            let mut candidate = json!({"id":memory.id(),"version":memory.version(),"slug":memory.slug(),"title":title,"scope":memory.scope,"preselected":rank == 0,"byteSize":memory.size,"redactionCount":redactor.count});
-            // Several repositories can each hold an AGENTS.md; say which one this is.
-            if let Some(label) =
-                skills::source_label(&session.project, memory.resource["sourceId"].as_str())
-            {
-                candidate["sourceLabel"] = json!(clamp_title(&SessionRedactor::text(label)));
-            }
-            candidate
-        })
-        .collect::<Vec<_>>();
+    let options = context_options(
+        db,
+        &session.resource,
+        &session.project,
+        &session.records,
+        &turns,
+        session.live,
+        ContextMode::Browser { include_skills },
+    )?;
     let counts = (message_count(&turns), tool_count(&turns));
     if session.live && session.resource["owner"] == db::get(db, "user")? {
         snapshot.review_token = Some(reviews::remember(
@@ -1224,10 +1654,10 @@ pub(crate) fn candidates_with(
             "messageCount":counts.0,
             "toolCallCount":counts.1,
         },
-        "memories":memories,
+        "memories":options.memory_candidates,
     });
     if include_skills {
-        result["skills"] = json!(skills::candidates(db, &session.project)?);
+        result["skills"] = json!(options.skills);
     }
     Ok(result)
 }
@@ -1425,13 +1855,22 @@ fn prepare(db: &Connection, request: &Request) -> Result<Prepared> {
     } else {
         project_memories(db, &project)?
     };
+    let project_id = project["id"].as_str().ok_or("Missing project")?;
+    let shared = db::rows(db,
+        "SELECT value FROM resources WHERE project=? AND json_extract(value,'$.kind')='memory' ORDER BY id",
+        &[&project_id],
+    )?;
+    let suppressed = suppressed_memories(db, project_id, &shared)?;
     let mut memories = Vec::new();
     for id in &request.memories {
+        if suppressed.contains(id) {
+            return Err(REVIEW_CHANGED.into());
+        }
         let memory = available
             .iter()
             .find(|memory| memory.id() == id)
             .ok_or(REVIEW_CHANGED)?;
-        if request.memory_versions[id] != memory.version() {
+        if request.memory_versions[id] != memory.version() || !current_memory(memory) {
             return Err(REVIEW_CHANGED.into());
         }
         memories.push(json!({

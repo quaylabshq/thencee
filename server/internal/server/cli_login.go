@@ -423,6 +423,9 @@ func (a *API) cliHandoff(w http.ResponseWriter, r *http.Request, grant *cliGrant
 		return nil, &HTTPError{Status: 400, Code: "invalid_request", Message: "Invalid request"}
 	}
 	input := object(value)
+	if copySession && (input["suggestContext"] != nil || input["resourceIds"] != nil || input["expectedRevisions"] != nil) {
+		return nil, &HTTPError{Status: 400, Code: "invalid_request", Message: "Context review is for Markdown handoffs"}
+	}
 	project, id := strings.ToLower(text(input["projectId"])), text(input["sessionId"])
 	origin, err := canonicalOrigin(a.Settings.PublicURL)
 	if err != nil {
@@ -446,11 +449,21 @@ func (a *API) cliHandoff(w http.ResponseWriter, r *http.Request, grant *cliGrant
 		if copySession {
 			return a.Store.cliSessionCopy(q, session)
 		}
-		handoff := reader.handoff(q, project, Object{"sessionIds": []string{id}, "goal": "Continue " + text(session["title"])}, kinds, true)
+		handoffInput := Object{"sessionIds": []string{id}, "goal": "Continue " + text(session["title"])}
+		for _, field := range []string{"suggestContext", "resourceIds", "expectedRevisions"} {
+			if value, present := input[field]; present {
+				handoffInput[field] = value
+			}
+		}
+		handoff := reader.handoff(q, project, handoffInput, kinds, true)
 		if handoff == nil {
 			return nil
 		}
-		return Object{"filename": handoff["filename"], "markdown": handoff["markdown"], "sources": handoff["sources"], "starterPrompt": handoff["starterPrompt"]}
+		result := Object{"filename": handoff["filename"], "markdown": handoff["markdown"], "sources": handoff["sources"], "starterPrompt": handoff["starterPrompt"]}
+		if suggestions, present := handoff["contextSuggestions"]; present {
+			result["contextSuggestions"] = suggestions
+		}
+		return result
 	}
 	if !copySession {
 		return reader.scoped(r.Context(), project, func(q *Queries) any { return open(q, grant) })

@@ -22,6 +22,28 @@ export type SessionVersion = "current" | "candidate";
 export type SessionTool =
   "claude" | "codex" | "pi" | "opencode" | "antigravity";
 export type SessionDestination = "desktop" | "terminal" | "warp" | "iterm2";
+export interface ReviewedAttachment {
+  id: string;
+  version: string;
+}
+export interface HandoffContextCandidate extends ReviewedAttachment {
+  title: string;
+  preselected: boolean;
+  sourceLabel?: string;
+}
+export interface HandoffContextCandidates {
+  memories: HandoffContextCandidate[];
+  skills: HandoffContextCandidate[];
+  sessionRevision: number;
+  sessionHash: string;
+}
+export interface HandoffContextSelection {
+  memories: ReviewedAttachment[];
+  skills: ReviewedAttachment[];
+  sessionRevision: number;
+  sessionHash: string;
+}
+
 export interface SessionLaunchOption {
   tool: SessionTool;
   destination: SessionDestination;
@@ -33,6 +55,7 @@ export interface SessionLaunchOption {
   mode: "resume" | "fork" | "handoff";
   forkAvailable?: boolean;
   forkReason?: string | null;
+  forkHandoff?: boolean;
 }
 
 export const sessionTool = (
@@ -108,18 +131,37 @@ export function useResourceActions({
           ? { from: pendingHandoffState.from, to: pendingHandoffState.to }
           : null,
       dismissManualCommand: () => setManualCommand(null),
+      notifyPromptCopied: () => onNotice("Session prompt copied"),
       openEditor: (file: string) =>
         act(() => invoke("open_editor", { id, file }), {
           errorTitle: "Couldn’t open editor",
           retryable: true,
         }),
-      sessionPrompt: async () => {
+      contextCandidates: async (copy: boolean) => {
+        const candidates = await invoke<HandoffContextCandidates>(
+          "session_handoff_context",
+          {
+            id,
+            ...(copy &&
+              sessionSelection && { sessionSnapshot: sessionSelection }),
+          },
+        );
+        if (activeKey.current !== commandKey)
+          throw new Error(
+            "The session changed. Open it again to review its context.",
+          );
+        return candidates;
+      },
+      sessionPrompt: async (contextSelection?: HandoffContextSelection) => {
         if (sessionSelection === null)
           throw new Error("This session version was removed.");
         const result = await invoke<{ text: string; revision: number }>(
-          "session_handoff_prompt",
+          contextSelection
+            ? "session_handoff_reviewed_prompt"
+            : "session_handoff_prompt",
           {
             id,
+            ...(contextSelection && { contextSelection }),
             ...(sessionSelection && { sessionSnapshot: sessionSelection }),
           },
         ).catch((error: unknown) => {
@@ -142,9 +184,22 @@ export function useResourceActions({
       resume: (
         target: Pick<SessionLaunchOption, "tool" | "destination">,
         fork = false,
+        contextSelection?: HandoffContextSelection,
       ) => {
-        if (launching.current) return Promise.resolve();
+        if (launching.current) {
+          return contextSelection
+            ? Promise.reject(
+                new Error("Another session launch is in progress."),
+              )
+            : Promise.resolve();
+        }
+        if (contextSelection && activeKey.current !== commandKey)
+          return Promise.reject(
+            new Error("The session changed. Review its context again."),
+          );
         launching.current = true;
+        let completed = false;
+        let failure: unknown;
         const record = productAction();
         record(fork ? "session_fork_started" : "session_resume_started");
         const sourceTool = sessionTool(resource.source);
@@ -170,13 +225,16 @@ export function useResourceActions({
               tool: target.tool,
               destination: target.destination,
               ...(fork ? { fork: true } : {}),
+              ...(contextSelection && { contextSelection }),
             }).catch((error: unknown) => {
               record("session_launch_failed");
+              failure = error;
               if (activeKey.current !== commandKey) return null;
               setLaunchFailure({ key: commandKey, message: String(error) });
               throw error;
             });
             if (!r) return;
+            completed = true;
             if (r.handoff) record("session_handoff_prepared");
             const resumed =
               r.opened === true &&
@@ -206,12 +264,22 @@ export function useResourceActions({
             );
           },
           { errorTitle: "Couldn’t open session" },
-        ).finally(() => {
-          launching.current = false;
-          setPendingHandoff((current) =>
-            current?.key === commandKey ? null : current,
-          );
-        });
+        )
+          .then(() => {
+            if (contextSelection && !completed)
+              throw (
+                failure ??
+                new Error(
+                  "Another operation is in progress. Try again shortly.",
+                )
+              );
+          })
+          .finally(() => {
+            launching.current = false;
+            setPendingHandoff((current) =>
+              current?.key === commandKey ? null : current,
+            );
+          });
       },
       exportZip: (
         sessionSnapshot?: SessionSnapshotSelection,

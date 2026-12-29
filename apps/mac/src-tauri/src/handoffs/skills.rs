@@ -1,14 +1,16 @@
 use super::{clamp_title, slugify, Redactor, PAYLOAD_LIMIT};
 use crate::{
     db::{self, Result},
-    indexer, packages, projects,
+    indexer,
+    memory_context::SessionRelevance,
+    packages, projects,
     session_redaction::SessionRedactor,
-    sources,
+    skill_usage, sources,
 };
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     path::{Path, PathBuf},
 };
 
@@ -36,6 +38,7 @@ pub(super) fn selection(input: &Value) -> Result<Selection> {
 }
 
 struct Skill {
+    resource: Value,
     id: String,
     source_id: Option<String>,
     title: String,
@@ -46,12 +49,22 @@ struct Skill {
 }
 
 impl Skill {
+    fn name(&self) -> &str {
+        self.resource["logicalPath"]
+            .as_str()
+            .and_then(|path| path.rsplit('/').next())
+            .unwrap_or_default()
+    }
+
     fn from_resource(
         resource: &Value,
         local_copies: Vec<PathBuf>,
         blobs: &db::BlobStore,
     ) -> Option<Self> {
-        if resource["deleted"] == true || resource["access"]["mode"] == "hidden" {
+        if resource["deleted"] == true
+            || resource["access"]["mode"] == "hidden"
+            || resource["onlyMe"] == true
+        {
             return None;
         }
         let id = resource["resourceId"].as_str()?.to_owned();
@@ -78,6 +91,7 @@ impl Skill {
             return None;
         }
         Some(Self {
+            resource: resource.clone(),
             id,
             source_id: resource["sourceId"].as_str().map(str::to_owned),
             title,
@@ -215,8 +229,16 @@ fn project_skills(
     project: &Value,
     local: Vec<Value>,
     selected: Option<&Selection>,
+    accepted_only: bool,
 ) -> Result<Vec<Skill>> {
     let project_id = project["id"].as_str().ok_or("Missing project")?;
+    let held = db::get(db, &format!("held-memory-ids:{project_id}"))?;
+    let held: HashSet<_> = held
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
     let views = sources::views(project);
     let blobs = db::BlobStore::current()?;
     let shared = db::rows(
@@ -238,10 +260,16 @@ fn project_skills(
     let mut seen = HashSet::new();
     let mut skills = Vec::new();
     for entry in local {
+        if accepted_only {
+            break;
+        }
         let resource = &entry["resource"];
         let Some(id) = resource["resourceId"].as_str() else {
             continue;
         };
+        if held.contains(id) {
+            continue;
+        }
         if let Some(known) = by_id.get(id) {
             if known["access"]["mode"] == "hidden" || known["deleted"] == true {
                 continue;
@@ -260,9 +288,12 @@ fn project_skills(
         }
     }
     for resource in shared {
+        if accepted_only && !super::accepted_context(&resource) {
+            continue;
+        }
         if resource["resourceId"]
             .as_str()
-            .is_some_and(|id| seen.contains(id))
+            .is_some_and(|id| seen.contains(id) || held.contains(id))
         {
             continue;
         }
@@ -296,28 +327,72 @@ pub(super) fn source_label<'a>(project: &'a Value, source_id: Option<&str>) -> O
     Some(label)
 }
 
-pub(super) fn candidates(db: &Connection, project: &Value) -> Result<Vec<Value>> {
+pub(super) fn candidates(
+    db: &Connection,
+    project: &Value,
+    scope: &Value,
+    relevance: &SessionRelevance,
+    used: &BTreeSet<String>,
+    source: &str,
+    local_only: bool,
+) -> Result<Vec<Value>> {
     let project_id = project["id"].as_str().ok_or("Missing project")?;
-    let local = match projects::try_lock_scope(Some(project_id))? {
-        Some(_lock) => indexer::discover_handoff_skills(db, project)?,
-        None => cached_local_skills(db, project_id)?,
+    let accepted_only = local_only && project["governed"] == true;
+    let local = if accepted_only {
+        Vec::new()
+    } else {
+        match projects::try_lock_scope(Some(project_id))? {
+            Some(_lock) => indexer::discover_handoff_skills(db, project)?,
+            None => cached_local_skills(db, project_id)?,
+        }
     };
-    let skills: Vec<_> = project_skills(db, project, local, None)?
+    let skills: Vec<_> = project_skills(db, project, local, None, accepted_only)?
         .into_iter()
+        .filter(|skill| !local_only || sources::matches(scope, &skill.resource))
         .map(|skill| (clamp_title(&SessionRedactor::text(&skill.title)), skill))
         .collect();
+    let mut names = BTreeMap::new();
+    for (_, skill) in &skills {
+        if sources::matches(scope, &skill.resource) {
+            *names.entry(skill.name().to_owned()).or_insert(0) += 1;
+        }
+    }
+    let mut ranked = Vec::new();
+    for (title, skill) in skills {
+        let mut rank = (false, 0);
+        if sources::matches(scope, &skill.resource) {
+            let name = skill.name();
+            let path_keys =
+                skill_usage::project_skill_keys(db, scope, &skill.resource).unwrap_or_default();
+            rank.0 = !used.is_disjoint(&path_keys)
+                || (names.get(name) == Some(&1) && used.contains(&format!("{source}:{name}")));
+            if let Some(guide) = skill.files.iter().find(|file| file["path"] == SKILL_GUIDE) {
+                if let Some(hash) = guide["hash"].as_str() {
+                    if let Ok(bytes) = db::blob_read(hash) {
+                        if let Some(guide) = text(&bytes) {
+                            rank.1 = relevance.score(&skill.title, guide);
+                        }
+                    }
+                }
+            }
+        }
+        ranked.push((rank, title, skill));
+    }
+    ranked.sort_by(|(a, _, _), (b, _, _)| b.cmp(a));
     let mut title_counts = BTreeMap::new();
-    for (title, _) in &skills {
+    for (_, title, _) in &ranked {
         *title_counts.entry(title.as_str()).or_insert(0) += 1;
     }
-    Ok(skills
+    Ok(ranked
         .iter()
-        .map(|(title, skill)| {
+        .enumerate()
+        .map(|(index, ((used, score), title, skill))| {
             let mut candidate = json!({
                 "id": skill.id,
                 "version": skill.version(),
                 "title": title,
                 "scope": skill.scope,
+                "preselected": index < MAX_SKILLS && (*used || (index < 4 && *score >= 4)),
             });
             if title_counts[title.as_str()] > 1 {
                 if let Some(label) = source_label(project, skill.source_id.as_deref()) {
@@ -344,7 +419,7 @@ pub(super) fn prepare(
     let local = cached_local_skills(db, project_id)?;
     // A stale local edit can share an ID with the reviewed shared version.
     // Resolve the review by version before a local candidate can shadow it.
-    let reviewed = project_skills(db, project, local, Some(selected))?;
+    let reviewed = project_skills(db, project, local, Some(selected), false)?;
     if reviewed.len() != selected.len() {
         return Err(REVIEW_CHANGED.into());
     }

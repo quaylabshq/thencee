@@ -26,9 +26,11 @@ import {
   isConsumer,
 } from "../access/knowledge-roles.js";
 import { Switch } from "../ui/switch.js";
-import "./browser-handoff-dialog.css";
-
-const ATTACHMENT_LIMIT = 50;
+import {
+  ATTACHMENT_LIMIT,
+  HandoffAttachments,
+  RedactionTag,
+} from "../ui/handoff-attachments.js";
 const SNAPSHOT_CHANGED =
   "The session or a selected memory changed. Reopen the handoff to review it again.";
 const SKILL_SNAPSHOT_CHANGED =
@@ -52,6 +54,7 @@ export interface HandoffCandidateSkill {
   version: string;
   title: string;
   scope: "local" | "shared";
+  preselected?: boolean;
   sourceLabel?: string;
 }
 
@@ -97,80 +100,13 @@ function countLabel(count: number, singular: string, plural: string) {
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
-interface HandoffAttachment {
-  id: string;
-  title: string;
-  sourceLabel?: string;
-  redactionCount?: number;
-}
-
-function RedactionTag({ count }: { count: number }) {
-  return (
-    <span
-      className="browser-handoff-redactions"
-      title={`${countLabel(count, "secret", "secrets")} redacted`}
-    >
-      {count} redacted
-    </span>
-  );
-}
-
-function HandoffAttachments({
-  label,
-  options,
-  selected,
-  disabled,
-  emptyLabel,
-  onToggle,
-}: {
-  label: string;
-  options: HandoffAttachment[];
-  selected: ReadonlySet<string>;
-  disabled: boolean;
-  emptyLabel: string;
-  onToggle: (id: string) => void;
-}) {
-  if (options.length === 0)
-    return <p className="browser-handoff-empty">{emptyLabel}</p>;
-  const selectionFull = selected.size >= ATTACHMENT_LIMIT;
-  return (
-    <div className="browser-handoff-list" role="group" aria-label={label}>
-      {options.map(({ id, title, sourceLabel, redactionCount = 0 }) => {
-        const checked = selected.has(id);
-        const rowDisabled = disabled || (!checked && selectionFull);
-        return (
-          <label
-            key={id}
-            className="browser-handoff-option"
-            data-disabled={(!checked && selectionFull) || undefined}
-          >
-            <input
-              type="checkbox"
-              checked={checked}
-              disabled={rowDisabled}
-              aria-label={[
-                title,
-                redactionCount > 0 && `${redactionCount} redacted`,
-                sourceLabel,
-              ]
-                .filter(Boolean)
-                .join(", ")}
-              onChange={() => onToggle(id)}
-            />
-            <span className="browser-handoff-option-title" title={title}>
-              {title}
-            </span>
-            {redactionCount > 0 && <RedactionTag count={redactionCount} />}
-            {sourceLabel && (
-              <span className="browser-handoff-source" title={sourceLabel}>
-                {sourceLabel}
-              </span>
-            )}
-          </label>
-        );
-      })}
-    </div>
-  );
+function preselectedAttachmentIds(
+  options: { id: string; preselected?: boolean }[] = [],
+) {
+  return options
+    .filter(({ preselected }) => preselected === true)
+    .slice(0, ATTACHMENT_LIMIT)
+    .map(({ id }) => id);
 }
 
 function HandoffMessage({
@@ -543,8 +479,10 @@ export function BrowserHandoffDialog({
       .then((result) => {
         if (canceled || !activeRef.current) return;
         setCandidates(result);
-        setSelectedIds([]);
-        setSelectedSkillIds([]);
+        setSelectedIds(preselectedAttachmentIds(result.memories));
+        setSelectedSkillIds(
+          supportsSkills ? preselectedAttachmentIds(result.skills) : [],
+        );
         setIncludeToolCalls(false);
         const team = projectRef.current;
         setAudience(team && !isConsumer(team) ? { projectId: team.id } : null);

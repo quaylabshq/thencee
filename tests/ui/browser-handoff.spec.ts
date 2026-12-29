@@ -38,6 +38,7 @@ interface HandoffControls {
     version: string;
     title: string;
     scope: "local" | "shared";
+    preselected?: boolean;
   }[];
 }
 
@@ -140,6 +141,7 @@ async function handoffFixture(
               ? "Webhook delivery debugging and troubleshooting across rollout environments"
               : `Release checklist ${index}`,
           scope: index % 2 === 0 ? "local" : "shared",
+          preselected: index === 0,
         })),
       };
       host.handoffControls = controls;
@@ -487,8 +489,8 @@ test("starts with the team and creates a members-only project handoff", async ({
   expect(inputs).toEqual([
     expect.objectContaining({
       projectId: "project",
-      memoryIds: [],
-      memoryVersions: {},
+      memoryIds: ["mem-root"],
+      memoryVersions: { "mem-root": "root-version" },
       includeToolCalls: false,
     }),
   ]);
@@ -628,7 +630,7 @@ test("creates and copies a handoff link from Sessions menu and SessionDetail lau
     dialog.getByRole("heading", { name: "Private session notes" }),
   ).toBeVisible();
   await expect(dialog.getByText("12 messages", { exact: true })).toBeVisible();
-  await expect(dialog.getByLabel(/Project guide/)).not.toBeChecked();
+  await expect(dialog.getByLabel(/Project guide/)).toBeChecked();
   await expect(
     dialog.getByLabel(/Long project memory title/),
   ).not.toBeChecked();
@@ -636,12 +638,13 @@ test("creates and copies a handoff link from Sessions menu and SessionDetail lau
     dialog.getByRole("switch", { name: "Include tool calls" }),
   ).not.toBeChecked();
 
+  await dialog.getByLabel(/Project guide/).uncheck();
   await dialog.getByLabel(/Long project memory title/).check();
   await expect(
     dialog.getByRole("button", { name: "Memories 1" }),
   ).toBeVisible();
 
-  await dialog.getByRole("button", { name: "Skills" }).click();
+  await dialog.getByRole("button", { name: "Skills 1" }).click();
   const projectSkills = dialog.getByRole("region", {
     name: "Project skills",
     exact: true,
@@ -652,6 +655,9 @@ test("creates and copies a handoff link from Sessions menu and SessionDetail lau
   const releaseSkill = projectSkills.getByRole("checkbox", {
     name: /Release checklist/,
   });
+  await expect(debuggingSkill).toBeChecked();
+  await expect(releaseSkill).not.toBeChecked();
+  await projectSkills.getByRole("button", { name: "Clear all" }).press("Space");
   await expect(debuggingSkill).not.toBeChecked();
   await projectSkills
     .getByRole("button", { name: "Select all" })
@@ -677,6 +683,7 @@ test("creates and copies a handoff link from Sessions menu and SessionDetail lau
     () => (window as unknown as HandoffWindow).handoffControls.createdInputs,
   );
   expect(created.memoryIds).toEqual(["mem-notes"]);
+  expect(created.memoryVersions).toEqual({ "mem-notes": "notes-version" });
   expect(created.skillVersions).toEqual({ "skill-0": "skill-version-0" });
   await expect(readyDialog.getByRole("status")).toHaveText("Link copied.");
   await expect(page.locator("html")).toHaveAttribute(
@@ -777,7 +784,7 @@ test("preserves requestId on retryable/unconfirmed failures and clears on termin
   await openHandoffFromRow(page, "My shared session");
   const dialog = page.getByRole("dialog", { name: "Share handoff link" });
   await dialog.getByRole("button", { name: "Everyone" }).click();
-  await expect(dialog.getByLabel(/Project guide/)).not.toBeChecked();
+  await expect(dialog.getByLabel(/Project guide/)).toBeChecked();
 
   for (const [behavior, expectedAlert] of [
     ["unconfirmed", "didn’t confirm"],
@@ -909,8 +916,8 @@ for (const viewport of [
     };
 
     for (const [tab, count] of [
-      ["Memories", 10],
-      ["Skills", 8],
+      ["Memories 1", 10],
+      ["Skills 1", 8],
     ] as const) {
       await dialog.getByRole("button", { name: tab }).click();
       const list = await dialog
@@ -931,7 +938,7 @@ for (const viewport of [
     await expectNoViolations();
 
     // Errors take the expiry's place, so nothing moves and choices stay.
-    await dialog.getByRole("button", { name: "Memories" }).click();
+    await dialog.getByRole("button", { name: "Memories 1" }).click();
     await dialog.getByLabel(/Project guide/).check();
     await dialog.getByRole("button", { name: "Everyone" }).click();
     for (const [behavior, label] of [
@@ -1011,6 +1018,7 @@ test("selects at most 50 memories and sends the reviewed versions", async ({
   await openHandoffFromRow(page, "Private session notes");
   const dialog = page.getByRole("dialog", { name: "Share handoff link" });
   await expect(dialog.getByRole("button", { name: "Skills" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Clear all" }).click();
   await dialog.getByRole("button", { name: "Select up to 50" }).click();
   await expect(dialog.getByText("50/50")).toBeVisible();
   await expect(dialog.getByRole("checkbox").last()).toBeDisabled();
