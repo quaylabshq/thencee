@@ -23,7 +23,7 @@ export function Choice({
     <Field label={label} id={id} disabled={disabled}>
       <select
         id={id}
-        className="ui-field__input inbox-destination"
+        className="th-field__input inbox-destination"
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}

@@ -12,7 +12,6 @@ import {
   Button,
   Dialog,
   Fact,
-  Field,
   Group,
   type Mode,
   Mono,
@@ -20,6 +19,7 @@ import {
   Select,
   Setting,
 } from "./dialog-kit.js";
+import { Field } from "./field.js";
 
 export type Spec = {
   id: string;
@@ -294,7 +294,7 @@ function invite(mode: Mode) {
         </div>
         <Field
           label="Email"
-          icon={Mail}
+          icon={<Mail />}
           message="They sign in with this address. Expires in 24 hours."
           type="email"
           disabled={busy}

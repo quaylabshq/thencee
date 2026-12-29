@@ -151,7 +151,7 @@ for (const width of [1160, 900])
       (await calls(page)).filter((call) => call.action === "clone"),
     ).toHaveLength(0);
     const heading = await picker(page)
-      .locator(".ui-modal-header h2")
+      .locator(".th-dialog__header h2")
       .boundingBox();
     const close = await picker(page)
       .getByRole("button", { name: "Close repository connection" })
@@ -771,7 +771,7 @@ test("GitHub authorization is shown only when needed and can be canceled", async
       name: "I’ve authorized GitHub",
       exact: true,
     }),
-  ).toHaveClass(/ui-button--primary/);
+  ).toHaveClass(/th-button--primary/);
   const surface = await picker(page).evaluate(
     (element) => getComputedStyle(element).backgroundColor,
   );

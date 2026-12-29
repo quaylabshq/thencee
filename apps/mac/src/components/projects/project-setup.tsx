@@ -142,15 +142,17 @@ export function ProjectSetupDialog({
           >
             {status}
           </p>
-          <Button
-            ref={cancel}
-            size="sm"
-            variant="tertiary"
-            onClick={dismiss}
-            disabled={!dismiss || cancelling}
-          >
-            {connectingFolders ? "Open project" : "Cancel"}
-          </Button>
+          {(waiting || connectingFolders) && (
+            <Button
+              ref={cancel}
+              size="sm"
+              variant="tertiary"
+              onClick={dismiss}
+              disabled={!dismiss || cancelling}
+            >
+              {connectingFolders ? "Open project" : "Cancel"}
+            </Button>
+          )}
           <Button
             ref={submit}
             size="sm"

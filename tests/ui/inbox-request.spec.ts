@@ -255,3 +255,35 @@ test("draft preview is distinct from a decision and requires review of the actua
   await expect(dialog).toContainText("Proposed change");
   expect(await changes(page)).toEqual([]);
 });
+
+test("a long choice wraps inside its button", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 640 });
+  const choice =
+    "Allow the investigation within the current access limits and stop before anything changes in storage, permissions or billing";
+  await open(page, {
+    ...requestWork,
+    brief: {
+      ...brief,
+      prompt: { ...brief.prompt, options: [choice, "Keep on hold"] },
+    },
+  });
+  const button = page.getByRole("button", { name: choice, exact: true });
+  const room = await button.evaluate((element) => {
+    const text = document.createRange();
+    text.selectNodeContents(element);
+    const inner = text.getBoundingClientRect();
+    const outer = element.getBoundingClientRect();
+    return {
+      wraps: inner.height > 24,
+      top: inner.top - outer.top,
+      bottom: outer.bottom - inner.bottom,
+    };
+  });
+  expect(room.wraps).toBe(true);
+  expect(room.top).toBeGreaterThanOrEqual(4);
+  expect(room.bottom).toBeGreaterThanOrEqual(4);
+  for (const link of await page
+    .locator(".request-main :is(.request-link, .request-section-link)")
+    .all())
+    expect((await link.boundingBox())!.height).toBeLessThan(24);
+});

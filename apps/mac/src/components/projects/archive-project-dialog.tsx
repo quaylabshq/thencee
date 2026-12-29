@@ -19,7 +19,6 @@ export function ArchiveProjectDialog({
     <Modal
       title="Archive project?"
       subject={{ icon: FolderIcon, name: projectLabel(project) }}
-      closeLabel="Cancel"
       className="settings-confirm project-lifecycle-confirm"
       size="compact"
       onClose={onClose}
@@ -29,6 +28,7 @@ export function ArchiveProjectDialog({
           size="sm"
           variant="secondary"
           className="project-lifecycle-danger"
+          data-danger
           onClick={onArchive}
         >
           Archive project

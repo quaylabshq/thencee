@@ -44,7 +44,7 @@ export function useAssignment(agents: Recipients) {
       <Field id={id} label="Agent" disabled={busy}>
         <select
           id={id}
-          className="ui-field__input inbox-destination"
+          className="th-field__input inbox-destination"
           disabled={busy}
           value={route.workerId ? selection : ""}
           onChange={(event) => choose(event.target.value)}
@@ -89,7 +89,7 @@ export function useAssignment(agents: Recipients) {
           <Field id={id + "-primary"} label="Delegate work to" disabled={busy}>
             <select
               id={id + "-primary"}
-              className="ui-field__input inbox-destination"
+              className="th-field__input inbox-destination"
               disabled={busy}
               value={route.primary?.id ?? ""}
               onChange={(e) => {
@@ -118,7 +118,7 @@ export function useAssignment(agents: Recipients) {
             <Field id={id + "-task"} label="Operation" disabled={busy}>
               <select
                 id={id + "-task"}
-                className="ui-field__input inbox-destination"
+                className="th-field__input inbox-destination"
                 disabled={busy}
                 value={
                   route.choices.some((value) => value === operation)
@@ -156,7 +156,7 @@ export function useAssignment(agents: Recipients) {
               >
                 <select
                   id={id + "-review"}
-                  className="ui-field__input inbox-destination"
+                  className="th-field__input inbox-destination"
                   disabled={busy}
                   value={
                     agents.ownerReview && executorIds[1] === "owner"
@@ -237,7 +237,7 @@ export function useAssignment(agents: Recipients) {
         <Field id={id + "-operation"} label="Operation" disabled={busy}>
           <select
             id={id + "-operation"}
-            className="ui-field__input inbox-destination"
+            className="th-field__input inbox-destination"
             disabled={busy}
             value={operation}
             onChange={(event) => setOperation(event.target.value)}

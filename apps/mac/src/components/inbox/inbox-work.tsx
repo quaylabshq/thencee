@@ -412,7 +412,7 @@ function PrivateWork({
               <select
                 id={selection}
                 ref={select}
-                className="ui-field__input inbox-destination"
+                className="th-field__input inbox-destination"
                 disabled={busy}
                 value={worker?.id || ""}
                 onChange={(event) => setWorkerId(event.target.value)}

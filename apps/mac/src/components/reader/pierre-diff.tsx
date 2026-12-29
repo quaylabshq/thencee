@@ -28,7 +28,7 @@ const options: FileDiffOptions<undefined, undefined> = {
       --diffs-line-height: 26px;
       --diffs-gap-block: 0px;
       --diffs-gap-inline: 12px;
-      --diffs-bg-context-override: var(--surface-tertiary);
+      --diffs-bg-context-override: var(--bg-tint);
       --diffs-bg-context-gutter-override: var(--border-subtle);
       --diffs-bg-separator-override: var(--border-subtle);
       --diffs-fg-number-override: var(--text-tertiary);
@@ -46,7 +46,7 @@ const options: FileDiffOptions<undefined, undefined> = {
     [data-line-type="change-addition"] [data-diff-span] { background-color: var(--bg-success-subtle); }
     [data-line-type="change-deletion"] [data-diff-span] { background-color: var(--bg-danger-subtle); }
     [data-separator] { font-size: 12px; }
-    [data-expand-button]:focus-visible { outline: 1px solid var(--border-focus); outline-offset: -2px; }
+    [data-expand-button]:focus-visible { outline: 1px solid var(--border-strong); outline-offset: -2px; }
   `,
   onPostRender(node, _instance, phase) {
     if (phase === "unmount") return;

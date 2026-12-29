@@ -396,7 +396,7 @@ export function NotesTab({
           />
           <div className="session-buttons">
             <Button
-              className="ui-icon-button session-send"
+              className="th-button--icon session-send"
               variant="primary"
               size="sm"
               type="submit"
@@ -406,7 +406,7 @@ export function NotesTab({
             >
               {saving ? (
                 <LoaderCircle
-                  className="session-spin"
+                  className="th-spinner"
                   size={16}
                   aria-hidden="true"
                 />

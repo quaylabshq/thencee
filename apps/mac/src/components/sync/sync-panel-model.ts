@@ -471,7 +471,7 @@ export interface UpNextRow {
   key: string;
   name: string;
   pill: string;
-  tone: "amber" | "blue" | "neutral";
+  tone: "warning" | "info" | "neutral";
   title?: string;
   note?: string;
   cancel?: string;
@@ -1124,9 +1124,9 @@ export function resolveSyncPanel(
               entry.cancelRequested || nowState.kind === "offline"
                 ? ("neutral" as const)
                 : entry.state === "waiting"
-                  ? ("amber" as const)
+                  ? ("warning" as const)
                   : entry.state === "scheduled"
-                    ? ("blue" as const)
+                    ? ("info" as const)
                     : ("neutral" as const),
             title: queueScheduleTitle(entry),
             cancel: entry.cancelRequested ? undefined : entry.projectId,

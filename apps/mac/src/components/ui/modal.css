@@ -1,168 +1,28 @@
-.modal.toast-host-modal.ui-modal {
-  display: flex;
+.modal.toast-host-modal.th-dialog {
+  max-width: calc(100vw - 48px);
   max-height: calc(100vh - 48px);
-  flex-direction: column;
   overflow: hidden;
   padding: 0;
-  border-color: var(--border-overlay);
+  border-color: var(--border-subtle);
   border-radius: var(--radius-xl);
   background: var(--bg-content);
-  box-shadow: var(--shadow-lg);
 }
 
-.modal.ui-modal--compact {
-  width: min(var(--layout-dialog-width-sm), calc(100vw - var(--space-12)));
+.modal.th-dialog {
+  width: min(var(--_width), calc(100vw - var(--space-12)));
 }
 
-.modal.ui-modal--default {
-  width: min(var(--layout-dialog-width), calc(100vw - var(--space-12)));
+.modal.th-dialog .th-dialog__body > p,
+.modal.th-dialog .th-dialog__error,
+.modal.th-dialog .th-dialog__progress {
+  font-family: inherit;
 }
 
-.modal.ui-modal--wide {
-  width: min(var(--layout-dialog-width-lg), calc(100vw - var(--space-12)));
-}
-
-.ui-modal-header {
-  display: flex;
-  flex: 0 0 48px;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: 0 var(--space-2) 0 var(--space-4);
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.ui-modal-header:has(> h2:only-child) {
-  padding-right: var(--space-4);
-}
-
-.modal.ui-modal .ui-modal-header > h2 {
-  @apply truncate;
-  margin: 0;
-  color: var(--fg-default);
-  font: var(--text-title);
-  letter-spacing: var(--text-title-tracking);
-}
-
-.ui-modal-header-meta {
-  flex: none;
-  margin-left: auto;
-  color: var(--fg-muted);
-  font: var(--text-small);
-  font-variant-numeric: tabular-nums;
-}
-
-.ui-modal-body {
-  display: flex;
-  min-height: 0;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: var(--space-3);
-  overflow-y: auto;
-  padding: var(--space-4);
-}
-
-.ui-modal-body:empty {
-  display: none;
-}
-
-.modal.ui-modal .ui-modal-body > p {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--body-xs-font-size);
+.modal.th-dialog .th-dialog__body > p,
+.modal.th-dialog .th-dialog__progress {
   line-height: var(--body-xs-line-height);
-  overflow-wrap: anywhere;
 }
 
-.ui-modal-subject {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  height: var(--space-6);
-  color: var(--fg-default);
-  font: var(--text-label);
-  letter-spacing: var(--text-label-tracking);
-  white-space: nowrap;
-}
-
-.ui-modal-subject > svg {
-  flex: none;
-  width: var(--icon-md);
-  height: var(--icon-md);
-  color: var(--fg-muted);
-}
-
-.ui-modal-subject > h3 {
-  min-width: 0;
-  overflow: hidden;
-  margin: 0;
-  font: inherit;
-  letter-spacing: inherit;
-  text-overflow: ellipsis;
-}
-
-.ui-modal-subject > span {
-  flex: 0 100 auto;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--fg-muted);
-  font: var(--text-small);
-  text-overflow: ellipsis;
-}
-
-.modal.ui-modal .ui-modal-body > p[role="alert"] {
-  color: var(--fg-danger);
-}
-
-.ui-modal-footer {
-  display: flex;
-  box-sizing: content-box;
-  min-height: var(--field-sm-height);
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  padding: var(--space-4);
-}
-
-.modal.ui-modal .ui-modal-error {
-  display: -webkit-box;
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  margin: 0;
-  max-height: 32px;
-  color: var(--fg-danger);
-  font-size: var(--body-xs-font-size);
-  line-height: 16px;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.modal.ui-modal .ui-modal-progress {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--body-xs-font-size);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.ui-modal-footer[data-full-width-error] {
-  flex-wrap: wrap;
-}
-
-.modal.ui-modal .ui-modal-footer[data-full-width-error] .ui-modal-error {
-  display: block;
-  flex: 0 0 100%;
-  max-height: 20vh;
-  overflow: auto;
-  overflow-wrap: anywhere;
-}
-
-.ui-modal .ui-field[data-readonly] .ui-field__control {
-  background: var(--surface-tertiary);
+.th-dialog .th-field[data-readonly] .th-field__control {
+  background: var(--bg-tint);
 }

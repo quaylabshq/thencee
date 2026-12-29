@@ -163,23 +163,13 @@ export function ArtifactLinkDialog({
               Revoke link
             </Button>
           )}
-          {url ? (
+          {url || stale ? (
             <Button size="sm" disabled={busy} onClick={onClose}>
               Done
             </Button>
           ) : (
             <>
-              {(stale || !link?.active) && (
-                <Button
-                  size="sm"
-                  variant="tertiary"
-                  disabled={busy}
-                  onClick={onClose}
-                >
-                  Cancel
-                </Button>
-              )}
-              {!stale && link && (
+              {link && (
                 <Button
                   size="sm"
                   variant="primary"
@@ -189,7 +179,7 @@ export function ArtifactLinkDialog({
                   {link.active ? "Replace link" : "Create public link"}
                 </Button>
               )}
-              {!stale && !link && error && (
+              {!link && error && (
                 <Button
                   size="sm"
                   onClick={() => {

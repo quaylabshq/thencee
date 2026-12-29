@@ -9,10 +9,10 @@
   width: 380px;
   max-width: calc(100vw - 24px);
   border: 1px solid var(--border-edge);
-  border-radius: var(--radius-surface);
+  border-radius: var(--radius-block);
   background: var(--bg-panel);
-  box-shadow: var(--shadow-workspace);
-  color: var(--text-primary);
+  box-shadow: var(--shadow-md);
+  color: var(--fg-default);
   font-size: 14px;
   line-height: 20px;
   outline: none;
@@ -41,8 +41,8 @@
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--border-subtle);
   color: var(--text-tertiary);
 }
@@ -56,7 +56,7 @@
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--text-primary);
+  color: var(--fg-default);
   font: inherit;
   outline: none;
 }
@@ -77,23 +77,23 @@
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: var(--radius-detail);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-tertiary);
 }
 
 .add-skills-clear:hover {
-  background: var(--state-hover);
-  color: var(--text-primary);
+  background: var(--bg-tint);
+  color: var(--fg-default);
 }
 
 .add-skills-repository {
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 12px;
-  margin-inline: 16px;
-  padding: 10px 0;
+  gap: var(--space-3);
+  margin-inline: var(--space-4);
+  padding: var(--space-2) 0;
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -113,13 +113,13 @@
   max-width: 190px;
   height: 32px;
   align-items: center;
-  gap: 6px;
-  margin-right: -4px;
-  padding: 6px 6px 6px 10px;
+  gap: var(--space-1);
+  margin-right: calc(var(--space-1) * -1);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
   border: 0;
   border-radius: var(--radius-md);
-  background: var(--state-pressed);
-  color: var(--text-primary);
+  background: var(--bg-tint-strong);
+  color: var(--fg-default);
   font-size: 12px;
   font-weight: var(--font-weight-medium);
   line-height: 20px;
@@ -132,7 +132,7 @@
 
 .add-skills-repository-select > svg {
   flex-shrink: 0;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 
 .add-skills-repository-menu {
@@ -143,8 +143,8 @@
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 12px;
-  padding: 12px 16px 6px;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-1);
   font-size: 12px;
 }
 
@@ -163,7 +163,7 @@
   height: 18px;
   flex-shrink: 0;
   margin: 0;
-  border: 1px solid var(--border-focus);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: transparent;
   appearance: none;
@@ -171,8 +171,8 @@
 
 .add-skills .add-skills-checkbox:checked,
 .add-skills .add-skills-checkbox:indeterminate {
-  border-color: var(--action-solid);
-  background: var(--action-solid);
+  border-color: var(--bg-inverse);
+  background: var(--bg-inverse);
 }
 
 .add-skills .add-skills-checkbox:checked::after {
@@ -181,7 +181,7 @@
   left: 5px;
   width: 5px;
   height: 9px;
-  border: solid var(--text-on-solid);
+  border: solid var(--fg-inverse);
   border-width: 0 1.5px 1.5px 0;
   content: "";
   transform: rotate(45deg);
@@ -194,7 +194,7 @@
   width: 8px;
   height: 2px;
   border-radius: 1px;
-  background: var(--text-on-solid);
+  background: var(--fg-inverse);
   content: "";
 }
 
@@ -203,15 +203,15 @@
 }
 
 .add-skills .add-skills-checkbox:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
 }
 
 .add-skills-list {
   min-height: 0;
   flex: 1;
   margin: 0;
-  padding: 0 6px 6px;
+  padding: 0 var(--space-2) var(--space-1);
   overflow-y: auto;
   list-style: none;
   mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
@@ -223,14 +223,14 @@
   font-size: 14px;
   line-height: 20px;
   align-items: center;
-  gap: 12px;
-  padding: 9px 10px;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
 }
 
 .add-skills-row:hover,
 .add-skills-row:focus-within {
-  background: var(--state-hover);
+  background: var(--bg-tint);
 }
 
 .add-skills-name {
@@ -262,7 +262,7 @@
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .add-skills-agents > img,
@@ -273,15 +273,15 @@
 }
 
 .add-skills-agents > svg {
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 
 .add-skills-footer {
   display: flex;
   flex-shrink: 0;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px;
+  gap: var(--space-2);
+  padding: var(--space-3);
   border-top: 1px solid var(--border-subtle);
 }
 
@@ -292,9 +292,9 @@
 .add-skills-note {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 0;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: 12px;
   line-height: 20px;
   white-space: pre-line;
@@ -316,13 +316,13 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 28px 32px 32px;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-8) var(--space-8);
   text-align: center;
 }
 
 .add-skills-message > h2 {
-  margin: 4px 0 0;
+  margin: var(--space-1) 0 0;
   font-size: 14px;
   font-weight: var(--font-weight-medium);
   line-height: 20px;
@@ -330,27 +330,27 @@
 
 .add-skills-message > p {
   margin: 0;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: 12px;
   line-height: 20px;
 }
 
-.add-skills-message > .ui-button {
-  margin-top: 8px;
+.add-skills-message > .th-button {
+  margin-top: var(--space-2);
 }
 
 .add-skills-loading {
   display: flex;
   flex-direction: column;
-  gap: 22px;
-  padding: 24px 16px 28px;
+  gap: var(--space-6);
+  padding: var(--space-6) var(--space-4) var(--space-6);
 }
 
 .add-skills-loading > span {
   display: block;
   width: 62%;
   height: 8px;
-  border-radius: var(--radius-detail);
+  border-radius: var(--radius-sm);
   background: var(--bg-tint);
 }
 
@@ -377,8 +377,8 @@
 .add-skills-peek-heading {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  color: var(--text-primary);
+  gap: var(--space-2);
+  color: var(--fg-default);
 }
 
 .add-skills-peek-heading > strong {
@@ -396,7 +396,7 @@
 .add-skills-peek-error {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1);
   color: var(--text-tertiary);
 }
 
@@ -425,5 +425,5 @@
 
 .add-skills-peek-meta[data-agents] > svg,
 .add-skills-peek-error > svg {
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }

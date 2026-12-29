@@ -18,7 +18,7 @@ async function fixture(page: Page) {
 const toast = (page: Page) => page.locator("[data-orka-toast]");
 const fill = (page: Page) =>
   page
-    .locator(".toast-timer")
+    .locator(".th-toast__timer")
     .evaluate((node) => node.getBoundingClientRect().width);
 
 test("matches Figma, floats bottom-center, fills for five seconds, then dismisses", async ({
@@ -40,7 +40,7 @@ test("matches Figma, floats bottom-center, fills for five seconds, then dismisse
   expect(await page.getByRole("heading").boundingBox()).toEqual(before);
   await expect(toast(page)).toHaveCSS("border-radius", "18px");
   await expect(toast(page)).toHaveCSS("background-color", "rgb(32, 32, 32)");
-  await expect(page.locator(".toast-timer")).toHaveCSS(
+  await expect(page.locator(".th-toast__timer")).toHaveCSS(
     "background-color",
     "color(srgb 1 1 1 / 0.1)",
   );
@@ -84,7 +84,7 @@ test("queue is deduplicated and only the front toast uses its five-second window
   await show.click();
   await page.clock.runFor(3000);
   await page.getByRole("button", { name: "Queue next", exact: true }).click();
-  await expect(page.locator(".toast-queued")).toHaveCount(1);
+  await expect(page.locator(".th-toast__queued")).toHaveCount(1);
   await page.clock.runFor(2300);
   await expect(toast(page)).toContainText("Sync requested");
   expect(await fill(page)).toBeLessThan(10);
@@ -267,9 +267,7 @@ test("inactive app pauses the timer; compact reduced-motion feedback remains acc
   await page.evaluate(() => window.dispatchEvent(new Event("blur")));
   await page.clock.runFor(6000);
   await expect(toast(page)).toBeVisible();
-  const results = await new AxeBuilder({ page })
-    .include(".orka-toast")
-    .analyze();
+  const results = await new AxeBuilder({ page }).include(".th-toast").analyze();
   expect(results.violations).toEqual([]);
   await page.screenshot({
     path: "artifacts/toasts/compact-reduced-motion.png",

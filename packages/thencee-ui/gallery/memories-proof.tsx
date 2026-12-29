@@ -30,6 +30,8 @@ import {
   type Memory,
 } from "./memory-content.js";
 import { addSection } from "./sections.js";
+import { Switch } from "./switch.js";
+import { Field } from "./field.js";
 
 type State = "default" | "banner" | "loading" | "empty" | "error" | "long";
 type Size = "min" | "large";
@@ -106,15 +108,13 @@ function Toolbars({ state }: { state: State }) {
   return (
     <div className="th-page__header th-split">
       <div className="th-toolbar">
-        <label className="th-input">
-          <Search />
-          <input
-            className="th-input__control"
-            placeholder="Search memories"
-            aria-label="Search memories"
-            disabled={idle}
-          />
-        </label>
+        <Field
+          icon={<Search />}
+          small
+          placeholder="Search memories"
+          aria-label="Search memories"
+          disabled={idle}
+        />
         <button
           type="button"
           className="th-button th-button--ghost th-button--icon"
@@ -305,7 +305,9 @@ function List({ state }: { state: State }) {
   if (state === "empty")
     return (
       <div className="th-empty">
-        <NotebookText />
+        <span className="th-empty__icon">
+          <NotebookText aria-hidden="true" />
+        </span>
         <h3 className="th-empty__title">No memories yet</h3>
         <p className="th-empty__description">
           Thencee finds AGENTS.md, CLAUDE.md and other memory files in connected
@@ -379,18 +381,12 @@ function BannerToggle() {
   return (
     <>
       <div className="g-inline">
-        <button
-          type="button"
-          role="switch"
-          className="th-switch"
-          aria-checked={shown}
+        <Switch
           aria-label="Show banner"
-          data-state={shown ? "checked" : "unchecked"}
+          checked={shown}
           data-proof-toggle
-          onClick={() => setShown(!shown)}
-        >
-          <span className="th-switch__thumb" />
-        </button>
+          onChange={() => setShown(!shown)}
+        />
         <span>Show the banner. Nothing else in the frame moves.</span>
       </div>
       <Frame id="banner-min" size="min">

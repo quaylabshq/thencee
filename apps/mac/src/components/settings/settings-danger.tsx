@@ -573,13 +573,16 @@ export function SettingsDanger({
           closeDisabled={working}
           footer={
             <>
-              <Button size="sm" disabled={working} onClick={close}>
-                {dialog.kind === "leave" ? "Stay" : "Cancel"}
-              </Button>
+              {dialog.kind === "leave" && (
+                <Button size="sm" disabled={working} onClick={close}>
+                  Stay
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="secondary"
                 className="project-lifecycle-danger"
+                data-danger
                 aria-busy={working}
                 disabled={!matches}
                 onClick={() => void submit()}

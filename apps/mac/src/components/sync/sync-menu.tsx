@@ -27,6 +27,7 @@ import React, {
 import type { Snapshot, SyncQueueEntry } from "../../types.js";
 import { Button } from "../ui/button.js";
 import { useProductView } from "../platform/desktop-usage.js";
+import { Badge } from "../ui/badge.js";
 import { IconButton } from "../ui/icon-button.js";
 import { Icon } from "../ui/icon.js";
 import type { IconGlyph } from "../ui/icons.js";
@@ -832,13 +833,9 @@ export function SyncMenu({
                             {row.name}
                           </span>
                         )}
-                        <span
-                          className="sync-pill"
-                          data-tone={row.tone}
-                          title={row.title}
-                        >
+                        <Badge tone={row.tone} title={row.title}>
                           {row.pill}
-                        </span>
+                        </Badge>
                         {row.cancel && (
                           <IconButton
                             icon={XIcon}

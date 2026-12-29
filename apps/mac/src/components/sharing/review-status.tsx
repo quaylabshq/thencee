@@ -17,6 +17,7 @@ import { useMemberPhoto } from "../access/member-names.js";
 import type { GovernanceCatalog } from "../access/project-permissions.js";
 import { displayText } from "../library/resource-presentation.js";
 import type { ReviewRowStatus, ReviewStatusId } from "./review-presentation.js";
+import { Badge } from "../ui/badge.js";
 
 const statusIcons: Record<ReviewStatusId, IconGlyph> = {
   approved: CheckIcon,
@@ -32,10 +33,10 @@ const statusIcons: Record<ReviewStatusId, IconGlyph> = {
 
 export function StatusPill({ status }: { status: ReviewRowStatus }) {
   return (
-    <span className={`review-pill review-pill--${status.tone}`}>
+    <Badge variant="quiet" tone={status.tone}>
       <Icon icon={statusIcons[status.id]} size="sm" />
       {status.label}
-    </span>
+    </Badge>
   );
 }
 

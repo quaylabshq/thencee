@@ -9,6 +9,7 @@ import {
   themes,
   type Theme,
 } from "../src/registry.js";
+import { Field } from "./field.js";
 
 const themeLabel = { light: "Light", dark: "Dark" } as const;
 
@@ -31,15 +32,14 @@ function FocusSet() {
           </span>
         </button>
       </div>
-      <label className="th-input" data-force="focus">
-        <Search />
-        <input
-          className="th-input__control"
-          placeholder="Search memories"
-          aria-label="Search memories"
-          tabIndex={-1}
-        />
-      </label>
+      <Field
+        icon={<Search />}
+        small
+        force="focus"
+        placeholder="Search memories"
+        aria-label="Search memories"
+        tabIndex={-1}
+      />
       <div className="th-list g-focus__list" role="listbox" aria-label="Focus">
         <div
           className="th-list__item"
@@ -102,9 +102,9 @@ function measure(theme: Theme) {
     ["Button or field, on the content sheet", edge(paint(theme, "bg-content"))],
     ["Button or field, on the frame", edge(paint(theme, "bg-app"))],
     ["Row", tone(paint(theme, "bg-content"))],
-    ["Selected row", tone(paint(theme, "bg-selected"))],
-    ["Sidebar item", tone(paint(theme, "bg-subtle"))],
-    ["Current sidebar item", tone(paint(theme, "bg-tint", "bg-subtle"))],
+    ["Selected row", tone(paint(theme, "bg-accent-subtle"))],
+    ["Sidebar item", tone(paint(theme, "bg-app"))],
+    ["Current sidebar item", tone(paint(theme, "bg-tint", "bg-app"))],
   ] as const;
 }
 

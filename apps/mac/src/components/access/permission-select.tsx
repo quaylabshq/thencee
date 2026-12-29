@@ -64,7 +64,7 @@ export function PermissionSelect<T extends string>({
       </Select.Trigger>
       <Select.Portal>
         <Select.Content
-          className="project-menu permission-select-menu"
+          className="th-menu permission-select-menu"
           position="popper"
           align={align}
           sideOffset={6}
@@ -76,16 +76,19 @@ export function PermissionSelect<T extends string>({
                 key={option.value}
                 value={option.value}
                 disabled={option.disabled}
-                className={`project-menu-item${option.danger ? " project-menu-danger" : ""}`}
+                className="th-menu__item"
+                data-danger={option.danger || undefined}
                 textValue={option.label}
               >
                 {option.mark ? (
-                  <span className="permission-select-value">
+                  <span className="th-menu__label permission-select-value">
                     {option.mark}
                     <Select.ItemText>{option.label}</Select.ItemText>
                   </span>
                 ) : (
-                  <Select.ItemText>{option.label}</Select.ItemText>
+                  <span className="th-menu__label">
+                    <Select.ItemText>{option.label}</Select.ItemText>
+                  </span>
                 )}
                 <Select.ItemIndicator>
                   <CheckIcon size={14} />

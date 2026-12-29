@@ -7,6 +7,12 @@ import { useUiMotion } from "./use-ui-motion.js";
 import { ToastViewport, useToastEscape } from "./toasts.js";
 import "./modal.css";
 
+const sizes = {
+  compact: "th-dialog--sm",
+  default: "",
+  wide: "th-dialog--lg",
+};
+
 export type ModalSize = "compact" | "default" | "wide";
 
 interface DialogEvents {
@@ -80,13 +86,15 @@ export function Modal({
       onClose={onClose}
       accessibleLabel={heading ? title : undefined}
       onOpenAutoFocus={focusModalContent}
-      className={`modal toast-host-modal ui-modal ui-modal--${size} ${className}`.trim()}
+      className={`modal toast-host-modal th-dialog ${sizes[size]} ${className}`
+        .replace(/\s+/g, " ")
+        .trim()}
     >
-      <div className="ui-modal-header">
-        <Dialog.Title title={heading ?? title}>{heading ?? title}</Dialog.Title>
-        {headingMeta && (
-          <span className="ui-modal-header-meta">{headingMeta}</span>
-        )}
+      <div className="th-dialog__header">
+        <Dialog.Title className="th-dialog__title" title={heading ?? title}>
+          {heading ?? title}
+        </Dialog.Title>
+        {headingMeta && <span className="th-dialog__meta">{headingMeta}</span>}
         {closeButton && (
           <IconButton
             icon={XIcon}
@@ -99,25 +107,31 @@ export function Modal({
           />
         )}
       </div>
-      <div className="ui-modal-body" data-has-footer={hasFooter || undefined}>
+      <div className="th-dialog__body" data-has-footer={hasFooter || undefined}>
         {subject && (
-          <div className="ui-modal-subject">
+          <div className="th-dialog__subject">
             {subject.icon && <subject.icon aria-hidden />}
-            <h3 title={subject.name}>{subject.name}</h3>
-            {subject.meta && <span title={subject.meta}>{subject.meta}</span>}
+            <h3 className="th-dialog__subject-name" title={subject.name}>
+              {subject.name}
+            </h3>
+            {subject.meta && (
+              <span className="th-dialog__subject-meta" title={subject.meta}>
+                {subject.meta}
+              </span>
+            )}
           </div>
         )}
-        {description && <p className="ui-modal-description">{description}</p>}
+        {description && <p className="th-dialog__description">{description}</p>}
         {children}
       </div>
       {hasFooter && (
         <footer
-          className="ui-modal-footer"
+          className="th-dialog__footer"
           data-full-width-error={error && fullWidthError ? true : undefined}
         >
           {error && (
             <p
-              className="ui-modal-error"
+              className="th-dialog__error"
               role="alert"
               title={error}
               tabIndex={fullWidthError ? 0 : undefined}
@@ -126,7 +140,7 @@ export function Modal({
             </p>
           )}
           {!error && progress && (
-            <p className="ui-modal-progress" role="status">
+            <p className="th-dialog__progress" role="status">
               {progress}
             </p>
           )}
@@ -168,11 +182,20 @@ function focusModalContent(event: Event) {
   const candidates = [
     ...frame.querySelectorAll<HTMLElement>("[data-autofocus]"),
     ...frame.querySelectorAll<HTMLElement>(
-      ":is(.ui-modal-body, .ui-modal-footer) :is(input, select, textarea, button, a[href], [tabindex])",
+      ":is(.th-dialog__body, .th-dialog__footer) :is(input, select, textarea, button, a[href], [tabindex])",
     ),
   ];
-  for (const candidate of candidates) {
-    if (candidate.tabIndex < 0 || candidate.matches(":disabled")) continue;
+  const usable = candidates.filter(
+    (candidate) => candidate.tabIndex >= 0 && !candidate.matches(":disabled"),
+  );
+  const safe = usable.filter(
+    (candidate) => !candidate.matches("[data-danger]"),
+  );
+  if (safe.length < usable.length)
+    safe.push(
+      ...frame.querySelectorAll<HTMLElement>(".th-dialog__header button"),
+    );
+  for (const candidate of safe) {
     candidate.focus();
     if (document.activeElement === candidate) return;
   }

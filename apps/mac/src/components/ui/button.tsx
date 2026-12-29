@@ -4,11 +4,11 @@ import type { ControlSize } from "./icon.js";
 export type ButtonVariant = "primary" | "secondary" | "tertiary";
 
 const variants = {
-  primary: "ui-button--primary",
-  secondary: "ui-button--secondary",
-  tertiary: "ui-button--tertiary",
+  primary: "th-button--primary",
+  secondary: "",
+  tertiary: "th-button--ghost",
 };
-const sizes = { lg: "ui-button--lg", md: "ui-button--md", sm: "ui-button--sm" };
+const sizes = { lg: "th-button--lg", md: "", sm: "th-button--sm" };
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
@@ -31,7 +31,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         {...props}
         ref={ref}
         type={type}
-        className={`ui-button ${variants[variant]} ${sizes[size]} ${className}`.trim()}
+        className={`th-button ${variants[variant]} ${sizes[size]} ${className}`
+          .replace(/\s+/g, " ")
+          .trim()}
       />
     );
   },

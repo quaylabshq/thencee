@@ -1,4 +1,4 @@
-.modal.toast-host-modal.ui-modal.share-dialog {
+.modal.toast-host-modal.th-dialog.share-dialog {
   height: min(438px, calc(100vh - 48px));
 }
 
@@ -8,24 +8,24 @@
   flex: 0 0 160px;
   place-items: center;
   overflow: hidden;
-  border-radius: var(--radius-surface);
+  border-radius: var(--radius-block);
   background:
     radial-gradient(
       120% 90% at 50% 100%,
       rgb(251 191 36 / 7%),
       transparent 70%
     ),
-    var(--surface-primary);
+    var(--bg-app);
 }
 
 .share-dialog-card {
   position: relative;
   display: grid;
   width: 236px;
-  gap: 4px;
-  padding: 12px 14px;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--border-edge);
-  border-radius: var(--radius-surface);
+  border-radius: var(--radius-block);
   background: var(--bg-tint);
   text-align: left;
 }
@@ -41,8 +41,8 @@
 .share-dialog-kind {
   display: flex;
   align-items: center;
-  gap: 6px;
-  color: var(--text-secondary);
+  gap: var(--space-1);
+  color: var(--fg-muted);
   font-size: var(--body-xs-font-size);
   line-height: var(--body-xs-line-height);
 }
@@ -53,7 +53,7 @@
 }
 
 .modal.share-dialog .share-dialog-title {
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-size: var(--label-sm-font-size);
   font-weight: var(--label-sm-font-weight);
   line-height: var(--label-sm-line-height);
@@ -67,7 +67,7 @@
 
 .share-dialog-preview[data-pi] {
   grid-template-rows: 1fr auto;
-  padding: 4px 8px 8px;
+  padding: var(--space-1) var(--space-2) var(--space-2);
 }
 
 .share-dialog-preview[data-pi] .share-dialog-card--back {
@@ -90,9 +90,9 @@
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 0 auto 0 0;
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-size: var(--body-xs-font-size);
   line-height: var(--body-xs-line-height);
 }
@@ -106,7 +106,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   margin: 0;
-  border: 1px solid var(--border-card);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   font-size: var(--body-xs-font-size);
   line-height: var(--body-xs-line-height);
@@ -117,8 +117,8 @@
   height: 40px;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 0 12px;
+  gap: var(--space-3);
+  padding: 0 var(--space-3);
 }
 
 .share-dialog-facts > div + div {
@@ -129,8 +129,8 @@
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 8px;
-  color: var(--text-secondary);
+  gap: var(--space-2);
+  color: var(--fg-muted);
   white-space: nowrap;
 }
 
@@ -138,59 +138,16 @@
   @apply truncate;
   min-width: 0;
   margin: 0;
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-weight: var(--font-weight-medium);
 }
 
-.share-dialog-pill {
-  display: inline-flex;
-  max-width: 100%;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 10px 2px 8px;
-  border-radius: var(--radius-full);
-  background: var(--state-pressed);
-  color: var(--text-secondary);
-  line-height: 20px;
-  white-space: nowrap;
-}
-
-.share-dialog-pill > .ui-icon {
-  --icon-container: 12px;
-  --icon-size: 12px;
-}
-
-.share-dialog-pill > span:not(.sr-only) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.share-dialog-pill--info {
-  background: var(--bg-info-subtle);
-  color: var(--fg-info);
-}
-
-.share-dialog-pill--warning {
-  background: var(--bg-warning-subtle);
-  color: var(--fg-warning);
-}
-
-.share-dialog-pill--success {
-  background: var(--bg-success-subtle);
-  color: var(--fg-success);
-}
-
-.share-dialog-pill--danger {
-  background: var(--bg-danger-subtle);
-  color: var(--fg-danger);
-}
-
 @media (prefers-reduced-motion: no-preference) {
-  .share-dialog-pill[data-shimmer] > span:not(.sr-only) {
+  .share-dialog-status[data-shimmer] > span:not(.sr-only) {
     background: linear-gradient(
         90deg,
         var(--fg-info) 30%,
-        var(--text-primary) 50%,
+        var(--fg-default) 50%,
         var(--fg-info) 70%
       )
       0 0 / 300% 100%;

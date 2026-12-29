@@ -210,7 +210,7 @@ test("restoring shows progress and holds the other actions until it finishes", a
   });
   await expect(restoring).toHaveAttribute("aria-busy", "true");
   await expect(restoring).toBeDisabled();
-  await expect(restoring.locator(".activity-indicator")).toBeVisible();
+  await expect(restoring.locator(".th-spinner")).toBeVisible();
   await expect(
     paused.getByRole("button", { name: "Export", exact: true }),
   ).toBeDisabled();

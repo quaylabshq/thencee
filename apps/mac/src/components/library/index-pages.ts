@@ -180,7 +180,7 @@ export const indexPages: Record<ProjectResource["kind"], IndexPage> = {
     columns: ["repository", "person", "status"],
     filters: ["statuses", "people", "repositories", "locations"],
     statuses: statusOptions(skillStatuses, ({ tone }) =>
-      tone === "red" || tone === "amber" ? "attention" : tone,
+      tone === "danger" || tone === "warning" ? "attention" : tone,
     ),
     statusRank,
     sorts: sortOptions(

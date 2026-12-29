@@ -371,9 +371,9 @@ for (const { kind, label } of kinds) {
       await expect(
         page.getByRole("article", { name: "Rendered Markdown" }),
       ).toContainText("Local content remains readable offline");
-    await expect(
-      page.locator(".detail-title-card .detail-status"),
-    ).toContainText("On this Mac");
+    await expect(page.locator(".detail-title-card .th-badge")).toContainText(
+      "On this Mac",
+    );
     await page
       .getByRole("button", { name: "More resource actions", exact: true })
       .click();
@@ -826,7 +826,7 @@ test("empty discovery failures explain the error and offer a retry", async ({
   await expect(
     plans.getByRole("heading", { name: "Couldn’t load plans" }),
   ).toBeVisible();
-  await expect(plans.locator(".empty-state").getByRole("status")).toContainText(
+  await expect(plans.locator(".th-empty").getByRole("status")).toContainText(
     "Thencee couldn’t check this Mac for plans.",
   );
   await plans.getByText("Details", { exact: true }).click();

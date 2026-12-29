@@ -2093,7 +2093,7 @@ for (const [width, height] of [
     ];
     await expect(
       page
-        .locator(".index-table .index-status-pill")
+        .locator(".index-table .th-badge")
         .filter({ hasText: "Local transcript" }),
     ).toHaveCount(2);
     for (const { id, title, shared } of cases) {
@@ -2718,7 +2718,7 @@ test("a handoff reviews relevant context and sends only the chosen attachment ve
   await expect(unrelatedMemory).not.toBeChecked();
   await expect(unrelatedSkill).not.toBeChecked();
   expect(await calls(page, "resume_session")).toEqual([]);
-  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toHaveCount(0);
   expect(await calls(page, "resume_session")).toEqual([]);
 

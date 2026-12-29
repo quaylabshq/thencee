@@ -12,6 +12,7 @@ import {
   TriangleAlert,
   WandSparkles,
 } from "lucide-react";
+import { Field } from "./field.js";
 
 const memories = [
   {
@@ -116,14 +117,13 @@ export function SampleScreen() {
               ))}
             </div>
             <span className="th-toolbar__spacer" />
-            <label className="th-input g-toolbar-search">
-              <Search />
-              <input
-                className="th-input__control"
-                placeholder="Search memories"
-                aria-label="Search memories"
-              />
-            </label>
+            <Field
+              icon={<Search />}
+              small
+              className="g-toolbar-search"
+              placeholder="Search memories"
+              aria-label="Search memories"
+            />
             <button type="button" className="th-button th-button--primary">
               <span className="th-button__content">
                 <Plus />

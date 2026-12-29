@@ -13,6 +13,7 @@ import {
   WorkflowIcon,
 } from "lucide-react";
 import type { Project } from "../../types.js";
+import { Badge } from "../ui/badge.js";
 import { Button } from "../ui/button.js";
 import { Icon } from "../ui/icon.js";
 import { operations } from "../platform/agent-operations.js";
@@ -286,7 +287,7 @@ export function SettingsAgents({
         title={
           <span className="agent-row">
             My Agents
-            <span className="agent-pill">Experimental</span>
+            <Badge variant="quiet">Experimental</Badge>
           </span>
         }
         description="Connect once, then choose where each agent can work."

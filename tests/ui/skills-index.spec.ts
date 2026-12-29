@@ -24,7 +24,7 @@ const rows = (page: Page) => page.locator(".index-table tbody tr");
 const names = (page: Page) => page.locator(".index-table-open");
 const filter = (page: Page) => page.getByRole("button", { name: /^Filter/ });
 const sort = (page: Page) => page.getByRole("button", { name: /^Sort/ });
-const pills = (page: Page) => page.locator(".index-status-pill");
+const pills = (page: Page) => page.locator(".th-badge");
 const scrollToEnd = (page: Page) =>
   page.locator(".resource-index-body").evaluate((element) => {
     element.scrollTop = element.scrollHeight;
@@ -75,7 +75,7 @@ for (const viewport of [regular, compact]) {
           if (inner && box(inner).right > box(cell).right + 0.5)
             rowIssues.push(`overflow in ${name.textContent}`);
         }
-        const pill = row.querySelector(".index-status-pill");
+        const pill = row.querySelector(".th-badge");
         if (pill && pill.scrollWidth > pill.clientWidth)
           rowIssues.push(`status cut: ${pill.textContent}`);
       }
@@ -225,7 +225,7 @@ test("a search with filters and no results offers both ways out", async ({
     page.getByRole("heading", { name: "No skills match “no such skill”" }),
   ).toBeVisible();
   await page
-    .locator(".empty-state")
+    .locator(".th-empty")
     .getByRole("button", { name: "Clear search", exact: true })
     .click();
   await expect(rows(page)).toHaveCount(total);
@@ -247,12 +247,12 @@ test("sorting by status puts the most urgent first and the direction reverses it
     page.getByRole("columnheader", { name: "Status" }),
   ).toHaveAttribute("aria-sort", "ascending");
   await expect(pills(page).first()).toHaveText("Conflict");
-  await expect(rows(page).last().locator(".index-status-pill")).toHaveCount(0);
+  await expect(rows(page).last().locator(".th-badge")).toHaveCount(0);
   await sort(page).click();
   await page
     .getByRole("menuitemradio", { name: "Least urgent first", exact: true })
     .click();
-  await expect(rows(page).first().locator(".index-status-pill")).toHaveCount(0);
+  await expect(rows(page).first().locator(".th-badge")).toHaveCount(0);
   await scrollToEnd(page);
   await expect(pills(page).last()).toHaveText("Conflict");
   await sort(page).click();
@@ -481,7 +481,7 @@ test("each repository offers its own actions and returns focus to the grouped sk
   await expect(dialog).toContainText(
     "/test/desktop/.agents/skills/code-review",
   );
-  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await dialog.getByRole("button", { name: "Close" }).click();
   await expect(names(page).first()).toBeFocused();
   await page.keyboard.press("Shift+F10");
   await page.getByRole("menuitem", { name: "desktop", exact: true }).focus();
@@ -664,7 +664,7 @@ test("clearing Skills search and filters preserves the Plans repository", async 
   await plans.click();
   await pick(page, "Repository", "desktop");
   await skills.click();
-  const empty = page.locator(".empty-state");
+  const empty = page.locator(".th-empty");
   await page
     .getByRole("searchbox", { name: "Search skills" })
     .fill("no such skill");
@@ -739,7 +739,7 @@ test("a read failure outranks an available update and appears in the status filt
   const row = rows(page).filter({
     has: page.getByRole("button", { name: "code-review", exact: true }),
   });
-  await expect(row.locator(".index-status-pill")).toHaveText("Couldn’t read");
+  await expect(row.locator(".th-badge")).toHaveText("Couldn’t read");
   await pick(page, "Status", "Couldn’t read");
   await expect(rows(page)).toHaveCount(1);
   await expect(row).toBeVisible();

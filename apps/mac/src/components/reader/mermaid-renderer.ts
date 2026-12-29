@@ -22,14 +22,14 @@ function loadMermaid() {
         return `#${[...channels].map((value) => value.toString(16).padStart(2, "0")).join("")}`;
       };
       const themeVariables = {
-        background: token("--surface-secondary"),
-        primaryColor: token("--surface-tertiary"),
-        primaryTextColor: token("--text-primary"),
+        background: token("--bg-content"),
+        primaryColor: token("--bg-tint"),
+        primaryTextColor: token("--fg-default"),
         primaryBorderColor: token("--border-subtle"),
-        secondaryColor: token("--surface-secondary"),
-        tertiaryColor: token("--surface-tertiary"),
-        lineColor: token("--text-secondary"),
-        textColor: token("--text-primary"),
+        secondaryColor: token("--bg-content"),
+        tertiaryColor: token("--bg-tint"),
+        lineColor: token("--fg-muted"),
+        textColor: token("--fg-default"),
       };
       probe.remove();
       mermaid.initialize({

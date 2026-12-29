@@ -825,11 +825,11 @@ describe("the memory, session, and plan pages", () => {
 
   it("groups list statuses by tone in the Filter menu", () => {
     expect(indexPages.plan.statuses.map(({ group }) => group)).toEqual([
-      "red",
-      "red",
-      "red",
-      "amber",
-      "amber",
+      "danger",
+      "danger",
+      "danger",
+      "warning",
+      "warning",
       "neutral",
       "neutral",
     ]);

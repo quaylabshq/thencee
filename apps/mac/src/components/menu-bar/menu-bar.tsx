@@ -210,7 +210,7 @@ export function MenuBar({ systemTray = false }: { systemTray?: boolean }) {
         >
           <Icon
             icon={openInStatus ? ArrowUpRightIcon : RefreshCwIcon}
-            className={syncing ? "menu-bar-spinning" : ""}
+            className={syncing ? "th-spinner" : ""}
           />
           {openInStatus ? "Open Thencee" : syncing ? "Syncing…" : "Sync now"}
         </Button>

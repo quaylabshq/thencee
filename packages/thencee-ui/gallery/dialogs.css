@@ -49,10 +49,9 @@
 
 .g-dialog-stage > .th-dialog {
   position: relative;
-  top: auto;
-  left: auto;
+  inset: auto;
   z-index: auto;
-  transform: none;
+  margin: 0;
 }
 
 .g-measure-sm {

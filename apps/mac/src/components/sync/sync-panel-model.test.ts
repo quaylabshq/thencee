@@ -421,7 +421,7 @@ describe("Now priority", () => {
     });
     expect(result.upNext[0]).toMatchObject({
       pill: "Retry in 3 min",
-      tone: "amber",
+      tone: "warning",
       cancel: "two",
     });
     expect(result.chip.label).toBe("Waiting to retry");
@@ -1336,7 +1336,7 @@ describe("Up next", () => {
       result.upNext.map((row) => [row.name, row.pill, row.tone, row.cancel]),
     ).toEqual([
       ["Product", "Queued", "neutral", "one"],
-      ["Docs", "Starts in 5 min", "blue", "two"],
+      ["Docs", "Starts in 5 min", "info", "two"],
       ["Team guide", "Waiting on team", "neutral", undefined],
       ["Docs · Team guide", "Waiting on team", "neutral", undefined],
     ]);

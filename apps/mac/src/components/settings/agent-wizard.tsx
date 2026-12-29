@@ -3,6 +3,7 @@ import { inboxRequest } from "../platform/inbox-command.js";
 import { CircleCheckIcon, CloudIcon, LaptopIcon, PlusIcon } from "lucide-react";
 import { createRequestId } from "../../lib/request-id.js";
 import type { Project } from "../../types.js";
+import { Badge } from "../ui/badge.js";
 import { Button } from "../ui/button.js";
 import { Icon } from "../ui/icon.js";
 import {
@@ -620,7 +621,7 @@ export function AgentWizard({
             {test.started ? "Close" : "Cancel"}
           </Button>
         ) : (
-          coordinator && <span className="agent-pill">Cloud coordinator</span>
+          coordinator && <Badge variant="quiet">Cloud coordinator</Badge>
         )}
       </div>
       {!test.saved && !link && <Steps coordinator={coordinator} step={step} />}

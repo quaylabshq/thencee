@@ -88,20 +88,13 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
   }
 
   return (
-    <span
-      className="ui-switch-control"
-      style={
-        {
-          "--switch-color-duration": `${spring.fast.duration}s`,
-        } as React.CSSProperties
-      }
-    >
+    <span className="th-switch">
       <input
         {...props}
         ref={input}
         type="checkbox"
         role="switch"
-        className={`ui-switch ${className}`.trim()}
+        className={`th-switch__input ${className}`.trim()}
         onChange={(event) => {
           props.onChange?.(event);
           updateThumb();
@@ -187,8 +180,8 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
           props.onClickCapture?.(event);
         }}
       />
-      <span className="ui-switch-track" aria-hidden="true">
-        <motion.span className="ui-switch-thumb" style={{ x }} />
+      <span className="th-switch__track" aria-hidden="true">
+        <motion.span className="th-switch__thumb" style={{ x }} />
       </span>
     </span>
   );

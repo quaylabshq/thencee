@@ -97,7 +97,7 @@ function State({
           <Glyph
             size={size}
             strokeWidth={stroke}
-            className={loading ? "ob-spin" : undefined}
+            className={loading ? "th-spinner" : undefined}
           />
         </span>
         <div className="ob-projects__text">

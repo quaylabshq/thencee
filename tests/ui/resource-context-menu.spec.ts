@@ -417,7 +417,7 @@ test("every shared session action has an icon in both menu entry points", async 
     "Copy local path",
     "Remove from history…",
   ]);
-  await expect(ownedMenu.locator("svg.item-menu-icon")).toHaveCount(
+  await expect(ownedMenu.locator("svg.th-menu__icon")).toHaveCount(
     actions.length,
   );
   await page.keyboard.press("Escape");
@@ -431,7 +431,7 @@ test("every shared session action has an icon in both menu entry points", async 
   expect(await overflowMenu.getByRole("menuitem").allTextContents()).toEqual(
     actions,
   );
-  await expect(overflowMenu.locator("svg.item-menu-icon")).toHaveCount(
+  await expect(overflowMenu.locator("svg.th-menu__icon")).toHaveCount(
     actions.length,
   );
   await page.keyboard.press("Escape");
@@ -893,7 +893,7 @@ test("an uncertain public-link change can be checked before another attempt", as
 const shareDialog = (page: Page, name = "Share with team") =>
   page.getByRole("dialog", { name, exact: true });
 const statusPill = (dialog: ReturnType<typeof shareDialog>) =>
-  dialog.locator(".share-dialog-pill");
+  dialog.locator(".th-badge");
 
 async function runningSessionFixture(page: Page) {
   await menuFixture(page, { emptyLocal: true });
@@ -1312,7 +1312,7 @@ for (const viewport of [
           [
             el,
             ...[
-              ".ui-modal-header",
+              ".th-dialog__header",
               ".share-dialog-preview",
               ".share-dialog-facts",
               ".share-dialog-action",

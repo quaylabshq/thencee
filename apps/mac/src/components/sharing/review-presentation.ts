@@ -2,10 +2,10 @@ import type { ReviewRequest } from "@portable/protocol";
 import type { ProjectResource } from "../../types.js";
 import { permissionSections } from "../access/project-permissions.js";
 import { displayText } from "../library/resource-presentation.js";
+import type { BadgeTone } from "../ui/badge.js";
 import type { AttentionItem } from "../sync/sync-attention.js";
 
 export type ReviewKind = ProjectResource["kind"] | "access";
-export type ReviewTone = "neutral" | "info" | "warning" | "success" | "danger";
 export type ReviewStatusId =
   | "awaiting"
   | "approved"
@@ -19,7 +19,7 @@ export type ReviewStatusId =
 export interface ReviewRowStatus {
   id: ReviewStatusId;
   label: string;
-  tone: ReviewTone;
+  tone: BadgeTone;
 }
 
 const shortDate = new Intl.DateTimeFormat(undefined, {

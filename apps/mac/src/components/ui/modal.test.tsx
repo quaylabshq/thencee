@@ -126,3 +126,17 @@ test("focuses the dialog while its only action is disabled", async () => {
   rerender(content(false));
   expect(document.activeElement).toBe(dialog);
 });
+
+test("opens away from a destructive action, on the close button", async () => {
+  render(
+    <Modal
+      title="Delete project?"
+      onClose={() => {}}
+      footer={<Button data-danger>Delete project</Button>}
+    >
+      <p>Everyone loses access.</p>
+    </Modal>,
+  );
+  const close = screen.getByRole("button", { name: "Close" });
+  await waitFor(() => expect(document.activeElement).toBe(close));
+});

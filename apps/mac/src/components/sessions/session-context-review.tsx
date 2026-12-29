@@ -107,30 +107,25 @@ export function SessionContextReview({
       }
       error={error || undefined}
       footer={
-        <>
-          <Button disabled={busy} onClick={onClose}>
-            Cancel
+        !candidates && error ? (
+          <Button
+            variant="primary"
+            onClick={() => {
+              setError("");
+              setRetry((value) => value + 1);
+            }}
+          >
+            Retry
           </Button>
-          {!candidates && error ? (
-            <Button
-              variant="primary"
-              onClick={() => {
-                setError("");
-                setRetry((value) => value + 1);
-              }}
-            >
-              Retry
-            </Button>
-          ) : (
-            <Button
-              variant="primary"
-              disabled={!candidates || busy}
-              onClick={() => void confirm()}
-            >
-              {copy ? "Copy prompt" : "Continue"}
-            </Button>
-          )}
-        </>
+        ) : (
+          <Button
+            variant="primary"
+            disabled={!candidates || busy}
+            onClick={() => void confirm()}
+          >
+            {copy ? "Copy prompt" : "Continue"}
+          </Button>
+        )
       }
     >
       {candidates ? (

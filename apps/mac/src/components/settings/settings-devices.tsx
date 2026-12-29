@@ -4,6 +4,7 @@ import { Button } from "../ui/button.js";
 import { LoadingRegion } from "../ui/loading-region.js";
 import { SettingsHeading } from "./settings-shared.js";
 import { useWorkspaceQuery } from "../platform/use-workspace-query.js";
+import { Badge } from "../ui/badge.js";
 
 type Devices = NonNullable<Snapshot["devices"]>;
 const samples: Devices = [
@@ -56,7 +57,9 @@ export function DeviceRows({
               <div className="settings-identity-name">
                 <strong>{device.name?.trim() || "Unnamed Mac"}</strong>
                 {device.id === deviceId && (
-                  <span className="settings-device-label">This Mac</span>
+                  <Badge variant="sm" tone="info">
+                    This Mac
+                  </Badge>
                 )}
               </div>
               <p>

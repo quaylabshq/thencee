@@ -394,7 +394,7 @@ test("source picker cancellation and a declined disconnect change nothing", asyn
   const relink = page.getByRole("dialog", { name: "Relink orka" });
   await button(relink, "Browse folders").click();
   await expect(button(relink, "Relink folder")).toBeDisabled();
-  await button(relink, "Cancel").click();
+  await button(relink, "Close").click();
   const picker = (await settingsCalls(page)).find(
     (call) => call.command === "plugin:dialog|open",
   );

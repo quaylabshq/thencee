@@ -45,6 +45,7 @@ import type { ReviewsView } from "./reviews-page.js";
 import { isConsumer } from "../access/knowledge-roles.js";
 import { writeError } from "../sync/sync-issues.js";
 import "./share-dialog.css";
+import { Badge } from "../ui/badge.js";
 
 export const resourceKindIcons: Record<ProjectResource["kind"], IconGlyph> = {
   memory: LayersIcon,
@@ -604,8 +605,9 @@ export function ShareDialog({
             Status
           </dt>
           <dd>
-            <span
-              className={`share-dialog-pill share-dialog-pill--${status.tone}`}
+            <Badge
+              className="share-dialog-status"
+              tone={status.tone}
               role="status"
               aria-live="polite"
               title={status.pill}
@@ -617,7 +619,7 @@ export function ShareDialog({
                 <Icon icon={statusIcons[status.icon]} size="sm" />
               )}
               <span>{status.pill}</span>
-            </span>
+            </Badge>
           </dd>
         </div>
       </dl>

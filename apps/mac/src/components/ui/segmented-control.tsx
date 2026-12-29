@@ -1,11 +1,16 @@
 import React from "react";
-import { Button } from "./button.js";
 
 export interface SegmentedOption<T extends string> {
   value: T;
   label: React.ReactNode;
   disabled?: boolean;
   title?: string;
+}
+
+export function SegmentedItem(
+  props: React.ButtonHTMLAttributes<HTMLButtonElement>,
+) {
+  return <button {...props} type="button" className="th-segmented__item" />;
 }
 
 export function SegmentedControl<T extends string>({
@@ -25,23 +30,20 @@ export function SegmentedControl<T extends string>({
 }) {
   return (
     <div
-      className={`segmented-control ${className}`}
+      className={`th-segmented ${className}`.trim()}
       role="group"
       aria-label={label}
     >
       {options.map((option) => (
-        <Button
+        <SegmentedItem
           key={option.value}
-          size="sm"
-          variant="tertiary"
-          className="segmented-control-option"
           aria-pressed={value === option.value}
           disabled={disabled || option.disabled}
           title={option.title}
           onClick={() => onChange(option.value)}
         >
           {option.label}
-        </Button>
+        </SegmentedItem>
       ))}
     </div>
   );

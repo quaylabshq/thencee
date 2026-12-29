@@ -2,10 +2,10 @@ if (import.meta.env.DEV) {
   const step = new URLSearchParams(location.search).get("step") || "setup";
   const style = document.createElement("style");
   style.textContent = `
-    .onboarding-preview-bar { height: 64px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 16px; background: var(--surface-tertiary); font: 12px/18px var(--font-body); color: var(--text-secondary); }
-    .onboarding-preview-bar strong { color: var(--text-primary); margin-right: 8px; }
+    .onboarding-preview-bar { height: 64px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 16px; background: var(--bg-tint); font: 12px/18px var(--font-body); color: var(--fg-muted); }
+    .onboarding-preview-bar strong { color: var(--fg-default); margin-right: 8px; }
     .onboarding-preview-bar a { padding: 6px 10px; border-radius: 8px; color: inherit; text-decoration: none; }
-    .onboarding-preview-bar a:hover, .onboarding-preview-bar a[aria-current] { background: var(--state-hover); color: var(--text-primary); }
+    .onboarding-preview-bar a:hover, .onboarding-preview-bar a[aria-current] { background: var(--bg-tint); color: var(--fg-default); }
     .onboarding-preview-bar span { margin-left: auto; }
     #root { height: calc(100vh - 64px); }
     #root .sign-in, #root .app { height: 100%; min-height: 0; }

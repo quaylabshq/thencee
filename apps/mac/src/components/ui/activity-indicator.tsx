@@ -5,7 +5,7 @@ export function ActivityIndicator({ className = "" }: { className?: string }) {
   return (
     <Icon
       icon={LoaderCircleIcon}
-      className={`activity-indicator ${className}`.trim()}
+      className={`th-spinner ${className}`.trim()}
     />
   );
 }

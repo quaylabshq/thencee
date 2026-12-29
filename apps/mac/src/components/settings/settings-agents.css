@@ -15,7 +15,7 @@
     gap: var(--space-2);
     flex-wrap: wrap;
   }
-  .agent-label .ui-button,
+  .agent-label .th-button,
   .agent-row .agent-add {
     background: transparent;
     align-self: flex-start;
@@ -26,7 +26,7 @@
   }
   .agent-row .agent-add {
     align-self: center;
-    color: var(--text-secondary);
+    color: var(--fg-muted);
   }
   .agent-row h3 {
     font-weight: var(--font-weight-semibold);
@@ -46,7 +46,7 @@
   .agent-form p,
   .agent-card p {
     font: var(--text-small);
-    color: var(--text-secondary);
+    color: var(--fg-muted);
     margin: 0;
   }
   .agent-state {
@@ -66,20 +66,20 @@
   }
   .agent-card {
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-list);
+    border-radius: var(--radius-block);
     padding: var(--space-4);
   }
   .agent-tools {
     border-top: 1px solid var(--border-subtle);
     padding-top: var(--space-3);
   }
-  .agent-tools .ui-button:last-child {
+  .agent-tools .th-button:last-child {
     margin-left: auto;
   }
-  .agent-form .ui-button {
+  .agent-form .th-button {
     align-self: flex-start;
   }
-  .agent-form .agent-row .ui-button {
+  .agent-form .agent-row .th-button {
     align-self: center;
   }
   fieldset.agent-form {
@@ -89,8 +89,8 @@
   }
 }
 
-.agent-picker-toggle.ui-button {
-  min-inline-size: 11em;
+.agent-picker-toggle.th-button {
+  min-inline-size: 12em;
 }
 .agent-directory {
   container-type: inline-size;
@@ -115,7 +115,7 @@
   gap: var(--space-1);
   min-width: 0;
 }
-.agent-list .ui-button {
+.agent-list .th-button {
   background: transparent;
   justify-content: flex-start;
   padding: var(--space-2) calc(var(--space-8) + var(--space-1));
@@ -123,35 +123,26 @@
   overflow-wrap: anywhere;
   height: auto;
   text-align: left;
-  border-radius: var(--radius-surface);
+  border-radius: var(--radius-block);
   white-space: normal;
 }
-.agent-list .ui-button[aria-pressed="true"] {
+.agent-list .th-button[aria-pressed="true"] {
   background: var(--bg-tint);
 }
 .agent-directory .agent-detail {
   gap: var(--space-4);
   container-type: inline-size;
 }
-.agent-pill {
-  font: var(--text-small);
-  font-size: var(--label-xs-font-size);
-  letter-spacing: normal;
-  border-radius: var(--radius-full);
-  padding: var(--space-1) var(--space-2);
-  background: var(--bg-tint);
-  color: var(--text-secondary);
-}
 .agent-directory .agent-card {
   padding: var(--space-3);
   gap: var(--space-4);
-  border-radius: var(--radius-surface);
+  border-radius: var(--radius-block);
   font-size: var(--body-sm-font-size);
 }
 .agent-directory .agent-card p,
 .agent-directory .agent-count p {
   margin: 0;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: var(--body-sm-font-size);
   line-height: 1.5;
 }
@@ -159,10 +150,10 @@
 .agent-directory .agent-count p {
   font: var(--text-small);
 }
-.agent-directory .agent-card .ui-button:not(.ui-button--tertiary) {
+.agent-directory .agent-card .th-button:not(.th-button--ghost) {
   align-self: flex-start;
 }
-.agent-directory .agent-card .agent-row .ui-button {
+.agent-directory .agent-card .agent-row .th-button {
   align-self: center;
 }
 .agent-note,
@@ -175,7 +166,7 @@
 }
 .agent-note,
 .agent-count {
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font: var(--text-small);
 }
 .agent-note {
@@ -188,7 +179,7 @@
 .agent-option,
 .agent-inset {
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-surface);
+  border-radius: var(--radius-block);
   padding: var(--space-3);
   min-width: 0;
 }
@@ -221,10 +212,10 @@
 }
 .agent-inset,
 .agent-option:has(input:checked) {
-  background: color-mix(in srgb, var(--text-primary) 3%, transparent);
+  background: color-mix(in srgb, var(--fg-default) 3%, transparent);
 }
 .agent-option:has(input:checked) {
-  border-color: var(--text-secondary);
+  border-color: var(--fg-muted);
 }
 .agent-option .agent-label,
 .agent-check .agent-label {
@@ -232,7 +223,7 @@
 }
 .agent-option input,
 .agent-check input {
-  accent-color: var(--text-primary);
+  accent-color: var(--fg-default);
   width: 16px;
   height: 16px;
   margin: 0;
@@ -272,7 +263,7 @@
   font: var(--text-small);
   margin: 0;
   padding: 0;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 .agent-steps li {
   display: flex;
@@ -298,19 +289,19 @@
   border-radius: var(--radius-full);
 }
 .agent-steps [aria-current] {
-  color: var(--text-primary);
+  color: var(--fg-default);
 }
 .agent-steps [aria-current] span {
   color: var(--bg-content);
-  background: var(--text-primary);
+  background: var(--fg-default);
 }
 .agent-steps [data-complete="true"] span {
   color: var(--agent-accent);
   background: color-mix(in srgb, var(--agent-accent) 12%, transparent);
 }
-.agent-directory .ui-button.agent-quiet {
+.agent-directory .th-button.agent-quiet {
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 
 .settings-panel .agent-directory label.agent-check,
@@ -322,7 +313,7 @@
   gap: var(--space-2);
   margin: 0;
   font-size: var(--body-sm-font-size);
-  color: var(--text-primary);
+  color: var(--fg-default);
   text-align: left;
 }
 .agent-directory .agent-option .agent-label,
@@ -331,7 +322,7 @@
 }
 .agent-directory .agent-inset .agent-row > span.agent-label {
   font: var(--text-small);
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 .agent-inset .agent-row .agent-state {
   margin-left: auto;
@@ -348,7 +339,7 @@
   .agent-list .agent-count {
     display: none;
   }
-  .agent-list .ui-button {
+  .agent-list .th-button {
     padding: var(--space-2);
   }
 }

@@ -109,7 +109,11 @@ function Control({
   if (state === "waiting")
     return (
       <span className="ob-state ob-state--syncing" role="status">
-        <LoaderIcon strokeWidth={1.75} aria-hidden="true" className="ob-spin" />
+        <LoaderIcon
+          strokeWidth={1.75}
+          aria-hidden="true"
+          className="th-spinner"
+        />
         Waiting for browser
       </span>
     );

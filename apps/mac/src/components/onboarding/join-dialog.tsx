@@ -160,7 +160,7 @@ export function JoinLink({
         {joining ? (
           <>
             <LoaderIcon
-              className="ob-spin ob-join__loader"
+              className="th-spinner ob-join__loader"
               size={12}
               strokeWidth={1.75}
               aria-hidden="true"
@@ -168,7 +168,7 @@ export function JoinLink({
             Joining
           </>
         ) : name ? (
-          `Join ${name}`
+          <span className="truncate">{`Join ${name}`}</span>
         ) : (
           "Join"
         )}

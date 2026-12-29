@@ -1,8 +1,8 @@
-.modal.toast-host-modal.ui-modal.browser-handoff-dialog {
+.modal.toast-host-modal.th-dialog.browser-handoff-dialog {
   height: min(442px, calc(100vh - var(--space-12)));
 }
 
-.browser-handoff-dialog .ui-modal-body {
+.browser-handoff-dialog .th-dialog__body {
   overflow: hidden;
 }
 
@@ -26,8 +26,8 @@
   flex: none;
   overflow: hidden;
   margin: 0;
-  border-radius: var(--radius-surface);
-  background: var(--surface-tertiary);
+  border-radius: var(--radius-block);
+  background: var(--bg-tint);
 }
 
 .browser-handoff-card--fill {
@@ -45,7 +45,7 @@
   align-items: center;
   gap: var(--space-2);
   padding: 0 var(--space-3);
-  color: var(--text-primary);
+  color: var(--fg-default);
   font: var(--text-small);
   font-weight: var(--font-weight-medium);
 }
@@ -81,36 +81,13 @@
   align-items: center;
   gap: var(--space-2);
   margin: 0;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-weight: var(--font-weight-regular);
   font-variant-numeric: tabular-nums;
 }
 
-.browser-handoff-access.segmented-control {
-  gap: var(--space-half);
-  padding: var(--space-1);
-}
-
-.browser-handoff-access.segmented-control .ui-button {
-  --control-height: 24px;
-  --control-padding-y: var(--space-half);
-  --control-padding-x: var(--space-2);
-  --control-icon-container: var(--icon-sm);
-}
-
-.browser-handoff-tabs.segmented-control {
-  gap: var(--space-half);
-  padding: 0;
-  background: transparent;
-}
-
-.browser-handoff-tabs.segmented-control .ui-button[aria-pressed="true"] {
-  background: var(--state-pressed);
-  color: var(--text-primary);
-}
-
 .browser-handoff-count {
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-weight: var(--font-weight-regular);
   font-variant-numeric: tabular-nums;
 }
@@ -129,14 +106,14 @@
   gap: var(--space-2);
   margin: 0;
   padding: 0 var(--space-3);
-  color: var(--text-primary);
+  color: var(--fg-default);
   font: var(--text-small);
   font-weight: var(--font-weight-medium);
   cursor: pointer;
 }
 
 .browser-handoff-option:hover:not([data-disabled]) {
-  background: var(--state-hover);
+  background: var(--bg-tint);
 }
 
 .browser-handoff-option[data-disabled] {
@@ -150,7 +127,7 @@
 }
 
 .browser-handoff-option > input:focus-visible {
-  outline: var(--focus-width) solid var(--border-focus);
+  outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
 
@@ -169,14 +146,14 @@
 .browser-handoff-source {
   max-width: 45%;
   flex: none;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-weight: var(--font-weight-regular);
 }
 
 .browser-handoff-redactions {
   flex: none;
   padding: var(--space-half) var(--space-1);
-  border-radius: var(--radius-detail);
+  border-radius: var(--radius-block);
   background: var(--bg-warning-subtle);
   color: var(--fg-warning);
   font-weight: var(--font-weight-medium);
@@ -185,7 +162,7 @@
 
 .modal.browser-handoff-dialog .browser-handoff-empty {
   margin: auto;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font: var(--text-small);
 }
 
@@ -207,13 +184,13 @@
 
 .modal.browser-handoff-dialog .browser-handoff-blocked > p {
   margin: 0;
-  color: var(--text-primary);
+  color: var(--fg-default);
   font: var(--text-small);
   font-weight: var(--font-weight-medium);
 }
 
 .modal.browser-handoff-dialog .browser-handoff-blocked > p + p {
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-weight: var(--font-weight-regular);
 }
 
@@ -221,7 +198,7 @@
   width: 96px;
   height: 8px;
   border-radius: var(--radius-full);
-  background: var(--state-pressed);
+  background: var(--bg-tint-strong);
 }
 
 .browser-handoff-row > .browser-handoff-bar:first-child:not(.ui-icon) {
@@ -239,26 +216,26 @@
   height: 24px;
   flex: 1;
   padding: 0;
-  border-radius: var(--radius-detail);
+  border-radius: var(--radius-field);
   background: transparent;
-  color: var(--text-primary);
+  color: var(--fg-default);
   font: inherit;
   text-overflow: ellipsis;
 }
 
-.browser-handoff-copy.ui-button {
+.browser-handoff-copy.th-button {
   min-width: 80px;
 }
 
 .browser-handoff-revoked {
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 
 .browser-handoff-dialog [data-revoked] {
   opacity: 0.5;
 }
 
-.browser-handoff-dialog .ui-modal-footer {
+.browser-handoff-dialog .th-dialog__footer {
   padding-top: var(--space-3);
 }
 
@@ -284,7 +261,7 @@
   text-transform: uppercase;
 }
 
-.modal.toast-host-modal.ui-modal.session-context-review {
+.modal.toast-host-modal.th-dialog.session-context-review {
   height: min(480px, calc(100vh - var(--space-12)));
 }
 

@@ -298,7 +298,7 @@ function EnableAgent({
     <>
       <Field label="Project folder" id={id} disabled={busy}>
         <select
-          className="ui-field__input inbox-destination"
+          className="th-field__input inbox-destination"
           id={id}
           disabled={busy}
           value={folder?.key ?? ""}
@@ -316,7 +316,7 @@ function EnableAgent({
       </Field>
       <Field label="Installed agent" id={id + "-provider"} disabled={busy}>
         <select
-          className="ui-field__input inbox-destination"
+          className="th-field__input inbox-destination"
           id={id + "-provider"}
           disabled={busy}
           value={installed ? provider : ""}

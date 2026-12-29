@@ -109,28 +109,18 @@ export function ConnectFolderDialog({
         (duplicateFolder ? "Remove folders that are already connected." : "")
       }
       footer={
-        <div className="connect-folder-modal__footer-actions">
-          <Button
-            size="sm"
-            variant="tertiary"
-            disabled={busy}
-            onClick={onClose}
-          >
-            Cancel
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={busy || duplicateFolder || selected.length === 0}
-            onClick={() => void submit()}
-          >
-            {busy
-              ? "Connecting…"
-              : relinking
-                ? "Relink folder"
-                : "Connect folder"}
-          </Button>
-        </div>
+        <Button
+          size="sm"
+          variant="primary"
+          disabled={busy || duplicateFolder || selected.length === 0}
+          onClick={() => void submit()}
+        >
+          {busy
+            ? "Connecting…"
+            : relinking
+              ? "Relink folder"
+              : "Connect folder"}
+        </Button>
       }
     >
       {relinking && (

@@ -40,6 +40,7 @@ import { untitledTitle } from "./resource-presentation.js";
 import type { SkillSummaries } from "../skills/use-skill-summaries.js";
 import { useHoverPreview } from "../ui/use-hover-preview.js";
 import "./index-table.css";
+import { Badge } from "../ui/badge.js";
 
 const PEEK_ROOM = 144;
 const OVERSCAN = 20;
@@ -106,10 +107,10 @@ function Person({ id, name }: { id: string; name: string }) {
 
 function IndexStatusPill({ status }: { status: IndexStatus }) {
   return (
-    <span className="index-status-pill" data-tone={status.tone}>
+    <Badge tone={status.tone}>
       <status.icon size={12} aria-hidden="true" />
       {status.label}
-    </span>
+    </Badge>
   );
 }
 

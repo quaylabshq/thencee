@@ -88,7 +88,7 @@ export const ToolRows = memo(function ToolRows({
     <details className="session-calls session-group" open={running}>
       <summary>
         {running ? (
-          <LoaderCircle className="session-spin" size={15} />
+          <LoaderCircle className="th-spinner" size={15} />
         ) : (
           <ChevronRight size={14} className="session-fold" />
         )}
@@ -124,7 +124,7 @@ export const ToolRows = memo(function ToolRows({
                 </span>
                 {state === "running" ? (
                   <LoaderCircle
-                    className="session-spin"
+                    className="th-spinner"
                     size={14}
                     aria-label="Running"
                   />
@@ -770,7 +770,7 @@ export function Composer({
           <Button
             size="sm"
             variant="tertiary"
-            className="ui-icon-button session-plus"
+            className="th-button--icon session-plus"
             aria-label="Attach files, skills or MCP tools"
             disabled={disabled}
             aria-expanded={
@@ -817,7 +817,7 @@ export function Composer({
           )}
           {canStop && (
             <Button
-              className="ui-icon-button session-send"
+              className="th-button--icon session-send"
               variant="primary"
               size="sm"
               aria-label="Interrupt"
@@ -830,7 +830,7 @@ export function Composer({
           )}
           {(!canStop || payload.trim()) && (
             <Button
-              className="ui-icon-button session-send"
+              className="th-button--icon session-send"
               variant="primary"
               size="sm"
               type="submit"
@@ -839,7 +839,7 @@ export function Composer({
               disabled={disabled || full || deliveryBlocked || !payload.trim()}
             >
               {disabled ? (
-                <LoaderCircle className="session-spin" size={16} />
+                <LoaderCircle className="th-spinner" size={16} />
               ) : (
                 <ArrowUp size={20} />
               )}

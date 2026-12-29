@@ -569,7 +569,7 @@ test("one review offers at most 500 changes and reverts them 100 at a time", asy
   await expect(dialog).not.toContainText("Written meanwhile");
 
   // A new review starts over, so it also catches changes made meanwhile.
-  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await dialog.getByRole("button", { name: "Close" }).click();
   await reviewRow(page, "Orka, Website").click();
   await expect(review(page).getByRole("status")).toHaveText(
     "151 changes can be reverted · 500 skipped",
@@ -668,7 +668,7 @@ test("closing a review stops its check, and reopening checks once", async ({
     ).length;
   await reviewRow(page, "Orka, Website").click();
   await expect.poll(previews).toBeGreaterThan(3);
-  await review(page).getByRole("button", { name: "Cancel" }).click();
+  await review(page).getByRole("button", { name: "Close" }).click();
   const stopped = await previews();
   await reviewRow(page, "Orka, Website").click();
   await expect(review(page).getByRole("status")).toHaveText(
@@ -1013,18 +1013,19 @@ test("the revert flow works from the keyboard and keeps focus while busy", async
   await opener.focus();
   await page.keyboard.press("Enter");
   const dialog = review(page);
-  const cancel = dialog.getByRole("button", { name: "Cancel" });
-  await expect(cancel).toBeFocused();
+  await expect(dialog).toBeFocused();
   await expect(dialog.getByRole("status")).toHaveText(
     "5 changes can be reverted · 2 skipped",
   );
-  // The last change in the list comes just before the footer.
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
+  // Going back from the first control wraps to the footer, just after the last change in the list.
+  await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Shift+Tab");
   const last = dialog.getByRole("checkbox", { name: /Website copy/ });
   await expect(last).toBeFocused();
   await page.keyboard.press("Space");
   await expect(last).not.toBeChecked();
-  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   const next = dialog.getByRole("button", { name: "Revert 4 changes…" });
   await expect(next).toBeFocused();

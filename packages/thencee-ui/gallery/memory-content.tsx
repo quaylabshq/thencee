@@ -103,7 +103,8 @@ export function StatusBadge({ status }: { status: Status }) {
     <span className="th-badge">
       {status.tone && (
         <span
-          className={`th-badge th-badge--dot th-badge--${status.tone}`}
+          className="th-badge th-badge--dot"
+          data-tone={status.tone}
           aria-hidden="true"
         />
       )}

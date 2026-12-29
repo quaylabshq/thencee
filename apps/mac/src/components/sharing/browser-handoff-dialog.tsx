@@ -451,11 +451,11 @@ export function BrowserHandoffDialog({
     };
   }, []);
 
-  useEffect(() => {
+  React.useLayoutEffect(() => {
     if (receipt && !scopeChanged) copyButtonRef.current?.focus();
   }, [receipt, scopeChanged]);
 
-  useEffect(() => {
+  React.useLayoutEffect(() => {
     if (revocation === "done") doneButtonRef.current?.focus();
   }, [revocation]);
 

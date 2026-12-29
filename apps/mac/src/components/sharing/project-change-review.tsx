@@ -8,6 +8,7 @@ import { Modal } from "../ui/modal.js";
 import { displayText } from "../library/resource-presentation.js";
 import { handleReviewTab } from "./review-focus.js";
 import type { FileManifestEntry } from "../reader/diff-model.js";
+import { Badge } from "../ui/badge.js";
 
 export interface SuggestionDetail {
   draft: LocalDraft;
@@ -91,14 +92,6 @@ export function ProjectChangeReview({
             )}
             <Button
               size="sm"
-              variant="tertiary"
-              disabled={busy}
-              onClick={onClose}
-            >
-              Cancel
-            </Button>
-            <Button
-              size="sm"
               variant="primary"
               disabled={busy || !canSubmit}
               aria-busy={busy}
@@ -114,10 +107,10 @@ export function ProjectChangeReview({
       <div className="changes-review-body">
         {consumer && <p>{consumerNotice}</p>}
         <div className="review-versions" aria-label="Compared versions">
-          <span className="version-pill">{sharedVersion}</span>
+          <Badge variant="quiet">{sharedVersion}</Badge>
           <span aria-hidden="true">to</span>
           <span className="sr-only">compared with</span>
-          <span className="version-pill">This Mac</span>
+          <Badge variant="quiet">This Mac</Badge>
         </div>
         <h3>{displayText(resource.title)}</h3>
         <p>

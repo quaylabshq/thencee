@@ -67,7 +67,7 @@ const recording = process.env.ORKA_DESIGN_BASELINE === "write";
 const collection = async (page: Page, label: string, scene: ListsScene) => {
   await listsIndexFixture(page, scene);
   await openLibrary(page, label);
-  return page.locator(".empty-state");
+  return page.locator(".th-empty");
 };
 const skills = (page: Page, scene: SkillsScene = {}) =>
   skillsIndexFixture(page, scene);
@@ -732,7 +732,7 @@ const states: Record<string, State> = {
     open: async (page) => {
       await inboxFixture(page, { scene: "empty" });
       await page.getByRole("button", { name: "Inbox", exact: true }).click();
-      return page.locator(".inbox-content .empty-state");
+      return page.locator(".inbox-content .th-empty");
     },
   },
   "inbox: no message selected": {
@@ -742,7 +742,7 @@ const states: Record<string, State> = {
       await page.getByRole("button", { name: "Inbox", exact: true }).click();
       return page
         .getByRole("region", { name: "Reading pane" })
-        .locator(".empty-state");
+        .locator(".th-empty");
     },
   },
   "inbox: failed load": {
@@ -1514,7 +1514,7 @@ const states: Record<string, State> = {
     kind: "empty",
     open: async (page) => {
       await skills(page, { count: 0 });
-      return page.locator(".empty-state");
+      return page.locator(".th-empty");
     },
   },
   "share with team: preview": {
@@ -2140,7 +2140,7 @@ const referencedStates: [string, (page: Page) => Promise<Locator>, State][] = [
           await bar.evaluate((element) => element.getAnimations()),
         ).toEqual([]);
         await expect(
-          dialog.getByRole("button", { name: "Cancel" }),
+          dialog.getByRole("button", { name: "Close" }),
         ).toBeEnabled();
         return dialog;
       },

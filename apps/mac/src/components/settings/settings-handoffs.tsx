@@ -364,15 +364,8 @@ export function SettingsHandoffs({ state }: { state: Snapshot }) {
             <>
               <Button
                 size="sm"
-                variant="tertiary"
-                disabled={revoking}
-                onClick={closeConfirm}
-              >
-                Cancel
-              </Button>
-              <Button
-                size="sm"
                 variant="primary"
+                data-danger
                 disabled={revoking}
                 onClick={() => void confirmRevoke()}
               >
