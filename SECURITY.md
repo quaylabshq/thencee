@@ -31,7 +31,7 @@ These are targets, not guarantees. No security audit is implied.
 The [security model](docs/security-model.md) describes data flows and trust boundaries. Reports about these areas are especially useful:
 
 - **Shared memories and instructions:** content reaching people without access, or shared instructions being installed without the required local review.
-- **Shared skills and their scripts:** bypassing install review or script approval, or unsafe paths, links, or files in a skill or ZIP import.
+- **Shared skills and their scripts:** running a shared script without the approval it requires, or unsafe paths, links, or files in a skill or ZIP import.
 - **Session secret redaction:** a recognized secret format leaving the Mac in a shared session. Redaction cannot catch every secret, so an unrecognized format is a known limit, though we still want to hear about it.
 - **Handoff links:** opening a Team link without project membership, opening an expired or revoked link, or a link including content its creator did not select. Anyone who has an **Everyone** link can open it [by design](docs/usage.md#native-resources).
 - **Project access and revocation:** reading or changing items beyond a person’s permissions, or keeping access to the service after it is revoked. Revocation [cannot erase](docs/governed-sharing.md#local-installation-and-revocation) files already downloaded.
