@@ -6,10 +6,14 @@ import { Icon } from "./icon.js";
 export interface IconButtonProps extends Omit<ButtonProps, "children"> {
   icon: IconGlyph;
   "aria-label": string;
+  badge?: React.ReactNode;
 }
 
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
-  function IconButton({ icon, size = "md", className = "", ...props }, ref) {
+  function IconButton(
+    { icon, size = "md", className = "", badge, ...props },
+    ref,
+  ) {
     return (
       <Button
         {...props}
@@ -18,6 +22,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
         className={`ui-icon-button ${className}`.trim()}
       >
         <Icon icon={icon} size={size} />
+        {badge}
       </Button>
     );
   },
