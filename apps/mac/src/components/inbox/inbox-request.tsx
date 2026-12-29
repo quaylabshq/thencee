@@ -16,6 +16,7 @@ import {
   MessageSquareIcon,
   PanelRightIcon,
   ShieldCheckIcon,
+  WorkflowIcon,
   UserIcon,
 } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -40,8 +41,15 @@ import {
   type Change,
   type Panel,
 } from "./inbox-request-panels.js";
+import { AgentRows } from "./inbox-agents.js";
+import {
+  availableAgents,
+  executionProgress,
+  stepAttribution,
+} from "./inbox-routing.js";
 import {
   statusLabels,
+  type Step,
   useWorkMutation,
   type Work,
   type Workers,
@@ -186,7 +194,7 @@ function Rail({
   target: string;
 }) {
   const brief = work?.brief;
-  const steps =
+  const steps: Step[] =
     brief?.steps ??
     defaultSteps.map((label) => ({
       label,
@@ -228,7 +236,12 @@ function Rail({
               }
               size="sm"
             />
-            {step.label}
+            <span>
+              {step.label}
+              <small className="request-performer">
+                {stepAttribution(work, step)}
+              </small>
+            </span>
           </Button>
         ))}
       </div>
@@ -433,10 +446,16 @@ function RequestView({
             ? "Check the request details and try again."
             : "Couldn’t update private work. Try again."
         : undefined;
-  const activeWorkers = state.workers.filter(
-    (item) => item.status === "verified",
-  );
-  const assigned = activeWorkers.find((item) => item.id === work?.workerId);
+  const activeWorkers = availableAgents(state, message.projectId);
+  const assigned = (
+    work?.routing === "local"
+      ? activeWorkers.executors
+      : work?.routing === "coordinated"
+        ? activeWorkers.coordinators
+        : activeWorkers.direct
+  ).find((item) => item.id === work?.workerId);
+  const progress = executionProgress(work, state.executors);
+  const pending = work?.assignments?.find((item) => item.status === "waiting");
   const available =
     message.status === "open" ||
     (message.status === "claimed" && message.claimedByYou);
@@ -454,7 +473,8 @@ function RequestView({
     (work?.status === "blocked" && !!prompt && prompt.kind !== "event");
   const options = prompt?.options ?? [];
   const target = brief.target || message.projectName || "Request brief";
-  const suggested = activeWorkers.length === 1 ? activeWorkers[0] : undefined;
+  const suggested =
+    activeWorkers.direct.length === 1 ? activeWorkers.direct[0] : undefined;
   const threads = (brief.linked?.length ?? 0) + 1;
   const status = !work
     ? "New request"
@@ -483,7 +503,9 @@ function RequestView({
     : waiting || prompt?.kind === "event"
       ? prompt?.title || work.question || "Your answer is needed"
       : finished
-        ? "Review complete"
+        ? work?.routing
+          ? "Work complete"
+          : "Review complete"
         : brief.operation === "resume" && !terminal
           ? "A new run picks up the same request"
           : brief.steps?.find((step) => step.status === "active")?.label ||
@@ -528,6 +550,7 @@ function RequestView({
       className="inbox-request"
       aria-label="Private agent work"
       data-collapsed={collapsed}
+      data-routing={work?.routing}
     >
       {headerActions ? createPortal(header, headerActions) : header}
       <nav className="request-navigation" aria-label="Request navigation">
@@ -559,33 +582,52 @@ function RequestView({
                 onClick={() => open("Request brief")}
               >
                 <Icon icon={GitPullRequestIcon} size="sm" />
-                {target}
+                {work?.routing ? (
+                  <span className="request-caption">{target}</span>
+                ) : (
+                  target
+                )}
               </Button>{" "}
               ·
               <Icon
                 icon={message.projectId ? InboxTeamIcon : InboxPrivateIcon}
                 size="sm"
               />
-              {message.projectId ? "Team" : "Only me"}
+              {message.projectId
+                ? work?.routing
+                  ? message.projectName || "Team"
+                  : "Team"
+                : "Only me"}
               <span className="request-status" role="status">
                 {status}
               </span>
             </div>
             <h1>{message.title}</h1>
             <div className="request-meta">
-              <span className="request-avatar" data-agent={!agent}>
-                {agent ? "Y" : <Icon icon={BoxIcon} size="sm" />}
-              </span>
-              {agent
-                ? "You"
-                : work?.workerName ||
-                  (suggested
-                    ? suggested.name + " suggested"
-                    : "Choose an agent")}{" "}
-              ·{" "}
-              {agent
-                ? "Request owner"
-                : message.projectName || "Private request"}
+              {!agent && work?.routing === "coordinated" ? (
+                <>
+                  <Icon icon={WorkflowIcon} size="sm" /> Coordinated by{" "}
+                  {work.workerName}
+                  {pending &&
+                    " · " + pending.name + " is waiting for your decision"}
+                </>
+              ) : (
+                <>
+                  <span className="request-avatar" data-agent={!agent}>
+                    {agent ? "Y" : <Icon icon={BoxIcon} size="sm" />}
+                  </span>
+                  {agent
+                    ? "You"
+                    : work?.workerName ||
+                      (suggested
+                        ? suggested.name + " suggested"
+                        : "Choose an agent")}{" "}
+                  ·{" "}
+                  {agent
+                    ? "Request owner"
+                    : message.projectName || "Private request"}
+                </>
+              )}
               {threads > 1 && (
                 <>
                   {" "}
@@ -609,13 +651,19 @@ function RequestView({
                 size="sm"
               />
               {kicker}
+              {!agent && waiting && pending && " · " + pending.name}
             </div>
             <h2>{title}</h2>
             <p>{description}</p>
             {work?.error && <p role="alert">{work.error}</p>}
-            {work?.status === "queued" && assigned?.mode === "scheduled" && (
-              <small>Checks every 5 minutes</small>
-            )}
+            {progress && <small>{progress}</small>}
+            {!progress &&
+              work?.status === "queued" &&
+              assigned &&
+              "mode" in assigned &&
+              assigned.mode === "scheduled" && (
+                <small>Checks every 5 minutes</small>
+              )}
             {prompt?.supersedes && (
               <Button
                 className="request-resource"
@@ -658,7 +706,7 @@ function RequestView({
                 <>
                   {(!work || terminal) &&
                     available &&
-                    activeWorkers.length > 0 && (
+                    activeWorkers.available && (
                       <Button
                         variant="primary"
                         onClick={() => open("Assign agent")}
@@ -678,7 +726,11 @@ function RequestView({
                         disabled={!writable || busy}
                         onClick={() => open({ choice })}
                       >
-                        {choice}
+                        {work?.routing ? (
+                          <span className="request-caption">{choice}</span>
+                        ) : (
+                          choice
+                        )}
                         {index === 0 && <Icon icon={ArrowRightIcon} />}
                       </Button>
                     ))}
@@ -705,7 +757,9 @@ function RequestView({
                   )}
                   {work && !waiting && !terminal && (
                     <Button onClick={() => setAgent(true)}>
-                      See agent’s next step
+                      <span className="request-caption">
+                        See agent’s next step
+                      </span>
                       <Icon icon={ArrowRightIcon} />
                     </Button>
                   )}
@@ -731,6 +785,16 @@ function RequestView({
                 </Button>
               )}
             </p>
+          )}
+          {work?.routing && (
+            <section className="request-updates">
+              <SectionLink
+                label="Agents"
+                hint="Details"
+                click={() => open("Agents")}
+              />
+              <AgentRows work={work} state={state} owner={!agent} />
+            </section>
           )}
           {agent ? (
             <Checkpoint work={work} target={target} />
@@ -763,7 +827,9 @@ function RequestView({
         {agent ? (
           <div className="request-scope">
             <Icon icon={ShieldCheckIcon} />
-            <span title={target}>Read only · Scoped to {target}</span>
+            <span title={target}>
+              {!work?.routing && "Read only · "}Scoped to {target}
+            </span>
             <Button
               variant="tertiary"
               size="sm"

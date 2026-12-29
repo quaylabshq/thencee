@@ -140,6 +140,11 @@ export function inboxRequest<T>(
     | "replies"
     | "reply"
     | "image"
+    | "localExecutors"
+    | "enableExecutor"
+    | "disableExecutor"
+    | "executorSession"
+    | "executorApproval"
     | "workers"
     | "work",
   input: object,

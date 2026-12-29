@@ -559,3 +559,50 @@
     row-gap: var(--space-2);
   }
 }
+
+.request-agent-row,
+.request-permission {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: center;
+}
+.request-agent-row {
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, auto);
+}
+.request-agent-row small {
+  text-align: end;
+}
+.request-performer:not(:empty) {
+  display: block;
+  margin-top: var(--space-half);
+}
+.request-record pre {
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.inbox-request[data-routing] .request-section-link > span {
+  white-space: nowrap;
+}
+.inbox-request[data-routing]
+  :is(.request-actions .th-button, .request-meta .request-link) {
+  display: inline-grid;
+  grid-auto-flow: column;
+  width: max-content;
+}
+.inbox-request[data-routing] .request-caption {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.request-permission,
+.request-agent-row,
+.request-agent-record {
+  max-width: 100%;
+  min-width: 0;
+}
+.request-panel:has(.request-permission) p,
+.request-agent-record p {
+  margin: 0;
+}

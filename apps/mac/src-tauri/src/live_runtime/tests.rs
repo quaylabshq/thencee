@@ -839,3 +839,26 @@ impl Runtime {
         changes.changed().await.unwrap();
     }
 }
+
+#[test]
+fn investigation_and_review_cannot_approve_writes_or_elevated_commands() {
+    let mut server = session(Protocol::Server);
+    server.assignment = Some(AssignmentAccess::Read);
+    let command = json!({"id":1,"method":"item/commandExecution/requestApproval",
+        "params":{"threadId":"example","turnId":"active","command":"echo sample",
+        "cwd":"/tmp","availableDecisions":["accept","cancel"]}});
+    assert_eq!(
+        app_server::event(&mut server, &command).unwrap().unwrap()["result"]["decision"],
+        "cancel"
+    );
+    assert!(server.approvals.is_empty());
+    let mut streaming = session(Protocol::Stream);
+    streaming.assignment = Some(AssignmentAccess::Read);
+    for name in ["Bash", "Edit", "Write", "Agent"] {
+        let request = json!({"type":"control_request","request_id":"abc","request":{
+            "subtype":"can_use_tool","input":{"file_path":"fixture.txt"},"tool_name":name}});
+        let deny = stream::event(&mut streaming, &request).unwrap().unwrap();
+        assert_eq!(deny["response"]["response"]["behavior"], "deny");
+        assert!(streaming.approvals.is_empty());
+    }
+}

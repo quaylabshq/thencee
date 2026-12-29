@@ -129,6 +129,17 @@ pub(super) fn server(s: &mut Session, method: &str, id: &Value, p: &Value) -> Op
     } else {
         "cancel"
     });
+    // A review or investigation cannot be escalated out of its sandbox.
+    if s.assignment == Some(super::AssignmentAccess::Read)
+        && matches!(
+            method,
+            "item/commandExecution/requestApproval" | "item/fileChange/requestApproval"
+        )
+        || s.assignment == Some(super::AssignmentAccess::Test)
+            && method == "item/fileChange/requestApproval"
+    {
+        return Some(denied);
+    }
     let description = match method {
         "item/commandExecution/requestApproval"
             if p["command"].is_string() && available("accept") =>
@@ -186,6 +197,17 @@ pub(super) fn stream(s: &mut Session, id: &Value, p: &Value) -> Option<Value> {
         || matches!(name, "EnterPlanMode" | "ExitPlanMode" | "Config")
     {
         return Some(deny);
+    }
+    if let Some(access) = s.assignment {
+        let permitted = match name {
+            "Read" | "Glob" | "Grep" | "AskUserQuestion" => true,
+            "Write" | "Edit" => access == super::AssignmentAccess::Edit,
+            "Bash" => access == super::AssignmentAccess::Test,
+            _ => false,
+        };
+        if !permitted {
+            return Some(deny);
+        }
     }
     if name == "AskUserQuestion" {
         let input = &p["input"];

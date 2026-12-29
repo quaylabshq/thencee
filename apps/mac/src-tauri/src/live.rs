@@ -4,6 +4,7 @@ mod catalog;
 mod directory;
 pub(crate) mod events;
 mod evidence;
+pub(crate) use evidence::checked_file;
 mod handover;
 mod images;
 mod inventory;

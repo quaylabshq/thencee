@@ -1701,6 +1701,7 @@ function WorkspaceApp({
             <Inbox
               key={workspaceScope}
               account={inboxAccount}
+              projects={state.projects}
               headerActions={inboxHeaderActions}
             />
           ) : inactiveProject ? (

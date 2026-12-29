@@ -7,4 +7,6 @@ export {
   XIcon as InboxCloseIcon,
   RefreshCwIcon as InboxRefreshIcon,
   CpuIcon as InboxAgentIcon,
+  LaptopIcon as InboxDeviceIcon,
+  BadgeAlertIcon as InboxApprovalIcon,
 } from "lucide-react";

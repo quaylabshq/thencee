@@ -1,11 +1,12 @@
 import { useId, useState, type ReactNode } from "react";
 import { BoxIcon, HistoryIcon } from "lucide-react";
 import { Button } from "../ui/button.js";
-import { Field } from "../ui/field.js";
 import { Icon } from "../ui/icon.js";
 import { Modal } from "../ui/modal.js";
 import { Textarea } from "../ui/textarea.js";
 import { TextField } from "../ui/text-field.js";
+import { AssignmentDetails, useAssignment } from "./inbox-agents.js";
+import { availableAgents, executionLimit } from "./inbox-routing.js";
 import type { InboxDetail, InboxMessage } from "./use-inbox.js";
 import {
   statusLabels,
@@ -17,6 +18,7 @@ import {
 
 export const defaultSteps = ["Review the request", "Report findings"];
 export type Panel =
+  | "Agents"
   | "Progress"
   | "Decisions"
   | "Test evidence"
@@ -140,13 +142,8 @@ function BriefEditor({
   staleEditor,
 }: Props) {
   const start = panel === "Assign agent";
-  const workers = state.workers.filter((item) => item.status === "verified");
+  const route = useAssignment(availableAgents(state, message.projectId));
   const brief = start ? undefined : state.work?.brief;
-  const id = useId();
-  const [worker, setWorker] = useState(
-    workers.length === 1 ? workers[0].id : "",
-  );
-  const selected = workers.find((item) => item.id === worker);
   const [goal, setGoal] = useState(message.body.slice(0, 4000));
   const [checklist, setChecklist] = useState(
     brief?.steps?.map((step) => step.label).join("\n") ?? "",
@@ -180,10 +177,11 @@ function BriefEditor({
     ...(changedLabels ? { checklist: labels } : {}),
   };
   const apply = () => {
-    if (start && selected)
+    if (start && route.ready && route.workerId)
       send({
         action: "start",
-        workerId: selected.id,
+        workerId: route.workerId,
+        ...route.details,
         goal: goal.trim(),
         ...changes,
       });
@@ -193,25 +191,7 @@ function BriefEditor({
     <>
       {start && (
         <>
-          <Field id={id} label="Agent" disabled={busy}>
-            <select
-              id={id}
-              className="th-field__input inbox-destination"
-              disabled={busy}
-              value={selected?.id ?? ""}
-              onChange={(event) => setWorker(event.target.value)}
-            >
-              <option value="" disabled>
-                Choose an agent
-              </option>
-              {workers.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name} ·{" "}
-                  {item.mode === "scheduled" ? "Every 5 minutes" : "Instant"}
-                </option>
-              ))}
-            </select>
-          </Field>
+          {route.fields(busy)}
           <Textarea
             label="What should the agent do?"
             rows={3}
@@ -263,7 +243,9 @@ function BriefEditor({
       />
       <p>
         {start
-          ? "The agent receives this private brief with read-only access."
+          ? route.details
+            ? "Questions and results stay private in this request."
+            : "The agent receives this private brief with read-only access."
           : "Saving changes interrupts any active run. The agent will use the updated brief on its next pickup."}
       </p>
       <Button
@@ -273,7 +255,7 @@ function BriefEditor({
           busy ||
           invalid ||
           (!start && !Object.keys(changes).length) ||
-          (start && (!selected || !goal.trim()))
+          (start && (!route.ready || !goal.trim()))
         }
       >
         {start ? "Send to agent" : "Save brief"}
@@ -368,7 +350,8 @@ function Answer({
         />
       )}
       <p>
-        Only this request receives your answer. The agent has read-only access.
+        Only this request receives your answer.{" "}
+        {work.routing ? executionLimit : "The agent has read-only access."}
       </p>
       <Button
         variant="primary"
@@ -488,15 +471,25 @@ export function RequestPanel(props: Props) {
   const brief = work?.brief ?? {};
   const finished = work?.status === "finished";
   const editable = writable && !agent;
+  const canChangeBrief = editable && !finished && work?.routing !== "local";
   const body = () => {
     switch (panel) {
       case "Edit brief":
       case "Assign agent":
         return <BriefEditor {...props} />;
+      case "Agents":
+        return (
+          work && (
+            <AssignmentDetails work={work} projectId={message.projectId} />
+          )
+        );
       case "Test evidence":
       case "Progress":
         return (
           <>
+            {panel === "Test evidence" && work?.routing && (
+              <AssignmentDetails work={work} projectId={message.projectId} />
+            )}
             {work?.evidence && <Fact label="Evidence">{work.evidence}</Fact>}
             {brief.proof && <Fact label="Proof">{brief.proof}</Fact>}
             {!brief.steps?.length && !work?.evidence && !brief.proof && (
@@ -506,6 +499,7 @@ export function RequestPanel(props: Props) {
               <div className="request-record" key={step.id}>
                 <b>{step.label}</b>
                 <small>
+                  {step.agentName && step.agentName + " · "}
                   {step.verified
                     ? "Verified by you"
                     : step.status === "done"
@@ -530,7 +524,7 @@ export function RequestPanel(props: Props) {
                   )}
               </div>
             ))}
-            {editable && !finished && (
+            {canChangeBrief && (
               <Button onClick={() => open("Edit brief")}>Edit checklist</Button>
             )}
           </>
@@ -571,14 +565,11 @@ export function RequestPanel(props: Props) {
                     <pre>{item.draft}</pre>
                   </details>
                 )}
-                {editable &&
-                  !finished &&
-                  !item.replacedBy &&
-                  !item.outdated && (
-                    <Button size="sm" onClick={() => open({ replace: item })}>
-                      Replace decision
-                    </Button>
-                  )}
+                {canChangeBrief && !item.replacedBy && !item.outdated && (
+                  <Button size="sm" onClick={() => open({ replace: item })}>
+                    Replace decision
+                  </Button>
+                )}
               </div>
             ))}
           </>
@@ -594,6 +585,12 @@ export function RequestPanel(props: Props) {
                   {requestTime(prior.updatedAt)}
                 </summary>
                 <RecordDetails work={prior} />
+                {prior.routing && (
+                  <AssignmentDetails
+                    work={prior}
+                    projectId={message.projectId}
+                  />
+                )}
                 {prior.brief?.steps?.map((step) => (
                   <Fact key={step.id} label={step.label}>
                     {step.evidence || step.status}
@@ -618,10 +615,11 @@ export function RequestPanel(props: Props) {
           <>
             {work ? <RecordDetails work={work} /> : <p>{message.body}</p>}
             <p>
-              Read-only work. Access changes and external actions require a
-              separate authorized person.
+              {work?.routing
+                ? executionLimit
+                : "Read-only work. Access changes and external actions require a separate authorized person."}
             </p>
-            {editable && !finished && (
+            {canChangeBrief && (
               <Button onClick={() => open("Edit brief")}>Edit brief</Button>
             )}
             {!agent && work && !finished && work.status !== "cancelled" && (
@@ -630,7 +628,7 @@ export function RequestPanel(props: Props) {
           </>
         );
       case "Source threads":
-        return <SourceThreads {...props} writable={editable && !finished} />;
+        return <SourceThreads {...props} writable={canChangeBrief} />;
       case "Agent payload":
         return (
           <pre>
@@ -638,8 +636,9 @@ export function RequestPanel(props: Props) {
               work
                 ? {
                     ...work,
-                    limits:
-                      "Read only. Return evidence here. No publication, edits, merges, purchases or external messages. A reply never grants additional permissions.",
+                    limits: work.routing
+                      ? executionLimit
+                      : "Read only. Return evidence here. No publication, edits, merges, purchases or external messages. A reply never grants additional permissions.",
                   }
                 : {
                     messageId: message.id,

@@ -1,3 +1,5 @@
+pub(crate) mod executor;
+
 use crate::{
     db::{self, Result},
     sync,
@@ -100,6 +102,37 @@ fn work_action(input: &Value) -> Result<Value> {
             body["workerId"] = json!(message_id(input, "workerId")?);
             body["expectedRevision"] = input["expectedRevision"].clone();
             body["goal"] = input["goal"].clone();
+            if !input["routing"].is_null() && input["routing"] != "direct" {
+                if input["orchestrationVersion"] != 1
+                    || !matches!(input["routing"].as_str(), Some("local" | "coordinated"))
+                {
+                    return Err("400: Invalid routing".into());
+                }
+                let ids = input["executorIds"]
+                    .as_array()
+                    .filter(|ids| !ids.is_empty())
+                    .ok_or("400: Choose executors")?
+                    .iter()
+                    .map(|id| {
+                        id.as_str()
+                            .and_then(|id| Uuid::parse_str(id).ok())
+                            .filter(|id| !id.is_nil())
+                            .ok_or("400: Choose executors")
+                    })
+                    .collect::<std::result::Result<Vec<_>, _>>()?;
+                if let Some(operation) = input["operation"].as_str() {
+                    if !matches!(
+                        operation,
+                        "investigate" | "implement" | "test" | "review" | "correct"
+                    ) {
+                        return Err("400: Invalid operation".into());
+                    }
+                    body["operation"] = json!(operation);
+                }
+                body["routing"] = input["routing"].clone();
+                body["executorIds"] = json!(ids);
+                body["orchestrationVersion"] = json!(1);
+            }
         }
         Some("answer" | "edit" | "cancel" | "retry") => {
             body["workId"] = json!(message_id(input, "workId")?);
@@ -157,7 +190,15 @@ pub(crate) async fn run(
     input: &Value,
     client: InboxClient<'_>,
 ) -> Result<Value> {
-    if matches!(action, "workers" | "work")
+    let local = matches!(
+        action,
+        "localExecutors"
+            | "enableExecutor"
+            | "disableExecutor"
+            | "executorApproval"
+            | "executorSession"
+    );
+    if (matches!(action, "workers" | "work") || local)
         && !client.allows_workers(
             std::env::var("THENCEE_EXPERIMENTAL").ok().as_deref(),
             service_origin,
@@ -167,6 +208,11 @@ pub(crate) async fn run(
         return Err("404: Inbox workers unavailable".into());
     }
     check_context(account_id, service_origin)?;
+    if local {
+        let result = executor::command(action, account_id, service_origin, input).await;
+        check_context(account_id, service_origin)?;
+        return result;
+    }
     if action == "image" {
         let path = format!(
             "{PATH}/{}/images/{}",
@@ -194,7 +240,13 @@ pub(crate) async fn run(
             };
             ("GET", path, None)
         }
-        "work" => ("POST", WORKERS_PATH.into(), Some(work_action(input)?)),
+        "work" => {
+            let body = work_action(input)?;
+            if body["orchestrationVersion"] == 1 {
+                executor::check_support(account_id, service_origin).await?;
+            }
+            ("POST", WORKERS_PATH.into(), Some(body))
+        }
         "list" => (
             "GET",
             list_path(PATH, Some(details_query), input, &["status", "cursor"])?,
@@ -327,7 +379,7 @@ fn error_code(action: &str, error: &str) -> &'static str {
         (_, Some("401" | "403" | "404")) => "unavailable",
         (_, Some("409")) => "conflict",
         ("send" | "reply", Some("413")) => "images_too_large",
-        ("work", Some("400")) => "invalid_submission",
+        ("work" | "enableExecutor" | "executorApproval", Some("400")) => "invalid_submission",
         _ => match error {
             SCOPE_CHANGED
             | "Sync authentication: Account or service changed; sync will restart with its own cache"
