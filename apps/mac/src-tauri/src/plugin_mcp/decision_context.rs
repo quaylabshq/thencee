@@ -10,9 +10,12 @@ const MAX_HANDOFF_RESOURCES: usize = 10;
 pub(super) fn describe(tool: &mut Value) {
     let description = tool["description"].as_str().unwrap_or_default();
     tool["description"] = json!(format!(
-        "{description} Pass decisionSourceId to include up to two accepted decision memories from a confirmed repository alongside your selected sources."
+        "{description} For a handoff with selected sessionIds, first pass suggestContext true to find relevant shared memories and skills. Present these candidates for the user's review, then call again with only the chosen resourceIds and expectedRevisions for the reviewed sessions and resources. Empty resourceIds includes no extra context. The optional legacy decisionSourceId mode is for services without context suggestions."
     ));
     let properties = &mut tool["inputSchema"]["properties"];
+    properties["suggestContext"] = json!({"type":"boolean"});
+    properties["expectedRevisions"] = json!({"type":"array","maxItems":15,
+        "items":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"revision":{"type":"integer","minimum":1}},"required":["id","revision"],"additionalProperties":false}});
     properties["decisionSourceId"] = json!({
         "type": "string",
         "format": "uuid",
@@ -32,6 +35,27 @@ struct DecisionSource {
 }
 
 pub(super) async fn prepare(binding: &Binding, arguments: &Value) -> Result<Value> {
+    if arguments.get("suggestContext").is_some() || arguments.get("expectedRevisions").is_some() {
+        let instance = crate::sync::api_at(
+            &binding.account_id,
+            &binding.service_origin,
+            "GET",
+            "/v2/instance",
+            None,
+        )
+        .await?;
+        binding.check_current()?;
+        if instance["handoffContextSuggestions"] != 1 {
+            return Err("Update the service to suggest and review handoff context, or prepare the handoff with explicitly selected resource IDs.".into());
+        }
+        let mut wire = arguments
+            .as_object()
+            .cloned()
+            .ok_or("Invalid tool arguments")?;
+        wire.remove("decisionSourceId");
+        wire.remove("decisionScope");
+        return super::remote_tool(binding, "prepare_claude_handoff", &Value::Object(wire)).await;
+    }
     if arguments.get("decisionSourceId").is_none() && arguments.get("decisionScope").is_none() {
         return super::remote_tool(binding, "prepare_claude_handoff", arguments).await;
     }
@@ -63,6 +87,9 @@ pub(super) async fn prepare(binding: &Binding, arguments: &Value) -> Result<Valu
         Some(ids) => ids.as_array().cloned().unwrap_or_default(),
         None => Vec::new(),
     };
+    if wire_arguments.get("resourceIds").is_some() && selected.is_empty() {
+        return super::remote_tool(binding, "prepare_claude_handoff", &wire_arguments).await;
+    }
     let limit = MAX_DECISIONS.min(MAX_HANDOFF_RESOURCES.saturating_sub(selected.len()));
     if limit > 0 {
         // Include the two authorization passes and preparation in one deadline.

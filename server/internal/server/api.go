@@ -177,6 +177,7 @@ func (a *API) handle(w http.ResponseWriter, r *http.Request) (any, bool, error) 
 		auth := Object{"password": a.Settings.Password, "github": a.Settings.GitHub, "magicLink": a.Settings.MagicLink, "profileRedirect": true, "emailCode": a.Settings.MagicLink}
 		instance := Object{"version": 1, "onboarding": 1, "invites": Object{"email": a.invitationEmailAvailable(), "pending": 1, "knowledgeRoles": 1}, "profile": Object{"version": 2, "jobRole": true, "avatarUpload": true, "conditionalSave": 1, "agents": true, "company": true}, "mode": a.Settings.Mode, "repositories": Object{"github": choose(a.Repositories.Settings.Enabled, 1, 0)}, "auth": auth}
 		instance["desktopConnector"] = 1
+		instance["handoffContextSuggestions"] = 1
 		instance["inbox"] = 1
 		// A desktop heartbeats for sync requests only when it sees this.
 		instance["syncHeartbeat"] = 1

@@ -629,6 +629,8 @@ fn desktop(mut args: Vec<String>) {
                 commands::session_launch_options,
                 commands::set_session_terminal,
                 commands::session_handoff_prompt,
+                commands::session_handoff_context,
+                commands::session_handoff_reviewed_prompt,
                 engine_commands::handoff_candidates,
                 engine_commands::create_handoff,
                 engine_commands::list_handoffs,

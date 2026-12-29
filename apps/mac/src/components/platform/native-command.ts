@@ -73,6 +73,8 @@ export type NativeCommand =
   | "session_launch_options"
   | "set_session_terminal"
   | "session_handoff_prompt"
+  | "session_handoff_context"
+  | "session_handoff_reviewed_prompt"
   | "handoff_candidates"
   | "create_handoff"
   | "list_handoffs"

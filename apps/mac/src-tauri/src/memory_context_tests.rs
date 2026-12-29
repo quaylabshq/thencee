@@ -748,161 +748,6 @@ fn decision_parser_handles_multiline_and_rejects_malformed() {
 }
 
 #[test]
-fn handoff_decisions_filter_accepted_current_project_and_truncate_whole_entries() {
-    let f = Fixture::new();
-    let project_id = f.project["id"].as_str().unwrap();
-
-    // No decisions yet.
-    assert!(
-        memory_context::handoff_decisions_section(&f.db, &f.project, &f.root, 8)
-            .unwrap()
-            .is_none()
-    );
-
-    // Draft in drafts table must never be included.
-    let draft_id = uuid::Uuid::new_v4().to_string();
-    let draft_text = memory_context::format_decision("Draft decision", "Not accepted yet");
-    let draft = json!({
-        "id": draft_id,
-        "projectId": project_id,
-        "status": "local",
-        "resource": {
-            "resourceId": draft_id,
-            "kind": "memory",
-            "source": "shared",
-            "logicalPath": format!("knowledge/{draft_id}.md"),
-            "title": "Draft decision",
-            "memory": {"topic": "Draft decision", "scope": "", "provider": "manual", "supersedes": []},
-            "files": [{"path": "content.md", "hash": db::blob(draft_text.as_bytes()).unwrap(), "size": draft_text.len(), "executable": false}],
-            "deleted": false
-        }
-    });
-    db::upsert(&f.db, "drafts", &draft_id, project_id, &draft).unwrap();
-
-    // Another project's decision must never be included.
-    let other_project = uuid::Uuid::new_v4().to_string();
-    let other_id = uuid::Uuid::new_v4().to_string();
-    curated_memory(
-        &f,
-        &other_project,
-        &other_id,
-        "Other project decision",
-        "2026-11-28T00:00:00Z",
-        &memory_context::format_decision("Foreign decision", "Foreign reason"),
-        &[],
-    );
-
-    // Malformed & ordinary memories must not appear as decisions.
-    let malformed_id = uuid::Uuid::new_v4().to_string();
-    curated_memory(
-        &f,
-        project_id,
-        &malformed_id,
-        "Malformed decision",
-        "2026-11-28T00:00:00Z",
-        "---\norka_type: decision\n---\nDecision: Missing reason\n",
-        &[],
-    );
-    let ordinary_id = uuid::Uuid::new_v4().to_string();
-    curated_memory(
-        &f,
-        project_id,
-        &ordinary_id,
-        "Ordinary note",
-        "2026-11-28T00:00:00Z",
-        "Just a normal memory note.",
-        &[],
-    );
-
-    // Still no valid accepted decisions for this project.
-    assert!(
-        memory_context::handoff_decisions_section(&f.db, &f.project, &f.root, 8)
-            .unwrap()
-            .is_none()
-    );
-
-    // Superseded decision must be excluded.
-    let old_id = uuid::Uuid::new_v4().to_string();
-    curated_memory(
-        &f,
-        project_id,
-        &old_id,
-        "Old decision",
-        "2026-11-01T00:00:00Z",
-        &memory_context::format_decision("Superseded choice", "Old reason"),
-        &[],
-    );
-    let new_id = uuid::Uuid::new_v4().to_string();
-    curated_memory(
-        &f,
-        project_id,
-        &new_id,
-        "New decision",
-        "2026-11-10T00:00:00Z",
-        &memory_context::format_decision("Current choice", "Updated reason"),
-        &[&old_id],
-    );
-
-    let section = memory_context::handoff_decisions_section(&f.db, &f.project, &f.root, 8)
-        .unwrap()
-        .unwrap();
-    assert_eq!(section.source_ids, vec![json!(new_id)]);
-    let section = section.text;
-    assert!(section.contains("Current choice"));
-    assert!(section.contains("Updated reason"));
-    assert!(section.contains("do not override"));
-    assert!(!section.contains("Superseded choice"));
-    assert!(!section.contains("Draft decision"));
-    assert!(!section.contains("Foreign decision"));
-    assert!(!section.contains("Missing reason"));
-
-    // The handoff can skip oversized entries and include a later small one.
-    let big_reason = "r".repeat(1700);
-    for (idx, ts) in [
-        ("oldest", "2026-11-11T00:00:00Z"),
-        ("middle", "2026-11-12T00:00:00Z"),
-        ("newest", "2026-11-13T00:00:00Z"),
-        ("oversized", "2026-11-14T00:00:00Z"),
-    ] {
-        let id = uuid::Uuid::new_v4().to_string();
-        curated_memory(
-            &f,
-            project_id,
-            &id,
-            idx,
-            ts,
-            &memory_context::format_decision(
-                &format!("Choice {idx}"),
-                &if idx == "oversized" {
-                    big_reason.repeat(3)
-                } else {
-                    format!("{idx}:{big_reason}")
-                },
-            ),
-            &[],
-        );
-    }
-    let truncated = memory_context::handoff_decisions_section(&f.db, &f.project, &f.root, 8)
-        .unwrap()
-        .unwrap();
-    assert_eq!(truncated.source_ids.len(), 3);
-    assert!(truncated.text.contains("Choice newest"));
-    assert!(truncated.text.contains("Choice middle"));
-    assert!(!truncated.text.contains("Choice oldest"));
-    assert!(!truncated.text.contains("Choice oversized"));
-    assert!(truncated.text.contains("Current choice"));
-    assert!(truncated.text.contains("eligible decisions were omitted"));
-    assert!(truncated.text.chars().count() <= memory_context::HANDOFF_DECISION_LIMIT);
-
-    let no_capacity = memory_context::handoff_decisions_section(&f.db, &f.project, &f.root, 0)
-        .unwrap()
-        .unwrap();
-    assert!(no_capacity.source_ids.is_empty());
-    assert!(no_capacity.text.contains("eligible decisions were omitted"));
-    assert!(!no_capacity.text.contains("Current choice"));
-}
-
-#[test]
 fn context_selection_reserves_at_least_two_slots_for_non_decision_memories() {
     let f = Fixture::new();
     let project_id = f.project["id"].as_str().unwrap();
@@ -1034,14 +879,13 @@ fn native_pickup_delivers_applicable_durable_decisions_once() {
     );
     db::set(&f.db, &format!("held-memory-ids:{project}"), &json!([held])).unwrap();
 
-    let handoff = memory_context::handoff_decisions_section(&f.db, &f.project, &folder, 8)
-        .unwrap()
-        .unwrap();
-    assert_eq!(handoff.source_ids, vec![json!(decision_id)]);
+    let applicable = memory_context::select(&f.db, &f.project, &folder, None, true, false).unwrap();
+    assert_eq!(applicable.len(), 1);
+    assert_eq!(applicable[0].resource["resourceId"], decision_id);
     assert!(
-        memory_context::handoff_decisions_section(&f.db, &f.project, &f.root, 8)
+        memory_context::select(&f.db, &f.project, &f.root, None, true, false)
             .unwrap()
-            .is_none()
+            .is_empty()
     );
 
     for provider in ["codex", "claude"] {

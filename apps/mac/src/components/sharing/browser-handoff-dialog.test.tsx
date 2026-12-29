@@ -107,12 +107,14 @@ const projectSkills = [
     version: "webhooks-version",
     title: "Webhook debugging",
     scope: "local",
+    preselected: true,
   },
   {
     id: "skill-b",
     version: "delivery-version",
     title: "Delivery checks",
     scope: "shared",
+    preselected: false,
   },
 ] satisfies NonNullable<HandoffCandidates["skills"]>;
 
@@ -144,7 +146,7 @@ function chooseUnlisted() {
   fireEvent.click(screen.getByRole("button", { name: "Everyone" }));
 }
 
-test("loads candidates with no attachments, toggles bulk actions, and copies the new link", async () => {
+test("loads preselected memories, toggles bulk actions, and copies the new link", async () => {
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === "handoff_candidates") return defaultCandidates;
     if (command === "create_handoff") {
@@ -181,9 +183,9 @@ test("loads candidates with no attachments, toggles bulk actions, and copies the
       name: "Create link",
     }).disabled,
   ).toBe(true);
-  expect(claudeBox.checked).toBe(false);
+  expect(claudeBox.checked).toBe(true);
   expect(webhookBox.checked).toBe(false);
-  expect(screen.getByRole("button", { name: "Memories" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Memories 1" })).toBeTruthy();
   expect(screen.getByText("14 messages")).toBeTruthy();
   expect(screen.getByText("2 redacted")).toBeTruthy();
 
@@ -192,7 +194,9 @@ test("loads candidates with no attachments, toggles bulk actions, and copies the
   }) as HTMLInputElement;
   expect(toolSwitch.checked).toBe(false);
 
-  // Select all, then Clear all, then toggle Webhook notes on.
+  // Clear the default, select all, then clear all and choose only Webhook notes.
+  fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+  expect(claudeBox.checked).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "Select all" }));
   expect(claudeBox.checked).toBe(true);
   expect(webhookBox.checked).toBe(true);
@@ -301,7 +305,7 @@ test("reuses exact requestId on UNCONFIRMED retry and mints a fresh requestId af
   expect(seenRequestIds[2]).not.toBe(seenRequestIds[0]);
 });
 
-test("shares selected skill versions and creates a new request after clearing skills", async () => {
+test("shares preselected memory and skill versions and creates a new request after deselection", async () => {
   const createInputs: Record<string, unknown>[] = [];
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === "handoff_candidates")
@@ -314,7 +318,10 @@ test("shares selected skill versions and creates a new request after clearing sk
           message: "Your Thencee service didn’t confirm this handoff.",
           preserveRequestId: true,
         };
-      return defaultReceipt(String(input.requestId), { skillCount: 0 });
+      return defaultReceipt(String(input.requestId), {
+        memoryCount: 0,
+        skillCount: 0,
+      });
     }
     return {};
   });
@@ -330,12 +337,22 @@ test("shares selected skill versions and creates a new request after clearing sk
     />,
   );
 
-  fireEvent.click(await screen.findByRole("button", { name: "Skills" }));
+  const memory = await screen.findByLabelText<HTMLInputElement>(/CLAUDE\.md/);
+  expect(memory.checked).toBe(true);
+  expect(
+    screen.getByLabelText<HTMLInputElement>(/Webhook retry architecture notes/)
+      .checked,
+  ).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Skills 1" }));
   const skills = within(screen.getByRole("region", { name: "Project skills" }));
-  const choices = skills.getAllByRole<HTMLInputElement>("checkbox");
-  expect(choices.every((choice) => !choice.checked)).toBe(true);
-  fireEvent.click(skills.getByRole("button", { name: "Select all" }));
-  expect(choices.every((choice) => choice.checked)).toBe(true);
+  const debugging = skills.getByRole<HTMLInputElement>("checkbox", {
+    name: "Webhook debugging",
+  });
+  const delivery = skills.getByRole<HTMLInputElement>("checkbox", {
+    name: "Delivery checks",
+  });
+  expect(debugging.checked).toBe(true);
+  expect(delivery.checked).toBe(false);
   expect(invoke).toHaveBeenCalledWith(
     "handoff_candidates",
     expect.objectContaining({ includeSkills: true }),
@@ -343,31 +360,44 @@ test("shares selected skill versions and creates a new request after clearing sk
   chooseUnlisted();
   fireEvent.click(screen.getByRole("button", { name: "Create link" }));
   await screen.findByText("Link not confirmed");
+  expect(createInputs[0].memoryIds).toEqual(["mem-1"]);
+  expect(createInputs[0].memoryVersions).toEqual({ "mem-1": "root-version" });
   expect(createInputs[0].skillVersions).toEqual({
     "skill-a": "webhooks-version",
-    "skill-b": "delivery-version",
   });
 
-  fireEvent.click(skills.getByRole("button", { name: "Clear all" }));
-  expect(choices.every((choice) => !choice.checked)).toBe(true);
+  fireEvent.click(debugging);
+  expect(debugging.checked).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Memories 1" }));
+  fireEvent.click(screen.getByLabelText(/CLAUDE\.md/));
+  fireEvent.click(screen.getByRole("button", { name: "Skills" }));
+  expect(
+    skills
+      .getAllByRole<HTMLInputElement>("checkbox")
+      .every((choice) => !choice.checked),
+  ).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Create link" }));
   await screen.findByRole("dialog", { name: "Handoff link ready" });
   expect(screen.getByText("Skills").parentElement?.textContent).toBe(
     "SkillsNone",
   );
   expect(createInputs[1]).not.toHaveProperty("skillVersions");
+  expect(createInputs[1].memoryIds).toEqual([]);
+  expect(createInputs[1].memoryVersions).toEqual({});
   expect(createInputs[1].requestId).not.toBe(createInputs[0].requestId);
 });
 
 test("lets the sender distinguish same-named skills by source", async () => {
   vi.mocked(invoke).mockResolvedValue({
     ...defaultCandidates,
-    skills: projectSkills.map((skill, index) => ({
-      ...skill,
-      title: "Release guide",
-      scope: "shared",
-      sourceLabel: index === 0 ? "Desktop" : "example/api",
-    })),
+    skills: projectSkills.map(
+      ({ preselected: _preselected, ...skill }, index) => ({
+        ...skill,
+        title: "Release guide",
+        scope: "shared",
+        sourceLabel: index === 0 ? "Desktop" : "example/api",
+      }),
+    ),
   });
   render(
     <BrowserHandoffDialog
@@ -413,8 +443,10 @@ test("asks for a new review when a selected skill changes", async () => {
       onClose={vi.fn()}
     />,
   );
-  fireEvent.click(await screen.findByRole("button", { name: "Skills" }));
-  fireEvent.click(screen.getByLabelText(/Webhook debugging/));
+  fireEvent.click(await screen.findByRole("button", { name: "Skills 1" }));
+  expect(
+    screen.getByLabelText<HTMLInputElement>(/Webhook debugging/).checked,
+  ).toBe(true);
   chooseUnlisted();
   fireEvent.click(screen.getByRole("button", { name: "Create link" }));
   await screen.findByText("This session changed");
@@ -997,7 +1029,7 @@ test("live session hash or revision updates keep an open handoff dialog active, 
   rerender(ui(makeResource("h2")));
   expect(
     (screen.getByLabelText(/CLAUDE\.md/) as HTMLInputElement).checked,
-  ).toBe(true);
+  ).toBe(false);
   expect(
     screen.queryByText(/no longer available|Account or service changed/),
   ).toBeNull();
@@ -1249,6 +1281,7 @@ test("keeps the incoming reviewed snapshot through creation and blocks another s
     "handoff_candidates",
     expect.objectContaining({ sessionSnapshot: selection }),
   );
+  fireEvent.click(screen.getByLabelText(/CLAUDE\.md/));
   fireEvent.click(screen.getByLabelText(/Webhook retry architecture notes/));
   chooseUnlisted();
   fireEvent.click(screen.getByRole("button", { name: "Create link" }));
@@ -1293,9 +1326,12 @@ test.each([
     );
     await screen.findByText("14 messages");
     if (kind === "skill")
-      fireEvent.click(screen.getByRole("button", { name: "Skills" }));
+      fireEvent.click(screen.getByRole("button", { name: "Skills 50/50" }));
     const attachments = within(screen.getByRole("region", { name: region }));
     const boxes = attachments.getAllByRole<HTMLInputElement>("checkbox");
+    expect(boxes.filter((box) => box.checked)).toHaveLength(50);
+    expect(boxes[50].disabled).toBe(true);
+    fireEvent.click(attachments.getByRole("button", { name: "Clear all" }));
     expect(boxes.every((box) => !box.checked && !box.disabled)).toBe(true);
     fireEvent.click(
       attachments.getByRole("button", { name: "Select up to 50" }),

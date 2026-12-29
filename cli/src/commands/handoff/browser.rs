@@ -100,7 +100,15 @@ fn authorize(write: bool, review: Option<&super::Review>) -> Result<(Signed, Str
             return Err(AGAIN.into());
         }
     }
-    let origin = browser(&discover(&signed.api.server)?).ok_or(DISABLED)?;
+    let instance = discover(&signed.api.server)?;
+    let origin = browser(&instance).ok_or(DISABLED)?;
+    if review
+        .and_then(|review| review.selection.as_ref())
+        .is_some_and(|selection| !selection.skills.is_empty())
+        && instance["browserHandoffSkills"] != 1
+    {
+        return Err("This service hasn't enabled skill attachments. Preview a handoff without skills or update the service.".into());
+    }
     let live = signed.refresh()?;
     if signed
         .saved_session()

@@ -1,8 +1,8 @@
 {
   "repository": "https://github.com/whysosaket/orka-api",
-  "commit": "77827224b4497387f1fa23dbd3fdaeec069dbed7",
+  "commit": "9b4bb2e899102376ba46791fe56d27b4dd292c08",
   "candidate": false,
-  "sourceTreeSha256": "e2dff91dad1520aed6c57e3871f90eee2637a30632a00a580fe65fe71bed5a3f",
+  "sourceTreeSha256": "bda2a3de500b54987f1777b5bf9900611c25a987830eed7dbbcbdc6503c05ffe",
   "files": [
     {
       "path": ".dockerignore",
@@ -376,7 +376,7 @@
     },
     {
       "path": "internal/server/api.go",
-      "sha256": "700923b8e63935b16bd68e4d95d9799a0ce0d6e5ce89f5bef0533a26d33c2e96",
+      "sha256": "447ab6e5db021fe506da38ac40a1dd087b9718d345d5d3fcb15e15eaba9fbd83",
       "mode": 420
     },
     {
@@ -501,7 +501,7 @@
     },
     {
       "path": "internal/server/cli_login.go",
-      "sha256": "5f0eec78b57cac463700ea4246daf59c1fe994342d95ec9901cd7064894679c2",
+      "sha256": "ed40357a1013e1d7f8affee87001ab9589bf614bd8fd4aeac88083d83e13991b",
       "mode": 420
     },
     {
@@ -551,7 +551,7 @@
     },
     {
       "path": "internal/server/contracts.json",
-      "sha256": "6d7d759e26832281e4b551933db8a7a9fd5d767cd061e7488926081f4203db0a",
+      "sha256": "33df8e6fd9f4cb3b16b7abc0d18eb803a4c5d0edd1b664ddaec933bb8cb41208",
       "mode": 420
     },
     {
@@ -647,6 +647,16 @@
     {
       "path": "internal/server/governance.go",
       "sha256": "f1d4907f1a574df160250789abb72886ea328b74c47972dcb15418e67eaf7488",
+      "mode": 420
+    },
+    {
+      "path": "internal/server/handoff_context_test.go",
+      "sha256": "8092750b297d63c2613372657597a6d702d53fdef9d23d6d4163ac92980d1520",
+      "mode": 420
+    },
+    {
+      "path": "internal/server/handoff_context.go",
+      "sha256": "952d5797b3a0d5de02ff029a3981936efd4356239f10d21357f04b6186a9a6be",
       "mode": 420
     },
     {
@@ -1026,7 +1036,7 @@
     },
     {
       "path": "internal/server/mcp-tools.json",
-      "sha256": "1d2be0fd4eaf9596d6250309c5b4f37c8437b3de0781a9ae11c47cd4881db901",
+      "sha256": "e25580038eda0f396447e30fceea0342afdd734972b0fa44e4963f78569d5a7e",
       "mode": 420
     },
     {
@@ -1256,7 +1266,7 @@
     },
     {
       "path": "internal/server/reader.go",
-      "sha256": "ba146e8ad63dcee42ec8f5fac259c1857c61bb61c38930fadd9f876e90eaeb93",
+      "sha256": "862ed5e01282a0d34661b323d67e4585bf8d4b1665a3a883c049f1a816500a7f",
       "mode": 420
     },
     {
@@ -1626,7 +1636,7 @@
     },
     {
       "path": "packages/protocol/src/cli.ts",
-      "sha256": "944e76025ed342adca61645dc7346c2ba81e1f4c77dacb36ff5bfccd90cac39a",
+      "sha256": "e25dcddbb11c756c72c475f34b759c17bb6212530519b908cc9d925c041f1921",
       "mode": 420
     },
     {
@@ -1661,7 +1671,7 @@
     },
     {
       "path": "packages/protocol/src/mcp.ts",
-      "sha256": "c52a3f55e00f5319fff9d97de5af74da2f15d8f0732ba1c1bc599b0f59d97da1",
+      "sha256": "ce15896d1c5fae0c833f87049523dbd1725d939af8e6ab4aa2bb5a7a4f0b99ca",
       "mode": 420
     },
     {

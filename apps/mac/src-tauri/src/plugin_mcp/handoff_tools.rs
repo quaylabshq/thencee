@@ -5,6 +5,15 @@ use serde_json::{json, Value};
 pub(super) const LIST: &str = "list_handoffs";
 pub(super) const CREATE: &str = "create_handoff";
 
+pub(super) fn context_selection_schema() -> Value {
+    let items = json!({"type":"array","items":{"type":"object",
+        "properties":{"id":{"type":"string"},"version":{"type":"string"}},
+        "required":["id","version"],"additionalProperties":false}});
+    json!({"type":"object","properties":{"memories":items,"skills":items,
+        "sessionRevision":{"type":"integer","minimum":0},"sessionHash":{"type":"string"}},
+        "required":["memories","skills","sessionRevision","sessionHash"],"additionalProperties":false})
+}
+
 pub(super) fn definitions() -> [Value; 2] {
     let string = json!({"type":"string"});
     let uuid = json!({"type":"string","format":"uuid"});
@@ -37,7 +46,7 @@ pub(super) fn definitions() -> [Value; 2] {
         ),
         definition(
             CREATE,
-            "Publish a browser handoff only when the user explicitly requests publication and chooses the audience. Supply the reviewed, redacted snapshot as turns and any explicitly selected memories or skills. Orka does not fetch content for you. Set projectId for a members-only project link. Omit projectId only when the user wants an unlisted link anyone can open. Supply a fresh request UUID and reuse it only for the same submission after an unconfirmed outcome. An unlisted retry replaces the previous link.",
+            "Publish a browser handoff only when the user explicitly requests publication and chooses the audience. Before creating a handoff, use open_session with previewContext for local sessions, or prepare_claude_handoff with suggestContext for shared sessions, and let the user choose which context to keep. Supply the reviewed, redacted snapshot as turns and only the selected memories or skills. Set projectId for a members-only project link. Omit projectId only when the user wants an unlisted link anyone can open. Supply a fresh request UUID and reuse it only for the same submission after an unconfirmed outcome. An unlisted retry replaces the previous link.",
             json!({
                 "requestId":uuid,"projectId":uuid,"title":{"type":"string","minLength":1,"maxLength":240},
                 "source":{"type":"string","enum":["claude","codex","pi","opencode","antigravity"]},

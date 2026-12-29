@@ -457,7 +457,7 @@ struct Session {
     tool: Tool,
 }
 
-fn session_resource(db: &Connection, id: &str) -> Result<Value> {
+pub(crate) fn session_resource(db: &Connection, id: &str) -> Result<Value> {
     Uuid::parse_str(id).map_err(|_| "Invalid session ID")?;
     let resource = crate::local_resources::resource(db, id)?;
     if resource["kind"] != "session" || resource["deleted"] == true {
@@ -638,6 +638,7 @@ pub struct LaunchOption {
     mode: &'static str,
     fork_available: bool,
     fork_reason: Option<String>,
+    fork_handoff: bool,
 }
 
 pub(crate) trait Host {
@@ -958,6 +959,7 @@ pub(crate) fn options_with(id: &str, host: &impl Host) -> Result<Vec<LaunchOptio
                 is_default: false,
                 fork_available: fork_reason.is_none(),
                 fork_reason,
+                fork_handoff: compact && !tool.terminal_only(),
                 mode: if tool == session.tool
                     && !tool.handoff_only()
                     && (!compact || existing.is_some())
@@ -991,58 +993,51 @@ fn remaining_handoff_sources(resource: &Value) -> usize {
     100usize.saturating_sub(existing.len())
 }
 
-fn project_handoff_decisions(
-    db: &Connection,
-    resource: &Value,
-    live_records: Option<&[Value]>,
-) -> Result<Option<String>> {
-    let Some(project_id) = resource["projectId"].as_str() else {
-        return Ok(None);
-    };
-    let Some(project) = db::rows(
-        db,
-        &format!(
-            "SELECT value FROM projects WHERE id=? AND {}",
-            projects::ACTIVE
-        ),
-        &[&project_id],
-    )?
-    .into_iter()
-    .next() else {
-        return Ok(None);
-    };
-    let Some(source) = crate::sources::for_resource(&project, resource) else {
-        return Ok(None);
-    };
-    if crate::sources::validate(&source).is_err() {
-        return Ok(None);
-    }
-    let root = Path::new(
-        source["path"]
-            .as_str()
-            .ok_or("Connect this repository's folder")?,
-    );
-    let folder = live_records.and_then(|records| {
-        crate::local_resources::launch_folder(db, resource, Some(records))
-            .ok()
-            .flatten()
-    });
-    let cwd = folder
-        .as_ref()
-        .map_or(root, |folder| folder.context_path.as_path());
-    let section = crate::memory_context::handoff_decisions_section(
-        db,
-        &source,
-        cwd,
-        crate::memory_context::HANDOFF_DECISION_SLOTS,
-    )?;
-    Ok(section.map(|decisions| {
-        if source["governed"] == true {
-            decisions.references
-        } else {
-            decisions.text
+fn validate_context_selection(
+    snapshot: &crate::history::SessionRead,
+    selection: Option<&Value>,
+) -> Result<()> {
+    if let Some(selection) = selection {
+        if !selection["memories"].is_array() || !selection["skills"].is_array() {
+            return Err("Invalid handoff selection".into());
         }
-    }))
+        if selection["sessionHash"].as_str()
+            != Some(crate::transcript::session_snapshot_hash(&snapshot.resource).as_str())
+            || selection["sessionRevision"].is_null()
+            || selection["sessionRevision"] != snapshot.resource["revision"]
+        {
+            return Err("The session changed. Review its handoff context again.".into());
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn review_context(
+    db: &Connection,
+    snapshot: &crate::history::SessionRead,
+) -> Result<Value> {
+    let records = snapshot.records()?;
+    let mut candidates = crate::handoffs::local_candidates_with(
+        db,
+        &snapshot.resource,
+        &records,
+        snapshot.is_live(),
+    )?;
+    candidates["sessionRevision"] = snapshot.resource["revision"].clone();
+    candidates["sessionHash"] = json!(crate::transcript::session_snapshot_hash(&snapshot.resource));
+    Ok(candidates)
+}
+
+pub(crate) fn handoff_context_candidates(
+    id: &str,
+    selection: Option<&crate::transcript::SessionSnapshotSelection>,
+) -> Result<Value> {
+    let db = db::open()?;
+    let snapshot = match selection {
+        Some(selection) => crate::transcript::read_session_snapshot(&db, id, selection, true)?,
+        None => session_forks::reading_snapshot(&db, &session_resource(&db, id)?)?,
+    };
+    review_context(&db, &snapshot)
 }
 
 pub(crate) fn ensure_handoffs_gitignore(directory: &Path) -> Result<()> {
@@ -1079,6 +1074,16 @@ pub(crate) fn snapshot_handoff_prompt(
     snapshot: &crate::history::SessionRead,
     revision: &Value,
 ) -> Result<Value> {
+    snapshot_handoff_prompt_with_context(db, snapshot, revision, None)
+}
+
+pub(crate) fn snapshot_handoff_prompt_with_context(
+    db: &Connection,
+    snapshot: &crate::history::SessionRead,
+    revision: &Value,
+    selection: Option<&Value>,
+) -> Result<Value> {
+    validate_context_selection(snapshot, selection)?;
     let resource = &snapshot.resource;
     let source = if crate::agent_sessions::snapshot_source(&resource["source"]) {
         crate::agent_sessions::name(resource["source"].as_str().unwrap_or(""))
@@ -1086,11 +1091,18 @@ pub(crate) fn snapshot_handoff_prompt(
         Tool::parse(resource["source"].as_str().unwrap_or(""))?.name()
     };
     let records = snapshot.records()?;
-    let decisions =
-        project_handoff_decisions(db, resource, snapshot.is_live().then_some(records.as_ref()))?;
+    let context = crate::handoffs::local_context_with(
+        db,
+        resource,
+        &records,
+        snapshot.is_live(),
+        selection,
+        100,
+        true,
+    )?;
     let history = crate::session_presentation::readable_conversation(&records);
     Ok(json!({
-        "text": continuation_prompt(source, &history, decisions.as_deref())?,
+        "text": continuation_prompt(source, &history, Some(&context.text))?,
         "revision": revision
     }))
 }
@@ -1495,6 +1507,24 @@ pub fn launch(id: &str, tool: Tool, destination: Destination, fork: bool) -> Res
     launch_with(id, tool, destination, fork, &MacHost)
 }
 
+pub(crate) fn launch_with_context(
+    id: &str,
+    tool: Tool,
+    destination: Destination,
+    fork: bool,
+    context_selection: Option<&Value>,
+) -> Result<Value> {
+    launch_checked(
+        id,
+        tool,
+        destination,
+        fork,
+        &MacHost,
+        context_selection,
+        |_| Ok(()),
+    )
+}
+
 fn requested_target(tool: &str, destination: Option<&str>) -> Result<(Tool, Destination)> {
     let tool = Tool::parse(tool)?;
     if tool == Tool::Pi {
@@ -1511,16 +1541,27 @@ fn requested_target(tool: &str, destination: Option<&str>) -> Result<(Tool, Dest
 }
 
 pub(crate) fn open_cli(args: &[String]) -> Result<Value> {
-    let (id, tool, destination) = match args {
-        [id, tool] => (id, tool, None),
-        [id, tool, destination] => (id, tool, Some(destination.as_str())),
-        _ => return Err(
-            "Usage: --orka-open-session <session-id> <codex|claude> [desktop|terminal|warp|iterm2]"
-                .into(),
-        ),
+    let usage = "Usage: --orka-open-session <session-id> <codex|claude> [desktop|terminal|warp|iterm2] [--preview-context | --context-selection JSON]";
+    let [id, tool, rest @ ..] = args else {
+        return Err(usage.into());
+    };
+    let (destination, rest) = match rest {
+        [destination, rest @ ..] if !destination.starts_with("--") => {
+            (Some(destination.as_str()), rest)
+        }
+        _ => (None, rest),
     };
     let (tool, destination) = requested_target(tool, destination)?;
-    resume(id, tool, destination)
+    match rest {
+        [] => resume(id, tool, destination),
+        [flag] if flag == "--preview-context" => handoff_context_candidates(id, None),
+        [flag, selection] if flag == "--context-selection" => {
+            let selected =
+                serde_json::from_str(selection).map_err(|_| "Invalid context selection JSON")?;
+            launch_with_context(id, tool, destination, false, Some(&selected))
+        }
+        _ => Err(usage.into()),
+    }
 }
 
 pub(crate) fn open_from_plugin(
@@ -1533,7 +1574,7 @@ pub(crate) fn open_from_plugin(
         input["destination"].as_str(),
     )?;
     binding.check_current()?;
-    launch_checked(id, tool, destination, false, &MacHost, |resource| {
+    let authorize = |resource: &Value| {
         if resource["projectId"] != input["projectId"] {
             return Err("Session unavailable in the selected project".into());
         }
@@ -1542,7 +1583,25 @@ pub(crate) fn open_from_plugin(
             return Err("The session changed or this Mac has an older snapshot. Refresh it in Thencee and try again.".into());
         }
         binding.check_current()
-    })
+    };
+    if input["previewContext"] == true {
+        let db = db::open()?;
+        let resource = session_resource(&db, id)?;
+        authorize(&resource)?;
+        let snapshot = session_forks::reading_snapshot(&db, &resource)?;
+        let context = review_context(&db, &snapshot)?;
+        authorize(&session_resource(&db, id)?)?;
+        return Ok(json!({"opened":false, "context":context}));
+    }
+    launch_checked(
+        id,
+        tool,
+        destination,
+        false,
+        &MacHost,
+        input.get("contextSelection"),
+        authorize,
+    )
 }
 
 #[cfg(test)]
@@ -1562,7 +1621,26 @@ pub(crate) fn launch_with(
     force_fork: bool,
     host: &impl Host,
 ) -> Result<Value> {
-    launch_checked(id, tool, destination, force_fork, host, |_| Ok(()))
+    launch_checked(id, tool, destination, force_fork, host, None, |_| Ok(()))
+}
+
+#[cfg(test)]
+pub(crate) fn launch_reviewed_with(
+    id: &str,
+    tool: Tool,
+    destination: Destination,
+    host: &impl Host,
+    context_selection: &Value,
+) -> Result<Value> {
+    launch_checked(
+        id,
+        tool,
+        destination,
+        false,
+        host,
+        Some(context_selection),
+        |_| Ok(()),
+    )
 }
 
 fn launch_checked(
@@ -1571,6 +1649,7 @@ fn launch_checked(
     destination: Destination,
     force_fork: bool,
     host: &impl Host,
+    context_selection: Option<&Value>,
     authorize: impl Fn(&Value) -> Result<()>,
 ) -> Result<Value> {
     let db = db::open()?;
@@ -1628,10 +1707,11 @@ fn launch_checked(
     if tool != session.tool || continue_from_context || tool.handoff_only() {
         let directory = root.join(".orka/handoffs");
         let snapshot = session_forks::reading_snapshot(&db, &session.resource)?;
+        validate_context_selection(&snapshot, context_selection)?;
         let records = snapshot.records()?;
         // Permission refresh can remove handoffs derived from revoked memories.
-        // Keep decision selection and provenance registration under that same project gate.
-        // When sync owns the gate, the existing transcript-only continuation can still open.
+        // Keep context selection and provenance registration under that same project gate.
+        // A reviewed attachment must never be silently dropped during permission refresh.
         let project_id = session.resource["projectId"]
             .as_str()
             .ok_or("Missing project")?;
@@ -1643,25 +1723,39 @@ fn launch_checked(
         } else {
             None
         };
-        let decisions = current_source
-            .as_ref()
-            .map(|source| {
-                let source_limit = if source["governed"] == true {
-                    remaining_handoff_sources(&session.resource)
-                } else {
-                    crate::memory_context::HANDOFF_DECISION_SLOTS
-                };
-                crate::memory_context::handoff_decisions_section(&db, source, &root, source_limit)
+        let needs_context = context_selection.is_none_or(|selection| {
+            ["memories", "skills"].iter().any(|kind| {
+                selection[*kind]
+                    .as_array()
+                    .is_some_and(|items| !items.is_empty())
             })
-            .transpose()?
-            .flatten();
-        let decision_text = decisions.as_ref().map(|decisions| decisions.text.as_str());
+        });
+        if decision_lock.is_none() && needs_context {
+            return Err("The project is syncing. Try the handoff again when sync finishes.".into());
+        }
+        if decision_lock.is_some() && current_source.is_none() && needs_context {
+            return Err("The session's project source changed. Review its handoff again.".into());
+        }
+        let attachments = if current_source.is_some() {
+            Some(crate::handoffs::local_context_with(
+                &db,
+                &snapshot.resource,
+                &records,
+                snapshot.is_live(),
+                context_selection,
+                remaining_handoff_sources(&session.resource),
+                false,
+            )?)
+        } else {
+            None
+        };
+        let context_text = attachments.as_ref().map(|context| context.text.as_str());
         let history = crate::session_presentation::budgeted_conversation(
             &records,
             crate::session_presentation::HANDOFF_HISTORY_BYTE_CAP,
             Some(id),
         );
-        let context = continuation_prompt(session.tool.name(), &history.text, decision_text)?;
+        let context = continuation_prompt(session.tool.name(), &history.text, context_text)?;
         let path = directory.join(format!(
             "{id}-{}-{}-{}-{}.md",
             session.resource["revision"],
@@ -1695,9 +1789,9 @@ fn launch_checked(
             current_source.as_ref().unwrap_or(&source_project),
             &session.resource,
             &path,
-            decisions
+            attachments
                 .as_ref()
-                .map_or(&[], |decisions| decisions.source_ids.as_slice()),
+                .map_or(&[], |context| context.source_ids.as_slice()),
         )?;
         session_forks::handoff(
             &db,

@@ -1387,20 +1387,61 @@ pub async fn session_handoff_prompt(
     .map_err(|error| error.to_string())?
 }
 #[tauri::command]
+pub async fn session_handoff_context(
+    id: String,
+    session_snapshot: Option<SessionSnapshotSelection>,
+) -> Result<Value> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::session_launcher::handoff_context_candidates(&id, session_snapshot.as_ref())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn session_handoff_reviewed_prompt(
+    id: String,
+    session_snapshot: Option<SessionSnapshotSelection>,
+    context_selection: Value,
+) -> Result<Value> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let db = db::open()?;
+        let snapshot = match session_snapshot {
+            Some(selection) => transcript::read_session_snapshot(&db, &id, &selection, true)?,
+            None => {
+                let resource = crate::session_launcher::session_resource(&db, &id)?;
+                crate::session_forks::reading_snapshot(&db, &resource)?
+            }
+        };
+        crate::session_launcher::snapshot_handoff_prompt_with_context(
+            &db,
+            &snapshot,
+            &snapshot.resource["revision"],
+            Some(&context_selection),
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 pub async fn resume_session(
     id: String,
     tool: String,
     destination: Option<crate::session_launcher::Destination>,
     fork: Option<bool>,
+    context_selection: Option<Value>,
 ) -> Result<Value> {
     tauri::async_runtime::spawn_blocking(move || {
         let tool = crate::session_launcher::Tool::parse(&tool)?;
         let destination = destination.unwrap_or(crate::session_launcher::Destination::Desktop);
-        if fork.unwrap_or(false) {
-            crate::session_launcher::launch(&id, tool, destination, true)
-        } else {
-            crate::session_launcher::resume(&id, tool, destination)
-        }
+        crate::session_launcher::launch_with_context(
+            &id,
+            tool,
+            destination,
+            fork.unwrap_or(false),
+            context_selection.as_ref(),
+        )
     })
     .await
     .map_err(|error| error.to_string())?
