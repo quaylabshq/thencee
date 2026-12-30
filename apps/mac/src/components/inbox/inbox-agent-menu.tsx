@@ -34,7 +34,9 @@ export function InboxAgentMenu({
           : []),
         ...agents.map(({ id, name, coordinator }) => ({
           id,
-          label: name + (coordinator ? " · Orchestrator" : " · Messaging only"),
+          label: onClaim
+            ? name + (coordinator ? " · Orchestrator" : " · Messaging only")
+            : name,
           icon: InboxAgentIcon,
           restoreFocus: false,
           onSelect: () => onAssign(id),

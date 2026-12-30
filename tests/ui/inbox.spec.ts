@@ -937,20 +937,14 @@ test("assigns a specific agent and shows both parties in All and Assigned", asyn
   const menu = page.getByRole("menu", { name: "Assign to agent" });
   await expect(menu.getByRole("menuitem")).toHaveCount(3);
   await expect(
-    menu.getByRole("menuitem", {
-      name: inboxAgents[0].name + " · Messaging only",
-      exact: true,
-    }),
+    menu.getByRole("menuitem", { name: inboxAgents[0].name, exact: true }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
   await expect(picker).toBeFocused();
   await picker.press("Enter");
   const agent = inboxAgents[1];
-  const target = menu.getByRole("menuitem", {
-    name: agent.name + " · Messaging only",
-    exact: true,
-  });
+  const target = menu.getByRole("menuitem", { name: agent.name, exact: true });
   await target.focus();
   await target.press("Enter");
   await expect(reader.getByText(`Assigned to ${agent.name}`)).toBeVisible();
@@ -1014,19 +1008,15 @@ test("refreshes the agent picker when a selected connection is revoked", async (
   await page.evaluate(() => {
     (window as unknown as InboxFixture).inboxState.assignableAgents?.shift();
   });
-  await page
-    .getByRole("menuitem", { name: "Codex · Messaging only", exact: true })
-    .click();
+  await page.getByRole("menuitem", { name: "Codex", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText(
     "That agent is no longer available.",
   );
   await picker.click();
   await expect(
-    page.getByRole("menuitem", { name: "Codex · Messaging only", exact: true }),
+    page.getByRole("menuitem", { name: "Codex", exact: true }),
   ).toHaveCount(0);
-  await page
-    .getByRole("menuitem", { name: "Claude · Messaging only", exact: true })
-    .click();
+  await page.getByRole("menuitem", { name: "Claude", exact: true }).click();
   await expect(row.getByText("Sent by Avery Patel")).toBeVisible();
   await expect(row.getByText("Assigned to Claude")).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
