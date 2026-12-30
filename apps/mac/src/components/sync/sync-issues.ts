@@ -23,6 +23,11 @@ export function isFolderError(error: string): boolean {
   return /folder (changed|unavailable)|mount is missing/i.test(error);
 }
 
+export const isRepositoryMismatch = (error: string | null) =>
+  error?.startsWith(
+    "This folder does not match the source's saved Git repository.",
+  ) === true;
+
 export function isTerminalUploadError(error: string | null): boolean {
   return /^4\d\d:/.test(error ?? "") && !/^(401|408|429):/.test(error ?? "");
 }

@@ -1160,6 +1160,13 @@ function WorkspaceApp({
         return act(() =>
           connectProject(action.projectId, action.sourceId, action.path),
         );
+      case "sourceFolders":
+        if (settingsNavigation.current)
+          return settingsNavigation.current.requestSection(
+            "folder",
+            action.projectId,
+          );
+        return openProjectSettings(action.projectId, "folder");
       case "open":
         return leaveSettings(() => {
           setProject(action.projectId);
@@ -1357,8 +1364,7 @@ function WorkspaceApp({
                     (count, item) =>
                       count +
                       item.requests.length +
-                      (item.binding && item.resourceId ? 1 : 0) +
-                      (item.draft ? 1 : 0),
+                      Number(Boolean(item.binding || item.draft)),
                     0,
                   )
                 : undefined
@@ -1628,7 +1634,6 @@ function WorkspaceApp({
                   refreshError={refreshError}
                   onAction={runSyncAction}
                   onSettings={() => openSettings("sync")}
-                  describeAttentionCount={inboxOpen}
                 />
                 {inboxOpen && inboxAccount && (
                   <div ref={setInboxHeaderActions} />

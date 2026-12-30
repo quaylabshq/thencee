@@ -882,10 +882,25 @@ test("local edits stay reviewable when a shared update is waiting on the same it
   const rows = section(page, "On this Mac").getByRole("row", {
     name: /Sample skill/,
   });
-  await expect(rows).toHaveCount(2);
-  await expect(rows.first()).toContainText("Update blocked");
-  await expect(rows.last()).toContainText("Local edits");
-  await rows.last().getByRole("button", { name: "Sample skill" }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Update blocked");
+  await expect(
+    page.getByRole("button", { name: "Reviews", exact: true }),
+  ).toHaveAccessibleDescription("2 pending reviews");
+  await expect(
+    section(page, "To decide").getByRole("row", { name: /Sample skill/ }),
+  ).toHaveCount(1);
+  await rows.getByRole("button", { name: "Sample skill", exact: true }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Review local update" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await rows
+    .getByRole("button", { name: "Review options for Sample skill" })
+    .press("Enter");
+  await page
+    .getByRole("menuitem", { name: "Review local edits" })
+    .press("Enter");
   await expect(
     page.getByRole("dialog", { name: "Review changes", exact: true }),
   ).toBeVisible();

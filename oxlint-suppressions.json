@@ -231,7 +231,7 @@
       "count": 1
     },
     "react/jsx-key": {
-      "count": 7
+      "count": 6
     }
   },
   "apps/mac/src/components/sharing/share-dialog.tsx": {

@@ -180,6 +180,44 @@ test("a held Only me skill says why in its Up next row", async ({ page }) => {
   expect(accessibility.violations).toEqual([]);
 });
 
+test("a mismatched repository opens the affected project’s Folders settings", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 640 });
+  await page.evaluate(() => {
+    const f = window.attentionFixture;
+    f.state = {
+      ...f.state,
+      projects: f.state.projects.map((project) =>
+        project.id !== "two"
+          ? project
+          : {
+              ...project,
+              sources: [
+                {
+                  id: "docs-site",
+                  name: "Docs website",
+                  path: "/synthetic/docs",
+                  folderState: "repository-conflict",
+                },
+              ],
+            },
+      ),
+    };
+  });
+  const dialog = await openPanel(page);
+  const row = dialog
+    .getByRole("list", { name: "Docs" })
+    .getByRole("listitem")
+    .filter({ hasText: "Git repository mismatch" });
+  await expect(row).toHaveCount(1);
+  await row.getByRole("button", { name: "Check folder Docs website" }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Source folders" }),
+  ).toContainText("Docs website");
+});
+
 test("a project with a missing folder opens all five prioritized notifications together", async ({
   page,
   browserName,

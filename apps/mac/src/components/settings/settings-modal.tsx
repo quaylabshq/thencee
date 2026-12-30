@@ -65,7 +65,7 @@ export interface SettingsNavigationHandle {
     action: () => void,
     onGuardCloseAutoFocus?: (accepted: boolean) => void,
   ) => void;
-  requestSection: (section: SettingsSection) => void;
+  requestSection: (section: SettingsSection, projectId?: string) => void;
 }
 type SharingEdit = {
   kind: keyof ProjectSharing;
@@ -391,8 +391,9 @@ export const SettingsModal = forwardRef<
   };
   useImperativeHandle(ref, () => ({
     requestExit: requestNavigation,
-    requestSection: (next) => {
-      if (normalized(next) !== section) request({ section: next, projectId });
+    requestSection: (next, target = projectId) => {
+      if (normalized(next) !== section || target !== projectId)
+        request({ section: next, projectId: target });
       else if (next !== section) setFocusTarget({ section: next });
     },
   }));

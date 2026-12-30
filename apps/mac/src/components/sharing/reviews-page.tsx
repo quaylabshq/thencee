@@ -30,6 +30,7 @@ import { CollectionSkeleton } from "../library/collection-skeleton.js";
 import { AccessRequestDialog } from "../access/access-request-dialog.js";
 import { Icon } from "../ui/icon.js";
 import type { IconGlyph } from "../ui/icons.js";
+import { ItemMenuButton, type ItemMenuAction } from "../ui/item-menu.js";
 import { LoadingRegion } from "../ui/loading-region.js";
 import { PermissionSetup } from "../projects/permission-setup.js";
 import {
@@ -119,6 +120,7 @@ interface Row {
   title: string;
   cells: React.ReactNode[];
   onOpen: () => void;
+  actions?: ItemMenuAction[];
 }
 
 function ReviewSection({
@@ -223,7 +225,15 @@ function ReviewSection({
                 </td>
               ))}
               <td className="review-cell-open">
-                <ChevronRightIcon size={16} aria-hidden="true" />
+                {row.actions ? (
+                  <ItemMenuButton
+                    actions={row.actions}
+                    label={`Review options for ${row.title}`}
+                    disabled={disabled}
+                  />
+                ) : (
+                  <ChevronRightIcon size={16} aria-hidden="true" />
+                )}
               </td>
             </tr>
           ))}
@@ -616,37 +626,49 @@ export function ReviewsPage({
           : undefined;
         const title = displayText(item.title).trim() || "Untitled";
         const { binding, draft, resourceId } = item;
-        const rows: Row[] = [];
-        if (binding && resourceId)
-          rows.push({
-            key: `${item.key}:update`,
-            icon: UsersIcon,
-            title,
-            cells: [
-              repository(resource),
-              person(resource?.updatedBy),
-              <StatusPill status={localStatus(item)} />,
-            ],
-            onOpen: () => onReviewFile(resourceId),
-          });
-        if (draft)
-          rows.push({
-            key: `${item.key}:edits`,
-            icon: MonitorIcon,
-            title,
-            cells: [
-              repository(resource ?? draft.resource),
-              person(state.user),
-              <StatusPill status={localStatus({ draft })} />,
-            ],
-            onOpen: () =>
+        const incoming =
+          binding && resourceId ? () => onReviewFile(resourceId) : undefined;
+        const local = draft
+          ? () =>
               void run(async () => {
                 setSuggestion(
                   await call<SuggestionDetail>("draft", { id: draft.id }),
                 );
-              }),
-          });
-        return rows;
+              })
+          : undefined;
+        const onOpen = incoming ?? local;
+        if (!onOpen) return [];
+        return [
+          {
+            key: `${item.key}:local`,
+            icon: incoming ? UsersIcon : MonitorIcon,
+            title,
+            cells: [
+              repository(resource ?? draft?.resource),
+              person(incoming ? resource?.updatedBy : state.user),
+              <StatusPill status={localStatus(item)} />,
+            ],
+            onOpen,
+            actions:
+              incoming && local
+                ? [
+                    {
+                      id: "incoming",
+                      icon: UsersIcon,
+                      label: "Review shared update",
+                      onSelect: incoming,
+                      restoreFocus: false,
+                    },
+                    {
+                      id: "local",
+                      icon: MonitorIcon,
+                      label: "Review local edits",
+                      onSelect: local,
+                    },
+                  ]
+                : undefined,
+          },
+        ];
       }),
     [
       attention,

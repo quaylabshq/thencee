@@ -193,13 +193,17 @@ In each checkout's own Git folder, `.git/thencee/state.json`, or `.git/worktrees
 | Shared item       | Destination                                                                                                                                                                                                                                        |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Memory            | `.thencee/memory/`, with an index in `.thencee/memory/index.md`. Governed projects keep each memory in `.thencee/memory/resources/<id>/content.md`.                                                                                                |
-| Instruction files | Their place in the checkout, such as `AGENTS.md` or `docs/CLAUDE.md`. Governed projects stage them as `<file>.incoming` for you to review, whatever your role, as Orka for Mac holds them for review.                                              |
+| Instruction files | Their place in the checkout, such as `AGENTS.md` or `docs/CLAUDE.md`. Conflicting changes go beside them as `<file>.incoming`.                                                                                                                     |
 | Skills            | `~/.agents/skills/<name>/` by default, shared by all checkouts.                                                                                                                                                                                    |
 | Plans             | Codex and Claude plans in `.codex/plans/` or `.claude/plans/` (or Claude's `plansDirectory` setting). Pi, OpenCode and Antigravity plans, and any other path, in `.thencee/plans/`. Plans from an assistant thencee doesn't know yet are left out. |
 
 A skill never includes operating-system metadata: Finder's `.DS_Store` and `Icon\r`, the `._` files that macOS adds beside files on drives without extended attributes, anything in `__MACOSX/`, `.Spotlight-V100/`, `.Trashes/` or `.fseventsd/`, and Windows's and Linux's `Thumbs.db`, `ehthumbs.db`, `desktop.ini` and `.directory`. A pull doesn't write it, also from a version that an older app shared with it, a share doesn't send it, and a change to it is no change to the skill.
 
-Projects created on a current Orka service are governed; some older projects aren't.
+Projects created on a current Orka service are governed. Some older projects aren't.
+
+In governed projects, a pull installs accepted instruction files at empty destinations and updates files it wrote that still match its record. Local edits and deletions, Git-tracked or ignored paths, and files the project holds for review keep the incoming version separate. The same applies if thencee can't verify the linked checkout and its primary remote. Run `thencee link` in the intended checkout to renew its link. If thencee can't safely stage a copy, the pull reports why.
+
+The lightweight CLI still requires approval for each skill script version. An identical script on disk alone doesn't establish approval.
 
 `open` saves handoffs in `.thencee/handoffs/`, which pulls leave alone. They stay until you delete them.
 

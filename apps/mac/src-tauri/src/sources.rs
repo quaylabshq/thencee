@@ -934,6 +934,34 @@ fn pin_candidate(project: &Value, source: &Value) -> Option<(String, Vec<String>
     Some((key, keys))
 }
 
+// A different Mac can have registered the repository before this checkout was
+// verified. Only recover a known binding. Never register or repair it here.
+async fn verify_existing_checkout(
+    scope: (&str, &str),
+    project: &str,
+    source: &Value,
+) -> Result<Value> {
+    let root = checked_root(source)?;
+    let keys = remote_keys(root)?;
+    if keys.is_empty() || keys.iter().any(|key| key != &keys[0]) {
+        return Err(recovery::AMBIGUOUS.into());
+    }
+    let git = github_checkout_identity(root)?;
+    let private = source["repositoryIdentity"] == true;
+    let reply = recovery::verify_checkout(scope, project, source, root, None, private).await?;
+    if reply["state"] != "verified"
+        || reply["remoteKey"] != source["remoteKey"]
+        || remote_keys(root)? != keys
+    {
+        return Err(PIN_MISMATCH.into());
+    }
+    let mut candidate = source.clone();
+    recovery::apply_verified(&mut candidate, &reply, &keys, root, &git)?;
+    checked_root(&candidate)?;
+    refresh_pin_verification(&mut candidate, &Value::Null);
+    Ok(candidate)
+}
+
 pub(crate) async fn backfill_remote_pins<F: std::future::Future<Output = Result<Value>> + Send>(
     db: &mut rusqlite::Connection,
     capabilities: &Value,
@@ -950,25 +978,45 @@ pub(crate) async fn backfill_remote_pins<F: std::future::Future<Output = Result<
     let mut yield_to_foreground = false;
     let user = db::get(db, "user")?;
     let config = db::get(db, "config")?;
-    let scope = user
-        .as_str()
-        .zip(config["apiUrl"].as_str())
-        .filter(|_| capabilities["sourceRepositoryIdentity"] == 1);
+    let scope = user.as_str().zip(config["apiUrl"].as_str());
+    let identity = capabilities["sourceRepositoryIdentity"] == 1;
     let mut authorized = None;
     // Share a short budget across the refresh. Leave slow or offline sources
     // for a later refresh without delaying other workspace work.
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
-    for mut project in projects {
+    for project in projects {
         let Some(mut sources) = project["sources"].as_array().cloned() else {
             continue;
         };
+        let project_id = project["id"].as_str().ok_or("Missing project")?;
         for source in &mut sources {
             if projects::foreground_waiting()? {
                 yield_to_foreground = true;
                 break;
             }
             if let Some(scope) = scope.filter(|_| {
-                project["role"] == "owner"
+                ((identity && source["repositoryIdentity"] == true)
+                    || (capabilities["sourceRepositoryRecovery"] == 1
+                        && source["repository"]["id"].is_string()))
+                    && is_active_source(source)
+                    && source["folderIdentity"].is_string()
+                    && source["verifiedRepositoryCheckout"].is_null()
+                    && tokio::time::Instant::now() < deadline
+                    && source_folder_state(source) != "connected"
+            }) {
+                if let Ok(Ok(candidate)) = tokio::time::timeout_at(
+                    deadline,
+                    verify_existing_checkout(scope, project_id, source),
+                )
+                .await
+                {
+                    *source = candidate;
+                }
+                continue;
+            }
+            if let Some(scope) = scope.filter(|_| {
+                identity
+                    && project["role"] == "owner"
                     && is_active_source(source)
                     && source["repository"].is_null()
                     && source["repositoryIdentity"] != true
@@ -988,11 +1036,7 @@ pub(crate) async fn backfill_remote_pins<F: std::future::Future<Output = Result<
                     if matches!(
                         tokio::time::timeout_at(
                             deadline,
-                            recovery::remember_private(
-                                scope,
-                                project["id"].as_str().ok_or("Missing project")?,
-                                &mut candidate
-                            )
+                            recovery::remember_private(scope, project_id, &mut candidate)
                         )
                         .await,
                         Ok(Ok(()))
@@ -1026,9 +1070,25 @@ pub(crate) async fn backfill_remote_pins<F: std::future::Future<Output = Result<
             }
         }
         if project["sources"].as_array() != Some(&sources) {
-            let project_id = project["id"].as_str().ok_or("Missing project")?.to_owned();
-            project["sources"] = json!(sources);
-            db::upsert(db, "projects", &project_id, &project_id, &project)?;
+            let tx = db
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .map_err(|e| e.to_string())?;
+            // Do not put a stale checkout back if a connection changed during verification.
+            if let Some(mut current) = db::rows(
+                &tx,
+                &format!(
+                    "SELECT value FROM projects WHERE id=? AND {}",
+                    projects::ACTIVE
+                ),
+                &[&project_id],
+            )?
+            .pop()
+            .filter(|current| current["sources"] == project["sources"])
+            {
+                current["sources"] = Value::Array(sources);
+                db::upsert(&tx, "projects", project_id, project_id, &current)?;
+            }
+            tx.commit().map_err(|e| e.to_string())?;
         }
         if yield_to_foreground {
             break;

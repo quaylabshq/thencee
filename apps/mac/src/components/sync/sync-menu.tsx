@@ -129,7 +129,6 @@ export function SyncMenu({
   actionError = null,
   refreshError = "",
   triggerRef,
-  describeAttentionCount = false,
   revealActionError = false,
   open: controlledOpen,
   onOpenChange,
@@ -146,7 +145,6 @@ export function SyncMenu({
   actionError?: { title: string; error: string } | null;
   refreshError?: string;
   triggerRef?: React.Ref<HTMLButtonElement>;
-  describeAttentionCount?: boolean;
   revealActionError?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -487,7 +485,7 @@ export function SyncMenu({
               {chip.count > 0 && (
                 <span className="sync-status-count" aria-hidden="true">
                   {chip.count > 99 ? "99+" : chip.count}
-                  {describeAttentionCount && chip.label !== "Needs you" && (
+                  {chip.label !== "Needs you" && (
                     <span className="sync-status-count-label">
                       {chip.count === 1
                         ? " needs attention"
@@ -697,8 +695,12 @@ export function SyncMenu({
                         projectId === null ||
                         (expandedProjects.get(projectId) ??
                           rows.length <= expandedProjectLimit);
-                      const missingFolder =
-                        !expanded && rows[0].kind === "folder";
+                      const folderProblem =
+                        rows[0].kind === "folder"
+                          ? "Missing folder"
+                          : rows[0].kind === "repositoryConflict"
+                            ? rows[0].reason
+                            : null;
                       const count = rows.length;
                       return (
                         <div
@@ -726,9 +728,9 @@ export function SyncMenu({
                               >
                                 {label}
                               </span>
-                              {missingFolder && (
+                              {!expanded && folderProblem && (
                                 <span className="sync-project-priority">
-                                  Missing folder
+                                  {folderProblem}
                                 </span>
                               )}
                               <span className="sync-tab-count">

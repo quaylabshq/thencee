@@ -96,11 +96,6 @@ impl Config {
     fn memory(self) -> bool {
         self.kind == Kind::Instruction && !self.governed
     }
-
-    /// Whether pulls stage the item for review, and never write it.
-    fn review(self) -> bool {
-        self.kind == Kind::Instruction && self.governed
-    }
 }
 
 /// What a place holds.
@@ -329,7 +324,6 @@ impl Model {
     /// A pull of the item's project that has the item.
     fn pulled(&mut self, stopped: bool, pending: &mut Pending) {
         let version = self.version;
-        let review = self.config.review();
         if self.config.memory() && self.memory != Some(version) {
             self.memory = Some(version);
             match stopped {
@@ -339,7 +333,6 @@ impl Model {
         }
         let before = self.staged;
         let stages = match self.place {
-            None if review => true,
             None => {
                 self.write(stopped, pending);
                 false
@@ -349,8 +342,7 @@ impl Model {
             Some(Text::Team(held)) if held == version => {
                 if !stopped {
                     let ours = self.record.ours;
-                    let again = ours == Some(version)
-                        || ours.is_some() && !review && before == Some(version);
+                    let again = ours == Some(version) || ours.is_some() && before == Some(version);
                     self.record = Record {
                         ours: again.then_some(version),
                         item: self.record.item || before == Some(version) || again,
@@ -359,7 +351,7 @@ impl Model {
                 false
             }
             Some(text) => {
-                let thencees = !review && self.record.ours.map(Text::Team) == Some(text);
+                let thencees = self.record.ours.map(Text::Team) == Some(text);
                 if thencees {
                     self.write(stopped, pending);
                     false

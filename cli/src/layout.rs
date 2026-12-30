@@ -66,8 +66,7 @@ pub struct Unit {
     pub path: String,
     pub folder: bool,
     pub files: Vec<Target>,
-    /// Stage the incoming version and never write the destination, as the app
-    /// does for instruction files in a governed project until someone reviews them.
+    /// Stage the incoming version and never write the destination.
     pub review: bool,
 }
 
@@ -146,7 +145,13 @@ pub struct Plan {
 }
 
 /// Turns the project's current items into units for one checkout and source.
-pub fn plan(root: &Path, resources: &[Value], source_id: &Value, governed: bool) -> Plan {
+pub fn plan(
+    root: &Path,
+    resources: &[Value],
+    project_id: &str,
+    source_id: &Value,
+    governed: bool,
+) -> Plan {
     let mut plan = Plan {
         units: Vec::new(),
         skipped: Vec::new(),
@@ -187,7 +192,7 @@ pub fn plan(root: &Path, resources: &[Value], source_id: &Value, governed: bool)
     for resource in current {
         let result = match resource["kind"].as_str() {
             Some("memory") if is_instruction(resource) => {
-                instruction_unit(resource, governed).map(|unit| vec![unit])
+                instruction_unit(resource, project_id, governed).map(|unit| vec![unit])
             }
             Some("skill") => skill_unit(resource).map(|unit| vec![unit]),
             // Mirrors `sync::materialize_install`, which leaves such a plan
@@ -246,8 +251,8 @@ fn is_instruction(resource: &Value) -> bool {
 }
 
 /// Mirrors the `shared` branch of `sync::project_memory`: an instruction file
-/// goes to its place in the checkout. A governed project reviews it first.
-fn instruction_unit(resource: &Value, governed: bool) -> Result<Unit> {
+/// goes to its place in the checkout. Only accepted text can follow automatically.
+fn instruction_unit(resource: &Value, project_id: &str, governed: bool) -> Result<Unit> {
     let relative = resource["logicalPath"]
         .as_str()
         .and_then(|path| path.strip_prefix("instructions/"))
@@ -261,14 +266,25 @@ fn instruction_unit(resource: &Value, governed: bool) -> Result<Unit> {
     {
         return Err(Error::failed("Invalid instruction path"));
     }
+    let file = single(resource)?;
+    let mut destination = target(relative.to_owned(), file)?;
+    if governed {
+        // Even if the manifest requests it, a review copy isn't executable.
+        destination.executable = false;
+    }
     Ok(Unit {
         kind: Kind::Instruction,
         resource_id: resource["resourceId"].as_str().map(str::to_owned),
         title: title(resource),
-        files: vec![target(relative.to_owned(), single(resource)?)?],
+        files: vec![destination],
         path: relative.to_owned(),
         folder: false,
-        review: governed,
+        review: governed
+            && (resource["projectId"] != project_id
+                || resource["revision"].as_u64().unwrap_or_default() == 0
+                || resource["local"] == true
+                || file["path"] != "content.md"
+                || file["executable"] != false),
     })
 }
 
@@ -540,7 +556,7 @@ mod tests {
             json!({"resourceId":"a","kind":"plan","source":"codex","logicalPath":"codex/files/x.md","files":file("h1"),"deleted":false}),
             json!({"resourceId":"b","kind":"plan","source":"codex","logicalPath":"codex/files/x.md","files":file("h2"),"deleted":false}),
         ];
-        let plan = plan(root.path(), &plans, &Value::Null, false);
+        let plan = plan(root.path(), &plans, "project", &Value::Null, false);
         assert_eq!(plan.units.len(), 1);
         assert_eq!(plan.units[0].path, ".codex/plans/x.md");
         assert_eq!(plan.skipped[0].resource_id, "b");
@@ -553,7 +569,7 @@ mod tests {
             json!({"resourceId":"o","kind":"plan","source":"opencode","logicalPath":"opencode/files/plans/migration.md","files":file("h1"),"deleted":false}),
             json!({"resourceId":"u","kind":"plan","source":"cursor","logicalPath":"cursor/files/idea.md","files":file("h2"),"deleted":false}),
         ];
-        let plan = plan(root.path(), &plans, &Value::Null, false);
+        let plan = plan(root.path(), &plans, "project", &Value::Null, false);
         assert_eq!(plan.units.len(), 1);
         assert_eq!(
             plan.units[0].path,
@@ -567,7 +583,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let skill = json!({"resourceId":"s","kind":"skill","source":"shared","logicalPath":"deploy","deleted":false,
             "files":[{"path":"SKILL.md","hash":"h","size":1,"executable":false},{"path":"config/.env","hash":"e","size":1,"executable":false}]});
-        let plan = plan(root.path(), &[skill], &Value::Null, false);
+        let plan = plan(root.path(), &[skill], "project", &Value::Null, false);
         assert!(plan.units.is_empty());
         assert_eq!(plan.skipped[0].reason, crate::files::ENV_FILE_ERROR);
     }

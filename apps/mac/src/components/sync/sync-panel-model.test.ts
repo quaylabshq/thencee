@@ -800,6 +800,105 @@ describe("Needs you", () => {
     ]);
   });
 
+  test("a mismatched checkout is one folder action even with errors on every file", () => {
+    const error =
+      "This folder does not match the source's saved Git repository. Choose the matching checkout or repair the connection in Source folders.";
+    const resources = Array.from({ length: 250 }, (_, i) => ({
+      ...resource(`memory-${i}`, "one", "memory", `Memory ${i}`),
+      sourceId: "web",
+    }));
+    const result = panel({
+      projects: [
+        {
+          ...base.projects[0],
+          sources: [
+            {
+              id: "web",
+              name: "Web",
+              path: "/web",
+              folderState: "repository-conflict",
+            },
+            { id: "api", name: "API", path: "/api", folderState: "connected" },
+          ],
+        },
+      ],
+      resources: [...resources, ...conflicted.resources!],
+      conflicts: conflicted.conflicts,
+      outbox: [{ id: "upload", project: "one", resourceId: "memory-0", error }],
+      errors: [
+        ...resources.map(({ resourceId }) => ({ source: resourceId, error })),
+        ...[
+          "one",
+          "one:source:web",
+          "one:memory-index:web",
+          "one:web:memory-index:memory-0",
+          "one:source:web:scan:skills/untitled",
+          "one:installation:memory-2",
+        ].map((source) => ({ source, error })),
+        {
+          source: "one:web:scan:memory-1",
+          error: "Local contents need repair",
+        },
+        { source: "one:source:api", error: "Connected folder unavailable" },
+      ],
+    });
+    expect(rows(result).map((row) => row.kind)).toEqual([
+      "repositoryConflict",
+      "conflict",
+      "issue",
+      "projectIssue",
+    ]);
+    expect(rows(result)[0]).toMatchObject({
+      heading: "Web",
+      reason: "Git repository mismatch",
+      label: "Check folder",
+      action: { kind: "sourceFolders", projectId: "one", sourceId: "web" },
+    });
+    expect(rows(result)[2].reason).toBe("Local contents need repair");
+    expect(result.chip.count).toBe(4);
+  });
+
+  test("repository conflicts surface per checkout before a scan and from saved folder errors", () => {
+    const error =
+      "This folder does not match the source's saved Git repository.";
+    const result = panel({
+      projects: [
+        {
+          ...base.projects[0],
+          sources: [
+            {
+              id: "web",
+              name: "Web",
+              path: "/web",
+              folderState: "repository-conflict",
+            },
+            { id: "api", name: "API", path: "/api" },
+          ],
+        },
+      ],
+      errors: [
+        { source: "one:source:api", error },
+        { source: "one:memory-index:api", error },
+      ],
+    });
+    expect(rows(result).map(({ heading }) => heading)).toEqual(["Web", "API"]);
+  });
+
+  test("old index keys for a single checkout collapse into its current folder action", () => {
+    const errors = ["default", "first-file", "second-file"].map((key) => ({
+      source: `one:memory-index:${key}`,
+      error: "This folder does not match the source's saved Git repository.",
+    }));
+    expect(rows(panel({ errors })).map(({ kind }) => kind)).toEqual([
+      "repositoryConflict",
+    ]);
+    const result = panel({
+      projects: [{ ...base.projects[0], folderState: "reconnect" }],
+      errors,
+    });
+    expect(rows(result).map(({ kind }) => kind)).toEqual(["folder"]);
+  });
+
   test("a missing source only absorbs its own errors and keeps an independent diagnostic on the same resource", () => {
     const result = panel({
       projects: [

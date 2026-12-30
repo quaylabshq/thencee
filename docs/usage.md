@@ -257,7 +257,12 @@ warnings disappear. Teammates and other devices can keep syncing. Choose
 **Reconnect** under **Disconnected on this Mac** to resume with the saved
 folders and queued changes. Reconnect any moved folders before writing to them.
 
-The menu bar counts an unavailable folder once, even if it blocks many items.
+The Sync panel and menu bar count a repository mismatch once per folder,
+even when many items use it. When a repository moves, sync checks the
+repository ID against the saved connection. A verified match restores sync
+for that checkout automatically. If the ID differs or cannot be verified,
+open **Settings → Folders** to check the connection. Other connected folders
+continue syncing. A repository mismatch alone does not schedule a retry.
 A missing folder, a skill name collision, or session history that is missing or
 over the size limit stays visible for review. The next regular scan checks
 again. These issues alone do not keep a failed job in the retry queue.
@@ -289,9 +294,9 @@ Older local draft snapshots move to history only when the accepted revision and
 the current local files establish that the installed version is current, with no
 pending operation or conflict requiring those drafts. Their content is retained
 for inspection. Differing files, queued changes, incomplete installations, and
-unresolved session branches stay preserved for review. A matching existing
-instruction file can establish its installation baseline without being rewritten;
-an incoming instruction change still requires local review.
+unresolved session branches stay preserved for review. **Reviews → On this Mac**
+shows one entry per item, even when both a local draft and a shared update
+are available.
 
 ### Queued memory edits
 
@@ -319,8 +324,10 @@ memory and skill sharing publishes discovered changes for owners and publishers,
 or submits them for approval for suggesters. Read-only content remains local.
 **Only when asked** pauses automatic uploads for the category. Local items stay
 readable, and authorized incoming content continues to sync. Shared skills and
-clean updates install globally once for all folders. Conflicting edits stay available for resolution, and shared
-instructions still require local installation review.
+clean updates install globally once for all folders. Sync installs accepted
+instructions such as `AGENTS.md` and `CLAUDE.md` when the destination is safe
+and the file is new or unchanged. A local edit or deletion stays available
+for review while other items sync.
 
 Plans can be shared without full sessions. The scanner reads relevant history
 locally to find plans. Selecting **Share automatically** for Sessions shares
@@ -347,8 +354,8 @@ Memory uses three-way line diffs: additions and uncontested deletions apply dire
 
 Legacy projects retain three-way line merging for plans and skill files. Governed
 instructions, skills and plans reject stale publication bases. Authorized shared
-skills install and update automatically. Changed instructions require explicit
-local installation review. Snapshots and tombstones remain available for history
+skills install and update automatically. New or changed skill scripts still
+require approval. Snapshots and tombstones remain available for history
 and retries. Orka leaves Git commits to you.
 
 File errors are isolated to the affected item. Unreadable or unsafe skills, stale bindings, missing or corrupt cached uploads, failed downloads, and invalid memory entries remain visible for retry while independent work continues. An unavailable or replaced project folder pauses that project's filesystem work without stopping other projects. Download metadata is saved before blobs are fetched, so missing blobs retry after a restart even when the feed cursor has advanced. Verified source or downloaded bytes repair corrupt cache entries. Queued edits, local files, installation recovery records, and existing path and permission checks are preserved.

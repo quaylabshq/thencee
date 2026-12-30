@@ -466,7 +466,7 @@ pub enum Reason {
     Unrecorded,
     /// Tracked by Git.
     Tracked,
-    /// The project reviews instruction changes first.
+    /// The incoming version needs review before installation.
     Review,
     /// Another project supplied the existing copy.
     OtherProject,
@@ -488,7 +488,7 @@ impl Reason {
             Reason::Changed => "changed since the last pull",
             Reason::Unrecorded => "already there, and thencee has no record of writing it",
             Reason::Tracked => "tracked by Git",
-            Reason::Review => "the project reviews instruction changes first",
+            Reason::Review => "review required before installation",
             Reason::OtherProject => "pulled from another project",
         }
     }
@@ -815,8 +815,7 @@ pub fn apply(
             }
         };
         // A staged copy you took is still the item, as `share` counts it,
-        // until a pull finds it gone: a governed project's instruction files
-        // only ever arrive that way. It is one a pull recorded as the item,
+        // until a pull finds it gone. It is one a pull recorded as the item,
         // or one that holds what the last pull staged, also when a newer
         // version waits beside it now.
         let id = unit.resource_id.as_ref();

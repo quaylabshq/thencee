@@ -106,7 +106,12 @@ removals yourself before sync, choose **Move to global**.
 Clean updates and shared removals apply during sync. Local edits, conflicting copies, unsafe
 destinations, and interrupted installations stay protected and appear as sync
 issues for resolution.
-Shared instructions still need explicit local installation review.
+Sync installs a newly shared `AGENTS.md`, `AGENTS.override.md` or `CLAUDE.md`
+at its safe project path. It adopts a matching file without rewriting it and
+applies subsequent revisions while the file still matches its accepted base.
+It preserves local edits and deletions. A script notice for an installed
+skill clears when its previously reviewed revision and all local copies match.
+This grants no new script approval.
 **Requests → Updates on this Mac** and file-specific reviews show Current,
 Update available, Locally modified or Review pending. Conflict and instruction
 reviews bind the live diff to the exact shared version and local hashes. Skill comparisons
@@ -133,6 +138,19 @@ previously refused skill or memory upload once if its saved context includes
 a removed skill from that project. The original files, request ID and review
 route stay intact. If a reference is missing or your access was revoked,
 check project permissions before trying again.
+
+After a successful pull, sync also checks older stalled uploads. If every
+installed copy of a skill matches the accepted version, sync keeps a private
+copy of a superseded automatic upload that failed a context cycle check and
+clears its review. If a memory upload lost its response, sync checks the
+shared revision and outstanding requests before queuing a replacement.
+Earlier suggestions keep their approval route. A pending decision or a
+competing edit holds only the affected item.
+
+When the service advertises `historicalMemoryContext: 1`, sync gives an
+automatic memory edit refused for a context cycle one more attempt if the
+accepted revision still matches its original base. It sends the same request
+ID, contents and context references. A second refusal stays visible.
 
 ## Native agent bridge
 

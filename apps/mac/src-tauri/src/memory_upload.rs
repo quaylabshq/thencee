@@ -280,7 +280,10 @@ pub fn replace_proposed(
 pub fn unsettled(db: &Connection, project: &str, resource: &Value) -> Result<Vec<Value>> {
     db::rows(
         db,
-        "SELECT json_object('draft',d.id,'id',h.key,'status',json_extract(h.value,'$.status'))
+        "SELECT json_object('draft',d.id,'id',h.key,'status',json_extract(h.value,'$.status'),
+                 'localId',json_extract(d.value,'$.resource.resourceId'),
+                 'automatic',json_extract(d.value,'$.automaticSharing'),
+                 'change',json_extract(h.value,'$.change'))
          FROM drafts d, json_each(d.value,'$.retiredMemoryUploads') h
          WHERE d.project=? AND json_extract(h.value,'$.change.resource.resourceId')=?
            AND json_extract(h.value,'$.status') IN ('unknown','checked','pending')",
@@ -374,21 +377,32 @@ pub fn allow_reviewed(
         );
     }
     crate::projects::require_sharing(db, project, "memory")?;
+    settle_holds(db, project, &holds, "reviewed")?;
+    Ok(true)
+}
+
+pub(crate) fn settle_holds(
+    db: &Connection,
+    project: &str,
+    holds: &[Value],
+    status: &str,
+) -> Result<()> {
     for hold in holds {
         db.execute(
-            "UPDATE drafts SET value=json_set(value,?, 'reviewed') WHERE project=? AND id=?",
+            "UPDATE drafts SET value=json_set(value,?,?) WHERE project=? AND id=?",
             params![
                 format!(
                     "$.retiredMemoryUploads.\"{}\".status",
                     hold["id"].as_str().ok_or("Missing request ID")?
                 ),
+                status,
                 project,
                 hold["draft"].as_str()
             ],
         )
         .map_err(|e| e.to_string())?;
     }
-    Ok(true)
+    Ok(())
 }
 
 /// A definitive HTTP failure can arrive after capture already archived the request.

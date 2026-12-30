@@ -75,7 +75,7 @@ export interface Project {
     repositoryRevision?: number;
     repositoryIdentity?: boolean;
   }[];
-  folderState?: "connected" | "reconnect" | "locate";
+  folderState?: "connected" | "reconnect" | "locate" | "repository-conflict";
   role: "owner" | "admin" | "member";
   sharing?: ProjectSharing | null;
   governed?: boolean;

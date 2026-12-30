@@ -49,7 +49,11 @@ fn paths(project: &Value, resource: &Value) -> Result<Vec<PathBuf>> {
     }
 }
 
-fn matching_paths(project: &Value, resource: &Value, binding: &Value) -> Result<Option<Value>> {
+pub(crate) fn matching_paths(
+    project: &Value,
+    resource: &Value,
+    binding: &Value,
+) -> Result<Option<Value>> {
     sources::validate(project)?;
     let root = Path::new(project["path"].as_str().ok_or("Connect a folder")?);
     let global = if resource["kind"] == "skill" {
@@ -84,7 +88,7 @@ fn matching_paths(project: &Value, resource: &Value, binding: &Value) -> Result<
             return Ok(None);
         }
         if global.is_none() {
-            packages::safe_directory(root, parent)?;
+            packages::check_existing_directory(root, parent)?;
         }
         if !path.try_exists().map_err(|error| error.to_string())? {
             return Ok(None);
@@ -145,8 +149,12 @@ pub fn matching_instruction(
     let Some(matching) = matching_paths(project, resource, binding)? else {
         return Ok(None);
     };
+    Ok(Some(matching_binding(resource, binding, matching)))
+}
+
+fn matching_binding(resource: &Value, binding: &Value, matching: Value) -> Value {
     let mut next = binding.clone();
-    if next["base"].is_object() {
+    if next["base"].is_object() && next["base"] != *resource {
         next["previous"] = next["base"].clone();
     }
     next["base"] = resource.clone();
@@ -157,7 +165,82 @@ pub fn matching_instruction(
     next["installationState"] = json!("current");
     next["lastSeenHash"] = json!(indexer::manifest_hash(&resource["files"]));
     next["writeGuard"] = next["lastSeenHash"].clone();
-    Ok(Some(next))
+    next
+}
+
+/// A previous service refused some updates referencing an older version of
+/// the same skill. A fresh pull can prove the installation is already current.
+/// Never publish, install or approve scripts to retire those refusals.
+pub(crate) fn recover_skills(db: &Connection, project: &Value) -> Result<()> {
+    use crate::{
+        context_sharing::{CONTEXT_CYCLE, SELF_REFERENCE},
+        skill_reconciliation,
+    };
+    if project["governed"] != true || !crate::projects::sharing_allowed(project, "skill") {
+        return Ok(());
+    }
+    let project_id = project["id"].as_str().ok_or("Missing project")?;
+    let ids = db::rows(
+        db,
+        "SELECT DISTINCT json_quote(json_extract(value,'$.resource.resourceId')) FROM outbox
+         WHERE project=? AND path=? AND error IN (?,?) AND json_extract(value,'$.resource.kind')='skill'",
+        &[&project_id, &crate::global_skills::IMPORT_PATH, &CONTEXT_CYCLE, &SELF_REFERENCE],
+    )?;
+    if ids.is_empty() || !crate::projects::is_active(db, project_id)? {
+        return Ok(());
+    }
+    for key in ids {
+        let Some(id) = key.as_str() else { continue };
+        let tx = db.unchecked_transaction().map_err(|e| e.to_string())?;
+        let Some(shared) = db::rows(
+            &tx,
+            "SELECT value FROM resources WHERE project=? AND id=?",
+            &[&project_id, &id],
+        )?
+        .pop() else {
+            continue;
+        };
+        if shared["resourceId"] != id || !crate::shared_skills::move_candidate(project, &shared) {
+            continue;
+        }
+        let Some(source) = sources::for_resource(project, &shared) else {
+            continue;
+        };
+        let binding = indexer::binding(&tx, id)?;
+        if source["firstSyncWaiting"] == true
+            || !source["mergedIntoSourceId"].is_null()
+            || binding["globalSkillReadOnly"] == true
+            || (binding["base"].is_object()
+                && (binding["base"]["resourceId"] != id
+                    || binding["base"]["sourceId"] != shared["sourceId"]))
+            || !binding["keptLocalSkill"].is_null()
+            || !binding["pendingSkillScripts"].is_null()
+            || !orka_sync::skill_scripts::resource_manifest(&shared).is_empty()
+        {
+            continue;
+        }
+        let Ok(Some(matching)) = matching_paths(&source, &shared, &binding) else {
+            continue;
+        };
+        // Ignore only the exact rejections just archived. An active upload,
+        // a proposal or any other blocker rolls back the whole skill.
+        if !skill_reconciliation::archive_rejections(&tx, &shared)?
+            || blocked(&tx, project_id, id, &binding)?
+        {
+            continue;
+        }
+        let mut next = matching_binding(&shared, &binding, matching);
+        next["skillReviewFingerprint"] = Value::Null;
+        db::upsert(&tx, "bindings", id, project_id, &next)?;
+        skill_reconciliation::clear_review_errors(&tx, &source, &shared)?;
+        tx.execute(
+            "DELETE FROM errors WHERE source=? AND error=?",
+            params![id, sync::INCOMING_STAGED],
+        )
+        .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 pub fn reconcile_project(db: &Connection, project: &Value, apply: bool) -> Result<Value> {

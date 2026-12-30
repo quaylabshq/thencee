@@ -608,6 +608,9 @@ test("skill reviews from another project open first and leave retries in Up next
     "aria-label",
     "Waiting to retry, 3 items need you",
   );
+  await expect(chip(page).locator(".sync-status-count")).toHaveText(
+    "3 need attention",
+  );
   const dialog = await openSync(page);
   await expect(nowBlock(page)).toContainText("Waiting to retry");
   await expect(nowBlock(page)).toContainText("Retry in 2 min");

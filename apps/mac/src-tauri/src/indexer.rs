@@ -470,7 +470,7 @@ fn unversioned_instruction_files(root: &Path) -> Result<BTreeSet<PathBuf>> {
     Ok(files)
 }
 
-fn git_instruction_allowed(path: &Path) -> Result<Option<bool>> {
+pub(crate) fn git_instruction_allowed(path: &Path) -> Result<Option<bool>> {
     let parent = path
         .parent()
         .and_then(|parent| parent.ancestors().find(|directory| directory.is_dir()))
@@ -1149,7 +1149,11 @@ fn collect_with_session(
                 .as_str()
                 .is_some_and(|m| m != "publish"))
         {
-            if existing["deleted"] == true
+            // A pull may have saved a newer instruction before we could write
+            // it. The installed base is still clean. Older releases could
+            // capture that exact file as a local edit and then block the update.
+            let clean_instruction = crate::governance::accepted_instruction_base(&b, &existing);
+            if (existing["deleted"] == true || clean_instruction)
                 && b["base"]["deleted"] != true
                 && b["base"]["revision"]
                     .as_u64()
@@ -1157,6 +1161,29 @@ fn collect_with_session(
                     .is_some_and(|(base, current)| base < current)
                 && manifest_hash(&json!(files)) == local_manifest_hash(kind, &b["base"]["files"])
             {
+                if clean_instruction && b["paths"] == json!(paths) {
+                    db.execute(
+                        "UPDATE drafts SET value=json_set(value,'$.status','dismissed',
+                             '$.dismissalReason','superseded','$.supersededByRevision',?)
+                         WHERE project=? AND json_extract(value,'$.resource.resourceId')=?
+                           AND json_extract(value,'$.status')='local'
+                           AND json_extract(value,'$.baseRevision')=?
+                           AND json_extract(value,'$.resource.files')=json(?)
+                           AND json_extract(value,'$.resource.sourceId') IS ?
+                           AND json_extract(value,'$.requestId') IS NULL
+                           AND json_extract(value,'$.submission') IS NULL
+                           AND json_extract(value,'$.sourceRemoval') IS NULL",
+                        params![
+                            existing["revision"].as_i64(),
+                            project_id,
+                            id,
+                            b["base"]["revision"].as_i64(),
+                            b["base"]["files"].to_string(),
+                            existing["sourceId"].as_str()
+                        ],
+                    )
+                    .map_err(|e| e.to_string())?;
+                }
                 return Ok(());
             }
             if !files.is_empty()

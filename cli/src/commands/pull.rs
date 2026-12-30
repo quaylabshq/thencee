@@ -56,6 +56,49 @@ pub(super) fn check_link(link: &config::Link, signed: &Signed, account: &str) ->
     Ok(())
 }
 
+// Mirrors sync::clean_instruction. The receiver's own record proves which
+// file it manages. apply::decide still protects Git-tracked and edited files.
+fn follow_instruction(root: &Path, link: &config::Link, unit: &Unit, previous: &State) -> bool {
+    let path = &unit.path;
+    // Older versions staged even the first install. Only retire an untouched
+    // review copy for this item. A local edit still needs attention.
+    let incoming = unit.incoming();
+    if let Some(hash) = previous.staged.get(&incoming) {
+        if previous.staged_items.get(&incoming) != unit.resource_id.as_ref()
+            || !matches!(
+                apply::compare(root, &incoming, hash),
+                Ok(apply::Found::Same | apply::Found::Missing)
+            )
+        {
+            return false;
+        }
+    }
+    if previous.files.contains_key(path) {
+        if previous.items.get(path) != unit.resource_id.as_ref()
+            || previous.source_id != link.source_id
+        {
+            return false;
+        }
+        // A missing managed file is a local deletion, not a first install.
+        let Ok(meta) = fs::symlink_metadata(root.join(path)) else {
+            return false;
+        };
+        #[cfg(unix)]
+        if std::os::unix::fs::PermissionsExt::mode(&meta.permissions()) & 0o111 != 0 {
+            return false;
+        }
+        if !meta.is_file() {
+            return false;
+        }
+    }
+    !Path::new(path)
+        .ancestors()
+        .skip(1)
+        .take_while(|p| !p.as_os_str().is_empty())
+        .any(|p| fs::symlink_metadata(root.join(p).join(".git")).is_ok())
+        && git::not_ignored(root, path).unwrap_or(false)
+}
+
 pub(super) fn receive(
     root: &Path,
     link: &config::Link,
@@ -97,7 +140,13 @@ pub(super) fn receive(
         .filter(|resource| matches!(resource["kind"].as_str(), Some("memory" | "skill" | "plan")))
         .filter(|resource| !memory::temporary_instruction(root, resource))
         .collect();
-    let mut plan = layout::plan(root, &resources, &source, snapshot.governed);
+    let mut plan = layout::plan(
+        root,
+        &resources,
+        &link.project_id,
+        &source,
+        snapshot.governed,
+    );
 
     let previous = apply::load(root)?
         .map(|record| record.for_project(&link.project_id))
@@ -232,6 +281,19 @@ pub(super) fn receive(
     places.extend(previous.staged.keys().cloned());
     let mut tracked = git::tracked(root, &pathspecs(&places))?;
     tracked.extend(global_skills::tracked_mirrors(root, &previous)?);
+    if snapshot.governed {
+        let bound = super::daemon::bound_remotes(link, root).is_some();
+        for unit in &mut plan.units {
+            if unit.kind == layout::Kind::Instruction && !unit.review {
+                unit.review = !bound
+                    || unit
+                        .resource_id
+                        .as_ref()
+                        .is_none_or(|id| id.is_empty() || held_memory.contains(id))
+                    || !follow_instruction(root, link, unit, &previous);
+            }
+        }
+    }
     let decisions = apply::decide(root, &plan.units, &content, &previous, &tracked);
     // The record names the checkout's ID, so it stays the checkout's when the
     // checkout moves.

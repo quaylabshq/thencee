@@ -277,7 +277,7 @@ pub(crate) async fn verify(
     verify_checkout(context, project, source, root, previous, false).await
 }
 
-pub(super) async fn verify_checkout(
+pub(crate) async fn verify_checkout(
     context: (&str, &str),
     project: &str,
     source: &Value,

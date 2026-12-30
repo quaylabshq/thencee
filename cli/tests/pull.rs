@@ -63,6 +63,10 @@ impl Project {
     }
 
     fn with_signed_links(governed: bool, signed_links: bool) -> Self {
+        Self::with_feed(governed, signed_links, &[])
+    }
+
+    fn with_feed(governed: bool, signed_links: bool, held: &'static [&'static str]) -> Self {
         let scenario = fixture("pull-scenario.json");
         let resources = Arc::new(Mutex::new(
             scenario["resources"].as_array().unwrap().clone(),
@@ -139,7 +143,7 @@ impl Project {
                         rest.push(json!({"resource":stale}));
                         reply(
                             200,
-                            json!({"events":rest,"hasMore":false,"cursor":9,"policyRevision":3,"governed":governed}),
+                            json!({"events":rest,"hasMore":false,"cursor":9,"policyRevision":3,"governed":governed,"heldMemoryIds":held}),
                         )
                     }
                     _ => unexpected(request),
@@ -1246,30 +1250,138 @@ fn pull_removes_only_what_it_wrote_and_what_was_deleted() {
 }
 
 #[test]
-fn governed_projects_review_instruction_files() {
+fn governed_pulls_follow_clean_instructions_and_keep_edits_and_deletions() {
     let project = Project::start(true);
     let (home, checkout) = linked(&project);
     let output = pull(&home, &checkout);
-
-    let (mut want, index) = expected(true);
-    let scenario = fixture("pull-scenario.json");
-    let blob = |id: &str| {
-        let resource = scenario["resources"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|resource| resource["resourceId"] == id)
-            .unwrap();
-        resource["files"][0]["hash"].as_str().unwrap().to_owned()
-    };
-    // The app waits for a review before it installs instruction files,
-    // whatever your role; thencee stages them for the same review. Here you
-    // are the project's Owner.
-    want.insert("AGENTS.md.incoming".into(), blob(AGENTS));
-    want.insert("docs/CLAUDE.md.incoming".into(), blob(DOCS));
+    let (want, index) = expected(true);
     assert_eq!(files(&checkout.root), want);
     assert_eq!(checkout.read(".thencee/memory/index.md"), index);
     assert_eq!(output["governed"], true);
+    assert_eq!(output["kinds"]["memory"], counts(4, 0, 0, 0));
+    assert_eq!(output["kinds"]["instructions"], counts(2, 0, 0, 0));
+    assert_eq!(output["staged"], json!([]));
+    project.update(AGENTS, &[("content.md", "New team rules.\n")]);
+    let updated = pull(&home, &checkout);
+    assert_eq!(updated["kinds"]["instructions"], counts(0, 1, 1, 0));
+    assert_eq!(checkout.read("AGENTS.md"), "New team rules.\n");
+
+    checkout.write("AGENTS.md", "My edits.\n");
+    fs::remove_file(checkout.root.join("docs/CLAUDE.md")).unwrap();
+    project.update(AGENTS, &[("content.md", "Newest rules.\n")]);
+    for _ in 0..2 {
+        let held = pull(&home, &checkout);
+        assert_eq!(held["kinds"]["instructions"], counts(0, 0, 0, 2));
+        assert_eq!(checkout.read("AGENTS.md"), "My edits.\n");
+        assert!(!checkout.root.join("docs/CLAUDE.md").exists());
+        assert_eq!(checkout.read("AGENTS.md.incoming"), "Newest rules.\n");
+        assert_eq!(checkout.read("docs/CLAUDE.md.incoming"), project.text(DOCS));
+    }
+}
+
+#[test]
+fn governed_pulls_require_the_linked_checkout_and_respect_holds() {
+    let project = Project::with_feed(true, false, &[AGENTS]);
+    let (home, checkout) = linked(&project);
+    git(
+        &checkout.root,
+        &[
+            "remote",
+            "set-url",
+            "origin",
+            "https://github.com/org/elsewhere.git",
+        ],
+    );
+    let output = pull(&home, &checkout);
+    assert_eq!(output["kinds"]["instructions"], counts(0, 0, 0, 2));
+    assert!(!checkout.root.join("docs/CLAUDE.md").exists());
+    git(
+        &checkout.root,
+        &[
+            "remote",
+            "set-url",
+            "origin",
+            "https://github.com/org/app.git",
+        ],
+    );
+    let output = pull(&home, &checkout);
+    assert_eq!(output["kinds"]["instructions"], counts(1, 0, 0, 1));
+    assert_eq!(checkout.read("docs/CLAUDE.md"), project.text(DOCS));
+    assert!(!checkout.root.join("AGENTS.md").exists());
+    assert_eq!(checkout.read("AGENTS.md.incoming"), project.text(AGENTS));
+}
+
+#[test]
+fn governed_pulls_keep_unaccepted_and_executable_instructions_out_of_place() {
+    let project = Project::start(true);
+    let (home, checkout) = linked_without_approval(&project);
+    project.edit(AGENTS, |item| item["revision"] = json!(0));
+    project.edit(DOCS, |item| item["files"][0]["executable"] = json!(true));
+    for (file, text) in project.texts(SKILL) {
+        home.write(&format!(".agents/skills/review/{file}"), &text);
+    }
+    let output = pull(&home, &checkout);
+    assert_eq!(output["held"][0]["resourceId"], SKILL);
+    assert_eq!(output["kinds"]["instructions"], counts(0, 0, 0, 2));
+    assert!(!checkout.root.join("AGENTS.md").exists());
+    assert!(!checkout.root.join("docs/CLAUDE.md").exists());
+    assert_eq!(checkout.read("AGENTS.md.incoming"), project.text(AGENTS));
+    assert_eq!(checkout.read("docs/CLAUDE.md.incoming"), project.text(DOCS));
+    #[cfg(unix)]
+    assert_eq!(
+        std::os::unix::fs::PermissionsExt::mode(
+            &fs::metadata(checkout.root.join("docs/CLAUDE.md.incoming"))
+                .unwrap()
+                .permissions()
+        ) & 0o111,
+        0
+    );
+}
+
+#[test]
+fn governed_pulls_keep_tracked_and_unrecorded_instructions_local() {
+    let project = Project::start(true);
+    let (home, checkout) = linked(&project);
+    checkout.write("AGENTS.md", "Git's rules.\n");
+    git(&checkout.root, &["add", "AGENTS.md"]);
+    fs::remove_file(checkout.root.join("AGENTS.md")).unwrap();
+    checkout.write("docs/CLAUDE.md", &project.text(DOCS));
+    pull(&home, &checkout);
+    project.update(DOCS, &[("content.md", "New review rules.\n")]);
+    let output = pull(&home, &checkout);
+    assert_eq!(output["kinds"]["instructions"], counts(0, 0, 0, 2));
+    assert!(!checkout.root.join("AGENTS.md").exists());
+    assert_eq!(checkout.read("AGENTS.md.incoming"), project.text(AGENTS));
+    assert_ne!(checkout.read("docs/CLAUDE.md"), project.text(DOCS));
+    assert_eq!(checkout.read("docs/CLAUDE.md.incoming"), project.text(DOCS));
+}
+
+#[test]
+fn governed_pulls_install_only_untouched_pending_instructions() {
+    let project = Project::start(true);
+    let (home, checkout) = linked(&project);
+    checkout.write(".gitignore", "AGENTS.md\nCLAUDE.md\n");
+    pull(&home, &checkout);
+    fs::remove_file(checkout.root.join(".gitignore")).unwrap();
+    checkout.write("AGENTS.md.incoming", "Merging by hand.\n");
+    let output = pull(&home, &checkout);
+    assert_eq!(output["kinds"]["instructions"], counts(1, 0, 0, 1));
+    assert_eq!(checkout.read("docs/CLAUDE.md"), project.text(DOCS));
+    assert!(!checkout.root.join("docs/CLAUDE.md.incoming").exists());
+    assert!(!checkout.root.join("AGENTS.md").exists());
+    assert_eq!(checkout.read("AGENTS.md.incoming"), "Merging by hand.\n");
+}
+
+#[test]
+fn governed_projects_stage_ignored_instruction_files() {
+    let project = Project::start(true);
+    let (home, checkout) = linked(&project);
+    checkout.write(".gitignore", "AGENTS.md\nCLAUDE.md\n");
+    let output = pull(&home, &checkout);
+    assert!(!checkout.root.join("AGENTS.md").exists());
+    assert!(!checkout.root.join("docs/CLAUDE.md").exists());
+    assert_eq!(checkout.read("AGENTS.md.incoming"), project.text(AGENTS));
+    assert_eq!(checkout.read("docs/CLAUDE.md.incoming"), project.text(DOCS));
     let reasons: Vec<_> = output["staged"]
         .as_array()
         .unwrap()
@@ -1669,6 +1781,7 @@ fn a_share_to_another_project_draws_on_nothing_pulled_here() {
 fn a_taken_instruction_file_counts_as_a_source() {
     let project = Project::start(true);
     let (home, checkout) = linked(&project);
+    checkout.write("AGENTS.md", "Local instructions.\n");
     pull(&home, &checkout);
     fs::rename(
         checkout.root.join("AGENTS.md.incoming"),
@@ -1748,6 +1861,7 @@ fn a_taken_copy_of_an_item_you_can_no_longer_read_stops_a_share() {
             }
             &skill
         } else {
+            checkout.write("AGENTS.md", "Local instructions.\n");
             &["AGENTS.md"]
         };
         pull(&home, &checkout);
@@ -1897,6 +2011,8 @@ fn a_taken_copy_stays_the_item_when_the_team_updates_it() {
             for place in places(SKILL) {
                 home.write(&format!("{place}/SKILL.md"), "My review skill.\n");
             }
+        } else {
+            checkout.write("AGENTS.md", "Local instructions.\n");
         }
         pull(&home, &checkout);
         take_staged(&home, &checkout, item);
@@ -1948,6 +2064,8 @@ fn a_taken_copy_of_a_deleted_item_is_noted() {
             for place in places(SKILL) {
                 home.write(&format!("{place}/SKILL.md"), "My review skill.\n");
             }
+        } else {
+            checkout.write("AGENTS.md", "Local instructions.\n");
         }
         pull(&home, &checkout);
         project.delete(item);
@@ -2050,6 +2168,8 @@ fn a_taken_copy_you_change_counts_until_the_items_next_pull() {
             for place in places(SKILL) {
                 home.write(&format!("{place}/SKILL.md"), "My review skill.\n");
             }
+        } else {
+            checkout.write("AGENTS.md", "Local instructions.\n");
         }
         pull(&home, &checkout);
         take_staged(&home, &checkout, item);
@@ -2118,6 +2238,7 @@ fn a_staged_copy_you_change_keeps_the_place_beside_it_counted() {
 fn a_copy_a_stopped_pull_staged_counts_once_you_take_it() {
     let project = Project::start(true);
     let (home, checkout) = linked(&project);
+    checkout.write("AGENTS.md", "Local instructions.\n");
     stopped_pull(&home, &checkout);
     take_staged(&home, &checkout, AGENTS);
     project.hide(AGENTS);

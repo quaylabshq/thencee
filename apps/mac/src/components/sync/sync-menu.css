@@ -46,6 +46,7 @@
 
 .sync-status-count {
   display: inline-flex;
+  gap: var(--space-1);
   min-width: 18px;
   height: 18px;
   align-items: center;
