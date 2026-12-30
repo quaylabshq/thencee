@@ -366,13 +366,20 @@ pub(super) fn open(
     let method = if let Some(access) = c.session.assignment {
         // Never inherit a user's full-access default or attach to a shared writer.
         params["runtimeWorkspaceRoots"] = json!([cwd]);
-        params["sandbox"] = json!(if access == super::AssignmentAccess::Edit {
+        params["sandbox"] = json!(if access.edits() {
             "workspace-write"
         } else {
             "read-only"
         });
         params["config"]["web_search"] = json!("disabled");
-        for feature in ["multi_agent", "multi_agent_v2", "goals"] {
+        params["useSearchMcp"] = json!(false);
+        // Thread settings can re-enable the built-in apps server even
+        // with the process flags disabled. Pin them again on resume.
+        for feature in DISABLED
+            .iter()
+            .copied()
+            .chain(["multi_agent", "multi_agent_v2", "goals"])
+        {
             params["config"]["features"][feature] = json!(false);
         }
         params["config"]["sandbox_workspace_write"] =
@@ -433,7 +440,7 @@ pub(super) fn open(
     };
     let result = rpc(&mut c, method, params)?;
     if let Some(access) = c.session.assignment {
-        let expected = if access == super::AssignmentAccess::Edit {
+        let expected = if access.edits() {
             "Default · Ask when needed"
         } else {
             "Read only · Ask when needed"
@@ -742,6 +749,8 @@ pub(super) fn event(s: &mut Session, v: &Value) -> Result<Option<Value>> {
                         s.record_input(id.ok_or(MISMATCH)?, &item["content"])?;
                     }
                 }
+                Some("plan") if s.inbox_thread => (),
+                Some("agentMessage") if s.inbox_thread && item["phase"] == "commentary" => (),
                 Some("agentMessage" | "plan") => {
                     s.assistant(item["text"].as_str().unwrap_or_default())
                 }
@@ -749,7 +758,8 @@ pub(super) fn event(s: &mut Session, v: &Value) -> Result<Option<Value>> {
             }
         }
         "turn/completed" if s.turn.as_deref() == p["turn"]["id"].as_str() => {
-            s.complete(p["turn"]["status"] == "failed");
+            let status = &p["turn"]["status"];
+            s.complete(status == "failed" || s.inbox_thread && status != "completed");
         }
         "serverRequest/resolved" => s.withdraw(&p["requestId"]),
         "mcpServer/startupStatus/updated" if s.integrations => (),

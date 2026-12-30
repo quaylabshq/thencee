@@ -12,6 +12,7 @@ async function setup(
     | "legacy"
     | "approval"
     | "varied"
+    | "mcp"
     | "requested"
     | "switched" = "populated",
   fromInbox = false,
@@ -128,6 +129,60 @@ async function setup(
               },
             ],
     };
+    if (mode === "mcp") {
+      data.inboxRegistrationVersion = 1;
+      data.mcpOrchestratorSetupPrompt = "Register an orchestrator through MCP.";
+      data.mcpWorkerSetupPrompt = "Register a worker through MCP.";
+      data.agents.push(
+        {
+          id: "scribe",
+          name: "Scribe",
+          provider: "mcp",
+          environments: [
+            {
+              id: "remote",
+              name: "Editorial",
+              kind: "cloud",
+              role: "executor",
+              mode: "runner",
+              projectIds: ["docs"],
+              connectionId: "worker-connector",
+              operations: ["task"],
+              grants: [],
+              status: "pending",
+            },
+          ],
+        },
+        {
+          id: "lead",
+          name: "Lead",
+          provider: "mcp",
+          environments: [
+            {
+              id: "leader",
+              name: "Coordinator",
+              kind: "local",
+              role: "coordinator",
+              mode: "scheduled",
+              projectIds: ["one"],
+              connectionId: "lead-connector",
+              operations: [],
+              status: "verified",
+              grants: [
+                {
+                  id: "lead-grant",
+                  projectId: "one",
+                  approvalRevision: 3,
+                  status: "verified",
+                  destinations: ["cloud"],
+                  operations: [],
+                },
+              ],
+            },
+          ],
+        },
+      );
+    }
     host.invoke = async (command: string, args: any = {}) => {
       if (command !== "inbox_command") return original(command, args);
       if (args.action === "list")
@@ -180,6 +235,28 @@ async function setup(
       const env = data.agents
         .flatMap((a: any) => a.environments)
         .find((e: any) => e.id === input.environmentId);
+      if (input.action === "setWorkerInstruction") {
+        if (input.applyToAllWorkers)
+          data.agents.forEach((agent: any) => {
+            agent.applyToAllWorkers = false;
+          });
+        Object.assign(
+          data.agents.find((agent: any) => agent.id === input.agentId),
+          {
+            instruction: input.instruction,
+            applyToAllWorkers: input.applyToAllWorkers,
+          },
+        );
+      }
+      if (input.action === "testAgent" && env.id === "remote") {
+        env.status = "verified";
+        env.grants[0].status = "verified";
+      }
+      if (input.action === "setInboxDelegation") {
+        if (calls.length === 1) throw { code: "unavailable" };
+        env.grants[0].inboxDelegation = input.inboxDelegation;
+        env.grants[0].approvalRevision++;
+      }
       if (input.action === "verifyAgent") {
         if (
           mode === "retry" &&
@@ -238,6 +315,130 @@ const actions = (page: Page) =>
   );
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
+
+test("MCP registration, project approval and verified pickup enable a worker", async ({
+  page,
+}) => {
+  await setup(page, "mcp");
+  await button(page, "Connect agent").click();
+  await expect(button(page, "Copy orchestrator prompt")).toBeVisible();
+  await expect(button(page, "Copy worker prompt")).toBeVisible();
+  await page.getByRole("button", { name: /Scribe Worker/ }).click();
+  await expect(page.getByText("Messaging only")).toBeVisible();
+  await expect(page.getByText(/paired Mac/)).toHaveCount(0);
+  await button(page, "Manage access").click();
+  await button(page, "Add project").click();
+  await expect(page.getByRole("option", { name: "Website" })).toHaveCount(0);
+  await page.getByLabel("Project", { exact: true }).selectOption("docs");
+  await expect(page.getByText("Allowed work")).toHaveCount(0);
+  await button(page, "Add project").click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Test", exact: true })
+    .click();
+  await button(page, "Test pickup").click();
+  await expect(page.getByText("Available", { exact: true })).toBeVisible();
+  const [grant, test] = await actions(page);
+  expect(grant).toMatchObject({
+    action: "grantAgent",
+    environmentId: "remote",
+    projectId: "docs",
+  });
+  expect(grant).not.toHaveProperty("operations");
+  expect(test).toMatchObject({
+    action: "testAgent",
+    environmentId: "remote",
+    executorId: grant.executorId,
+  });
+});
+
+test("one optional instruction per worker can apply to all and be cleared", async ({
+  page,
+}) => {
+  await setup(page, "mcp");
+  const heading = page.getByText("Custom instruction", { exact: true });
+  await expect(heading).toHaveCount(1);
+  await heading.click();
+  const field = page.getByRole("textbox", { name: "Custom instruction" });
+  const all = page.getByRole("checkbox", { name: "Apply to all workers" });
+  await expect(button(page, "Save")).toBeInViewport({ ratio: 1 });
+  await field.fill("Use bullet points.");
+  await button(page, "Save").click();
+  await expect(button(page, "Save")).toBeDisabled();
+  await page.getByRole("button", { name: /Scribe Worker/ }).click();
+  await heading.click();
+  await expect(field).toHaveValue("");
+  await field.fill("  Keep it short.  ");
+  await all.check();
+  await button(page, "Save").click();
+  await expect(field).toHaveValue("Keep it short.");
+  await page.getByRole("button", { name: /Codex/ }).click();
+  await heading.click();
+  await expect(field).toHaveValue("Use bullet points.");
+  await expect(page.getByText(/Scribe has an instruction/)).toBeVisible();
+  await page.getByRole("button", { name: /Scribe Worker/ }).click();
+  await heading.click();
+  await field.fill("");
+  await button(page, "Save").click();
+  await expect(all).not.toBeChecked();
+  const inputs = await actions(page);
+  expect(inputs).toMatchObject([
+    {
+      action: "setWorkerInstruction",
+      agentId: "agent",
+      instruction: "Use bullet points.",
+      applyToAllWorkers: false,
+    },
+    {
+      action: "setWorkerInstruction",
+      agentId: "scribe",
+      instruction: "Keep it short.",
+      applyToAllWorkers: true,
+    },
+    {
+      action: "setWorkerInstruction",
+      agentId: "scribe",
+      instruction: "",
+      applyToAllWorkers: false,
+    },
+  ]);
+  expect(inputs[0]).not.toHaveProperty("environmentId");
+});
+
+test("a verified orchestrator still needs explicit Inbox delegation", async ({
+  page,
+}) => {
+  await setup(page, "mcp");
+  await page.getByRole("button", { name: /Lead Orchestrator/ }).click();
+  await expect(page.getByText("Messaging only")).toBeVisible();
+  await expect(page.getByText("Custom instruction")).toHaveCount(0);
+  await button(page, "Manage access").click();
+  const delegate = page.getByRole("checkbox", { name: "Delegate Inbox tasks" });
+  await expect(delegate).not.toBeChecked();
+  await delegate.click();
+  await expect(page.getByText(/confirm the change/)).toBeVisible();
+  await expect(delegate).not.toBeChecked();
+  await delegate.click();
+  await expect(delegate).toBeChecked();
+  await delegate.click();
+  await expect(page.getByText(/cancels active tasks/)).toBeVisible();
+  const [first, retry] = await actions(page);
+  expect(first).toMatchObject({
+    action: "setInboxDelegation",
+    environmentId: "leader",
+    executorId: "lead-grant",
+    approvalRevision: 3,
+    inboxDelegation: true,
+  });
+  expect(retry).toEqual(first);
+  await button(page, "Turn off").click();
+  await expect(delegate).not.toBeChecked();
+  expect((await actions(page))[2]).toMatchObject({
+    action: "setInboxDelegation",
+    approvalRevision: 4,
+    inboxDelegation: false,
+  });
+});
 
 test("My Agents closes and reopens over Inbox after switching agents", async ({
   page,

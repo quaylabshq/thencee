@@ -17,6 +17,8 @@ export type Provider = keyof typeof agentProviders;
 type State = "pending" | "verified" | "paused" | "attention";
 export interface Grant {
   approvalRevision?: number;
+  inboxDelegation?: boolean;
+  inboxThreads?: boolean;
   id: string;
   projectId: string;
   operations: Operation[];
@@ -35,6 +37,7 @@ export interface Environment {
   status: State;
   operations: Operation[];
   connectionId?: string;
+  projectIds?: string[];
   grants: Grant[];
   lastVerifiedAt?: string;
   hasWebhook?: boolean;
@@ -44,7 +47,9 @@ export interface Environment {
 export interface Agent {
   id: string;
   name: string;
-  provider: Provider;
+  provider: Provider | "mcp";
+  instruction?: string;
+  applyToAllWorkers?: boolean;
   environments: Environment[];
 }
 interface Connection {
@@ -59,6 +64,9 @@ export interface Registry {
   agentVersion: 1;
   agents: Agent[];
   bridgeVersion?: number;
+  inboxRegistrationVersion?: number;
+  mcpOrchestratorSetupPrompt?: string;
+  mcpWorkerSetupPrompt?: string;
   projects: { id: string; name: string }[];
   localEnvironments: {
     id: string;
@@ -135,10 +143,16 @@ export function useAgentRegistry(state: Snapshot, open: boolean) {
   };
 }
 export type Directory = ReturnType<typeof useAgentRegistry>;
-export type Command = Record<string, unknown> & {
-  action: string;
-  environmentId: string;
-};
+export type Command = Record<string, unknown> &
+  (
+    | { action: string; environmentId: string }
+    | {
+        action: "setWorkerInstruction";
+        agentId: string;
+        instruction: string;
+        applyToAllWorkers: boolean;
+      }
+  );
 export function useAgentChange(directory: Directory) {
   const client = useQueryClient();
   const [busy, setBusy] = useState(false),

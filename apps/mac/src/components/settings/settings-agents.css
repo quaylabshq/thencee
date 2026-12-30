@@ -76,6 +76,15 @@
   .agent-tools .th-button:last-child {
     margin-left: auto;
   }
+  details.agent-inset summary {
+    cursor: pointer;
+  }
+  details.agent-inset .agent-form {
+    margin-top: var(--space-3);
+  }
+  details.agent-inset .agent-row {
+    justify-content: space-between;
+  }
   .agent-form .th-button {
     align-self: flex-start;
   }

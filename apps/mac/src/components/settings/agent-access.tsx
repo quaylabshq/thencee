@@ -45,6 +45,7 @@ export function AgentAccess({
   projects: Project[];
   close: () => void;
 }) {
+  const [turnOff, setTurnOff] = useState<string>();
   const [mode, setMode] = useState(env.mode);
   const [panel, setPanel] = useState(initial),
     [grantId, select] = useState("");
@@ -54,6 +55,7 @@ export function AgentAccess({
   const { submit, busy, error, clear } = useAgentChange(directory);
   const local = data.localEnvironments.find((item) => item.id === env.id);
   const coordinator = env.role === "coordinator",
+    mcp = agent.provider === "mcp",
     routine = agent.provider === "claude" && env.kind === "cloud";
   const grant = env.grants.find((g) => g.id === grantId);
   const target = {
@@ -64,12 +66,15 @@ export function AgentAccess({
   const projectName = (g: Grant) =>
     data.projects.find((p) => p.id === g.projectId)?.name ??
     "Unavailable project";
-  const canGrant = coordinator || env.status === "verified";
+  const canGrant = mcp || coordinator || env.status === "verified";
   const available = data.projects.some(
-    (p) => !env.grants.some((g) => g.projectId === p.id),
+    (p) =>
+      (!mcp || env.projectIds?.includes(p.id)) &&
+      !env.grants.some((g) => g.projectId === p.id),
   );
   function go(next: Panel, g?: Grant) {
     clear();
+    setTurnOff(undefined);
     setSecret("");
     setUrl("");
     choose("");
@@ -121,24 +126,91 @@ export function AgentAccess({
                 <div className="agent-card" key={item.id}>
                   <strong>{projectName(item)}</strong>
                   <p>
-                    {item.status === "verified"
-                      ? (coordinator && env.mode !== "bridge") || item.online
-                        ? "Available"
-                        : "Offline"
-                      : item.status === "pending"
-                        ? coordinator
-                          ? "Needs test"
-                          : "Needs approval"
-                        : item.status === "paused"
-                          ? "Paused"
-                          : "Needs attention"}{" "}
+                    {mcp &&
+                    item.status === "verified" &&
+                    (env.status !== "verified" ||
+                      (coordinator && !item.inboxDelegation))
+                      ? "Messaging only"
+                      : item.status === "verified"
+                        ? (coordinator && env.mode !== "bridge") || item.online
+                          ? "Available"
+                          : "Offline"
+                        : item.status === "pending"
+                          ? coordinator || mcp
+                            ? "Needs test"
+                            : "Needs approval"
+                          : item.status === "paused"
+                            ? "Paused"
+                            : "Needs attention"}{" "}
                     ·{" "}
                     {coordinator
                       ? "Coordinate only · " +
                         (item.destinations ?? []).join(" and ")
-                      : item.operations.map((op) => operations[op]).join(", ")}
+                      : mcp
+                        ? "Inbox worker"
+                        : item.operations
+                            .map((op) => operations[op])
+                            .join(", ")}
                   </p>
                   {item.error && <p>{item.error}</p>}
+                  {coordinator &&
+                    data.inboxRegistrationVersion === 1 &&
+                    env.status === "verified" &&
+                    item.status === "verified" &&
+                    item.approvalRevision && (
+                      <>
+                        <label className="agent-check">
+                          <input
+                            type="checkbox"
+                            checked={!!item.inboxDelegation}
+                            disabled={env.testPending}
+                            onChange={(event) => {
+                              // Keep the same request ID if the receipt is lost.
+                              event.stopPropagation();
+                              if (event.target.checked)
+                                void submit({
+                                  action: "setInboxDelegation",
+                                  environmentId: env.id,
+                                  executorId: item.id,
+                                  approvalRevision: item.approvalRevision,
+                                  inboxDelegation: true,
+                                });
+                              else setTurnOff(item.id);
+                            }}
+                          />
+                          Delegate Inbox tasks
+                        </label>
+                        {turnOff === item.id && item.inboxDelegation && (
+                          <>
+                            <p role="alert">
+                              Turning this off cancels active tasks for this
+                              project. Messages stay assigned.
+                            </p>
+                            <div className="agent-row">
+                              <Button onClick={() => setTurnOff(undefined)}>
+                                Keep on
+                              </Button>
+                              <Button
+                                onClick={() =>
+                                  void save(
+                                    {
+                                      action: "setInboxDelegation",
+                                      environmentId: env.id,
+                                      executorId: item.id,
+                                      approvalRevision: item.approvalRevision,
+                                      inboxDelegation: false,
+                                    },
+                                    "access",
+                                  )
+                                }
+                              >
+                                Turn off
+                              </Button>
+                            </div>
+                          </>
+                        )}
+                      </>
+                    )}
                   <div className="agent-row">
                     {!paused && (
                       <>
@@ -150,10 +222,12 @@ export function AgentAccess({
                               Approve folder
                             </Button>
                           )}
-                        {coordinator && item.status !== "paused" && (
+                        {(coordinator || mcp) && item.status !== "paused" && (
                           <Button
                             disabled={env.testPending}
-                            onClick={() => go("test")}
+                            onClick={() =>
+                              go("test", mcp && !coordinator ? item : undefined)
+                            }
                           >
                             Test
                           </Button>
@@ -196,12 +270,27 @@ export function AgentAccess({
               env={env}
               projects={projects}
               local={!!local && !coordinator}
+              mcp={mcp}
               grant={grant}
               submit={(cmd) => void save(cmd, "access")}
             />
           )}
           {panel === "test" &&
-            (coordinator ? (
+            (mcp && !coordinator ? (
+              <>
+                <p>
+                  Thencee sends a test task through MCP. After your worker
+                  replies, refresh its status.
+                </p>
+                <Button
+                  variant="primary"
+                  disabled={env.testPending}
+                  onClick={() => void save({ action: "testAgent", ...target })}
+                >
+                  Test pickup
+                </Button>
+              </>
+            ) : coordinator ? (
               <>
                 <p>
                   Configure the routine first. Thencee sends a harmless
@@ -280,7 +369,7 @@ export function AgentAccess({
                 Check access again before this environment picks up work.
                 Existing approvals cannot expand to new operations.
               </p>
-              {!grant && coordinator && (
+              {!grant && !mcp && coordinator && (
                 <Choice
                   label="Trigger"
                   value={mode}
@@ -293,7 +382,7 @@ export function AgentAccess({
                   )}
                 </Choice>
               )}
-              {!grant && (coordinator || routine) && (
+              {!grant && !mcp && (coordinator || routine) && (
                 <>
                   <Connector
                     current={env.connectionId}
@@ -319,7 +408,7 @@ export function AgentAccess({
                       action: "reauthorizeAgent",
                       ...target,
                       confirmed: true,
-                      ...(!grant && coordinator && { mode }),
+                      ...(!grant && !mcp && coordinator && { mode }),
                       ...(connection && { connectionId: connection }),
                       ...(!grant &&
                         routine && {

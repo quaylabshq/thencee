@@ -159,33 +159,43 @@ pub(super) fn account_mode(account: &Value) -> &'static str {
 }
 
 fn subscription_identity(status: &Value, running: Option<&Value>) -> Result<String> {
+    fn organization(account: &Value) -> Result<Option<&str>> {
+        // Newer CLI versions use orgId in auth status. Both spellings
+        // must identify the same organization if the provider sends both.
+        let mut id = None;
+        for field in ["orgUuid", "orgId"] {
+            if account[field].is_null() {
+                continue;
+            }
+            let value = account[field]
+                .as_str()
+                .filter(|v| !v.trim().is_empty())
+                .ok_or(MISMATCH)?;
+            if id.is_some_and(|prior| prior != value) {
+                return Err(MISMATCH.into());
+            }
+            id = Some(value);
+        }
+        Ok(id)
+    }
     if status["loggedIn"] != true
         || status["authMethod"] != "claude.ai"
         || status["apiProvider"] != "firstParty"
     {
         return Err(MISMATCH.into());
     }
-    let identity = |field: &str| {
-        status[field]
-            .as_str()
-            .filter(|v| !v.trim().is_empty())
-            .ok_or(MISMATCH)
-    };
-    let email = identity("email")?;
-    let organization = identity("orgUuid")?;
+    let email = status["email"]
+        .as_str()
+        .filter(|v| !v.trim().is_empty())
+        .ok_or(MISMATCH)?;
+    let org = organization(status)?.ok_or(MISMATCH)?;
     if let Some(account) = running {
-        if account["email"] != email
-            || account["orgUuid"]
-                .as_str()
-                .is_some_and(|id| id != organization)
-        {
+        if account["email"] != email || organization(account)?.is_some_and(|id| id != org) {
             return Err(MISMATCH.into());
         }
     }
     Ok(crate::db::digest(
-        json!(["claude", email, organization])
-            .to_string()
-            .as_bytes(),
+        json!(["claude", email, org]).to_string().as_bytes(),
     ))
 }
 
@@ -226,13 +236,14 @@ pub(super) fn open(
     let previous = if let Some(access) = session.assignment {
         // Restricted mode confines file tools to this directory and ignores
         // settings that could silently permit commands or activate plugins.
+        if access.tests() {
+            cmd.args(["--settings", r#"{"permissions":{"ask":["Bash"]}}"#]);
+        }
         let tools = match access {
             super::AssignmentAccess::Read => "Read,Glob,Grep",
             super::AssignmentAccess::Edit => "Read,Glob,Grep,Write,Edit",
-            super::AssignmentAccess::Test => {
-                cmd.args(["--settings", r#"{"permissions":{"ask":["Bash"]}}"#]);
-                "Read,Glob,Grep,Bash"
-            }
+            super::AssignmentAccess::Test => "Read,Glob,Grep,Bash",
+            super::AssignmentAccess::EditAndTest => "Read,Glob,Grep,Write,Edit,Bash",
         };
         cmd.args(["--restricted", "--tools", tools]);
         Some("manual")
@@ -419,13 +430,24 @@ pub(super) fn event(s: &mut Session, v: &Value) -> Result<Option<Value>> {
         {
             for block in v["message"]["content"].as_array().into_iter().flatten() {
                 match block["type"].as_str() {
-                    Some("text") => s.assistant(block["text"].as_str().unwrap_or_default()),
+                    Some("text") if !s.inbox_thread => {
+                        s.assistant(block["text"].as_str().unwrap_or_default())
+                    }
                     Some("tool_use") => s.activity = activity(&block["name"]),
                     _ => (),
                 }
             }
         }
-        Some("result") => s.complete(v["is_error"] == true),
+        Some("result") if !s.inbox_thread || v["parent_tool_use_id"].is_null() => {
+            // Intermediate blocks can contain tool progress. Only the final
+            // response is intended for the shared Inbox thread.
+            let failed = v["is_error"] == true
+                || s.inbox_thread && !v["subtype"].is_null() && v["subtype"] != "success";
+            if s.inbox_thread && !failed {
+                s.assistant(v["result"].as_str().unwrap_or_default());
+            }
+            s.complete(failed);
+        }
         Some("control_request") => {
             s.activity = activity(&v["request"]["tool_name"]);
             return Ok(approvals::stream(s, &v["request_id"], &v["request"]));
@@ -442,6 +464,21 @@ fn paired_runner_requires_the_same_person_and_organization() {
         "email":"member@example.invalid","orgUuid":"first"});
     let account = json!({"email":"member@example.invalid"});
     let identity = subscription_identity(&status, Some(&account)).unwrap();
+    let mut current = status.clone();
+    current["orgId"] = current["orgUuid"].take();
+    assert_eq!(
+        subscription_identity(&current, Some(&account)).unwrap(),
+        identity
+    );
+    for field in ["orgUuid", "orgId"] {
+        let mut changed = account.clone();
+        changed[field] = json!("second");
+        assert!(subscription_identity(&current, Some(&changed)).is_err());
+    }
+    current["orgUuid"] = json!("second");
+    assert!(subscription_identity(&current, None).is_err());
+    current["orgId"] = json!("");
+    assert!(subscription_identity(&current, None).is_err());
     status["orgUuid"] = json!("second");
     assert_ne!(subscription_identity(&status, None).unwrap(), identity);
     status["orgUuid"] = json!("first");

@@ -10,6 +10,7 @@ import { Switch } from "../ui/switch.js";
 import {
   agentRows,
   assignmentStatus,
+  assignmentLabel,
   executionLimit,
   operations,
   providerNames,
@@ -438,11 +439,11 @@ export function AssignmentDetails({
       {work.assignments?.map((item) => (
         <section className="request-record request-agent-record" key={item.id}>
           <strong>
-            {item.name} · {operations[item.operation]} ·{" "}
-            {assignmentStatus[item.status]}
+            {item.name} · {assignmentLabel(item.operation)} ·{" "}
+            {assignmentStatus(work, item.status)}
           </strong>
           <small>
-            {providerNames[item.provider]}
+            {item.provider === "mcp" ? "MCP" : providerNames[item.provider]}
             {item.verdict && " · " + item.verdict}
           </small>
           {work.brief?.steps
@@ -470,14 +471,18 @@ export function AssignmentDetails({
               Attempt {attempt.fence} · {attempt.outcome || "In progress"}
             </small>
           ))}
-          {item.summary && <p>{item.summary}</p>}
+          {item.summary &&
+            !(work.brief?.inboxThread && (item.question || item.result)) && (
+              <p>{item.summary}</p>
+            )}
           {item.question && <p>{item.question}</p>}
           {item.result && <p>{item.result}</p>}
           {item.evidence && <p>Evidence · {item.evidence}</p>}
           {item.error && <p role="alert">{item.error}</p>}
-          {item.kind !== "cloud" && item.sessionId && projectId && (
-            <SessionLink item={item} projectId={projectId} />
-          )}
+          {item.provider !== "mcp" &&
+            item.kind !== "cloud" &&
+            item.sessionId &&
+            projectId && <SessionLink item={item} projectId={projectId} />}
         </section>
       ))}
     </>

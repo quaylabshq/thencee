@@ -4,7 +4,7 @@ use crate::{
     test_home::TestHome,
     test_http::{read_request, respond},
 };
-use assignment::{status, Assignment};
+use assignment::{status, Assignment, AssignmentOperation};
 use std::{path::Path, time::Duration};
 use tokio::{io::BufReader, net::TcpListener};
 
@@ -16,9 +16,15 @@ pub(super) fn claim(project: Uuid, operation: &str) -> Value {
 }
 
 fn answer(work: &Assignment, body: &Value) -> Value {
-    work.result(&json!({"messages":[{"role":"user","text":"never share prompt"},
-        {"role":"assistant","text":"private progress"},{"role":"assistant","text":body.to_string()}],
-        "tools":[{"detail":"private tool input"}]}))
+    response(work, &body.to_string())
+}
+
+fn response(work: &Assignment, text: &str) -> Value {
+    work.result(
+        &json!({"messages":[{"role":"user","text":"never share prompt"},
+        {"role":"assistant","text":"private progress"},{"role":"assistant","text":text}],
+        "tools":[{"detail":"private tool input"}]}),
+    )
 }
 
 #[test]
@@ -58,6 +64,92 @@ fn only_the_terminal_agent_report_and_exact_step_proof_can_leave_the_device() {
         answer(&work, &data),
         json!({"summary":"Checked","mode":"waiting","question":"Proceed?"})
     );
+}
+
+#[test]
+fn only_thread_delegation_routes_clarifications_to_the_coordinator() {
+    let mut packet = claim(Uuid::new_v4(), "investigate");
+    packet["coordinated"] = json!(true);
+    let legacy: Assignment = serde_json::from_value(packet.clone()).unwrap();
+    assert!(!legacy.inbox_thread);
+    assert!(!legacy.prompt().unwrap().contains("ask the coordinator"));
+    assert!(legacy
+        .prompt()
+        .unwrap()
+        .contains("Return one final JSON object"));
+    assert_eq!(response(&legacy, "Which format?")["mode"], "blocked");
+
+    packet["inboxThread"] = json!(true);
+    let with_checklist: Assignment = serde_json::from_value(packet.clone()).unwrap();
+    let context = with_checklist.prompt().unwrap();
+    assert!(context.contains(r#""checklist":["Check this step"]"#));
+    assert!(!context.contains("first") && !context.contains("evidence"));
+    packet.as_object_mut().unwrap().remove("steps");
+    let work: Assignment = serde_json::from_value(packet.clone()).unwrap();
+    let prompt = work.prompt().unwrap();
+    assert!(work.inbox_thread && work.access() == AssignmentAccess::Read);
+    assert!(prompt.contains("[QUESTION]") && prompt.contains("[BLOCKED]"));
+    assert!(!prompt.contains("checklist"));
+    assert!(!prompt.contains("evidence") && !prompt.contains("steps"));
+    let reply = work.report(Some("session"), response(&work, "Which format?"));
+    assert_eq!(reply["result"], "Which format?");
+    assert!(reply.get("prompt").is_none());
+    packet["sessionId"] = reply["sessionId"].clone();
+    packet["answer"] = json!("plain text");
+    let resumed: Assignment = serde_json::from_value(packet).unwrap();
+    assert_eq!(resumed.session_id.as_deref(), Some("session"));
+    assert!(resumed
+        .prompt()
+        .unwrap()
+        .contains(r#""answer":"plain text""#));
+}
+
+#[test]
+fn inbox_thread_replies_keep_text_and_leave_classification_to_the_service() {
+    let mut packet = claim(Uuid::new_v4(), "review");
+    packet["inboxThread"] = json!(true);
+    packet.as_object_mut().unwrap().remove("steps");
+    let work: Assignment = serde_json::from_value(packet).unwrap();
+    for text in [
+        "    indented code\n\n**Summary**\n* item\n",
+        "Which version should I use?",
+        "[QUESTION] Which data source?",
+        "[BLOCKED] Missing input.",
+        "I cannot continue without the file.",
+        "```json\n{bad\n```",
+        r#"{"example":"valid data"}"#,
+        r#"{"mode":"waiting","prompt":"Which folder?"}"#,
+        r#"{"mode":"waiting","prompt":{"kind":"question","text":"Which folder?"}}"#,
+    ] {
+        assert_eq!(
+            response(&work, text),
+            json!({"mode":"finished","summary":text.trim(),"result":text})
+        );
+    }
+    for text in ["", "   ", "[REDACTED]", "token=private"] {
+        assert_eq!(response(&work, text)["mode"], "blocked");
+    }
+    let max = "界".repeat(65_536);
+    let report = response(&work, &max);
+    assert_eq!(report["result"], max);
+    assert_eq!(report["summary"], "界".repeat(2000));
+    let long = work.report(Some("same"), response(&work, &(max + "!")));
+    let result = long["result"].as_str().unwrap();
+    assert!(result.starts_with(&"界".repeat(65_500)));
+    assert!(result.ends_with("[Truncated. See worker session.]"));
+    assert!(result.chars().count() <= 65_536);
+    assert_eq!(long["sessionId"], "same");
+    let decision = json!({"mode":"waiting","summary":"Needs a choice","prompt":{
+        "kind":"decision","title":"Choose one","options":["a","b"]}});
+    let waiting = answer(&work, &decision);
+    assert_eq!(waiting["mode"], "waiting");
+    assert_eq!(waiting["prompt"], decision["prompt"]);
+    assert!(waiting.get("result").is_none());
+    let malformed =
+        json!({"mode":"waiting","prompt":{"kind":"decision","title":"Private details"}});
+    let rejected = answer(&work, &malformed);
+    assert_eq!(rejected["mode"], "blocked");
+    assert!(!rejected.to_string().contains("Private details"));
 }
 
 #[test]
@@ -111,13 +203,140 @@ fn selection(project: Uuid, provider: &str) -> Value {
 
 #[cfg(unix)]
 fn fixture() -> (TestHome, Scope, Uuid) {
+    fixture_at("http://127.0.0.1:1")
+}
+
+#[cfg(unix)]
+fn fixture_at(origin: &str) -> (TestHome, Scope, Uuid) {
     let home = TestHome::new(tempfile::tempdir().unwrap());
     let bin = home.path().join(".local/bin");
     std::fs::create_dir_all(&bin).unwrap();
     std::os::unix::fs::symlink("/usr/bin/true", bin.join("claude")).unwrap();
     let root = home.create_project();
-    let (scope, project) = signed_in(&root, "http://127.0.0.1:1");
+    let (scope, project) = signed_in(&root, origin);
     (home, scope, project)
+}
+
+#[cfg(unix)]
+#[test]
+fn inbox_tasks_use_existing_permissions_and_resume_after_a_normal_reply() {
+    let (_home, scope, project) = fixture();
+    let grant = scope.change(true, &selection(project, "claude")).unwrap();
+    let db = scope.db().unwrap();
+    let mut packet = claim(project, "task");
+    packet.as_object_mut().unwrap().remove("steps");
+    packet["instructions"] = json!("Draft the launch announcement.");
+    packet["inboxThread"] = json!(true);
+    for (approved, expected) in [
+        (json!(["implement"]), AssignmentAccess::Edit),
+        (json!(["review"]), AssignmentAccess::Read),
+        (json!(["test"]), AssignmentAccess::Test),
+        (json!(["correct", "test"]), AssignmentAccess::EditAndTest),
+    ] {
+        packet["approvedOperations"] = approved;
+        let work: Assignment = serde_json::from_value(packet.clone()).unwrap();
+        work.validate(&grant, &db).unwrap();
+        assert!(work.access() == expected);
+    }
+    let work: Assignment = serde_json::from_value(packet.clone()).unwrap();
+    let prompt = work.prompt().unwrap();
+    assert!(prompt.contains("Draft the launch announcement."));
+    for term in [
+        "Never delegate",
+        "Inspect only",
+        "evidence",
+        "steps",
+        "JSON",
+    ] {
+        assert!(!prompt.contains(term));
+    }
+    for (input, suffix) in [
+        (" ", ""),
+        ("  Use British English.  ", "\n\nUse British English."),
+    ] {
+        packet["workerInstruction"] = json!(input);
+        let customized: Assignment = serde_json::from_value(packet.clone()).unwrap();
+        assert_eq!(customized.prompt().unwrap(), format!("{prompt}{suffix}"));
+    }
+    let id = Uuid::new_v4().to_string();
+    work.bind(&grant, &scope, &id).unwrap();
+    let reply = work.report(Some(&id), response(&work, "Already done."));
+    assert_eq!(reply["mode"], "finished");
+    assert_eq!(reply["result"], "Already done.");
+    packet["sessionId"] = reply["sessionId"].clone();
+    packet["assignmentId"] = json!(Uuid::new_v4());
+    packet["answer"] = json!("Include tomorrow's date.");
+    let resumed: Assignment = serde_json::from_value(packet.clone()).unwrap();
+    resumed.validate(&grant, &db).unwrap();
+    assert!(resumed.prompt().unwrap().ends_with("Use British English."));
+    assert!(resumed
+        .prompt()
+        .unwrap()
+        .contains("Include tomorrow's date."));
+    for (key, value) in [
+        ("sessionId", json!(Uuid::new_v4())),
+        ("workId", json!(Uuid::new_v4())),
+        ("projectId", json!(Uuid::new_v4())),
+        ("inboxThread", json!(false)),
+        ("approvedOperations", Value::Null),
+        ("approvedOperations", json!([])),
+        ("approvedOperations", json!(["review", "investigate"])),
+    ] {
+        let mut invalid = packet.clone();
+        invalid[key] = value;
+        let invalid: Assignment = serde_json::from_value(invalid).unwrap();
+        assert!(invalid.validate(&grant, &db).is_err(), "{key}");
+    }
+    let mut invalid = selection(project, "claude");
+    invalid["operations"] = json!(["task"]);
+    assert!(scope.change(true, &invalid).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn inbox_threads_use_only_granted_access_and_the_bound_session() {
+    let (_home, scope, project) = fixture();
+    let grant = scope.change(true, &selection(project, "claude")).unwrap();
+    let db = scope.db().unwrap();
+    for (operation, expected) in [
+        ("implement", AssignmentAccess::Edit),
+        ("correct", AssignmentAccess::Edit),
+        ("test", AssignmentAccess::Test),
+        ("review", AssignmentAccess::Read),
+    ] {
+        let mut packet = claim(project, operation);
+        packet["inboxThread"] = json!(true);
+        packet.as_object_mut().unwrap().remove("steps");
+        let work: Assignment = serde_json::from_value(packet).unwrap();
+        work.validate(&grant, &db).unwrap();
+        assert!(work.access() == expected);
+    }
+    let mut packet = claim(project, "implement");
+    packet["approvedOperations"] = json!(["implement", "review", "correct", "test"]);
+    let legacy: Assignment = serde_json::from_value(packet.clone()).unwrap();
+    assert!(legacy.validate(&grant, &db).is_err());
+    packet["inboxThread"] = json!(true);
+    packet["steps"] = json!([]);
+    let work: Assignment = serde_json::from_value(packet.clone()).unwrap();
+    work.validate(&grant, &db).unwrap();
+    assert!(work.access() == AssignmentAccess::EditAndTest);
+    let id = Uuid::new_v4().to_string();
+    work.bind(&grant, &scope, &id).unwrap();
+    packet["sessionId"] = json!(id);
+    packet["answer"] = json!("Fix the failing check.");
+    let resumed: Assignment = serde_json::from_value(packet.clone()).unwrap();
+    resumed.validate(&grant, &db).unwrap();
+    assert!(resumed.prompt().unwrap().contains("Fix the failing check."));
+    for (key, value) in [
+        ("sessionId", json!(Uuid::new_v4())),
+        ("approvedOperations", json!(["implement", "investigate"])),
+        ("approvedOperations", json!(["test"])),
+    ] {
+        let mut invalid = packet.clone();
+        invalid[key] = value;
+        let invalid: Assignment = serde_json::from_value(invalid).unwrap();
+        assert!(invalid.validate(&grant, &db).is_err());
+    }
 }
 
 #[cfg(unix)]
@@ -137,13 +356,13 @@ fn owner_scope_checkout_consent_and_writer_lock_are_required_for_execution() {
     }
     let grant = scope.change(true, &selection(project, "claude")).unwrap();
     assert!(grant.checkout(&scope).is_ok());
-    let owner = assignment::reserve(&grant.folder, Operation::Implement).unwrap();
-    assert!(assignment::reserve(&grant.folder, Operation::Correct).is_err());
-    assert!(assignment::reserve(&grant.folder, Operation::Review).is_err());
+    let owner = assignment::reserve(&grant.folder, Operation::Implement.access()).unwrap();
+    assert!(assignment::reserve(&grant.folder, Operation::Correct.access()).is_err());
+    assert!(assignment::reserve(&grant.folder, Operation::Review.access()).is_err());
     drop(owner);
-    let _review = assignment::reserve(&grant.folder, Operation::Review).unwrap();
-    assert!(assignment::reserve(&grant.folder, Operation::Investigate).is_ok());
-    assert!(assignment::reserve(&grant.folder, Operation::Implement).is_err());
+    let _review = assignment::reserve(&grant.folder, Operation::Review.access()).unwrap();
+    assert!(assignment::reserve(&grant.folder, Operation::Investigate.access()).is_ok());
+    assert!(assignment::reserve(&grant.folder, Operation::Implement.access()).is_err());
     let view = scope.view().unwrap().to_string();
     assert!(
         !view.contains("deviceKey") && !view.contains("profile") && !view.contains("requestId")
@@ -162,6 +381,41 @@ fn owner_scope_checkout_consent_and_writer_lock_are_required_for_execution() {
 
 #[cfg(unix)]
 #[test]
+fn only_thread_prose_can_be_acknowledged_as_waiting_after_classification() {
+    let (_home, scope, project) = fixture();
+    let mut grant = scope.change(true, &selection(project, "claude")).unwrap();
+    let mut packet = claim(project, "implement");
+    let legacy: Assignment = serde_json::from_value(packet.clone()).unwrap();
+    let proof = json!({"mode":"finished","summary":"Done","result":"Done","evidence":"Checked",
+        "steps":[{"id":"first","status":"done","evidence":"Checked"}]});
+    grant
+        .save(
+            &scope,
+            legacy.report(Some("session"), answer(&legacy, &proof)),
+        )
+        .unwrap();
+    let waiting = json!({"status":"waiting","version":2});
+    assert!(grant.acknowledge(&scope, &waiting).is_err());
+    grant
+        .acknowledge(&scope, &json!({"status":"finished","version":2}))
+        .unwrap();
+    packet["inboxThread"] = json!(true);
+    let work: Assignment = serde_json::from_value(packet).unwrap();
+    for text in ["Which format?", "[BLOCKED] Missing input."] {
+        grant
+            .save(&scope, work.report(Some("session"), response(&work, text)))
+            .unwrap();
+        assert_eq!(grant.pending["mode"], "finished");
+        assert!(grant
+            .acknowledge(&scope, &json!({"status":"running"}))
+            .is_err());
+        grant.acknowledge(&scope, &waiting).unwrap();
+        assert!(scope.grants().unwrap()[0].pending.is_null());
+    }
+}
+
+#[cfg(unix)]
+#[test]
 fn only_bound_sessions_resume_and_uncertain_turns_reconcile_without_resending() {
     let (_home, scope, project) = fixture();
     let mut grant = scope.change(true, &selection(project, "claude")).unwrap();
@@ -172,12 +426,12 @@ fn only_bound_sessions_resume_and_uncertain_turns_reconcile_without_resending() 
     assert!(work.validate(&grant, &db).is_err());
     work.bind(&grant, &scope, &id).unwrap();
     work.validate(&grant, &db).unwrap();
-    work.operation = Operation::Correct;
+    work.operation = AssignmentOperation::Scoped(Operation::Correct);
     work.assignment_id = Uuid::new_v4();
     work.validate(&grant, &db).unwrap();
-    work.operation = Operation::Review;
+    work.operation = AssignmentOperation::Scoped(Operation::Review);
     assert!(work.validate(&grant, &db).is_err());
-    work.operation = Operation::Implement;
+    work.operation = AssignmentOperation::Scoped(Operation::Implement);
     work.work_id = Uuid::new_v4();
     assert!(work.validate(&grant, &db).is_err());
     grant
@@ -237,6 +491,94 @@ fn isolated_workspace() -> PathBuf {
         std::fs::read_to_string(native::codex_home().unwrap().join("config.toml")).unwrap();
     assert!(config.contains("base_url = \"http://127.0.0.1:"));
     root
+}
+
+#[tokio::test]
+#[ignore = "uses a signed-in subscription for one writing task and its follow-up"]
+async fn subscription_writing_task() {
+    let provider = std::env::var("LIVE_INBOX_SUBSCRIPTION").unwrap();
+    assert!(matches!(provider.as_str(), "codex" | "claude"));
+    for key in [
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "OPENAI_API_KEY",
+        "CODEX_API_KEY",
+        "ORKA_TEST_HOME",
+    ] {
+        assert!(std::env::var_os(key).is_none());
+    }
+    let workspace = tempfile::tempdir().unwrap();
+    let account = probe::account(&provider).await.unwrap();
+    let venue = format!("Cedar{:08x}", Uuid::new_v4().as_u128() as u32);
+    let instruction = "Write in plain text. End the invitation with See you there!";
+    let mut packet = claim(Uuid::new_v4(), "task");
+    packet["coordinated"] = json!(true);
+    packet["inboxThread"] = json!(true);
+    packet["approvedOperations"] = json!(["review"]);
+    packet["goal"] = json!("Draft a short invitation for a fictional picnic using only this conversation. Do not call tools, access files, send anything or use integrations.");
+    packet["workerInstruction"] = json!(instruction);
+    packet.as_object_mut().unwrap().remove("steps");
+    packet["instructions"] = json!(format!("Invite our friends to a picnic on Monday at {venue}. Include the exact venue name and weekday. Reply only with the invitation."));
+    let mut session = None;
+    for resumed in [false, true] {
+        if resumed {
+            packet["attemptId"] = json!(Uuid::new_v4());
+            packet["assignmentId"] = json!(Uuid::new_v4());
+            packet["sessionId"] = json!(session);
+            packet["instructions"] = json!("Rewrite the invitation for Tuesday. Reuse the exact venue name from your previous invitation. Reply only with the updated invitation.");
+        }
+        let work: Assignment = serde_json::from_value(packet.clone()).unwrap();
+        let prompt = work.prompt().unwrap();
+        assert!(prompt.ends_with(instruction));
+        assert_eq!(prompt.matches(instruction).count(), 1);
+        assert_eq!(prompt.contains(&venue), !resumed);
+        let runtime = Runtime::assignment(
+            &provider,
+            work.session_id.as_deref(),
+            workspace.path(),
+            work.access(),
+            work.inbox_thread,
+            Some(account.clone()),
+        )
+        .unwrap();
+        if resumed {
+            assert!(session.as_deref() == Some(runtime.native_id()));
+        } else {
+            session = Some(runtime.native_id().to_owned());
+        }
+        let id = work.attempt_id.to_string();
+        let mut changes = runtime.changes();
+        runtime
+            .submit_claim(&prompt, &id, None, &Default::default())
+            .unwrap();
+        let report = tokio::time::timeout(Duration::from_secs(120), async {
+            loop {
+                runtime.drain().unwrap();
+                let view = runtime.snapshot();
+                assert!(view["error"].is_null() && view["approval"].is_null());
+                assert!(!runtime.used_tools());
+                if view["state"] == "idle" && runtime.confirmed(&id) {
+                    break work.result(&view);
+                }
+                changes.changed().await.unwrap();
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(report["mode"], "finished");
+        let text = report["result"].as_str().unwrap().trim();
+        assert!(text.contains(&venue));
+        assert!(text.contains(if resumed { "Tuesday" } else { "Monday" }));
+        assert!(text.ends_with("See you there!"));
+        assert!(std::fs::read_dir(workspace.path())
+            .unwrap()
+            .next()
+            .is_none());
+        eprintln!(
+            "{provider} {} verified, resumed={resumed}, no tools or workspace files",
+            report["mode"]
+        );
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -355,7 +697,14 @@ async fn installed_executor() {
                 streams.push(socket);
                 continue;
             }
-            assert_eq!(route, "POST /v2/inbox-workers");
+            assert_eq!(
+                route,
+                if request["action"] == "pollExecutor" {
+                    "POST /v2/inbox-workers?inboxThread=2"
+                } else {
+                    "POST /v2/inbox-workers"
+                }
+            );
             assert_eq!(request["executorId"], json!(executor_id));
             if device.is_null() {
                 device = request["deviceKey"].clone();
@@ -612,16 +961,50 @@ fn snapshot_compares_untracked_contents_across_roots_and_rejects_oversized_input
 
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
-async fn offline_pause_preserves_identity_and_replays_only_unconfirmed_mutations() {
-    let home = TestHome::new(tempfile::tempdir().unwrap());
-    let bin = home.path().join(".local/bin");
-    std::fs::create_dir_all(&bin).unwrap();
-    std::os::unix::fs::symlink("/usr/bin/true", bin.join("claude")).unwrap();
+async fn only_local_polls_advertise_inbox_thread_support() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let (scope, project) = signed_in(
-        &home.create_project(),
-        &format!("http://{}", listener.local_addr().unwrap()),
-    );
+    let (_home, scope, project) = fixture_at(&format!("http://{}", listener.local_addr().unwrap()));
+    let scope = Arc::new(scope);
+    let grant = scope.change(true, &selection(project, "claude")).unwrap();
+    let executor = grant.id;
+    start(scope, grant).unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        let mut streams = vec![];
+        loop {
+            let mut socket = BufReader::new(listener.accept().await.unwrap().0);
+            let (route, request) = read_request(&mut socket).await;
+            assert!(request.get("inboxThread").is_none());
+            let reply = match route.as_str() {
+                "GET /v2/inbox-workers" => json!({"experimental":true,"orchestrationVersion":1}),
+                "POST /v2/inbox-workers" => {
+                    assert_eq!(request["action"], "registerExecutor");
+                    json!({"ok":true,"id":executor})
+                }
+                "POST /v2/inbox-workers/events" => {
+                    streams.push(socket);
+                    continue;
+                }
+                "POST /v2/inbox-workers?inboxThread=2" => {
+                    assert_eq!(request["action"], "pollExecutor");
+                    assert_eq!(request["executorId"], json!(executor));
+                    respond(socket, 200, &json!({"status":"empty"})).await;
+                    break;
+                }
+                _ => panic!("Unexpected request {route}"),
+            };
+            respond(socket, 200, &reply).await;
+        }
+    })
+    .await
+    .unwrap();
+    disconnect();
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn offline_pause_preserves_identity_and_replays_only_unconfirmed_mutations() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (_home, scope, project) = fixture_at(&format!("http://{}", listener.local_addr().unwrap()));
     let scope = Arc::new(scope);
     let input = selection(project, "claude");
     let grant = scope.change(true, &input).unwrap();

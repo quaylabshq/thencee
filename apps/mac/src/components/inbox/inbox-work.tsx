@@ -58,6 +58,7 @@ export interface Decision {
   draft?: string;
 }
 export interface Brief {
+  inboxThread?: boolean;
   ownerReview?: {
     id: string;
     revision?: string;

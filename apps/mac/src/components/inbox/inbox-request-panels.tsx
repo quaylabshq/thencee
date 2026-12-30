@@ -481,7 +481,9 @@ export function RequestPanel(props: Props) {
   const brief = work?.brief ?? {};
   const finished = work?.status === "finished";
   const editable = writable && !agent;
-  const canChangeBrief = editable && !finished && work?.routing !== "local";
+  const canChangeBrief =
+    editable && !finished && work?.routing !== "local" && !brief.inboxThread;
+  const trackedSteps = brief.inboxThread ? undefined : brief.steps;
   const body = () => {
     switch (panel) {
       case "Edit brief":
@@ -505,7 +507,7 @@ export function RequestPanel(props: Props) {
             {!brief.steps?.length && !work?.evidence && !brief.proof && (
               <p>No evidence yet.</p>
             )}
-            {brief.steps?.map((step) => (
+            {trackedSteps?.map((step) => (
               <div className="request-record" key={step.id}>
                 <b>{step.label}</b>
                 <small>

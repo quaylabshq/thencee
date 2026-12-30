@@ -46,8 +46,8 @@ export interface Assignment extends EnvironmentInfo {
   id: string;
   executorId: string;
   name: string;
-  provider: Provider;
-  operation: Operation;
+  provider: Provider | "mcp";
+  operation: Operation | "task";
   status:
     | "queued"
     | "running"
@@ -71,6 +71,7 @@ export interface Assignment extends EnvironmentInfo {
 }
 
 export interface RequestRouting {
+  status: string;
   routing?: "coordinated" | "local";
   executorIds?: string[];
   assignments?: Assignment[];
@@ -85,7 +86,7 @@ export interface AgentDirectory {
   executors?: Executor[];
 }
 
-export const assignmentStatus = {
+const assignmentLabels = {
   queued: "Pending",
   running: "Working",
   waiting: "Waiting for you",
@@ -94,6 +95,19 @@ export const assignmentStatus = {
   failed: "Failed",
   cancelled: "Cancelled",
 };
+
+export function assignmentStatus(
+  work: RequestRouting,
+  status: Assignment["status"],
+) {
+  if (
+    status === "waiting" &&
+    work.routing === "coordinated" &&
+    work.status !== "waiting"
+  )
+    return "Waiting for coordinator";
+  return assignmentLabels[status];
+}
 
 export function availableAgents(
   directory: AgentDirectory,
@@ -238,6 +252,10 @@ export function resolveRoute(
   };
 }
 
+export function assignmentLabel(operation: Assignment["operation"]) {
+  return operation === "task" ? "Task" : operations[operation];
+}
+
 export function agentRows(work: RequestRouting, agents?: Executor[]) {
   const current = new Map<string, Assignment>();
   for (const assignment of work.assignments ?? []) {
@@ -254,7 +272,7 @@ export function agentRows(work: RequestRouting, agents?: Executor[]) {
     const agent = agents?.find((item) => item.id === id);
     const status =
       assignment && assignment.status !== "queued"
-        ? assignmentStatus[assignment.status]
+        ? assignmentStatus(work, assignment.status)
         : agent?.status === "paused"
           ? "Disabled"
           : agent && !agent.online
@@ -268,7 +286,7 @@ export function agentRows(work: RequestRouting, agents?: Executor[]) {
       id,
       name: assignment?.name || agent?.name || "Former agent",
       role: assignment
-        ? operations[assignment.operation]
+        ? assignmentLabel(assignment.operation)
         : agent?.operations.length === 1
           ? operations[agent.operations[0]]
           : "Executor",
@@ -290,11 +308,13 @@ export function executionProgress(
   );
   if (!active) return;
   const agent = agents?.find((item) => item.id === active.executorId);
+  if (active.status === "running" && active.operation === "task")
+    return active.name + " is working.";
   if (active.status === "running")
     return (
       active.name +
       " is working on " +
-      operations[active.operation].toLowerCase() +
+      assignmentLabel(active.operation).toLowerCase() +
       "."
     );
   if (agent?.status === "paused")
@@ -315,7 +335,8 @@ export function stepAttribution(
       ["queued", "running", "waiting", "blocked"].includes(item.status) &&
       item.stepIds?.includes(step.id),
   );
-  if (active) return active.name + " · " + assignmentStatus[active.status];
+  if (work && active)
+    return active.name + " · " + assignmentStatus(work, active.status);
   if (step.agentName)
     return (
       step.agentName +

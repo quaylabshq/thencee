@@ -1,5 +1,5 @@
 use super::*;
-use assignment::{status, Assignment};
+use assignment::{status, Assignment, AssignmentOperation};
 use std::time::{Duration, Instant, SystemTime};
 
 const INTERVAL: Duration = Duration::from_secs(12);
@@ -65,14 +65,12 @@ impl Grant {
         if self.environment.is_some() {
             body["agentVersion"] = json!(1);
         }
-        let data = sync::api_at(
-            &scope.account,
-            &scope.origin,
-            "POST",
-            WORKERS_PATH,
-            Some(&body),
-        )
-        .await?;
+        // Older services ignore query parameters but reject unknown body fields.
+        let mut path = WORKERS_PATH.to_owned();
+        if !self.cloud() && body["action"] == "pollExecutor" {
+            path.push_str("?inboxThread=2");
+        }
+        let data = sync::api_at(&scope.account, &scope.origin, "POST", &path, Some(&body)).await?;
         self.check(scope)?;
         Ok(data)
     }
@@ -124,7 +122,13 @@ impl Grant {
         if reply["status"] == "stale" {
             return self.save(scope, Value::Null);
         }
-        if reply["status"] != self.pending["mode"] {
+        // The service can classify a thread reply as a question or blocker.
+        // Acknowledging it here prevents replaying this worker turn.
+        let waiting_for_reply = reply["status"] == "waiting"
+            && self.pending["mode"] == "finished"
+            && self.pending["result"].is_string()
+            && self.pending["evidence"].is_null();
+        if reply["status"] != self.pending["mode"] && !waiting_for_reply {
             return Err(STALE.into());
         }
         if self.pending["mode"] == "running" {
@@ -319,8 +323,8 @@ impl Worker {
         grant.checkout(scope)?;
         work.validate(grant, &scope.db()?)?;
         let prompt = work.prompt()?;
-        let lock = assignment::reserve(&grant.folder, work.operation)?;
-        let before = if work.coordinated {
+        let lock = assignment::reserve(&grant.folder, work.access())?;
+        let before = if work.coordinated && work.operation != AssignmentOperation::Task {
             let current = revision(grant).await?;
             if !work.snapshot.is_empty() && current != work.snapshot {
                 return Err(snapshot::CHANGED.into());
@@ -345,13 +349,21 @@ impl Worker {
         let root = grant.folder.root.clone();
         let provider = grant.selection.provider.clone();
         let native_id = work.session_id.clone();
-        let access = work.operation.access();
+        let access = work.access();
+        let inbox_thread = work.inbox_thread;
         let subscription = grant
             .environment
             .as_ref()
             .map(|env| env.subscription.clone());
         let runtime = blocking(move || {
-            Runtime::assignment(&provider, native_id.as_deref(), &root, access, subscription)
+            Runtime::assignment(
+                &provider,
+                native_id.as_deref(),
+                &root,
+                access,
+                inbox_thread,
+                subscription,
+            )
         })
         .await?;
         work.bind(grant, scope, runtime.native_id())?;
@@ -480,7 +492,7 @@ pub(super) async fn local_outcome(
     }
     if let Some(before) = before {
         match revision(grant).await {
-            Ok(after) if before == after || work.operation.access() == AssignmentAccess::Edit => {
+            Ok(after) if before == after || work.access().edits() => {
                 outcome["snapshot"] = json!(after);
             }
             _ => return status("blocked", snapshot::CHANGED),

@@ -108,12 +108,12 @@ export function AgentWizard({
     />
   );
   const environment = (kind: Kind) => environmentTitle(provider, kind);
-  const worker = data.agents.some(
-    (agent) =>
-      agent.provider !== "grok" &&
-      agent.environments.some((env) =>
+  const worker = data.agents.some((agent) =>
+    agent.environments.some(
+      (env) =>
+        env.role === "executor" &&
         env.grants.some((g) => g.status === "verified"),
-      ),
+    ),
   );
   const finish = () => close(agentId);
   function content() {
@@ -354,7 +354,7 @@ export function AgentWizard({
               <h4>Connect once, then delegate</h4>
               <p>
                 Grokbot coordinates in the cloud. Wake it directly or through
-                this Mac. Codex and Claude Code do the work.
+                this Mac. Choose any available worker.
               </p>
             </div>
             {data.agentSetupPrompt ? (
@@ -433,6 +433,21 @@ export function AgentWizard({
             </Button>
             {connector && access("cloud")}
             <p>Delegate to</p>
+            {data.inboxRegistrationVersion === 1 &&
+              data.mcpWorkerSetupPrompt &&
+              targets.includes("cloud") && (
+                <div className="agent-inset">
+                  <p>
+                    For Inbox tasks without a paired Mac, paste this prompt into
+                    your cloud agent. Approve its MCP connection, then refresh
+                    My Agents.
+                  </p>
+                  <Instructions
+                    value={data.mcpWorkerSetupPrompt}
+                    label="Copy worker prompt"
+                  />
+                </div>
+              )}
             <div className="agent-dual">
               {(["local", "cloud"] as Kind[]).map((k) => (
                 <Pick
@@ -511,7 +526,7 @@ export function AgentWizard({
               <span>
                 {kind === "local"
                   ? "Use your installed CLI and approved project folders. Quitting Thencee stops local pickup."
-                  : "Work runs in the cloud. A signed-in Mac must be online to send tasks and replies."}
+                  : "This runner handles private requests through a signed-in Mac."}
               </span>
             </div>
           ))}

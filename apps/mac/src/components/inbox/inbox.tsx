@@ -119,7 +119,11 @@ const InboxMessageRow = memo(function InboxMessageRow({
 }) {
   const ref = useRef<HTMLButtonElement>(null);
   useRegisterFluidHoverItem(register, index, ref);
-  const sender = inboxSenderName(message.authorName, message.sourceAgent);
+  const sender = inboxSenderName(
+    message.authorName,
+    message.sourceAgent,
+    message.sourceAgentName,
+  );
   return (
     <li>
       <button
@@ -224,6 +228,7 @@ function MessageReader({
   id: string;
   workersEnabled: boolean;
   request?: {
+    fromQueue: boolean;
     headerActions: HTMLDivElement | null;
     messages: InboxMessage[];
     source: (id: string) => void;
@@ -250,10 +255,21 @@ function MessageReader({
   const pending = messageQuery.isFetching && !messageQuery.isFetchedAfterMount;
   const readable = !pending && !gone ? message : undefined;
   const details = useInboxWorkers(account, Boolean(request && readable), id);
+  const work = details.data?.work;
+  // Keep the conversation in Inbox. Requests still exposes private progress,
+  // and decisions with an explicit prompt always use private controls.
+  const sourceThread = work
+    ? work.brief?.inboxThread &&
+      !work.brief.prompt &&
+      !work.brief.ownerReview &&
+      (!request?.fromQueue || work.status === "waiting")
+    : readable?.status === "open" &&
+      readable.assignableAgents?.some((item) => item.coordinator);
   const coordination =
     request &&
+    !sourceThread &&
     details.data?.coordinationVersion === 1 &&
-    (details.data.work ||
+    (work ||
       (availableAgents(details.data, readable?.projectId).available &&
         (readable?.status === "open" ||
           (readable?.status === "claimed" && readable.claimedByYou))));
@@ -495,6 +511,7 @@ function MessageReader({
                     name={message.authorName}
                     author={message.author}
                     sourceAgent={message.sourceAgent}
+                    sourceAgentName={message.sourceAgentName}
                     sourceAgentFromConnection={
                       message.sourceAgentFromConnection
                     }
@@ -546,6 +563,7 @@ function MessageReader({
                             {inboxSenderName(
                               message.authorName,
                               message.sourceAgent,
+                              message.sourceAgentName,
                             )}
                           </bdi>
                         </dd>
@@ -840,7 +858,12 @@ export function Inbox({
             id={threadId ?? selectedId}
             request={
               coordinated && !threadId
-                ? { messages, headerActions, source: setThreadId }
+                ? {
+                    messages,
+                    headerActions,
+                    source: setThreadId,
+                    fromQueue: queue,
+                  }
                 : undefined
             }
             workersEnabled={!!workers && !coordinated}

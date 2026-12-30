@@ -132,16 +132,28 @@ struct Pending {
     images: Images,
 }
 
-/// The owner delegates an operation, never a permission profile.
+/// Derived from the owner's approved operations for this device.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AssignmentAccess {
     Read,
     Edit,
     Test,
+    EditAndTest,
+}
+
+impl AssignmentAccess {
+    pub(crate) fn edits(self) -> bool {
+        matches!(self, Self::Edit | Self::EditAndTest)
+    }
+
+    fn tests(self) -> bool {
+        matches!(self, Self::Test | Self::EditAndTest)
+    }
 }
 
 struct Session {
     assignment: Option<AssignmentAccess>,
+    inbox_thread: bool,
     subscription: Option<String>,
     protocol: Protocol,
     id: String,
@@ -178,6 +190,7 @@ impl Session {
     fn new(protocol: Protocol, root: PathBuf, id: Option<&str>) -> Self {
         Self {
             assignment: None,
+            inbox_thread: false,
             subscription: None,
             protocol,
             root,
@@ -349,6 +362,7 @@ impl Runtime {
         native_id: Option<&str>,
         root: &Path,
         access: AssignmentAccess,
+        inbox_thread: bool,
         subscription: Option<String>,
     ) -> Result<Self> {
         if let Some(id) = native_id {
@@ -358,6 +372,7 @@ impl Runtime {
         }
         let mut session = Session::new(protocol(tool)?, workspace(root)?, native_id);
         session.assignment = Some(access);
+        session.inbox_thread = inbox_thread;
         session.subscription = subscription;
         Self::connect(session, None, None)
     }

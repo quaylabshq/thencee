@@ -23,6 +23,7 @@ export function AgentGrant({
   env,
   projects,
   local,
+  mcp,
   grant,
   submit,
 }: {
@@ -30,6 +31,7 @@ export function AgentGrant({
   env: Environment;
   projects: Project[];
   local: boolean;
+  mcp: boolean;
   grant?: Grant;
   submit: (cmd: Command) => void;
 }) {
@@ -46,7 +48,9 @@ export function AgentGrant({
   ).find((c) => c.id === env.connectionId);
   const choices = data.projects.filter(
     (p) =>
-      (!env.connectionId || connector?.projectIds.includes(p.id)) &&
+      (mcp
+        ? env.projectIds?.includes(p.id)
+        : !env.connectionId || connector?.projectIds.includes(p.id)) &&
       (grant
         ? p.id === grant.projectId
         : !env.grants.some((item) => item.projectId === p.id)),
@@ -59,7 +63,7 @@ export function AgentGrant({
     choices.some((p) => p.id === project) &&
     (coordinator
       ? destinations.length > 0
-      : scope.length > 0 && (!local || source));
+      : mcp || (scope.length > 0 && (!local || source)));
   return (
     <>
       <Choice
@@ -123,6 +127,10 @@ export function AgentGrant({
             or review technical work.
           </p>
         </>
+      ) : mcp ? (
+        <p>
+          Allow this worker to receive tasks for this project through Inbox.
+        </p>
       ) : (
         <>
           <strong>Allowed work</strong>
@@ -167,7 +175,7 @@ export function AgentGrant({
             executorId: grant?.id ?? id,
             ...(grant && { approvalRevision: grant.approvalRevision }),
             projectId: project,
-            operations: scope,
+            ...(!mcp && { operations: scope }),
             ...(coordinator && { destinations }),
             confirmed: true,
             ...(source?.sourceId && { sourceId: source.sourceId }),

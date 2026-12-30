@@ -13,18 +13,22 @@ import {
   WorkflowIcon,
 } from "lucide-react";
 import type { Project } from "../../types.js";
+import { Textarea } from "../ui/textarea.js";
 import { Badge } from "../ui/badge.js";
 import { Button } from "../ui/button.js";
 import { Icon } from "../ui/icon.js";
 import { operations } from "../platform/agent-operations.js";
 import {
   agentProviders,
+  useAgentChange,
+  type Agent,
   type Environment,
   type Registry,
   type Directory,
   type Kind,
   type Provider,
 } from "./agent-registry.js";
+import { Instructions } from "./agent-setup.js";
 import { AgentWizard } from "./agent-wizard.js";
 import { SettingsHeading } from "./settings-shared.js";
 import { Notice } from "./agent-setup-parts.js";
@@ -34,18 +38,43 @@ const glyphs = {
   codex: SquareTerminalIcon,
   claude: SparklesIcon,
   grok: WorkflowIcon,
+  mcp: WorkflowIcon,
 };
 const providers: Provider[] = ["grok", "codex", "claude"];
 function kinds(provider: Provider): Kind[] {
   return provider === "grok" ? ["cloud"] : ["local", "cloud"];
 }
-function available(env: Environment) {
+function available(env: Environment, mcp: boolean, registration: boolean) {
   if (env.status === "paused") return "Paused";
   if (env.testPending)
     return env.role === "executor" ? "Check requested" : "Testing…";
+  if (
+    mcp &&
+    (env.status !== "verified" ||
+      !env.grants.some(
+        (g) =>
+          g.status === "verified" &&
+          (env.role !== "coordinator" || g.inboxDelegation),
+      ))
+  )
+    return "Messaging only";
   if (env.status !== "verified")
     return env.status === "pending" ? "Needs test" : "Needs attention";
   if (!env.grants.length) return "Add project";
+  if (registration && !mcp && env.role === "executor" && env.kind === "cloud")
+    return "Private requests only";
+  if (
+    registration &&
+    env.role === "coordinator" &&
+    !env.grants.some((g) => g.status === "verified" && g.inboxDelegation)
+  )
+    return "Needs Inbox access";
+  if (
+    registration &&
+    env.role === "executor" &&
+    env.grants.every((g) => g.inboxThreads === false)
+  )
+    return "Private requests only";
   if (
     env.grants.some(
       (g) =>
@@ -53,7 +82,12 @@ function available(env: Environment) {
         ((env.role === "coordinator" && env.mode !== "bridge") || g.online),
     )
   )
-    return env.kind === "cloud" && env.role === "executor"
+    return !mcp &&
+      env.kind === "cloud" &&
+      env.role === "executor" &&
+      env.grants.every((g) =>
+        g.operations.every((op) => op === "review" || op === "investigate"),
+      )
       ? "Read-only"
       : "Available";
   if (env.grants.some((g) => g.status === "pending"))
@@ -65,24 +99,27 @@ function available(env: Environment) {
 function EnvironmentCard({
   env,
   data,
+  mcp,
   open,
 }: {
   env: Environment;
   data: Registry;
+  mcp: boolean;
   open: (panel: Panel) => void;
 }) {
   const [details, show] = useState(false);
   const paired = data.localEnvironments.find((item) => item.id === env.id);
   const coordinator = env.role === "coordinator",
     paused = env.status === "paused",
-    label = available(env);
+    label = available(env, mcp, data.inboxRegistrationVersion === 1);
   const approved = env.grants.filter((g) => g.status === "verified");
   const names = approved
     .map((g) => data.projects.find((p) => p.id === g.projectId)?.name)
     .filter(Boolean)
     .join(", ");
-  const scope =
-    new Set(approved.map((g) => [...g.operations].sort().join(","))).size > 1
+  const scope = mcp
+    ? "Inbox worker"
+    : new Set(approved.map((g) => [...g.operations].sort().join(","))).size > 1
       ? "Access varies by project"
       : approved[0]?.operations.map((op) => operations[op]).join(" · ");
   const trigger =
@@ -91,7 +128,8 @@ function EnvironmentCard({
       : env.mode === "scheduled"
         ? "Every 5 minutes"
         : "Webhook";
-  const local = coordinator ? env.mode !== "bridge" || !!paired : !!paired;
+  const local =
+    mcp || (coordinator ? env.mode !== "bridge" || !!paired : !!paired);
   return (
     <section className="agent-card" aria-label={env.name}>
       <div className="agent-row">
@@ -105,7 +143,7 @@ function EnvironmentCard({
               .filter(Boolean)
               .join(" · ")}
           </span>
-          {(!coordinator || env.mode === "bridge") && (
+          {!mcp && (!coordinator || env.mode === "bridge") && (
             <span>Requires {paired ? "this" : "the paired"} Mac online</span>
           )}
         </div>
@@ -127,11 +165,13 @@ function EnvironmentCard({
       {details && (
         <div className="agent-inset">
           <p>
-            {coordinator
-              ? "Delegate only to approved workers."
-              : paired
-                ? "Use the paired account. Changing computers or cloud environments requires a new connection."
-                : "Open My Agents on the paired Mac to approve access."}
+            {mcp
+              ? "Approve a project and test pickup through MCP."
+              : coordinator
+                ? "Delegate only to approved workers."
+                : paired
+                  ? "Use the paired account. Changing computers or cloud environments requires a new connection."
+                  : "Open My Agents on the paired Mac to approve access."}
           </p>
           {paired?.cloudEnvironment && <p>{paired.cloudEnvironment}</p>}
           {env.lastVerifiedAt && (
@@ -141,7 +181,7 @@ function EnvironmentCard({
             </p>
           )}
           <div className="agent-row">
-            {local && (
+            {local && !mcp && (
               <Button
                 variant="tertiary"
                 onClick={() => open(paused ? "reconnect" : "pause")}
@@ -161,9 +201,11 @@ function EnvironmentCard({
       )}
       {env.testPending && !coordinator && (
         <p>
-          {local
-            ? "Choose Test, then Check runner to finish the requested sign-in check."
-            : "Open My Agents on the paired Mac and choose Test, then Check runner."}
+          {mcp
+            ? "Refresh status after your worker replies to the test task."
+            : local
+              ? "Choose Test, then Check runner to finish the requested sign-in check."
+              : "Open My Agents on the paired Mac and choose Test, then Check runner."}
         </p>
       )}
       <div className="agent-tools">
@@ -171,11 +213,11 @@ function EnvironmentCard({
           size="sm"
           disabled={
             paused ||
-            (!!env.testPending && (coordinator || !local)) ||
+            (!!env.testPending && (coordinator || mcp || !local)) ||
             (coordinator && !local)
           }
           onClick={() =>
-            open(coordinator && !env.grants.length ? "access" : "test")
+            open((coordinator || mcp) && !env.grants.length ? "access" : "test")
           }
         >
           <Icon size="sm" icon={PlayIcon} />
@@ -204,6 +246,80 @@ function EnvironmentCard({
     </section>
   );
 }
+function WorkerInstruction({
+  agent,
+  directory,
+}: {
+  agent: Agent;
+  directory: Directory;
+}) {
+  const { submit, busy, error, clear } = useAgentChange(directory);
+  const [draft, setDraft] = useState<{ instruction: string; all: boolean }>();
+  const { instruction, all } = draft ?? {
+    instruction: agent.instruction ?? "",
+    all: !!agent.applyToAllWorkers,
+  };
+  const shared = directory.data?.agents.find(
+    (item) => item.applyToAllWorkers && item.id !== agent.id,
+  );
+  return (
+    <details
+      className="agent-inset"
+      onToggle={({ currentTarget }) => {
+        if (currentTarget.open)
+          currentTarget.scrollIntoView({ block: "nearest" });
+      }}
+    >
+      <summary>
+        <strong>Custom instruction</strong> (optional)
+      </summary>
+      <fieldset className="agent-form" disabled={busy} onChange={clear}>
+        <Textarea
+          aria-label="Custom instruction"
+          value={instruction}
+          rows={2}
+          maxLength={2000}
+          onChange={(e) => setDraft({ instruction: e.target.value, all })}
+        />
+        <div className="agent-row">
+          <label className="agent-check">
+            <input
+              type="checkbox"
+              checked={all}
+              onChange={(e) => setDraft({ instruction, all: e.target.checked })}
+            />
+            Apply to all workers
+          </label>
+          <Button
+            variant="primary"
+            disabled={!draft || busy}
+            onClick={async () => {
+              if (
+                await submit({
+                  action: "setWorkerInstruction",
+                  agentId: agent.id,
+                  instruction: instruction.trim(),
+                  applyToAllWorkers: all && !!instruction.trim(),
+                })
+              )
+                setDraft(undefined);
+            }}
+          >
+            Save
+          </Button>
+        </div>
+        {shared && (
+          <p>
+            {shared.name} has an instruction that currently applies to all
+            workers.
+          </p>
+        )}
+        {error && <p role="alert">{error}</p>}
+      </fieldset>
+    </details>
+  );
+}
+
 export function SettingsAgents({
   directory,
   data,
@@ -223,7 +339,8 @@ export function SettingsAgents({
     agentId?: string;
   }>();
   const [dialog, show] = useState<{ id: string; panel: Panel }>();
-  const list = providers.flatMap((provider) => {
+  const registration = data.inboxRegistrationVersion === 1;
+  const list: Agent[] = providers.flatMap((provider) => {
     const records = data.agents.filter((a) => a.provider === provider);
     return records.length
       ? records
@@ -236,6 +353,7 @@ export function SettingsAgents({
           },
         ];
   });
+  list.push(...data.agents.filter((agent) => agent.provider === "mcp"));
   const current =
     list.find((a) => a.id === selected) ??
     list.find((a) => a.provider === selected) ??
@@ -243,23 +361,19 @@ export function SettingsAgents({
   const { provider, environments } = current;
   const active = data.agents.find((a) => a.id === current.id);
   const env = environments.find((item) => item.id === dialog?.id);
-  const connected = providers.filter((p) =>
-    list.some(
-      (a) =>
-        a.provider === p &&
-        a.environments.some(
-          (e) =>
-            !!e.lastVerifiedAt ||
-            e.status === "verified" ||
-            e.status === "paused",
-        ),
+  const connected = data.agents.filter((agent) =>
+    agent.environments.some(
+      (e) =>
+        !!e.lastVerifiedAt || e.status === "verified" || e.status === "paused",
     ),
   ).length;
-  const remaining = (item: typeof current) =>
-    kinds(item.provider).filter(
-      (k) => !item.environments.some((e) => e.kind === k),
-    );
-  const all = list.every((item) => !remaining(item).length);
+  const remaining = (item: Agent) =>
+    item.provider === "mcp"
+      ? []
+      : kinds(item.provider).filter(
+          (k) => !item.environments.some((e) => e.kind === k),
+        );
+  const all = !registration && list.every((item) => !remaining(item).length);
   function pick(id: string) {
     select(id);
     choose(false);
@@ -268,6 +382,7 @@ export function SettingsAgents({
   }
   function add(item: typeof current) {
     pick(item.id);
+    if (item.provider === "mcp") return;
     const missing = remaining(item);
     start({
       provider: item.provider,
@@ -277,7 +392,7 @@ export function SettingsAgents({
   }
   const wizard =
     setup ??
-    (!active || selected === provider
+    (provider !== "mcp" && (!active || selected === provider)
       ? { provider, targets: kinds(provider), agentId: undefined }
       : undefined);
   const worker = list.find((a) => a.provider === "codex");
@@ -346,15 +461,19 @@ export function SettingsAgents({
                           ? item.provider === "grok"
                             ? "Cloud coordinator"
                             : "Local and cloud"
-                          : !checked
-                            ? "Setup in progress"
-                            : item.provider === "grok"
-                              ? "Coordinator"
-                              : envs.length > 1
-                                ? envs.length + " environments"
-                                : envs[0].kind === "local"
-                                  ? "Local"
-                                  : "Cloud"}
+                          : item.provider === "mcp"
+                            ? envs[0].role === "coordinator"
+                              ? "Orchestrator"
+                              : "Worker"
+                            : !checked
+                              ? "Setup in progress"
+                              : item.provider === "grok"
+                                ? "Coordinator"
+                                : envs.length > 1
+                                  ? envs.length + " environments"
+                                  : envs[0].kind === "local"
+                                    ? "Local"
+                                    : "Cloud"}
                     </span>
                   </span>
                 </Button>
@@ -363,15 +482,17 @@ export function SettingsAgents({
             <div className="agent-count agent-rule">
               <div className="agent-row">
                 <span>Connected</span>
-                <span>{connected} of 3</span>
+                <span>
+                  {connected} of {list.length}
+                </span>
               </div>
               <progress
-                max={3}
+                max={list.length}
                 value={connected}
                 aria-label="Connected providers"
               />
               <p>
-                {connected === 3
+                {connected === list.length
                   ? "Choose your agents in Inbox."
                   : connected
                     ? "Use one worker or connect a team."
@@ -388,15 +509,44 @@ export function SettingsAgents({
                     <h4>Choose an agent</h4>
                     <p>Add a connection or open an existing one.</p>
                   </div>
+                  {registration && (
+                    <div className="agent-inset">
+                      <strong>Connect through MCP</strong>
+                      <p>
+                        Paste a setup prompt into a compatible agent. Approve
+                        Inbox and Inbox management, then refresh here to grant
+                        project access and test pickup.
+                      </p>
+                      <div className="agent-row">
+                        <Instructions
+                          value={data.mcpOrchestratorSetupPrompt}
+                          label="Copy orchestrator prompt"
+                        />
+                        <Instructions
+                          value={data.mcpWorkerSetupPrompt}
+                          label="Copy worker prompt"
+                        />
+                        <Button
+                          size="sm"
+                          disabled={directory.loading}
+                          onClick={() => void directory.refresh()}
+                        >
+                          Refresh status
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                   {list.map((item) => (
                     <div key={item.id} className="agent-row agent-rule">
                       <Icon icon={glyphs[item.provider]} />
                       <div className="agent-label">
                         <strong>{item.name}</strong>
                         <span>
-                          {item.provider === "grok"
-                            ? "Cloud coordinator"
-                            : "Local and cloud"}
+                          {item.provider === "mcp"
+                            ? "Connected via MCP"
+                            : item.provider === "grok"
+                              ? "Cloud coordinator"
+                              : "Local and cloud"}
                         </span>
                       </div>
                       <Button
@@ -442,15 +592,27 @@ export function SettingsAgents({
                   <EnvironmentCard
                     key={item.id}
                     env={item}
+                    mcp={provider === "mcp"}
                     data={data}
                     open={(panel) => show({ id: item.id, panel })}
                   />
                 ))}
+                {registration &&
+                  active &&
+                  environments.some((env) => env.role === "executor") && (
+                    <WorkerInstruction
+                      key={active.id}
+                      agent={active}
+                      directory={directory}
+                    />
+                  )}
                 <div className="agent-row">
-                  <Button onClick={() => add(current)}>
-                    <Icon icon={PlusIcon} size="sm" />
-                    Add environment
-                  </Button>
+                  {provider !== "mcp" && (
+                    <Button onClick={() => add(current)}>
+                      <Icon icon={PlusIcon} size="sm" />
+                      Add environment
+                    </Button>
+                  )}
                   <Button
                     variant="tertiary"
                     disabled={directory.loading}

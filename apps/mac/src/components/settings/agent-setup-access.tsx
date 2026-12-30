@@ -100,7 +100,10 @@ export function AccessChoices({
         <div className="agent-row">
           <EnvironmentIcon kind={kind} />
           <strong>{environmentTitle(provider, kind)}</strong>
-          {kind === "cloud" && <span className="agent-state">Read-only</span>}
+          {!!plan.probe?.operations.length &&
+            plan.probe.operations.every(
+              (op) => op === "review" || op === "investigate",
+            ) && <span className="agent-state">Read-only</span>}
         </div>
       )}
       <p>Projects</p>
@@ -168,10 +171,7 @@ export function AccessChoices({
               text={workLabels[op]}
               checked={plan.operations.includes(op)}
               change={() => update({ operations: toggle(plan.operations, op) })}
-              disabled={
-                !plan.probe?.operations.includes(op) ||
-                (kind === "cloud" && op !== "investigate" && op !== "review")
-              }
+              disabled={!plan.probe?.operations.includes(op)}
             />
           ))}
         </>

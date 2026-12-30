@@ -316,6 +316,7 @@ export async function inboxFixture(
       Object.assign(window, {
         inboxState,
         isTauri: true,
+        __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
         __TAURI_INTERNALS__: {
           transformCallback: () => 1,
           unregisterCallback: () => {},

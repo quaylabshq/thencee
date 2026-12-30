@@ -35,6 +35,7 @@ export interface InboxMessage {
   author?: string | null;
   authorName: string;
   sourceAgent?: string;
+  sourceAgentName?: string;
   sourceAgentFromConnection?: boolean;
   claimedByName: string | null;
   claimedByYou: boolean;
@@ -45,6 +46,7 @@ export interface InboxAssignableAgent {
   id: string;
   name: string;
   createdAt: string;
+  coordinator?: boolean;
 }
 
 type InboxImageType = "image/png" | "image/jpeg" | "image/gif" | "image/webp";
@@ -72,6 +74,7 @@ export interface InboxReply {
   body: string;
   authorName: string;
   sourceAgent?: string;
+  sourceAgentName?: string;
   sourceAgentFromConnection?: boolean;
   createdAt: string;
   images?: InboxImage[];

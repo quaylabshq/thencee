@@ -87,8 +87,8 @@ export function Connector({
         <>
           <p>
             Create an API-triggered cloud routine with a dedicated Thencee MCP
-            connector. Select Inbox and Inbox management only. Grant read access
-            to the repository and enable the two assigned work tools after
+            connector. Select Inbox and Inbox management only. Use the approved
+            repository access and enable the two assigned work tools after
             connecting.
           </p>
           <Instructions
@@ -96,7 +96,7 @@ export function Connector({
             label="Copy connector URL"
           />
           <Instructions
-            value="Follow the trigger message. Read the assigned attempt with get_assigned_work and report progress, questions and evidence with report_assigned_work. Verify the full Git revision before reading. Never write to the repository. Stop when you ask for a decision or lose access."
+            value="Use get_assigned_work to read the task or follow-up in the same session. Stay within your approved access. Use report_assigned_work for updates, questions, blockers and your final reply. For Inbox threads, reply naturally in text or Markdown. Follow the returned requirements for private assignments."
             label="Copy routine instructions"
           />
         </>

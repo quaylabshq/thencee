@@ -74,7 +74,7 @@ pub(super) async fn check_revision(grant: &Grant, work: &Assignment) -> Result<(
         || !revision
             .bytes()
             .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-        || work.operation.access() != AssignmentAccess::Read
+        || work.access() != AssignmentAccess::Read
         || !grant.folder.root.join(".git").exists()
     {
         return Err(snapshot::CHANGED.into());

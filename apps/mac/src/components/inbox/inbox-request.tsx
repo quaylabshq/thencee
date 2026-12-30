@@ -148,7 +148,7 @@ export function RequestList({
                 item.goal}
             </span>
           </span>
-          {item.brief?.total != null && (
+          {item.brief?.total != null && !item.brief.inboxThread && (
             <small>
               {item.brief.completed} of {item.brief.total}
             </small>
@@ -207,45 +207,47 @@ function Rail({
   const threads = 1 + (brief?.linked?.length ?? 0);
   return (
     <aside className="request-rail" aria-label="Request details">
-      <div className="request-block">
-        <SectionLink
-          label="Progress"
-          hint={completed + " of " + steps.length}
-          click={() => open("Progress")}
-        />
-        <div className="request-bar" aria-hidden>
+      {!brief?.inboxThread && (
+        <div className="request-block">
+          <SectionLink
+            label="Progress"
+            hint={completed + " of " + steps.length}
+            click={() => open("Progress")}
+          />
+          <div className="request-bar" aria-hidden>
+            {steps.map((step) => (
+              <span key={step.id} data-done={step.status === "done"} />
+            ))}
+          </div>
           {steps.map((step) => (
-            <span key={step.id} data-done={step.status === "done"} />
+            <Button
+              className="request-step"
+              key={step.id}
+              data-done={step.status === "done"}
+              title={step.status}
+              onClick={() => open("Progress")}
+            >
+              <Icon
+                icon={
+                  {
+                    active: CircleDashedIcon,
+                    pending: CircleIcon,
+                    done: CircleCheckIcon,
+                    blocked: CirclePauseIcon,
+                  }[step.status] ?? CircleIcon
+                }
+                size="sm"
+              />
+              <span>
+                {step.label}
+                <small className="request-performer">
+                  {stepAttribution(work, step)}
+                </small>
+              </span>
+            </Button>
           ))}
         </div>
-        {steps.map((step) => (
-          <Button
-            className="request-step"
-            key={step.id}
-            data-done={step.status === "done"}
-            title={step.status}
-            onClick={() => open("Progress")}
-          >
-            <Icon
-              icon={
-                {
-                  active: CircleDashedIcon,
-                  pending: CircleIcon,
-                  done: CircleCheckIcon,
-                  blocked: CirclePauseIcon,
-                }[step.status] ?? CircleIcon
-              }
-              size="sm"
-            />
-            <span>
-              {step.label}
-              <small className="request-performer">
-                {stepAttribution(work, step)}
-              </small>
-            </span>
-          </Button>
-        ))}
-      </div>
+      )}
       <div className="request-block">
         <SectionLink
           label="Decisions"
@@ -270,6 +272,8 @@ function Rail({
       </div>
       <div className="request-block">
         <h3>Context</h3>
+        {brief?.inboxThread &&
+          brief.steps?.map((step) => <small key={step.id}>{step.label}</small>)}
         <Button
           className="request-resource"
           onClick={() => open("Request brief")}
@@ -461,12 +465,18 @@ function RequestView({
   ).find((item) => item.id === work?.workerId);
   const progress = executionProgress(work, state.executors);
   const review = work?.status === "waiting" ? brief.ownerReview : undefined;
-  const pending = work?.assignments?.find((item) => item.status === "waiting");
-  const available =
-    message.status === "open" ||
-    (message.status === "claimed" && message.claimedByYou);
+  const pending =
+    work?.status === "waiting" &&
+    work.assignments?.find((item) => item.status === "waiting");
+  const claimed = message.status === "claimed" && message.claimedByYou;
+  const available = message.status === "open" || claimed;
+  // MCP orchestrators assigned by Inbox are absent from the private picker.
   const writable = Boolean(
-    work && assigned && available && work.status !== "cancelled",
+    work &&
+    work.status !== "cancelled" &&
+    (brief.inboxThread
+      ? claimed && work.messageId === message.id && work.workerId
+      : assigned && available),
   );
   const finished = work?.status === "finished";
   const terminal = finished || work?.status === "cancelled";
@@ -516,7 +526,8 @@ function RequestView({
           : "Review complete"
         : brief.operation === "resume" && !terminal
           ? "A new run picks up the same request"
-          : brief.steps?.find((step) => step.status === "active")?.label ||
+          : (!brief.inboxThread &&
+              brief.steps?.find((step) => step.status === "active")?.label) ||
             status;
   const description = !work
     ? message.body
@@ -695,7 +706,7 @@ function RequestView({
                   .join(" · ")}
               </div>
             )}
-            {work && !terminal && !assigned && (
+            {work && !terminal && !assigned && !brief.inboxThread && (
               <p>Open Manage agents to verify access to this Inbox.</p>
             )}
             {work && review && !agent && (

@@ -65,6 +65,15 @@ pub(crate) enum InboxClient<'a> {
 }
 
 impl InboxClient<'_> {
+    fn agent_header(&self, action: &str) -> Option<(&'static str, &str)> {
+        match (self, action) {
+            // A reply without attribution can wake a coordinator as a human reply.
+            (Self::Connector(source), "reply") => Some((AGENT_HEADER, source.unwrap_or("agent"))),
+            (Self::Connector(Some(source)), "send") => Some((AGENT_HEADER, source)),
+            _ => None,
+        }
+    }
+
     fn allows_workers(&self, experimental: Option<&str>, origin: &str, release: bool) -> bool {
         // The service authorizes each request. A packaged app can ask Cloud
         // for availability without making the user set a launch variable.
@@ -75,16 +84,21 @@ impl InboxClient<'_> {
             }
     }
 
-    fn details_query(&self, action: &str, input: &Value) -> &'static str {
+    fn details_query(&self, action: &str, input: &Value) -> String {
         // Assignment-aware writes can manage another connection's assignment on behalf
         // of the account. For the local connector, opt in only to creating assignments.
-        if matches!(self, Self::Desktop)
-            || matches!(action, "list" | "read")
-            || action == "update" && input["action"] == "assign"
-        {
-            ASSIGNMENT_DETAILS_QUERY
-        } else {
-            DETAILS_QUERY
+        let query = match action {
+            "reply" | "replies" => REPLY_QUERY,
+            "list" | "read" => ASSIGNMENT_DETAILS_QUERY,
+            "update" if matches!(self, Self::Desktop) || input["action"] == "assign" => {
+                ASSIGNMENT_DETAILS_QUERY
+            }
+            _ => DETAILS_QUERY,
+        };
+        // The local connector advertises a closed output schema.
+        match self {
+            Self::Desktop => format!("{query}&agentName=1"),
+            Self::Connector(_) => query.to_owned(),
         }
     }
 }
@@ -294,10 +308,6 @@ pub(crate) async fn run(
         return result.map(|image| json!(image));
     }
     let details_query = client.details_query(action, input);
-    let source_agent = match client {
-        InboxClient::Desktop => None,
-        InboxClient::Connector(source_agent) => source_agent,
-    };
     let (method, path, body) = match action {
         "workers" => {
             let mut path = WORKERS_PATH.to_owned();
@@ -334,7 +344,7 @@ pub(crate) async fn run(
         }
         "list" => (
             "GET",
-            list_path(PATH, Some(details_query), input, &["status", "cursor"])?,
+            list_path(PATH, Some(&details_query), input, &["status", "cursor"])?,
             None,
         ),
         "read" => (
@@ -344,7 +354,7 @@ pub(crate) async fn run(
         ),
         "send" => (
             "POST",
-            format!("{PATH}?{DETAILS_QUERY}"),
+            format!("{PATH}?{details_query}"),
             Some(input.clone()),
         ),
         "update" => {
@@ -364,7 +374,7 @@ pub(crate) async fn run(
             "GET",
             list_path(
                 &format!("{PATH}/{}/replies", message_id(input, "messageId")?),
-                Some(REPLY_QUERY),
+                Some(&details_query),
                 input,
                 &["cursor"],
             )?,
@@ -378,7 +388,7 @@ pub(crate) async fn run(
             (
                 "POST",
                 format!(
-                    "{PATH}/{}/replies?{REPLY_QUERY}",
+                    "{PATH}/{}/replies?{details_query}",
                     message_id(input, "messageId")?
                 ),
                 Some(body),
@@ -386,16 +396,13 @@ pub(crate) async fn run(
         }
         _ => return Err("Unknown inbox action".into()),
     };
-    let header = source_agent
-        .filter(|_| matches!(action, "send" | "reply"))
-        .map(|agent| (AGENT_HEADER, agent));
     let response = sync::api_at_with_header(
         account_id,
         service_origin,
         method,
         &path,
         body.as_ref(),
-        header,
+        client.agent_header(action),
     )
     .await;
     check_context(account_id, service_origin)?;
@@ -703,6 +710,26 @@ async fn connectors_cannot_open_coordinator_drafts() {
 
 #[cfg(test)]
 #[test]
+fn connector_replies_never_look_like_human_replies() {
+    let anonymous = InboxClient::Connector(None);
+    let known = InboxClient::Connector(Some("review-bot"));
+    assert_eq!(
+        anonymous.agent_header("reply"),
+        Some((AGENT_HEADER, "agent"))
+    );
+    assert_eq!(anonymous.agent_header("send"), None);
+    for action in ["reply", "send"] {
+        assert_eq!(InboxClient::Desktop.agent_header(action), None);
+        assert_eq!(
+            known.agent_header(action),
+            Some((AGENT_HEADER, "review-bot"))
+        );
+    }
+    assert_eq!(known.agent_header("replies"), None);
+}
+
+#[cfg(test)]
+#[test]
 fn connector_assignment_opt_in_does_not_extend_legacy_writes() {
     let connector = InboxClient::Connector(Some("codex"));
     for action in ["list", "read"] {
@@ -720,7 +747,28 @@ fn connector_assignment_opt_in_does_not_extend_legacy_writes() {
         assert_eq!(connector.details_query("update", &input), DETAILS_QUERY);
         assert_eq!(
             InboxClient::Desktop.details_query("update", &input),
-            ASSIGNMENT_DETAILS_QUERY
+            format!("{ASSIGNMENT_DETAILS_QUERY}&agentName=1")
+        );
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn only_desktop_requests_agent_names_on_messages_and_replies() {
+    for (action, base) in [
+        ("list", ASSIGNMENT_DETAILS_QUERY),
+        ("read", ASSIGNMENT_DETAILS_QUERY),
+        ("send", DETAILS_QUERY),
+        ("reply", REPLY_QUERY),
+        ("replies", REPLY_QUERY),
+    ] {
+        assert_eq!(
+            InboxClient::Desktop.details_query(action, &json!({})),
+            format!("{base}&agentName=1")
+        );
+        assert_eq!(
+            InboxClient::Connector(None).details_query(action, &json!({})),
+            base
         );
     }
 }

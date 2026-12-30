@@ -57,8 +57,14 @@ function inboxAgent(source: string): { name: string; icon?: string } {
   }
 }
 
-export function inboxSenderName(account: string, sourceAgent?: string) {
-  return sourceAgent ? inboxAgent(sourceAgent).name : account;
+export function inboxSenderName(
+  account: string,
+  sourceAgent?: string,
+  sourceAgentName?: string,
+) {
+  return (
+    sourceAgentName || (sourceAgent ? inboxAgent(sourceAgent).name : account)
+  );
 }
 
 export function InboxSourceMark({
@@ -124,18 +130,20 @@ export function InboxSender({
   name,
   author,
   sourceAgent,
+  sourceAgentName,
   sourceAgentFromConnection,
 }: {
   name: string;
   author?: string | null;
   sourceAgent?: string;
+  sourceAgentName?: string;
   sourceAgentFromConnection?: boolean;
 }) {
-  if (sourceAgent) {
+  if (sourceAgent || sourceAgentName) {
     return (
       <>
         <strong>
-          <bdi>{inboxSenderName(name, sourceAgent)}</bdi>
+          <bdi>{inboxSenderName(name, sourceAgent, sourceAgentName)}</bdi>
         </strong>
         <span>
           {sourceAgentFromConnection ? "Via" : "Reported via"} <bdi>{name}</bdi>
@@ -451,6 +459,7 @@ export function InboxThread({
                     <InboxSender
                       name={reply.authorName}
                       sourceAgent={reply.sourceAgent}
+                      sourceAgentName={reply.sourceAgentName}
                       sourceAgentFromConnection={
                         reply.sourceAgentFromConnection
                       }

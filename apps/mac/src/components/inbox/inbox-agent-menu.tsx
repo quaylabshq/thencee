@@ -17,9 +17,9 @@ export function InboxAgentMenu({
       label="Assign to agent"
       contentClassName="inbox-agent-menu"
       disabled={disabled}
-      actions={agents.map(({ id, name }) => ({
+      actions={agents.map(({ id, name, coordinator }) => ({
         id,
-        label: name,
+        label: name + (coordinator ? " · Orchestrator" : " · Messaging only"),
         icon: InboxAgentIcon,
         restoreFocus: false,
         onSelect: () => onAssign(id),

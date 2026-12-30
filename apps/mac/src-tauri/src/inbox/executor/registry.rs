@@ -335,7 +335,9 @@ impl Scope {
         .await?;
         check_context(&self.account, &self.origin)?;
         let id = message_id(&receipt, "id")?;
-        let key = if !body["executorId"].is_null() && body["action"] != "testAgent" {
+        let key = if body["action"] == "setWorkerInstruction" {
+            "agentId"
+        } else if !body["executorId"].is_null() && body["action"] != "testAgent" {
             "executorId"
         } else {
             "environmentId"
@@ -353,8 +355,15 @@ impl Scope {
 // Build each request from a narrow allowlist. In particular, activation
 // secrets, environment selectors, folder paths and source IDs stay local.
 fn body(input: &Value, action: &str) -> Result<Value> {
-    let mut body = json!({"action":action,"agentVersion":1,"environmentId":message_id(input,"environmentId")?,
-        "requestId":message_id(input,"requestId")?});
+    let mut body =
+        json!({"action":action,"agentVersion":1,"requestId":message_id(input,"requestId")?});
+    if action == "setWorkerInstruction" {
+        body["agentId"] = json!(message_id(input, "agentId")?);
+        body["instruction"] = json!(input["instruction"].as_str().ok_or(INVALID)?.trim());
+        body["applyToAllWorkers"] = json!(input["applyToAllWorkers"].as_bool().ok_or(INVALID)?);
+        return Ok(body);
+    }
+    body["environmentId"] = json!(message_id(input, "environmentId")?);
     let fields: &[&str] = match action {
         "connectAgent" => &[
             "agentId",
@@ -368,6 +377,7 @@ fn body(input: &Value, action: &str) -> Result<Value> {
         "grantAgent" => &["projectId", "executorId", "operations", "destinations"],
         "verifyAgent" => &[],
         "testAgent" => &["executorId"],
+        "setInboxDelegation" => &["executorId", "inboxDelegation", "approvalRevision"],
         "approveAgent" | "pauseAgent" | "revokeAgent" => &["executorId"],
         "reauthorizeAgent" => &["executorId", "connectionId", "mode"],
         _ => return Err(INVALID.into()),
@@ -445,8 +455,14 @@ pub(super) async fn command(scope: Arc<Scope>, command: &str, input: &Value) -> 
         return Ok(info);
     }
     let action = input["action"].as_str().ok_or(INVALID)?;
-    let id = message_id(input, "environmentId")?;
     let mut request = body(input, action)?;
+    if matches!(action, "setWorkerInstruction" | "setInboxDelegation") {
+        if scope.agents().await?["inboxRegistrationVersion"] != 1 {
+            return Err(UNAVAILABLE.into());
+        }
+        return scope.mutate(&request).await;
+    }
+    let id = message_id(input, "environmentId")?;
     let executor = input
         .get("executorId")
         .map(|_| message_id(input, "executorId"))
@@ -618,6 +634,28 @@ mod tests {
                 .is_ok()
         );
         server.await.unwrap();
+    }
+
+    #[test]
+    fn worker_preferences_do_not_authorize_access_or_include_device_fields() {
+        let agent = Uuid::new_v4();
+        let request = Uuid::new_v4();
+        let env = Uuid::new_v4();
+        let executor = Uuid::new_v4();
+        let input = json!({"agentId":agent, "requestId":request, "instruction":"  Keep it short.  ",
+            "applyToAllWorkers":true,"environmentId":env, "executorId":executor,
+            "inboxDelegation":true,"approvalRevision":4,"deviceKey":"private","operations":["test"]});
+        assert_eq!(
+            body(&input, "setWorkerInstruction").unwrap(),
+            json!({"action":"setWorkerInstruction",
+            "agentId":agent,"agentVersion":1,"requestId":request,"instruction":"Keep it short.","applyToAllWorkers":true})
+        );
+        assert_eq!(
+            body(&input, "setInboxDelegation").unwrap(),
+            json!({"action":"setInboxDelegation",
+            "agentVersion":1,"requestId":request,"environmentId":env,"executorId":executor,
+            "inboxDelegation":true,"approvalRevision":4})
+        );
     }
 
     #[test]
