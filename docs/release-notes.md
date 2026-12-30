@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.3.71
+
+- Invited testers can connect a cloud worker to Inbox without linking
+  a repository or keeping a Mac online. For local workers, choose a model,
+  reasoning effort and approval settings in My Agents.
+- When a local Codex turn is interrupted, an eligible session can recover
+  its result or finish from the progress already saved.
+
 ## 0.3.70
 
 - Invited testers can assign a request to an agent in Inbox and follow
