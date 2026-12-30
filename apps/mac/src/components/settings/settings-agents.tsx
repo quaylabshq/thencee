@@ -228,7 +228,6 @@ export function SettingsAgents({
     start({
       provider: item.provider,
       agentId: item.environments.length ? item.id : undefined,
-      // A worker can have several independent cloud environments.
       targets: missing.includes("cloud") ? missing : kinds(item.provider),
     });
   }

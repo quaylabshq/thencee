@@ -38,7 +38,9 @@ export function AgentGrant({
   const [id] = useState(createRequestId);
   const [project, setProject] = useState(grant?.projectId ?? ""),
     [folder, setFolder] = useState("");
-  const [scope, setScope] = useState<Operation[]>(grant?.operations ?? []);
+  const [scope, setScope] = useState<Operation[]>(
+    () => grant?.operations.filter((op) => op !== "task") ?? [],
+  );
   const [destinations, setDestinations] = useState<Kind[]>(
     grant?.destinations ?? [],
   );

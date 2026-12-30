@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   deliveryNotice,
+  lastAssignment,
   recoveryAction,
   type AgentDirectory,
   type RequestRouting,
@@ -347,7 +348,7 @@ function PrivateWork({
     !work?.decisionOnly &&
     recoveryAction(work, state.agentVersion);
   const notice =
-    deliveryNotice(work?.assignments?.at(-1), work?.error, unavailable) ??
+    deliveryNotice(lastAssignment(work), work?.error, unavailable) ??
     work?.error;
   const workers = state.workers.filter(
     (worker) => worker.status === "verified",

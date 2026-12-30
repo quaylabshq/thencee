@@ -1,3 +1,4 @@
+// Folder workers use the same local approval and model controls as My Agents.
 import {
   defaultWorkerSettings,
   WorkerApproval,

@@ -28,7 +28,7 @@ export interface Grant {
   testPending?: boolean;
   id: string;
   projectId: string;
-  operations: Operation[];
+  operations: (Operation | "task")[];
   status: State;
   online: boolean;
   destinations?: Kind[];

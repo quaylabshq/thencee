@@ -192,7 +192,11 @@ export function AgentAccess({
                         .join(" · ")
                     : mcp
                       ? "Inbox worker"
-                      : item.operations.map((op) => operations[op]).join(", ");
+                      : item.operations
+                          .map((op) =>
+                            op === "task" ? "Inbox worker" : operations[op],
+                          )
+                          .join(", ");
                 const visible = details === item.id;
                 return (
                   <div className="agent-fields" key={item.id}>

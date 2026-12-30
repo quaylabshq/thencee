@@ -476,9 +476,7 @@ function VerifyGrant({
   const [stopped, confirm] = useState(false);
   const expired = grant.checkStatus === "expired";
   const project = data.projects.find((p) => p.id === grant.projectId);
-  const direct =
-    grant.allowInboxWork &&
-    grant.operations.some((op) => String(op) === "task");
+  const direct = grant.allowInboxWork && grant.operations.includes("task");
   const hint =
     grant.status === "verified" &&
     grant.allowInboxWork &&
@@ -526,7 +524,7 @@ function VerifyGrant({
                 !project ||
                 !grant.approvalRevision ||
                 !env.projectIds?.includes(grant.projectId) ||
-                !!(expired && (!stopped || !grant.checkId))
+                (expired && (!stopped || !grant.checkId))
               }
               onClick={() =>
                 void submit({

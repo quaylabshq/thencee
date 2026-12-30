@@ -1,8 +1,9 @@
 import { useState } from "react";
-import * as Popover from "@radix-ui/react-popover";
+import { ActionPopover } from "../library/resource-actions.js";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDownIcon } from "lucide-react";
 import { inboxRequest, type InboxAccount } from "../platform/inbox-command.js";
+// Use Canvas’s picker and catalog together so both views show the same effort levels.
 import type { Options } from "../sessions/live/live-controls.js";
 import { ModelPicker, effortLabel } from "../sessions/live/model-picker.js";
 import "../sessions/live/live-controls.css";
@@ -85,8 +86,18 @@ export function WorkerModel({
   const models = [fallback, ...(catalog.data?.models ?? [])];
   const current = models.find((model) => model.id === value.model);
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger asChild>
+    <ActionPopover
+      open={open}
+      onOpenChange={setOpen}
+      label="Worker model"
+      align="start"
+      className="session-pop worker-model-menu"
+      contentProps={{
+        "data-menu": "model",
+        sideOffset: 4,
+        collisionPadding: { left: 184, right: 12, top: 12, bottom: 12 },
+      }}
+      trigger={
         <Button
           size="sm"
           variant="secondary"
@@ -98,46 +109,34 @@ export function WorkerModel({
           {value.effort && <span>{effortLabel(value.effort)}</span>}
           <Icon icon={ChevronDownIcon} size="sm" variant="secondary" />
         </Button>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
-          className="session-pop worker-model-menu"
-          data-menu="model"
-          aria-label="Worker model"
-          align="start"
-          sideOffset={4}
-          collisionPadding={{ left: 184, right: 12, top: 12, bottom: 12 }}
-        >
-          {catalog.isPending ? (
-            <small>Checking models…</small>
+      }
+    >
+      {catalog.isPending ? (
+        <small>Checking models…</small>
+      ) : (
+        <>
+          {catalog.isError || !catalog.data.models.length ? (
+            <small>Models unavailable. Check sign-in and reopen.</small>
           ) : (
-            <>
-              {catalog.isError || !catalog.data.models.length ? (
-                <small>Models unavailable. Check sign-in and reopen.</small>
-              ) : (
-                !current && (
-                  <small>Saved model unavailable. Choose another.</small>
-                )
-              )}
-              <ModelPicker
-                models={models}
-                current={current}
-                effort={value.effort}
-                allowDefaultEffort
-                disabled={!!busy}
-                choose={async (key, id) => {
-                  setOpen(false);
-                  change(
-                    key === "model"
-                      ? { model: id, effort: "" }
-                      : { model: value.model, effort: id },
-                  );
-                }}
-              />
-            </>
+            !current && <small>Saved model unavailable. Choose another.</small>
           )}
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+          <ModelPicker
+            models={models}
+            current={current}
+            effort={value.effort}
+            allowDefaultEffort
+            disabled={!!busy}
+            choose={async (key, id) => {
+              setOpen(false);
+              change(
+                key === "model"
+                  ? { model: id, effort: "" }
+                  : { model: value.model, effort: id },
+              );
+            }}
+          />
+        </>
+      )}
+    </ActionPopover>
   );
 }

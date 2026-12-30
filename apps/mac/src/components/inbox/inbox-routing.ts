@@ -79,8 +79,11 @@ export interface RequestRouting {
   assignments?: Assignment[];
 }
 
-// The API fences unsafe retries and verifies whether the original worker
-// can continue this exact assignment. A session ID alone is insufficient.
+export function lastAssignment(work?: RequestRouting) {
+  const items = work?.assignments;
+  return items?.[items.length - 1];
+}
+
 export function recoveryAction(work?: RequestRouting, agentVersion?: number) {
   if (!work || !["blocked", "attention"].includes(work.status)) return;
   if (
@@ -89,7 +92,7 @@ export function recoveryAction(work?: RequestRouting, agentVersion?: number) {
     )
   )
     return;
-  const delivery = work.assignments?.at(-1);
+  const delivery = lastAssignment(work);
   if (delivery?.canResume === true && delivery.id && agentVersion === 1)
     return { action: "resumeWorker", assignmentId: delivery.id } as const;
   if (!delivery?.retryBlocked) return { action: "retry" } as const;
@@ -105,8 +108,6 @@ export function deliveryNotice(
     (!item?.retryBlocked || !["blocked", "failed"].includes(item.status))
   )
     return;
-  // Only replace the old generic retry advice. A blocked retry can also
-  // mean the worker reported a specific reason it could not continue.
   const reason = error?.trim() || item?.error?.trim() || item?.summary?.trim();
   if (
     reason &&

@@ -856,8 +856,19 @@
               "workspace"
             ]
           },
-          {},
           {
+            "components/inbox/inbox-local.tsx": [
+              "components/settings/worker-settings.js"
+            ],
+            "components/settings/worker-settings.tsx": [
+              "components/sessions/live/model-picker.js",
+              "components/sessions/live/live-controls.css"
+            ]
+          },
+          {
+            "components/settings/worker-settings.tsx": [
+              "components/sessions/live/live-controls.js"
+            ],
             "types.ts": ["components/onboarding/model.js"]
           }
         ],

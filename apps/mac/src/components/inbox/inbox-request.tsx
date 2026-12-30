@@ -38,6 +38,7 @@ import {
   executionProgress,
   recoveryAction,
   deliveryNotice,
+  lastAssignment,
 } from "./inbox-routing.js";
 import {
   statusLabels,
@@ -157,7 +158,7 @@ export function RequestList({
               {(item.status === "waiting" && item.question) ||
                 item.result ||
                 ((item.status === "attention" || item.status === "blocked") &&
-                  deliveryNotice(item.assignments?.at(-1), item.error)) ||
+                  deliveryNotice(lastAssignment(item), item.error)) ||
                 item.error ||
                 item.summary ||
                 item.goal}
@@ -421,7 +422,7 @@ function RequestView({
     recoveryAction(work, state.agentVersion);
   const notice =
     work && ["blocked", "attention"].includes(work.status)
-      ? (deliveryNotice(work.assignments?.at(-1), work.error, unavailable) ??
+      ? (deliveryNotice(lastAssignment(work), work.error, unavailable) ??
         work.error)
       : work?.error;
   const error = staleEditor
