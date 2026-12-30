@@ -993,6 +993,22 @@ test("assigns a specific agent and shows both parties in All and Assigned", asyn
   await expect(row.getByText(`Assigned to ${agent.name}`)).toHaveCount(0);
 });
 
+test("identifies an orchestrator even without a worker directory", async ({
+  page,
+}) => {
+  const planner = { ...inboxAgents[0], name: "Planner", coordinator: true };
+  await inboxFixture(page, { assignableAgents: [planner, inboxAgents[1]] });
+  await page.getByRole("button", { name: "Inbox", exact: true }).click();
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await page
+    .getByRole("button", { name: /Review the onboarding copy/ })
+    .click();
+  await page.getByRole("button", { name: "Assign to agent" }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "Planner · Orchestrator", exact: true }),
+  ).toBeVisible();
+});
+
 test("refreshes the agent picker when a selected connection is revoked", async ({
   page,
 }) => {
