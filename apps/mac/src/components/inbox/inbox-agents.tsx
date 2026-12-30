@@ -266,58 +266,20 @@ export function useAssignment(agents: Recipients) {
   return { ...route, fields };
 }
 
-export function AgentRows({
-  work,
-  state,
-  owner,
-}: {
-  work: Work;
-  state: Workers;
-  owner: boolean;
-}) {
+export function AgentApprovals({ work }: { work: Work }) {
   const device = useLocalAgents();
-  const coordinator = state.coordinators?.find(
-    (item) => item.id === work.workerId,
+  const approvals = device?.data?.executors.filter(
+    (item) =>
+      item.approval &&
+      work.assignments?.some(
+        (assignment) =>
+          assignment.executorId === item.id &&
+          assignment.id === item.assignmentId &&
+          assignment.status === "running",
+      ),
   );
-  const approvals = owner
-    ? device?.data?.executors.filter(
-        (item) =>
-          item.approval &&
-          work.assignments?.some(
-            (assignment) =>
-              assignment.executorId === item.id &&
-              assignment.id === item.assignmentId &&
-              assignment.status === "running",
-          ),
-      )
-    : [];
   return (
     <>
-      {work.routing === "coordinated" && (
-        <div className="request-agent-row">
-          <Icon icon={WorkflowIcon} size="sm" />
-          <span>{work.workerName} · Coordinator</span>
-          <small>
-            {coordinator?.status === "verified" ? "Available" : "Unavailable"}
-          </small>
-        </div>
-      )}
-      {agentRows(work, state.executors).map((row) => (
-        <div key={row.id} className="request-agent-row">
-          <Icon
-            icon={row.review ? ScanEyeIcon : SquareTerminalIcon}
-            size="sm"
-          />
-          <span>
-            {row.name} · {row.role}
-          </span>
-          <small>
-            {approvals?.some((item) => item.id === row.id)
-              ? "Needs approval"
-              : row.status}
-          </small>
-        </div>
-      ))}
       {approvals?.map((executor) => (
         <Approval executor={executor} key={executor.id} />
       ))}
@@ -426,15 +388,46 @@ function SessionLink({
 export function AssignmentDetails({
   work,
   projectId,
+  directory,
 }: {
   work: Work;
   projectId?: string | null;
+  directory?: Workers;
 }) {
+  const coordinator = directory?.coordinators?.find(
+    (item) => item.id === work.workerId,
+  );
   return (
     <>
       {work.routing === "coordinated" && (
-        <strong>Coordinated by {work.workerName}</strong>
+        <div className="request-agent-row">
+          <Icon icon={WorkflowIcon} size="sm" />
+          <strong>{work.workerName} · Coordinator</strong>
+          {coordinator && (
+            <small>
+              {coordinator.status === "verified" ? "Available" : "Unavailable"}
+            </small>
+          )}
+        </div>
       )}
+      {directory &&
+        agentRows(work, directory.executors)
+          .filter(
+            (row) =>
+              !work.assignments?.some((item) => item.executorId === row.id),
+          )
+          .map((row) => (
+            <div key={row.id} className="request-agent-row">
+              <Icon
+                icon={row.review ? ScanEyeIcon : SquareTerminalIcon}
+                size="sm"
+              />
+              <span>
+                {row.name} · {row.role}
+              </span>
+              <small>{row.status}</small>
+            </div>
+          ))}
       {!work.assignments?.length && <p>Waiting for an assignment.</p>}
       {work.assignments?.map((item) => (
         <section className="request-record request-agent-record" key={item.id}>

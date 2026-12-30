@@ -6,7 +6,11 @@ import { Modal } from "../ui/modal.js";
 import { Textarea } from "../ui/textarea.js";
 import { TextField } from "../ui/text-field.js";
 import { AssignmentDetails, useAssignment } from "./inbox-agents.js";
-import { availableAgents, executionLimit } from "./inbox-routing.js";
+import {
+  availableAgents,
+  executionLimit,
+  stepAttribution,
+} from "./inbox-routing.js";
 import type { InboxDetail, InboxMessage } from "./use-inbox.js";
 import {
   statusLabels,
@@ -16,7 +20,7 @@ import {
   type Work,
 } from "./inbox-work.js";
 
-export const defaultSteps = ["Review the request", "Report findings"];
+const defaultSteps = ["Review the request", "Report findings"];
 export type Panel =
   | "Agents"
   | "Progress"
@@ -52,7 +56,7 @@ export type Change =
       supersedes?: string;
     };
 
-export function newestFirst<T>(entries: T[] = []) {
+function newestFirst<T>(entries: T[] = []) {
   return entries.map((_, index) => entries[entries.length - 1 - index]);
 }
 
@@ -72,18 +76,12 @@ export function requestTime(value?: string) {
   );
 }
 
-export function Activity({
-  brief,
-  recent = false,
-}: {
-  brief: Brief;
-  recent?: boolean;
-}) {
+function Activity({ brief }: { brief: Brief }) {
   const events = newestFirst(brief.activity);
   if (!events.length) return <p>No activity yet.</p>;
   return (
     <>
-      {(recent ? events.slice(0, 2) : events).map((item) => (
+      {events.map((item) => (
         <div className="request-event" key={item.id}>
           <span
             className="request-avatar"
@@ -324,10 +322,16 @@ function Answer({
       {!replace && prompt?.recommended && (
         <Fact label="Suggested">{prompt.recommended}</Fact>
       )}
-      {!replace && prompt?.reason && <p>{prompt.reason}</p>}
+      {!replace && prompt?.reason && prompt.reason !== prompt.detail && (
+        <details className="request-options">
+          <summary>Why this is needed</summary>
+          <p>{prompt.reason}</p>
+        </details>
+      )}
       {draft && <pre>{draft}</pre>}
       <Textarea
-        label={url ? "Issue link" : "Private answer"}
+        label={url ? "Issue link" : undefined}
+        aria-label={url ? undefined : "Private answer"}
         rows={2}
         maxLength={4000}
         value={answer}
@@ -340,31 +344,40 @@ function Answer({
             : undefined
         }
       />
-      <Textarea
-        label="Details and limits"
-        rows={2}
-        maxLength={2000}
-        value={detail}
-        onChange={(event) => setDetail(event.target.value)}
-        disabled={busy && !staleEditor}
-        readOnly={staleEditor}
-      />
-      {!replace && (
-        <TextField
-          label="Keep on hold"
+      <details
+        className="request-options"
+        open={Boolean(work.brief?.hold) && !replace}
+      >
+        <summary>Details and limits</summary>
+        <Textarea
+          label="Details and limits"
+          rows={2}
           maxLength={2000}
-          value={hold}
-          onChange={(event) => setHold(event.target.value)}
+          value={detail}
+          onChange={(event) => setDetail(event.target.value)}
           disabled={busy && !staleEditor}
           readOnly={staleEditor}
         />
-      )}
-      <p>
-        Only this request receives your answer.{" "}
-        {work.routing ? executionLimit : "The agent has read-only access."}
-      </p>
+        {!replace && (
+          <TextField
+            label="Keep on hold"
+            maxLength={2000}
+            value={hold}
+            onChange={(event) => setHold(event.target.value)}
+            disabled={busy && !staleEditor}
+            readOnly={staleEditor}
+          />
+        )}
+      </details>
+      <small>
+        Your answer stays in this private request.{" "}
+        {work.routing
+          ? "It does not change access or authorize external actions."
+          : "The agent has read-only access."}
+      </small>
       <Button
         variant="primary"
+        className="request-send"
         disabled={busy || !answer.trim() || !validLink}
         onClick={() =>
           send(
@@ -492,7 +505,11 @@ export function RequestPanel(props: Props) {
       case "Agents":
         return (
           work && (
-            <AssignmentDetails work={work} projectId={message.projectId} />
+            <AssignmentDetails
+              work={work}
+              projectId={message.projectId}
+              directory={state}
+            />
           )
         );
       case "Test evidence":
@@ -511,12 +528,11 @@ export function RequestPanel(props: Props) {
               <div className="request-record" key={step.id}>
                 <b>{step.label}</b>
                 <small>
-                  {step.agentName && step.agentName + " · "}
-                  {step.verified
-                    ? "Verified by you"
-                    : step.status === "done"
-                      ? "Reported complete"
-                      : step.status}{" "}
+                  {stepAttribution(work, step) || step.status}
+                  {step.verified && " · Verified by you"}
+                  {!step.verified &&
+                    step.status === "done" &&
+                    " · Reported complete"}
                   {step.revision && " · " + step.revision}
                 </small>
                 <p>{step.evidence || "No evidence yet."}</p>
@@ -712,7 +728,7 @@ export function RequestPanel(props: Props) {
           ? panel
           : panel.replace
             ? "Replace decision"
-            : "Your decision"
+            : "Private answer"
       }
       size="wide"
       closeDisabled={busy && !props.refreshFailed && !props.staleEditor}

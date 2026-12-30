@@ -1,10 +1,19 @@
 import { CopyIcon } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { CopyLinkButton } from "../ui/copy-link-button.js";
 import { Field } from "../ui/field.js";
 import { TextField } from "../ui/text-field.js";
-import type { Registry } from "./agent-registry.js";
+import { Button } from "../ui/button.js";
+import { Modal } from "../ui/modal.js";
+import { Disclosure } from "./agent-setup-parts.js";
+import type { Directory, Registry } from "./agent-registry.js";
 export function Choice({
   label,
   value,
@@ -36,10 +45,12 @@ export function Choice({
 
 export function Instructions({
   value,
-  label = "Copy setup prompt",
+  label = "Copy prompt",
+  iconOnly = false,
 }: {
   value?: string;
   label?: string;
+  iconOnly?: boolean;
 }) {
   const [error, setError] = useState("");
   return value ? (
@@ -47,6 +58,7 @@ export function Instructions({
       <CopyLinkButton
         value={value}
         icon={CopyIcon}
+        iconOnly={iconOnly}
         label={label}
         copiedMessage="Instructions copied"
         errorTitle="Couldn’t copy instructions"
@@ -55,6 +67,132 @@ export function Instructions({
       {error && <p role="alert">{error}</p>}
     </>
   ) : null;
+}
+
+export function SetupPrompt({
+  value,
+  label,
+}: {
+  value?: string;
+  label?: string;
+}) {
+  return value ? (
+    <Disclosure
+      title="Setup prompt"
+      action={<Instructions value={value} label={label} />}
+    >
+      <pre className="agent-prompt">{value}</pre>
+    </Disclosure>
+  ) : (
+    <p role="alert">Setup instructions unavailable. Refresh to try again.</p>
+  );
+}
+
+export function McpSetup({
+  data,
+  directory,
+  close,
+  returnFocus,
+}: {
+  data: Registry;
+  directory: Directory;
+  close: (agentId?: string) => void;
+  returnFocus: (event: Event) => void;
+}) {
+  const [role, choose] = useState("worker");
+  const [initialIds] = useState(
+    () => new Set(data.agents.map((item) => item.id)),
+  );
+  const [message, setMessage] = useState("");
+  const request = useRef({ version: 0 });
+  useLayoutEffect(() => {
+    const current = request.current;
+    return () => {
+      current.version++;
+    };
+  }, [role]);
+  const endpoint = data.routineConnectorUrl;
+  async function refresh() {
+    setMessage("");
+    const attempt = ++request.current.version;
+    const latest = await directory.refresh();
+    if (attempt !== request.current.version) return;
+    const expected = role === "worker" ? "executor" : "coordinator";
+    const added = latest?.agents.find(
+      (a) =>
+        a.provider === "mcp" &&
+        !initialIds.has(a.id) &&
+        a.environments.some((env) => env.role === expected),
+    );
+    if (added) close(added.id);
+    else if (latest)
+      setMessage(
+        "No new connections for this role yet. Finish setup in your agent and refresh.",
+      );
+  }
+  return (
+    <Modal
+      title="Connect an MCP agent"
+      className="agent-dialog"
+      onClose={() => close()}
+      onCloseAutoFocus={returnFocus}
+      footer={
+        <Button
+          variant="primary"
+          disabled={directory.loading}
+          onClick={() => void refresh()}
+        >
+          {directory.loading ? "Refreshing…" : "Refresh connections"}
+        </Button>
+      }
+    >
+      <div className="agent-form">
+        {endpoint && (
+          <div className="agent-row">
+            <span>New connection</span>
+            <span className="agent-address" title={endpoint}>
+              {endpoint}
+            </span>
+            <Instructions
+              value={endpoint}
+              label="Copy connector URL"
+              iconOnly
+            />
+          </div>
+        )}
+        <Disclosure title="Advanced permissions">
+          <p>
+            Approve Inbox and Inbox management on this connection. Choose
+            project access separately in My Agents.
+          </p>
+        </Disclosure>
+        <Choice
+          label="Role"
+          value={role}
+          onChange={(value) => {
+            choose(value);
+            setMessage("");
+          }}
+        >
+          <option value="worker">Worker</option>
+          <option value="orchestrator">Orchestrator</option>
+        </Choice>
+        <div className="agent-fields">
+          <SetupPrompt
+            value={
+              role === "worker"
+                ? data.mcpWorkerSetupPrompt
+                : data.mcpOrchestratorSetupPrompt
+            }
+          />
+          <p>
+            Paste it into your agent. Refresh to grant access and test pickup.
+          </p>
+        </div>
+        {message && <p role="status">{message}</p>}
+      </div>
+    </Modal>
+  );
 }
 
 export function Connector({
@@ -86,10 +224,9 @@ export function Connector({
       {routine ? (
         <>
           <p>
-            Create an API-triggered cloud routine with a dedicated Thencee MCP
-            connector. Select Inbox and Inbox management only. Use the approved
-            repository access and enable the two assigned work tools after
-            connecting.
+            Create an API-triggered routine with a dedicated MCP connection.
+            Approve only Inbox and Inbox management. Use the approved repository
+            and enable both assigned work tools.
           </p>
           <Instructions
             value={data.routineConnectorUrl}
@@ -103,9 +240,8 @@ export function Connector({
       ) : (
         <>
           <p>
-            Use the setup prompt once in Grokbot. Approve a dedicated connection
-            for Inbox and Inbox management. Only the coordinator can use it.
-            Existing agents keep their access.
+            Approve Inbox and Inbox management on a dedicated connection for
+            Grokbot.
           </p>
         </>
       )}

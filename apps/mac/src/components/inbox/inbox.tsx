@@ -1,4 +1,5 @@
 import {
+  Activity,
   memo,
   useCallback,
   useEffect,
@@ -30,7 +31,7 @@ import { UpdatedTime } from "../ui/updated-time.js";
 import type { Project } from "../../types.js";
 import { availableAgents } from "./inbox-routing.js";
 import { LocalAgents, LocalAgentSetup } from "./inbox-local.js";
-import { InboxAgentMenu } from "./inbox-agent-menu.js";
+import { InboxAgentMenu, InboxAssigneeMenu } from "./inbox-agent-menu.js";
 import { InboxWork, WorkerSetup, useInboxWorkers } from "./inbox-work.js";
 import { InboxRequest, RequestList } from "./inbox-request.js";
 import { InboxComposer } from "./inbox-composer.js";
@@ -256,8 +257,6 @@ function MessageReader({
   const readable = !pending && !gone ? message : undefined;
   const details = useInboxWorkers(account, Boolean(request && readable), id);
   const work = details.data?.work;
-  // Keep the conversation in Inbox. Requests still exposes private progress,
-  // and decisions with an explicit prompt always use private controls.
   const sourceThread = work
     ? work.brief?.inboxThread &&
       !work.brief.prompt &&
@@ -277,14 +276,20 @@ function MessageReader({
     ...account,
     projectId: readable?.projectId ?? undefined,
   };
+  const agentThread = details.data?.coordinationVersion === 1 && !!request;
+  const combinedPicker = agentThread && !!readable?.assignableAgents?.length;
   const canClaim = Boolean(
-    !coordination && handoffScope.projectId && readable?.status === "open",
+    !combinedPicker &&
+    !coordination &&
+    handoffScope.projectId &&
+    readable?.status === "open",
   );
   const handoffVariant = useFeatureFlags(
     handoffScope,
     canClaim,
   ).inbox_handoff_cta;
   useFlagExposure(handoffScope, "inbox_handoff_cta", handoffVariant, canClaim);
+  const showContext = showDetails && !agentThread;
   const metadata = readable?.metadata;
   const hasMetadata = metadata && Object.keys(metadata).length > 0;
   const subject = useId();
@@ -313,7 +318,7 @@ function MessageReader({
   }, [mutation.isPending]);
   const change = (input: InboxAction) => {
     if (!message || mutation.isPending) return;
-    if (input.action === "assign") status.current?.focus();
+    if (input.action === "assign" || agentThread) status.current?.focus();
     restoreActionFocus.current = Boolean(
       actions.current?.contains(document.activeElement),
     );
@@ -339,8 +344,8 @@ function MessageReader({
       </section>
     );
   }
-  if (request && readable && coordination && details.data) {
-    return (
+  const privateRequest =
+    request && readable && coordination && details.data ? (
       <InboxRequest
         {...request}
         account={account}
@@ -350,10 +355,14 @@ function MessageReader({
         refresh={onRefresh}
         back={onBack}
       />
-    );
-  }
-  return (
-    <section className="inbox-reader-pane" aria-label="Reading pane">
+    ) : null;
+  if (privateRequest && !work?.brief?.inboxThread) return privateRequest;
+  const thread = (
+    <section
+      className="inbox-reader-pane"
+      aria-label="Reading pane"
+      data-agent-thread={agentThread || undefined}
+    >
       <div className="inbox-reader-header">
         <header className="inbox-reader-frame inbox-reader-heading">
           <div className="inbox-reader-topline">
@@ -407,7 +416,7 @@ function MessageReader({
                 </span>
               </div>
               <div ref={actions} className="inbox-reader-actions">
-                {readable.status === "open" && (
+                {readable.status === "open" && !combinedPicker && (
                   <Button
                     size="sm"
                     variant={
@@ -422,6 +431,11 @@ function MessageReader({
                 {readable.status === "open" && assignableAgents.length > 0 && (
                   <InboxAgentMenu
                     agents={assignableAgents}
+                    onClaim={
+                      combinedPicker
+                        ? () => change({ action: "claim" })
+                        : undefined
+                    }
                     disabled={mutation.isPending}
                     onAssign={(agentConnectionId) =>
                       change({ action: "assign", agentConnectionId })
@@ -430,19 +444,27 @@ function MessageReader({
                 )}
                 {readable.status === "claimed" && readable.claimedByYou && (
                   <>
-                    <Button
-                      size="sm"
-                      disabled={mutation.isPending}
-                      onClick={() => change({ action: "release" })}
-                    >
-                      Unassign
-                    </Button>
+                    {agentThread ? (
+                      <InboxAssigneeMenu
+                        name={readable.assignedAgentName || "you"}
+                        disabled={mutation.isPending}
+                        onRelease={() => change({ action: "release" })}
+                      />
+                    ) : (
+                      <Button
+                        size="sm"
+                        disabled={mutation.isPending}
+                        onClick={() => change({ action: "release" })}
+                      >
+                        Unassign
+                      </Button>
+                    )}
                     <Button
                       size="sm"
                       disabled={mutation.isPending}
                       onClick={() => change({ action: "complete" })}
                     >
-                      Mark complete
+                      {agentThread ? "Mark done" : "Mark complete"}
                     </Button>
                   </>
                 )}
@@ -487,7 +509,7 @@ function MessageReader({
           <article
             className="inbox-reader-frame inbox-reader"
             aria-labelledby={subject}
-            data-details={showDetails || undefined}
+            data-details={showContext || undefined}
           >
             {request && details.isError && (
               <p role="alert">
@@ -517,7 +539,9 @@ function MessageReader({
                     }
                   />
                   <UpdatedTime value={message.createdAt} label="Sent" />
-                  {message.assignedAgentName ? (
+                  {agentThread &&
+                  message.status === "claimed" &&
+                  message.claimedByYou ? null : message.assignedAgentName ? (
                     <span>
                       Assigned to <bdi>{message.assignedAgentName}</bdi>
                     </span>
@@ -539,12 +563,14 @@ function MessageReader({
                 />
               </div>
             </div>
-            {(showDetails || hasMetadata) && (
+            {(showContext || hasMetadata) && (
               <aside
                 className="inbox-thread-context"
-                aria-label={showDetails ? "Thread details" : undefined}
+                aria-label={
+                  showContext || agentThread ? "Thread details" : undefined
+                }
               >
-                {showDetails && (
+                {showContext && (
                   <>
                     <h3>Thread details</h3>
                     <dl>
@@ -576,9 +602,13 @@ function MessageReader({
                     <summary>Metadata</summary>
                     <pre
                       className="inbox-metadata-json"
-                      role={showDetails ? "region" : undefined}
-                      aria-label={showDetails ? "Message metadata" : undefined}
-                      tabIndex={showDetails ? 0 : undefined}
+                      role={showContext || agentThread ? "region" : undefined}
+                      aria-label={
+                        showContext || agentThread
+                          ? "Message metadata"
+                          : undefined
+                      }
+                      tabIndex={showContext || agentThread ? 0 : undefined}
                     >
                       {JSON.stringify(metadata, null, 2)}
                     </pre>
@@ -588,6 +618,7 @@ function MessageReader({
             )}
             {threadsSupported && (
               <InboxThread
+                compact={agentThread}
                 account={account}
                 replyCount={message.replyCount ?? 0}
                 replies={replies}
@@ -600,11 +631,19 @@ function MessageReader({
         <InboxReplyComposer
           account={account}
           messageId={message.id}
+          compact={agentThread}
+          project={!!message.projectId}
           imagesSupported={imagesSupported}
           disabled={!replies.data}
         />
       )}
     </section>
+  );
+  return (
+    <>
+      {privateRequest}
+      <Activity mode={privateRequest ? "hidden" : "visible"}>{thread}</Activity>
+    </>
   );
 }
 

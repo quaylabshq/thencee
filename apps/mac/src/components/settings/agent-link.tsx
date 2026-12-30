@@ -10,7 +10,7 @@ import {
   type Provider,
   type Registry,
 } from "./agent-registry.js";
-import { Choice, Connector, TriggerSecret } from "./agent-setup.js";
+import { Connector, TriggerSecret } from "./agent-setup.js";
 import {
   CheckRow,
   Foot,
@@ -102,14 +102,14 @@ export function AgentLink({
               name +
               " in the folders you approve. Your login stays on this Mac."
             : routine
-              ? "Create a read-only routine on the web. This Mac sends the initial trigger and follows up in the same session."
-              : "The computer sends requests and replies to Codex Cloud. Keep it online to receive results."}
+              ? "Create a routine on the web. This Mac triggers it and follows up in the same session."
+              : "Keep this Mac online to exchange requests and replies with Codex Cloud."}
         </p>
       </div>
       {!local && !routine && (
-        <Choice label="Send through" value="this" onChange={() => {}} disabled>
-          <option value="this">This Mac</option>
-        </Choice>
+        <div className="agent-row">
+          <span className="agent-label">Send through</span>This Mac
+        </div>
       )}
       <div className="agent-inset">
         <CheckRow ok={!!probe?.installed}>
@@ -179,7 +179,7 @@ export function AgentLink({
       <Notice>
         {local
           ? "Thencee listens while running. Pause pickup at any time."
-          : "Cloud permission is limited to investigation and review at a clean, exact revision. Choose another runner on that Mac. Provider usage limits apply."}
+          : "Cloud runs use a clean checkout at the exact revision. Provider usage limits apply."}
       </Notice>
       <Foot
         back={back}

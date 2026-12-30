@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "./support/test.js";
+import { expect, test, type Page, type Locator } from "./support/test.js";
 import { settingsFixture, openSettings } from "./fixtures/settings.js";
 
 async function setup(
@@ -37,6 +37,7 @@ async function setup(
           projectId: "one",
           operations: ["implement", "test"],
           online: true,
+          inboxThreads: true,
           status: "verified",
         },
       ],
@@ -54,6 +55,7 @@ async function setup(
         operations: ["test"],
         status: "verified",
         online: true,
+        inboxThreads: true,
       });
     }
     const data: any = {
@@ -131,6 +133,7 @@ async function setup(
     };
     if (mode === "mcp") {
       data.inboxRegistrationVersion = 1;
+      data.routineConnectorUrl = "https://example.test/mcp";
       data.mcpOrchestratorSetupPrompt = "Register an orchestrator through MCP.";
       data.mcpWorkerSetupPrompt = "Register a worker through MCP.";
       data.agents.push(
@@ -182,6 +185,30 @@ async function setup(
           ],
         },
       );
+      (window as any).registerWorker = () => {
+        const grant = environment.grants[0];
+        data.agents.push({
+          id: "new-worker",
+          name: "New worker",
+          provider: "mcp",
+          environments: [
+            {
+              ...environment,
+              id: "new-worker-env",
+              projectIds: ["docs"],
+              grants: [
+                grant,
+                {
+                  ...grant,
+                  id: "docs",
+                  projectId: "docs",
+                  inboxThreads: false,
+                },
+              ],
+            },
+          ],
+        });
+      };
     }
     host.invoke = async (command: string, args: any = {}) => {
       if (command !== "inbox_command") return original(command, args);
@@ -277,6 +304,7 @@ async function setup(
           operations: input.operations,
           destinations: input.destinations,
           online: true,
+          inboxThreads: true,
           status: mode === "confirming" ? "pending" : "verified",
         });
       if (input.action === "grantAgent" && mode === "confirming")
@@ -316,22 +344,58 @@ const actions = (page: Page) =>
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 
+async function chooseAgent(page: Page, name: string) {
+  await button(page, "Connect agent").click();
+  await page
+    .getByRole("dialog", { name: "Choose an agent" })
+    .locator(".agent-row")
+    .filter({ hasText: name })
+    .getByRole("button", { name: "Connect", exact: true })
+    .click();
+}
+async function more(page: Page, connection: Locator, action: string) {
+  await connection.getByRole("button", { name: /More actions/ }).click();
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
+}
+
 test("MCP registration, project approval and verified pickup enable a worker", async ({
   page,
 }) => {
   await setup(page, "mcp");
-  await button(page, "Connect agent").click();
-  await expect(button(page, "Copy orchestrator prompt")).toBeVisible();
-  await expect(button(page, "Copy worker prompt")).toBeVisible();
+  await chooseAgent(page, "Other MCP agents");
+  const prompt = page.getByText("Setup prompt", { exact: true });
+  const copy = button(page, "Copy prompt");
+  await expect(copy).toBeVisible();
+  await expect(page.getByText("https://example.test/mcp")).toBeVisible();
+  await prompt.click();
+  await expect(page.getByText("Register a worker through MCP.")).toBeVisible();
+  await page.getByLabel("Role", { exact: true }).selectOption("orchestrator");
+  await expect(
+    page.getByText("Register an orchestrator through MCP."),
+  ).toBeVisible();
+  await prompt.click();
+  await expect(copy).toBeVisible();
+  await page.evaluate(() => (window as any).registerWorker());
+  await button(page, "Refresh connections").click();
+  await expect(page.getByText(/No new connections/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("button", { name: /New worker.*Messaging only/ }),
+  ).toBeVisible();
   await page.getByRole("button", { name: /Scribe Worker/ }).click();
-  await expect(page.getByText("Messaging only")).toBeVisible();
+  await expect(
+    page
+      .locator(".agent-environment")
+      .getByText("Messaging only", { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText(/paired Mac/)).toHaveCount(0);
-  await button(page, "Manage access").click();
+  await button(page, "Access").click();
   await button(page, "Add project").click();
   await expect(page.getByRole("option", { name: "Website" })).toHaveCount(0);
   await page.getByLabel("Project", { exact: true }).selectOption("docs");
   await expect(page.getByText("Allowed work")).toHaveCount(0);
   await button(page, "Add project").click();
+  await button(page, "Details").click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Test", exact: true })
@@ -375,7 +439,10 @@ test("one optional instruction per worker can apply to all and be cleared", asyn
   await page.getByRole("button", { name: /Codex/ }).click();
   await heading.click();
   await expect(field).toHaveValue("Use bullet points.");
-  await expect(page.getByText(/Scribe has an instruction/)).toBeVisible();
+  await expect(page.getByText(/Scribe’s instruction applies/)).toBeVisible();
+  await all.check();
+  await expect(page.getByText(/Saving replaces Scribe/)).toBeVisible();
+  await all.uncheck();
   await page.getByRole("button", { name: /Scribe Worker/ }).click();
   await heading.click();
   await field.fill("");
@@ -410,9 +477,13 @@ test("a verified orchestrator still needs explicit Inbox delegation", async ({
 }) => {
   await setup(page, "mcp");
   await page.getByRole("button", { name: /Lead Orchestrator/ }).click();
-  await expect(page.getByText("Messaging only")).toBeVisible();
+  await expect(
+    page
+      .locator(".agent-environment")
+      .getByText("Messaging only", { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText("Custom instruction")).toHaveCount(0);
-  await button(page, "Manage access").click();
+  await button(page, "Access").click();
   const delegate = page.getByRole("checkbox", { name: "Delegate Inbox tasks" });
   await expect(delegate).not.toBeChecked();
   await delegate.click();
@@ -431,6 +502,9 @@ test("a verified orchestrator still needs explicit Inbox delegation", async ({
     inboxDelegation: true,
   });
   expect(retry).toEqual(first);
+  await button(page, "Keep on").click();
+  await expect(delegate).toBeChecked();
+  await delegate.click();
   await button(page, "Turn off").click();
   await expect(delegate).not.toBeChecked();
   expect((await actions(page))[2]).toMatchObject({
@@ -450,7 +524,7 @@ test("My Agents closes and reopens over Inbox after switching agents", async ({
   for (const name of [/Grokbot/, /Claude Code/, /Codex/]) {
     const agent = directory.getByRole("button", { name });
     await agent.click();
-    await expect(agent).toHaveAttribute("aria-pressed", "true");
+    await expect(agent).toHaveAttribute("aria-expanded", "true");
   }
   await page.keyboard.press("Escape");
   await expect(settings).toHaveCount(0);
@@ -490,21 +564,29 @@ test("My Agents keeps the Settings frame, navigation and theme during setup", as
   const local = settings.getByRole("region", { name: "Studio Mac" });
   const list = await directory.boundingBox();
   const card = await local.boundingBox();
-  expect(list!.x + list!.width).toBeLessThan(card!.x);
+  expect(list!.x).toBeLessThan(card!.x);
+  expect(card!.x + card!.width).toBeLessThanOrEqual(list!.x + list!.width);
   const theme = await settings.evaluate(
     (el) => getComputedStyle(el).colorScheme,
   );
   await expect(directory).toHaveCSS("color-scheme", theme);
-  await local.getByRole("button", { name: "Manage access" }).click();
-  const access = page.getByRole("dialog", { name: "Manage access" });
+  await local.getByRole("button", { name: "Access", exact: true }).click();
+  const access = page.getByRole("dialog", {
+    name: "Project access",
+    exact: true,
+  });
   await expect(access).toHaveCSS("color-scheme", theme);
   await page.keyboard.press("Escape");
   await expect(access).toBeHidden();
   const connect = button(page, "Connect agent");
   const trigger = await connect.boundingBox();
   await connect.click();
-  await expect(settings.getByText("Choose an agent")).toBeVisible();
-  expect(await button(page, "Cancel").boundingBox()).toEqual(trigger);
+  const chooser = page.getByRole("dialog", { name: "Choose an agent" });
+  await expect(chooser).toBeVisible();
+  await expect(chooser).toHaveCSS("color-scheme", theme);
+  await page.keyboard.press("Escape");
+  await expect(connect).toBeFocused();
+  expect(await connect.boundingBox()).toEqual(trigger);
   expect((await directory.boundingBox())?.y).toBe(list?.y);
   expect(await settings.boundingBox()).toEqual(frame);
   await sidebar.getByRole("button", { name: "Devices" }).click();
@@ -525,12 +607,7 @@ test("My Agents requires both service eligibility and versioned discovery", asyn
 });
 async function requestFolder(page: Page, mode: "confirming" | "empty") {
   await setup(page, mode);
-  await button(page, "Connect agent").click();
-  await page
-    .locator(".agent-row")
-    .filter({ hasText: "Codex" })
-    .getByRole("button", { name: "Connect", exact: true })
-    .click();
+  await chooseAgent(page, "Codex");
   await page.getByRole("checkbox", { name: /Codex Cloud/ }).uncheck();
   await button(page, "Continue").click();
   await button(page, "Authorize").click();
@@ -599,11 +676,11 @@ test("Separate cloud sign-in and pause leave the local environment alone", async
   const settings = await setup(page);
   const cloud = settings.getByRole("region", { name: "Web workspace" });
   await expect(cloud.getByText("Needs test")).toBeVisible();
-  await cloud.getByRole("button", { name: "Test" }).click();
+  await more(page, cloud, "Test");
   await button(page, "Check runner").click();
   await expect(button(page, "Add project")).toBeVisible();
   await page.keyboard.press("Escape");
-  await cloud.getByRole("button", { name: "Pause" }).click();
+  await more(page, cloud, "Pause");
   await button(page, "Pause access").click();
   await expect(cloud.getByText("Paused")).toBeVisible();
   await expect(settings.getByText("Available")).toBeVisible();
@@ -617,7 +694,7 @@ test("Coordinator project grant has no technical operations", async ({
 }) => {
   await setup(page);
   await page.getByRole("button", { name: /Grokbot/ }).click();
-  await button(page, "Manage access").click();
+  await button(page, "Access").click();
   await button(page, "Add project").click();
   await page
     .getByRole("combobox", { name: "Project", exact: true })
@@ -640,7 +717,7 @@ test("the paired Mac can finish a check requested from Dashboard after a failed 
   const settings = await setup(page, "requested");
   const card = settings.getByRole("region", { name: "Web workspace" });
   await expect(card.getByText("Check requested")).toBeVisible();
-  await card.getByRole("button", { name: "Test" }).click();
+  await more(page, card, "Test");
   await button(page, "Check runner").click();
   await expect(page.getByText(/Check your sign-in/)).toBeVisible();
   await button(page, "Check runner").click();
@@ -654,10 +731,11 @@ test("switching provider accounts requires the original sign-in or new setup", a
   page,
 }) => {
   const settings = await setup(page, "switched");
-  await settings
-    .getByRole("region", { name: "Web workspace" })
-    .getByRole("button", { name: "Test" })
-    .click();
+  await more(
+    page,
+    settings.getByRole("region", { name: "Web workspace" }),
+    "Test",
+  );
   await button(page, "Check runner").click();
   await expect(page.getByText(/Sign in with the account paired/)).toBeVisible();
   await expect(button(page, "Add project")).toHaveCount(0);
@@ -669,14 +747,14 @@ test("an approval uses the reviewed grant revision and exact folder", async ({
   const settings = await setup(page, "approval");
   await settings
     .getByRole("region", { name: "Studio Mac" })
-    .getByRole("button", { name: "Manage access" })
+    .getByRole("button", { name: "Access", exact: true })
     .click();
   await button(page, "Approve folder").click();
   await page.getByLabel("Project folder").selectOption({ index: 1 });
   await expect(page.getByRole("switch", { name: "Testing" })).toBeDisabled();
   await button(page, "Approve folder").click();
   await expect(
-    page.getByRole("dialog", { name: "Manage access" }),
+    page.getByRole("dialog", { name: "Project access", exact: true }),
   ).toBeVisible();
   expect((await actions(page))[0]).toMatchObject({
     action: "approveAgent",
@@ -695,31 +773,39 @@ test("different project permissions remain distinct in a narrow window", async (
   await expect(settings.getByText(/Access varies by project/)).toBeVisible();
   const list = settings.getByRole("navigation", { name: "Choose agent" });
   await expect(list).toBeVisible();
-  expect(
-    await list
-      .getByRole("button")
-      .evaluateAll(
-        (buttons) =>
-          new Set(buttons.map((button) => button.getBoundingClientRect().top))
-            .size,
-      ),
-  ).toBe(1);
+  await expect(list.locator(".agent-summary")).toHaveCount(3);
+  await expect(list.locator(".agent-summary[aria-expanded=true]")).toHaveCount(
+    1,
+  );
   const card = settings.getByRole("region", { name: /LongLong/ });
   expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
     true,
   );
-  await card.getByRole("button", { name: "Manage access" }).click();
+  await page.setViewportSize({ width: 390, height: 740 });
+  for (const element of [list, card]) {
+    expect(
+      await element.evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth &&
+          el.getBoundingClientRect().right <= window.innerWidth,
+      ),
+    ).toBe(true);
+  }
+  await card.getByRole("button", { name: "Access", exact: true }).click();
+  const details = button(page, "Details");
+  await details.first().click();
   await expect(
-    page.getByText("Available · Testing", { exact: true }),
+    page.getByText("Implementation, Testing", { exact: true }),
   ).toBeVisible();
-  await expect(
-    page.getByText("Available · Implementation, Testing"),
-  ).toBeVisible();
+  await details.last().click();
+  await expect(page.getByText("Testing", { exact: true })).toBeVisible();
 });
 test("One paste, local delegation and a matching unattended bridge pickup", async ({
   page,
 }) => {
   await setup(page, "empty");
+  await expect(page.getByText("No agents connected.")).toBeVisible();
+  await chooseAgent(page, "Grokbot");
   await expect(button(page, "Copy prompt")).toBeVisible();
   await button(page, "Preview in Grokbot").click();
   await expect(page.getByText(/Couldn’t open Grokbot/)).toBeVisible();
@@ -733,10 +819,10 @@ test("One paste, local delegation and a matching unattended bridge pickup", asyn
   await page.getByRole("radio", { name: /Local bridge/ }).check();
   await button(page, "Set up local bridge").click();
   await page
-    .locator(".agent-card")
+    .locator(".agent-form")
     .getByLabel("Webhook URL")
     .fill("https://example.invalid/routine");
-  await page.locator(".agent-card").getByLabel("Webhook key").fill("test-only");
+  await page.locator(".agent-form").getByLabel("Webhook key").fill("test-only");
   await button(page, "Use this Mac").click();
   await button(page, "Continue").click();
   await button(page, "Run test").click();
@@ -764,7 +850,7 @@ test("separate runner checks and independent access for local and cloud", async 
   page,
 }) => {
   await setup(page, "retry");
-  await page.getByRole("button", { name: /Codex/ }).click();
+  await chooseAgent(page, "Codex");
   await button(page, "Continue").click();
   await button(page, "Authorize").click();
   await button(page, "Check sign-in").click();
@@ -846,17 +932,16 @@ test("Resume needs explicit authorization, then disconnect leaves other environm
 }) => {
   const dialog = await setup(page);
   const card = dialog.getByRole("region", { name: "Studio Mac" });
-  await card.getByRole("button", { name: "Pause" }).click();
+  await more(page, card, "Pause");
   await button(page, "Pause access").click();
-  await card.getByRole("button", { name: "Resume" }).click();
+  await more(page, card, "Resume");
   expect((await actions(page)).map((v) => v.action)).toEqual(["pauseAgent"]);
   await button(page, "Reauthorize").click();
   await expect(
-    page.getByRole("dialog", { name: "Manage access" }),
+    page.getByRole("dialog", { name: "Project access", exact: true }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
-  await card.getByRole("button", { name: "Manage", exact: true }).click();
-  await button(page, "Disconnect").click();
+  await more(page, card, "Disconnect");
   await page
     .getByRole("dialog", { name: /Disconnect Studio Mac/ })
     .getByRole("button", { name: "Disconnect", exact: true })
@@ -876,7 +961,7 @@ test("A cloud routine uses its dedicated connection and keeps the trigger token 
   page,
 }) => {
   await setup(page, "empty");
-  await page.getByRole("button", { name: /Claude Code/ }).click();
+  await chooseAgent(page, "Claude Code");
   await page.getByRole("checkbox", { name: /This Mac/ }).uncheck();
   await button(page, "Continue").click();
   await button(page, "Set up routine").click();
@@ -903,4 +988,39 @@ test("A cloud routine uses its dedicated connection and keeps the trigger token 
   expect(verify).not.toHaveProperty("routineKey");
   expect(grant).not.toHaveProperty("routineKey");
   expect(grant.operations).toEqual(["review"]);
+});
+
+test("Agent menu and setup keep keyboard focus and unsaved text", async ({
+  page,
+}) => {
+  const settings = await setup(page, "mcp");
+  const local = settings.getByRole("region", { name: "Studio Mac" });
+  const menu = local.getByRole("button", {
+    name: "More actions for Studio Mac",
+  });
+  await menu.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("menuitem", { name: "Disconnect" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+  await more(page, local, "Connection details");
+  await expect(page.getByText(/Keep this Mac online/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+  const heading = page.getByText("Custom instruction", { exact: true });
+  const field = page.getByRole("textbox", { name: "Custom instruction" });
+  await heading.click();
+  await field.fill("Draft only");
+  const width = (node: Element) => node.getBoundingClientRect().width;
+  expect(await field.evaluate(width)).toBeGreaterThan(
+    (await local.evaluate(width)) * 0.8,
+  );
+  await settings.getByRole("button", { name: /Scribe Worker/ }).click();
+  await expect(settings.getByText("2 environments · Needs test")).toBeVisible();
+  await settings.getByRole("button", { name: /Codex Worker/ }).click();
+  await heading.click();
+  await expect(field).toHaveValue("Draft only");
+  expect(await actions(page)).toEqual([]);
 });

@@ -301,6 +301,50 @@ main[data-inbox] .workspace-header .sync-status-count {
   overflow-wrap: anywhere;
 }
 
+[data-agent-thread] .inbox-reader-frame {
+  max-width: 46rem;
+  padding-inline: var(--space-6);
+}
+
+[data-agent-thread] .inbox-reader-heading {
+  gap: var(--space-3);
+}
+
+[data-agent-thread] .inbox-reader-back {
+  margin-inline-start: calc(-1 * var(--space-3));
+}
+
+[data-agent-thread] .inbox-reader-actions,
+[data-agent-thread] .inbox-reader-subject {
+  justify-content: space-between;
+}
+
+[data-agent-thread] .inbox-reader-actions .th-button {
+  max-width: 100%;
+}
+
+[data-agent-thread] .inbox-reader-actions bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-agent-thread] .inbox-reader-subject > h2 {
+  flex: 1;
+}
+
+[data-agent-thread] .inbox-thread-summary {
+  min-height: 0;
+}
+
+.inbox-reply-form[data-inline] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.inbox-reply-form[data-inline] .inbox-reply-actions {
+  padding-block: var(--space-half);
+}
+
 .inbox-reader-actions:empty {
   @apply hidden;
 }
@@ -505,6 +549,7 @@ main[data-inbox] .workspace-header .sync-status-count {
   overflow-wrap: anywhere;
 }
 
+[data-agent-thread] .inbox-metadata-json,
 .inbox-reader[data-details] .inbox-metadata-json {
   @apply max-h-32 overflow-auto;
 }

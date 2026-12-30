@@ -6,6 +6,7 @@ import { Modal } from "../ui/modal.js";
 
 import { AgentGrant } from "./agent-grant.js";
 import {
+  grantAvailability,
   useAgentChange,
   type Agent,
   type Directory,
@@ -22,7 +23,8 @@ const titles = {
   pause: "Pause access",
   reconnect: "Reauthorize",
   revoke: "Revoke access",
-  access: "Manage access",
+  access: "Project access",
+  details: "Connection details",
   add: "Add project",
   approve: "Approve folder",
 };
@@ -30,6 +32,7 @@ export type Panel = keyof typeof titles;
 
 export function AgentAccess({
   initial,
+  inbox,
   agent,
   directory,
   data,
@@ -38,6 +41,7 @@ export function AgentAccess({
   close,
 }: {
   initial: Panel;
+  inbox?: () => void;
   agent: Agent;
   directory: Directory;
   data: Registry;
@@ -46,6 +50,7 @@ export function AgentAccess({
   close: () => void;
 }) {
   const [turnOff, setTurnOff] = useState<string>();
+  const [details, expand] = useState<string>();
   const [mode, setMode] = useState(env.mode);
   const [panel, setPanel] = useState(initial),
     [grantId, select] = useState("");
@@ -92,19 +97,24 @@ export function AgentAccess({
       : titles[panel];
   const stored = env.mode === "bridge" ? local?.hasWebhook : env.hasWebhook;
   const webhook = env.mode === "bridge" || env.mode === "webhook";
+  const disabling = env.grants.find(
+    (item) => item.id === turnOff && item.inboxDelegation,
+  );
+  const role = coordinator ? "Orchestrator" : "Worker";
+  const subject = mcp ? role : env.name;
   return (
     <Modal
+      className="agent-dialog"
       title={title}
       heading={title}
       description={
-        agent.name +
-        " · " +
-        env.name +
-        (grant ? " · " + projectName(grant) : "")
+        agent.name + " · " + subject + (grant ? " · " + projectName(grant) : "")
       }
       closeDisabled={busy}
-      onClose={close}
-      error={error}
+      onClose={() => {
+        if (!busy) close();
+      }}
+      error={disabling ? undefined : error}
     >
       {grantId && !grant ? (
         <p>This project changed. Reopen the environment to check its access.</p>
@@ -114,144 +124,165 @@ export function AgentAccess({
           disabled={busy}
           onChange={() => clear()}
         >
-          {panel === "access" && (
+          {panel === "details" && (
             <>
-              {!env.grants.length && (
+              <strong>
+                {env.kind === "local" ? "Local" : "Cloud"} ·{" "}
+                {mcp ? env.name : role}
+              </strong>
+              {mcp ? (
+                <p>Approve project access and test pickup through MCP.</p>
+              ) : coordinator ? (
                 <p>
-                  No project access yet. Approve only the projects this
-                  environment needs.
+                  {env.mode === "bridge"
+                    ? "Local bridge · Keep the paired Mac online."
+                    : env.mode === "scheduled"
+                      ? "Cloud schedule · Every 5 minutes"
+                      : "Cloud webhook"}
+                </p>
+              ) : (
+                <p>
+                  Keep {local ? "this" : "the paired"} Mac online. Use the
+                  paired account to approve access. Changing computers or cloud
+                  environments requires a new connection.
                 </p>
               )}
-              {env.grants.map((item) => (
-                <div className="agent-card" key={item.id}>
-                  <strong>{projectName(item)}</strong>
-                  <p>
-                    {mcp &&
-                    item.status === "verified" &&
-                    (env.status !== "verified" ||
-                      (coordinator && !item.inboxDelegation))
-                      ? "Messaging only"
-                      : item.status === "verified"
-                        ? (coordinator && env.mode !== "bridge") || item.online
-                          ? "Available"
-                          : "Offline"
-                        : item.status === "pending"
-                          ? coordinator || mcp
-                            ? "Needs test"
-                            : "Needs approval"
-                          : item.status === "paused"
-                            ? "Paused"
-                            : "Needs attention"}{" "}
-                    ·{" "}
-                    {coordinator
-                      ? "Coordinate only · " +
-                        (item.destinations ?? []).join(" and ")
-                      : mcp
-                        ? "Inbox worker"
-                        : item.operations
-                            .map((op) => operations[op])
-                            .join(", ")}
-                  </p>
-                  {item.error && <p>{item.error}</p>}
-                  {coordinator &&
-                    data.inboxRegistrationVersion === 1 &&
-                    env.status === "verified" &&
-                    item.status === "verified" &&
-                    item.approvalRevision && (
+              {local?.cloudEnvironment && <p>{local.cloudEnvironment}</p>}
+              {env.lastVerifiedAt && (
+                <p>
+                  Last connection check ·{" "}
+                  {new Date(env.lastVerifiedAt).toLocaleString()}
+                </p>
+              )}
+              {inbox && (
+                <Button size="sm" onClick={inbox}>
+                  Open Inbox
+                </Button>
+              )}
+            </>
+          )}
+          {panel === "access" && (
+            <>
+              {!env.grants.length && <p>No project access yet.</p>}
+              {env.grants.map((item) => {
+                const status = grantAvailability(
+                  env,
+                  item,
+                  mcp,
+                  data.inboxRegistrationVersion === 1,
+                );
+                const scope = coordinator
+                  ? "Coordinate only · " +
+                    (item.destinations ?? []).join(" and ")
+                  : mcp
+                    ? "Inbox worker"
+                    : item.operations.map((op) => operations[op]).join(", ");
+                const visible = details === item.id;
+                return (
+                  <div className="agent-fields" key={item.id}>
+                    <div className="agent-row">
+                      <div className="agent-label">
+                        <strong>{projectName(item)}</strong>
+                        <span>
+                          {env.kind === "local" ? "Local" : "Cloud"} · {status}
+                        </span>
+                      </div>
+                      <Button
+                        size="sm"
+                        aria-expanded={visible}
+                        onClick={() => expand(visible ? undefined : item.id)}
+                      >
+                        Details
+                      </Button>
+                    </div>
+                    {item.error && <p role="alert">{item.error}</p>}
+                    {!paused &&
+                      item.status === "pending" &&
+                      !coordinator &&
+                      local &&
+                      canGrant && (
+                        <Button
+                          variant="primary"
+                          onClick={() => go("approve", item)}
+                        >
+                          Approve folder
+                        </Button>
+                      )}
+                    {coordinator &&
+                      data.inboxRegistrationVersion === 1 &&
+                      env.status === "verified" &&
+                      item.status === "verified" &&
+                      item.approvalRevision && (
+                        <>
+                          <label className="agent-check">
+                            <input
+                              type="checkbox"
+                              checked={!!item.inboxDelegation}
+                              disabled={env.testPending}
+                              onChange={(event) => {
+                                event.stopPropagation();
+                                if (event.target.checked)
+                                  void submit({
+                                    action: "setInboxDelegation",
+                                    environmentId: env.id,
+                                    executorId: item.id,
+                                    approvalRevision: item.approvalRevision,
+                                    inboxDelegation: true,
+                                  });
+                                else setTurnOff(item.id);
+                              }}
+                            />
+                            Delegate Inbox tasks
+                          </label>
+                        </>
+                      )}
+                    {visible && (
                       <>
-                        <label className="agent-check">
-                          <input
-                            type="checkbox"
-                            checked={!!item.inboxDelegation}
-                            disabled={env.testPending}
-                            onChange={(event) => {
-                              // Keep the same request ID if the receipt is lost.
-                              event.stopPropagation();
-                              if (event.target.checked)
-                                void submit({
-                                  action: "setInboxDelegation",
-                                  environmentId: env.id,
-                                  executorId: item.id,
-                                  approvalRevision: item.approvalRevision,
-                                  inboxDelegation: true,
-                                });
-                              else setTurnOff(item.id);
-                            }}
-                          />
-                          Delegate Inbox tasks
-                        </label>
-                        {turnOff === item.id && item.inboxDelegation && (
-                          <>
-                            <p role="alert">
-                              Turning this off cancels active tasks for this
-                              project. Messages stay assigned.
-                            </p>
-                            <div className="agent-row">
-                              <Button onClick={() => setTurnOff(undefined)}>
-                                Keep on
-                              </Button>
-                              <Button
-                                onClick={() =>
-                                  void save(
-                                    {
-                                      action: "setInboxDelegation",
-                                      environmentId: env.id,
-                                      executorId: item.id,
-                                      approvalRevision: item.approvalRevision,
-                                      inboxDelegation: false,
-                                    },
-                                    "access",
-                                  )
-                                }
-                              >
-                                Turn off
-                              </Button>
-                            </div>
-                          </>
-                        )}
-                      </>
-                    )}
-                  <div className="agent-row">
-                    {!paused && (
-                      <>
-                        {item.status === "pending" &&
-                          !coordinator &&
-                          local &&
-                          canGrant && (
-                            <Button onClick={() => go("approve", item)}>
-                              Approve folder
-                            </Button>
+                        <p>{scope}</p>
+                        <div className="agent-row">
+                          {!paused && (
+                            <>
+                              {(coordinator || mcp) &&
+                                item.status !== "paused" && (
+                                  <Button
+                                    disabled={env.testPending}
+                                    onClick={() =>
+                                      go(
+                                        "test",
+                                        mcp && !coordinator ? item : undefined,
+                                      )
+                                    }
+                                  >
+                                    Test
+                                  </Button>
+                                )}
+                              {item.status === "paused" ? (
+                                <Button onClick={() => go("reconnect", item)}>
+                                  Reauthorize
+                                </Button>
+                              ) : (
+                                <Button onClick={() => go("pause", item)}>
+                                  Pause
+                                </Button>
+                              )}
+                            </>
                           )}
-                        {(coordinator || mcp) && item.status !== "paused" && (
-                          <Button
-                            disabled={env.testPending}
-                            onClick={() =>
-                              go("test", mcp && !coordinator ? item : undefined)
-                            }
-                          >
-                            Test
+                          <Button onClick={() => go("revoke", item)}>
+                            Revoke
                           </Button>
-                        )}
-                        {item.status === "paused" ? (
-                          <Button onClick={() => go("reconnect", item)}>
-                            Reauthorize
-                          </Button>
-                        ) : (
-                          <Button onClick={() => go("pause", item)}>
-                            Pause
-                          </Button>
-                        )}
+                        </div>
                       </>
                     )}
-                    <Button onClick={() => go("revoke", item)}>Revoke</Button>
                   </div>
-                </div>
-              ))}
+                );
+              })}
               {!paused &&
                 (canGrant ? (
                   <>
                     {available && (
-                      <Button onClick={() => go("add")}>Add project</Button>
+                      <Button variant="primary" onClick={() => go("add")}>
+                        Add project
+                      </Button>
                     )}
                   </>
                 ) : (
@@ -436,7 +467,8 @@ export function AgentAccess({
                 Check the provider separately for any work already running.
               </p>
               <Button
-                variant="primary"
+                className={panel === "revoke" ? "th-button--danger" : undefined}
+                variant={panel === "pause" ? "primary" : "secondary"}
                 onClick={() =>
                   void save(
                     {
@@ -452,6 +484,47 @@ export function AgentAccess({
             </>
           )}
         </fieldset>
+      )}
+      {disabling && (
+        <Modal
+          className="agent-dialog"
+          title="Turn off delegation?"
+          closeDisabled={busy}
+          onClose={() => {
+            if (!busy) setTurnOff(undefined);
+          }}
+          error={error}
+          footer={
+            <>
+              <Button disabled={busy} onClick={() => setTurnOff(undefined)}>
+                Keep on
+              </Button>
+              <Button
+                className="th-button--danger"
+                disabled={busy}
+                onClick={() =>
+                  void save(
+                    {
+                      action: "setInboxDelegation",
+                      environmentId: env.id,
+                      executorId: disabling.id,
+                      approvalRevision: disabling.approvalRevision,
+                      inboxDelegation: false,
+                    },
+                    "access",
+                  )
+                }
+              >
+                Turn off
+              </Button>
+            </>
+          }
+        >
+          <p>
+            This cancels active tasks for {projectName(disabling)}. Messages
+            stay assigned.
+          </p>
+        </Modal>
       )}
     </Modal>
   );

@@ -44,6 +44,42 @@ export interface Environment {
   testPending?: boolean;
   prompt?: string;
 }
+export function grantAvailability(
+  env: Environment,
+  grant: Grant,
+  mcp: boolean,
+  registration: boolean,
+) {
+  const coordinator = env.role === "coordinator";
+  if (grant.status !== "verified") {
+    if (grant.status === "paused") return "Paused";
+    if (grant.status === "pending")
+      return coordinator || mcp ? "Needs test" : "Needs approval";
+    return "Needs attention";
+  }
+  if (
+    mcp &&
+    (env.status !== "verified" || !env.projectIds?.includes(grant.projectId))
+  )
+    return "Messaging only";
+  if (env.status !== "verified" || env.testPending) return "Needs test";
+  if (coordinator) {
+    if (
+      (registration || mcp) &&
+      (!grant.inboxDelegation || !grant.destinations?.length)
+    )
+      return mcp ? "Messaging only" : "Needs Inbox access";
+    if (env.mode === "webhook" && !env.hasWebhook) return "Needs attention";
+    if (env.mode !== "bridge") return "Available";
+  } else if (registration) {
+    if (
+      !grant.inboxThreads ||
+      (!mcp && (env.kind === "cloud" || !grant.operations.length))
+    )
+      return mcp ? "Messaging only" : "Private requests only";
+  }
+  return grant.online ? "Available" : "Offline";
+}
 export interface Agent {
   id: string;
   name: string;

@@ -52,8 +52,11 @@ test("request keeps Inbox and time above the canvas and the view switch at botto
       const date = (await bar.locator("time").boundingBox())!;
       const right = (await views.boundingBox())!;
       const crumb = (await title.boundingBox())!;
-      expect(left.x + left.width).toBeLessThan(crumb.x);
-      expect(crumb.x + crumb.width).toBeLessThan(date.x);
+      expect(left.y + left.height).toBeLessThanOrEqual(crumb.y);
+      expect(crumb.x + crumb.width).toBeLessThan(date.x + date.width);
+      await expect(
+        page.locator(".inbox-request").getByText(requestTitle, { exact: true }),
+      ).toHaveCount(1);
       const body = (await canvas.boundingBox())!;
       expect(date.y + date.height).toBeLessThanOrEqual(body.y);
       expect(right.y).toBeGreaterThanOrEqual(body.y + body.height);
@@ -86,6 +89,7 @@ test("one request exposes matching owner and agent checkpoints, with private dec
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Your view", exact: true }).click();
   await page.getByRole("button", { name: "Allow within limits" }).click();
+  await page.locator("summary", { hasText: "Details and limits" }).click();
   await page.getByLabel("Details and limits").fill("Read only");
   await page.getByLabel("Keep on hold", { exact: true }).fill("No storage");
   await page.getByRole("button", { name: "Send answer" }).click();
@@ -126,7 +130,9 @@ test("replace a decision by ID without altering the source discussion", async ({
   await open(page);
   await page.getByRole("button", { name: "Decisions 1" }).click();
   await page.getByRole("button", { name: "Replace decision" }).click();
-  await page.getByLabel("Private answer").fill("Test both first");
+  await page
+    .getByRole("textbox", { name: "Private answer" })
+    .fill("Test both first");
   await page.getByRole("button", { name: "Replace decision" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(await changes(page)).toEqual([
@@ -190,7 +196,7 @@ test("an event releases the worker without asking for an owner decision", async 
   await expect(
     page.getByRole("button", { name: "Answer privately" }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "See agent’s next step" }).click();
+  await page.getByRole("button", { name: "Agent view" }).click();
   await expect(page.getByText("wait_for_event")).toBeVisible();
   await expect(page.getByText("Waiting on you")).toHaveCount(0);
 });
@@ -198,7 +204,7 @@ test("editing limits does not replace the existing checklist", async ({
   page,
 }) => {
   await open(page);
-  await page.locator(".request-meta").getByTitle("Request brief").click();
+  await page.getByRole("button", { name: "Request brief" }).click();
   await page.getByRole("button", { name: "Edit brief" }).click();
   await page.getByLabel("Limits", { exact: true }).fill("Check public links");
   await page.getByRole("button", { name: "Save brief" }).click();
@@ -216,14 +222,16 @@ test("notes and confirmations survive a newer checkpoint without authorizing it"
   await page.getByRole("button", { name: "Allow within limits" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Confirm both scopes?");
-  await page.getByLabel("Private answer").fill("My limits");
+  await page.getByRole("textbox", { name: "Private answer" }).fill("My limits");
   await page.evaluate(() => {
     const data = (window as unknown as InboxFixture).inboxState.workers!;
     data.work!.version = 4;
     window.dispatchEvent(new Event("visibilitychange"));
   });
   await expect(dialog).toContainText("The request changed", { timeout: 12000 });
-  await expect(page.getByLabel("Private answer")).toHaveValue("My limits");
+  await expect(
+    page.getByRole("textbox", { name: "Private answer" }),
+  ).toHaveValue("My limits");
   await expect(
     page.getByRole("button", { name: "Send answer" }),
   ).toBeDisabled();
@@ -282,8 +290,9 @@ test("a long choice wraps inside its button", async ({ page }) => {
   expect(room.wraps).toBe(true);
   expect(room.top).toBeGreaterThanOrEqual(4);
   expect(room.bottom).toBeGreaterThanOrEqual(4);
-  for (const link of await page
-    .locator(".request-main :is(.request-link, .request-section-link)")
-    .all())
-    expect((await link.boundingBox())!.height).toBeLessThan(24);
+  for (const link of await page.locator(".request-section-link").all()) {
+    const size = (await link.boundingBox())!;
+    expect(size.height).toBeGreaterThanOrEqual(28);
+    expect(size.height).toBeLessThanOrEqual(40);
+  }
 });

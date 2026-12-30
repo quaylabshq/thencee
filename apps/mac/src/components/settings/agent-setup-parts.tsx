@@ -1,12 +1,9 @@
 import {
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  CheckIcon,
+  ChevronRightIcon,
   CircleCheckIcon,
   CircleIcon,
   CloudIcon,
   LaptopIcon,
-  ShieldCheckIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "../ui/button.js";
@@ -24,29 +21,32 @@ export function environmentTitle(provider: Provider, kind: Kind) {
 export function EnvironmentIcon({ kind }: { kind: Kind }) {
   return <Icon icon={kind === "local" ? LaptopIcon : CloudIcon} />;
 }
-export function Steps({
-  coordinator,
-  step,
+export function Disclosure({
+  title,
+  children,
+  action,
 }: {
-  coordinator: boolean;
-  step: number;
+  title: string;
+  children: ReactNode;
+  action?: ReactNode;
 }) {
-  const names = coordinator
-    ? ["Prompt", "Access", "Trigger", "Test"]
-    : ["Where", "Connect", "Access", "Test"];
   return (
-    <ol className="agent-steps" aria-label="Setup steps">
-      {names.map((name, i) => (
-        <li
-          key={name}
-          aria-current={i === step ? "step" : undefined}
-          data-complete={i < step}
-        >
-          <span>{i < step ? <Icon icon={CheckIcon} size="sm" /> : i + 1}</span>
-          {name}
-        </li>
-      ))}
-    </ol>
+    <div className="agent-disclosure">
+      <details
+        className="th-disclosure"
+        onToggle={({ currentTarget }) => {
+          if (currentTarget.open)
+            currentTarget.scrollIntoView({ block: "nearest" });
+        }}
+      >
+        <summary className="th-disclosure__summary">
+          <span>{title}</span>
+          <ChevronRightIcon aria-hidden="true" />
+        </summary>
+        <div className="th-disclosure__body">{children}</div>
+      </details>
+      {action}
+    </div>
   );
 }
 export function Foot({
@@ -65,8 +65,7 @@ export function Foot({
   return (
     <div className="agent-tools">
       {back ? (
-        <Button className="agent-quiet" onClick={back}>
-          <Icon icon={ArrowLeftIcon} size="sm" />
+        <Button size="sm" onClick={back}>
           Back
         </Button>
       ) : (
@@ -74,7 +73,6 @@ export function Foot({
       )}
       <Button variant="primary" onClick={next} disabled={disabled}>
         {label}
-        <Icon icon={ArrowRightIcon} size="sm" />
       </Button>
     </div>
   );
@@ -82,7 +80,6 @@ export function Foot({
 export function Notice({ children }: { children: ReactNode }) {
   return (
     <div className="agent-note">
-      <Icon icon={ShieldCheckIcon} size="sm" />
       <span>{children}</span>
     </div>
   );

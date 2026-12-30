@@ -3,7 +3,7 @@ import { inboxRequest } from "../platform/inbox-command.js";
 import { CircleCheckIcon, CloudIcon, LaptopIcon, PlusIcon } from "lucide-react";
 import { createRequestId } from "../../lib/request-id.js";
 import type { Project } from "../../types.js";
-import { Badge } from "../ui/badge.js";
+import { Modal } from "../ui/modal.js";
 import { Button } from "../ui/button.js";
 import { Icon } from "../ui/icon.js";
 import {
@@ -14,7 +14,7 @@ import {
   type Provider,
   type Registry,
 } from "./agent-registry.js";
-import { Connector, Instructions } from "./agent-setup.js";
+import { Connector, SetupPrompt } from "./agent-setup.js";
 import {
   AccessChoices,
   emptyPlan,
@@ -29,7 +29,7 @@ import {
   Foot,
   Notice,
   Pick,
-  Steps,
+  Disclosure,
   environmentTitle,
   toggle,
 } from "./agent-setup-parts.js";
@@ -48,6 +48,7 @@ export function AgentWizard({
   close,
   inbox,
   addWorker,
+  returnFocus,
 }: {
   provider: Provider;
   existing?: Agent;
@@ -58,6 +59,7 @@ export function AgentWizard({
   close: (id?: string) => void;
   inbox?: () => void;
   addWorker: () => void;
+  returnFocus: (event: Event) => void;
 }) {
   const [previewError, setPreviewError] = useState(false);
   const [agentId] = useState(() => existing?.id ?? createRequestId());
@@ -124,9 +126,6 @@ export function AgentWizard({
             <Icon icon={CircleCheckIcon} className="agent-ok" size="lg" />
             <div className="agent-label">
               <strong>{name} connected</strong>
-              <span>
-                Saved to My Agents. Future requests reuse this connection.
-              </span>
             </div>
           </div>
           {selected.map((kind) => (
@@ -158,10 +157,10 @@ export function AgentWizard({
           ))}
           <Notice>
             {coordinator && !worker
-              ? "Connect a worker before delegating. Grokbot never takes over technical work."
+              ? "Connect a worker to delegate tasks."
               : coordinator
                 ? "Choose a worker in Inbox."
-                : "Your runner was checked. Only a completed assignment with evidence confirms execution."}
+                : "The runner passed its sign-in check. No work has run yet."}
           </Notice>
           <div className="agent-tools">
             <Button variant="tertiary" onClick={finish}>
@@ -223,8 +222,8 @@ export function AgentWizard({
             </h4>
             <p>
               {coordinator
-                ? "Run test grants coordination access and starts a real pickup challenge for each project. The routine may use your plan allowance. No worker starts."
-                : "Run test registers the selected runners and checks their sign-ins. Save connection grants folder access. No provider job runs during this check."}
+                ? "This test grants coordination access and checks pickup for each project. It may use your plan allowance. No worker starts."
+                : "This test registers the runners and checks sign-in without starting a job. Saving grants folder access."}
             </p>
           </div>
           {selected.map((kind) => (
@@ -350,39 +349,16 @@ export function AgentWizard({
       if (step === 0)
         return (
           <>
-            <div>
-              <h4>Connect once, then delegate</h4>
-              <p>
-                Grokbot coordinates in the cloud. Wake it directly or through
-                this Mac. Choose any available worker.
-              </p>
-            </div>
-            {data.agentSetupPrompt ? (
-              <div className="agent-inset">
-                <div className="agent-row">
-                  <span className="agent-label">Setup prompt</span>
-                  <Instructions
-                    value={data.agentSetupPrompt}
-                    label="Copy prompt"
-                  />
-                </div>
-                <div className="agent-prompt">{data.agentSetupPrompt}</div>
-              </div>
-            ) : (
-              <p role="alert">
-                Setup instructions unavailable. Refresh My Agents to retry.
-              </p>
-            )}
-            <Notice>
-              Grokbot can delegate to local or cloud agents. It can’t do the
-              work itself.
-            </Notice>
+            <p>
+              Paste the setup prompt in your Grokbot chat. Grokbot coordinates
+              work through your approved agents.
+            </p>
+            <SetupPrompt value={data.agentSetupPrompt} />
             <Foot
               label="Continue in Thencee"
               disabled={!data.agentSetupPrompt}
               next={next}
             >
-              <p>Paste once in your Grokbot chat</p>
               {data.agentSetupPrompt &&
                 data.agentSetupPrompt.length <= 1000 && (
                   <Button
@@ -432,22 +408,23 @@ export function AgentWizard({
               Refresh connections
             </Button>
             {connector && access("cloud")}
-            <p>Delegate to</p>
+
             {data.inboxRegistrationVersion === 1 &&
               data.mcpWorkerSetupPrompt &&
               targets.includes("cloud") && (
-                <div className="agent-inset">
+                <Disclosure title="Connect a cloud worker">
                   <p>
-                    For Inbox tasks without a paired Mac, paste this prompt into
-                    your cloud agent. Approve its MCP connection, then refresh
-                    My Agents.
+                    Paste this into your cloud agent for Inbox tasks without a
+                    paired Mac. Approve its MCP connection, then refresh My
+                    Agents.
                   </p>
-                  <Instructions
+                  <SetupPrompt
                     value={data.mcpWorkerSetupPrompt}
                     label="Copy worker prompt"
                   />
-                </div>
+                </Disclosure>
               )}
+            <strong>Delegate to</strong>
             <div className="agent-dual">
               {(["local", "cloud"] as Kind[]).map((k) => (
                 <Pick
@@ -496,10 +473,7 @@ export function AgentWizard({
         <>
           <div>
             <h4>Where should {name} work?</h4>
-            <p>
-              Choose one or both. Each environment gets its own connection and
-              project permissions.
-            </p>
+            <p>Each environment has its own connection and project access.</p>
           </div>
           <div className="agent-dual">
             {targets.map((kind) => (
@@ -525,8 +499,8 @@ export function AgentWizard({
               <EnvironmentIcon kind={kind} />
               <span>
                 {kind === "local"
-                  ? "Use your installed CLI and approved project folders. Quitting Thencee stops local pickup."
-                  : "This runner handles private requests through a signed-in Mac."}
+                  ? "Keep Thencee open for local pickup."
+                  : "Cloud runners handle private requests through a signed-in Mac."}
               </span>
             </div>
           ))}
@@ -601,15 +575,13 @@ export function AgentWizard({
       <>
         <div>
           <h4>Choose project access</h4>
-          <p>
-            Choose the work each connection can accept. Pick an operation per
-            request in Inbox.
-          </p>
+          <p>Choose the folders and permissions for each environment.</p>
         </div>
         <div className="agent-dual">{selected.map(access)}</div>
         <Notice>
-          Merge, publish and deployment permissions stay off. Cloud access uses
-          the selected checkout to verify the exact revision.
+          This does not grant permission to merge, publish or deploy.
+          {selected.includes("cloud") &&
+            " Cloud access uses the selected folder to verify the exact revision."}
         </Notice>
         <Foot
           back={back}
@@ -621,28 +593,21 @@ export function AgentWizard({
     );
   }
   return (
-    <>
-      <div className="agent-row">
-        <h3>
-          {!test.saved && "Connect "}
-          {name}
-        </h3>
-        {!test.saved && (existing || step > 0) ? (
-          <Button
-            variant="tertiary"
-            disabled={test.running}
-            onClick={() => close(agentId)}
-          >
-            {test.started ? "Close" : "Cancel"}
-          </Button>
-        ) : (
-          coordinator && <Badge variant="quiet">Cloud coordinator</Badge>
-        )}
-      </div>
-      {!test.saved && !link && <Steps coordinator={coordinator} step={step} />}
-      <section className="agent-card" aria-live="polite">
+    <Modal
+      title={test.saved ? name : "Connect " + name}
+      headingMeta={
+        !test.saved && !test.approving ? step + 1 + " of 4" : undefined
+      }
+      className="agent-dialog"
+      closeDisabled={test.running}
+      onClose={() => {
+        if (!test.running) close(test.saved ? agentId : undefined);
+      }}
+      onCloseAutoFocus={returnFocus}
+    >
+      <section className="agent-form" aria-live="polite">
         {content()}
       </section>
-    </>
+    </Modal>
   );
 }
