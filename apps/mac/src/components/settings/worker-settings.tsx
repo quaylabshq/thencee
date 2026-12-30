@@ -3,7 +3,6 @@ import { ActionPopover } from "../library/resource-actions.js";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDownIcon } from "lucide-react";
 import { inboxRequest, type InboxAccount } from "../platform/inbox-command.js";
-// Use Canvas’s picker and catalog together so both views show the same effort levels.
 import type { Options } from "../sessions/live/live-controls.js";
 import { ModelPicker, effortLabel } from "../sessions/live/model-picker.js";
 import "../sessions/live/live-controls.css";
