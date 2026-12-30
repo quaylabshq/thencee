@@ -4,19 +4,21 @@ import { useOnboardingToast } from "../ui/onboarding/toast.js";
 import {
   agentRows,
   type AgentId,
+  type AgentNote,
   type AgentRow,
   type AgentState,
 } from "./agents-step.js";
+import {
+  connectLocalAgent,
+  localAgents,
+  localHosts,
+  readyLocalAgents,
+} from "./local-agents.js";
 import type { AgentActivity } from "./model.js";
 import { setupPrompt } from "./setup-prompts.js";
 import { onboardingCommand } from "./use-onboarding.js";
 
-type PluginHost = "claude" | "codex";
 type HostedKind = "claude" | "codex";
-interface HostStatus {
-  host: string;
-  status: string;
-}
 export interface AgentStatus {
   hosted?: {
     offered?: string[];
@@ -28,10 +30,6 @@ export interface AgentStatus {
 }
 type Scope = { user: string | null; service?: string };
 
-const hosts: Partial<Record<AgentId, PluginHost>> = {
-  claude_local: "claude",
-  codex_local: "codex",
-};
 const hosted: Partial<Record<AgentId, { kind: HostedKind; page: string }>> = {
   claude_hosted: {
     kind: "claude",
@@ -42,13 +40,6 @@ const hosted: Partial<Record<AgentId, { kind: HostedKind; page: string }>> = {
     page: "https://chatgpt.com/#settings/Connectors",
   },
 };
-const installed = new Set([
-  "installed",
-  "up_to_date",
-  "updated",
-  "update_available",
-  "newer_package",
-]);
 export const AGENT_POLL_MS = 3000;
 export const BROWSER_RETURN_MS = 8000;
 export const BROWSER_LIMIT_MS = 10 * 60_000;
@@ -70,39 +61,32 @@ export const beginAgentSetup = (
   projectId?: string,
 ) => onboardingCommand("begin-agent-setup", { kind, projectId }, scope);
 
-export async function localAgents(): Promise<AgentId[]> {
-  const updates = await invoke<{ hosts: HostStatus[] }>(
-    "plugin_update_status",
-  ).catch(() => null);
-  return (Object.entries(hosts) as [AgentId, PluginHost][])
-    .filter(([, host]) =>
-      updates?.hosts?.some(
-        (found) => found.host === host && installed.has(found.status),
-      ),
-    )
-    .map(([id]) => id);
-}
-
 export function useAgents(scope: Scope) {
   const toast = useOnboardingToast();
   const [states, setStates] = useState<Partial<Record<AgentId, AgentState>>>(
     {},
   );
+  const [notes, setNotes] = useState<Partial<Record<AgentId, AgentNote>>>({});
   const [busy, setBusy] = useState<Partial<Record<AgentId, boolean>>>({});
   const live = useRef(true);
   const context = useRef(scope);
   const address = useRef<string | null>(null);
   const watches = useRef(new Map<AgentId, () => void>());
   const copied = useRef(new Map<AgentId, ReturnType<typeof setTimeout>>());
-  const set = useCallback((id: AgentId, state: AgentState) => {
-    if (live.current) setStates((known) => ({ ...known, [id]: state }));
-  }, []);
+  const set = useCallback(
+    (id: AgentId, state: AgentState, note?: AgentNote) => {
+      if (!live.current) return;
+      setStates((known) => ({ ...known, [id]: state }));
+      setNotes((known) => ({ ...known, [id]: note }));
+    },
+    [],
+  );
   useEffect(() => {
     live.current = true;
     const watching = watches.current;
     const resets = copied.current;
-    void localAgents().then((found) => {
-      for (const id of found) set(id, "connected");
+    void readyLocalAgents().then((found) => {
+      for (const [id, { state, note }] of found) set(id, state, note);
     });
     void agentStatus(context.current).then(
       (status) => {
@@ -123,7 +107,7 @@ export function useAgents(scope: Scope) {
       },
       () => {
         for (const row of agentRows)
-          if (!hosts[row.id]) set(row.id, "unavailable");
+          if (!localHosts[row.id]) set(row.id, "unavailable");
       },
     );
     return () => {
@@ -134,8 +118,8 @@ export function useAgents(scope: Scope) {
       resets.clear();
     };
   }, [set]);
-  const failed = (row: AgentRow) => {
-    set(row.id, "failed");
+  const failed = (row: AgentRow, note?: AgentNote) => {
+    set(row.id, "failed", note);
     toast.show({
       kind: "agent_connect",
       message: `Couldn’t connect ${row.name}.`,
@@ -171,7 +155,7 @@ export function useAgents(scope: Scope) {
     watches.current.set(row.id, stop);
   };
   const connect = (row: AgentRow) => {
-    const host = hosts[row.id];
+    const host = localHosts[row.id];
     const remote = hosted[row.id];
     if (busy[row.id] || watches.current.has(row.id)) return;
     if (remote) {
@@ -207,17 +191,12 @@ export function useAgents(scope: Scope) {
     }
     if (!host) return;
     setBusy((known) => ({ ...known, [row.id]: true }));
-    void invoke<HostStatus>("install_orka_plugin", { host })
-      .then(
-        (result) => installed.has(result?.status),
-        () => false,
-      )
-      .then((connected) => {
-        if (!live.current) return;
-        setBusy((known) => ({ ...known, [row.id]: false }));
-        if (connected) set(row.id, "connected");
-        else failed(row);
-      });
+    void connectLocalAgent(host, row.name).then(({ state, note }) => {
+      if (!live.current) return;
+      setBusy((known) => ({ ...known, [row.id]: false }));
+      if (state === "failed") failed(row, note);
+      else set(row.id, state, note);
+    });
   };
   const setUp = (row: AgentRow) => {
     const url = address.current;
@@ -244,7 +223,7 @@ export function useAgents(scope: Scope) {
       },
     );
   };
-  return { states, busy, connect, setUp };
+  return { states, notes, busy, connect, setUp };
 }
 
 export type PromptState =

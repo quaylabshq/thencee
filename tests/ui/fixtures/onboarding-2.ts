@@ -92,6 +92,10 @@ export interface SignedOutOptions {
   plugins?: Partial<Record<"claude" | "codex", string>>;
   /** The status an install ends with; "problem" fails the call. */
   install?: Partial<Record<"claude" | "codex", string>>;
+  /** The status an update of the plugin package leaves each local agent with. */
+  update?: Partial<Record<"claude" | "codex", string>>;
+  /** How the service connects local agents; without it the app doesn't say. */
+  transport?: "hosted" | "local";
   /** The assistants that choosing another server, or signing in as another account, leaves to the person to sign out. */
   signOutsLeft?: ("codex" | "claude" | "opencode" | "pi" | "antigravity")[];
   hosted?: {
@@ -645,6 +649,7 @@ export async function signedOut(page: Page, options: SignedOutOptions = {}) {
                   host,
                   status: options.plugins?.[host] ?? "not_installed",
                   installedVersion: null,
+                  transport: options.transport,
                 })),
                 ...(control.signOuts.length && { signOuts: control.signOuts }),
               };
@@ -673,7 +678,23 @@ export async function signedOut(page: Page, options: SignedOutOptions = {}) {
               const host = args.host as "claude" | "codex";
               const status = options.install?.[host] ?? "installed";
               if (status === "problem") throw new Error("problem:other");
-              return { host, status, installedVersion: "1.0.0" };
+              if (status.startsWith("reason:")) throw status.slice(7);
+              return {
+                host,
+                status,
+                installedVersion: "1.0.0",
+                transport: options.transport,
+              };
+            }
+            if (command === "update_orka_plugins") {
+              const hosts = (["claude", "codex"] as const).map((host) => ({
+                host,
+                status: options.update?.[host] ?? "not_installed",
+                installedVersion: null,
+                transport: options.transport,
+              }));
+              options.install = {};
+              return { bundledVersion: "1.0.0", hosts };
             }
             if (command === "onboarding_command") {
               const input = (args.input ?? {}) as Record<string, unknown>;

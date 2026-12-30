@@ -36,7 +36,8 @@ import {
   type AgentActivity,
   type OnboardingDraft,
 } from "./model.js";
-import { agentStatus, beginAgentSetup, localAgents } from "./use-agents.js";
+import { localAgents } from "./local-agents.js";
+import { agentStatus, beginAgentSetup } from "./use-agents.js";
 import { onboardingCommand } from "./use-onboarding.js";
 import "./home.css";
 

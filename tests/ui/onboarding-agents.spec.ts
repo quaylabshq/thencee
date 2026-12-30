@@ -136,6 +136,127 @@ test("a browser that will not open is a failed connection with Retry", async ({
   ).toBeVisible();
 });
 
+const local = [
+  {
+    name: "Claude Code",
+    host: "claude",
+    note: "To finish, sign in from a new session with /mcp",
+  },
+  {
+    name: "Codex",
+    host: "codex",
+    note: "To finish, sign in from Terminal with codex mcp login orka",
+  },
+] as const;
+
+for (const { name, host, note } of local) {
+  test(`a local ${name} that still has to sign in says how instead of Connected`, async ({
+    page,
+  }) => {
+    await open(page, "agents", { transport: "hosted" });
+    await page.getByRole("button", { name: `Connect ${name} (local)` }).click();
+    await expect(row(page, name, "Local")).toContainText("Installed");
+    await expect(row(page, name, "Local")).toContainText(note);
+    await expect(row(page, name, "Local")).not.toContainText("Connected");
+    await expect(main(page, "Try a prompt")).toBeEnabled();
+    expect(await onboardingCalls(page, "install_orka_plugin")).toEqual([
+      { host },
+    ]);
+    expect(
+      (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id),
+    ).toEqual([]);
+  });
+
+  test(`a local ${name} installed earlier still says how to sign in`, async ({
+    page,
+  }) => {
+    await open(page, "agents", {
+      transport: "hosted",
+      plugins: { [host]: "up_to_date" },
+    });
+    await expect(row(page, name, "Local")).toContainText(note);
+    await expect(row(page, name, "Local")).not.toContainText("Connected");
+  });
+}
+
+test("a local agent that connects through this app needs no sign-in", async ({
+  page,
+}) => {
+  await open(page, "agents", { transport: "local" });
+  await page
+    .getByRole("button", { name: "Connect Claude Code (local)" })
+    .click();
+  await expect(row(page, "Claude Code", "Local")).toContainText("Connected");
+  await expect(page.getByText(/To finish/)).toHaveCount(0);
+});
+
+for (const { status, update, installs } of [
+  { status: "package_update_required", update: "not_installed", installs: 2 },
+  { status: "update_available", update: "updated", installs: 1 },
+])
+  test(`Connect updates the plugin first when it answers ${status}`, async ({
+    page,
+  }) => {
+    await open(page, "agents", {
+      plugins: { claude: status },
+      install: { claude: status },
+      update: { claude: update },
+    });
+    await page
+      .getByRole("button", { name: "Connect Claude Code (local)" })
+      .click();
+    await expect(row(page, "Claude Code", "Local")).toContainText("Connected");
+    expect(await onboardingCalls(page, "update_orka_plugins")).toHaveLength(1);
+    expect(await onboardingCalls(page, "install_orka_plugin")).toHaveLength(
+      installs,
+    );
+  });
+
+for (const { status, reason } of [
+  { status: "not_found", reason: "Not found on this Mac. Install it first." },
+  { status: "host_update_required", reason: "Update Claude Code first." },
+  { status: "newer_package", reason: "Update Thencee first." },
+  {
+    status: "app_location_required",
+    reason: "Move Thencee to Applications and reopen it first.",
+  },
+  {
+    status: "marketplace_conflict",
+    reason: "The local Thencee marketplace name is already in use.",
+  },
+  {
+    status: "reason:A Thencee plugin change is already running.",
+    reason: "A Thencee plugin change is already running.",
+  },
+])
+  test(`a local agent that can’t connect says why: ${status}`, async ({
+    page,
+  }) => {
+    await open(page, "agents", { install: { claude: status } });
+    await page
+      .getByRole("button", { name: "Connect Claude Code (local)" })
+      .click();
+    const claude = row(page, "Claude Code", "Local");
+    await expect(claude).toContainText(reason);
+    await expect(main(page, "Try a prompt")).toBeDisabled();
+    await setOnboarding(page, { install: { claude: "installed" } });
+    await page
+      .getByRole("button", { name: "Retry Claude Code (local)" })
+      .click();
+    await expect(claude).toContainText("Connected");
+    await expect(claude).not.toContainText(reason);
+  });
+
+test("a plugin from another marketplace counts as installed, not as a failure", async ({
+  page,
+}) => {
+  await open(page, "agents", { plugins: { claude: "managed_elsewhere" } });
+  const claude = row(page, "Claude Code", "Local");
+  await expect(claude).toContainText("Installed");
+  await expect(claude).toContainText("Installed from another marketplace");
+  await expect(main(page, "Try a prompt")).toBeEnabled();
+});
+
 test("Set up copies a prompt for that agent with the server address and enables the main button", async ({
   page,
 }) => {
