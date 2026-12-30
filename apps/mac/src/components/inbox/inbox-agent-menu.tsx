@@ -15,6 +15,7 @@ export function InboxAgentMenu({
   onAssign: (agentConnectionId: string) => void;
   onClaim?: () => void;
 }) {
+  const showRoles = !!onClaim || agents.some((agent) => agent.coordinator);
   return (
     <ItemMenuButton
       label="Assign to agent"
@@ -34,7 +35,7 @@ export function InboxAgentMenu({
           : []),
         ...agents.map(({ id, name, coordinator }) => ({
           id,
-          label: onClaim
+          label: showRoles
             ? name + (coordinator ? " · Orchestrator" : " · Messaging only")
             : name,
           icon: InboxAgentIcon,
