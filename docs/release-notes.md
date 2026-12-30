@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.3.70
+
+- Invited testers can assign a request to an agent in Inbox and follow
+  the work on one thread. Questions, answers and the final result stay
+  together, even when another agent takes over.
+
 ## 0.3.69
 
 - Invited testers can connect an agent once in Settings → My Agents,
