@@ -24,7 +24,8 @@ function toolInput(file, edit) {
   return JSON.stringify(input);
 }
 
-function messages(write, model, text, file, edit) {
+function messages(write, model, text, { readFile, editFile, command }) {
+  const file = readFile ?? editFile ?? command;
   const message = {
     id: "msg_" + randomUUID(),
     type: "message",
@@ -42,7 +43,7 @@ function messages(write, model, text, file, edit) {
       content_block: {
         type: "tool_use",
         id: "toolu_" + randomUUID(),
-        name: edit ? "Edit" : "Read",
+        name: command ? "Bash" : editFile ? "Edit" : "Read",
         input: {},
       },
     });
@@ -50,7 +51,9 @@ function messages(write, model, text, file, edit) {
       index: 0,
       delta: {
         type: "input_json_delta",
-        partial_json: toolInput(file, edit),
+        partial_json: command
+          ? JSON.stringify({ command })
+          : toolInput(file, !!editFile),
       },
     });
   } else {
@@ -76,7 +79,8 @@ function messages(write, model, text, file, edit) {
   };
 }
 
-function responses(write, model, text, file, edit, requestAccess) {
+function responses(write, model, text, plan) {
+  const { readFile, editFile, command, requestAccess } = plan;
   const response = {
     id: "resp_" + randomUUID(),
     object: "response",
@@ -86,7 +90,7 @@ function responses(write, model, text, file, edit, requestAccess) {
     output: [],
   };
   write("response.created", { response });
-  if (file) {
+  if (readFile || editFile || command) {
     const item = {
       id: "fc_" + randomUUID(),
       call_id: "call_" + randomUUID(),
@@ -99,13 +103,15 @@ function responses(write, model, text, file, edit, requestAccess) {
     return () => {
       const index = { output_index: 0, item_id: item.id };
       item.arguments = JSON.stringify(
-        edit
+        editFile || command
           ? {
-              cmd: "printf 'reviewed change' > fixture.txt",
+              cmd: command ?? "printf 'reviewed change' > fixture.txt",
               ...(requestAccess
                 ? {
                     sandbox_permissions: "require_escalated",
-                    justification: "Update the fixture",
+                    justification: command
+                      ? "Read the fixture pull request"
+                      : "Update the fixture",
                   }
                 : {}),
             }
@@ -128,6 +134,7 @@ function responses(write, model, text, file, edit, requestAccess) {
     id: "msg_" + randomUUID(),
     type: "message",
     role: "assistant",
+    phase: "final_answer",
     status: "in_progress",
     content: [],
   };
@@ -172,6 +179,11 @@ export async function fixture() {
         ] ?? ((data) => data);
       const payload = decode(Buffer.concat(chunks)).toString();
       const path = req.url.split("?")[0];
+      if (req.method === "GET" && path === options.readPath) {
+        options.reads = (options.reads ?? 0) + 1;
+        res.end("synthetic-read-" + options.reads);
+        return;
+      }
       if (process.env.PROBE_DEBUG) console.log("fixture", path, payload.length);
       if (
         req.method !== "POST" ||
@@ -213,13 +225,14 @@ export async function fixture() {
         send,
         body.model,
         text,
-        planned.readFile ?? planned.editFile,
-        !!planned.editFile,
-        !!planned.requestAccess,
+        planned,
       );
       delete options.readFile;
       delete options.editFile;
+      delete options.command;
       const entry = {
+        model: body.model,
+        effort: body.reasoning?.effort ?? body.output_config?.effort,
         tools: body.tools?.map((tool) => tool.name) ?? [],
         input,
         text,

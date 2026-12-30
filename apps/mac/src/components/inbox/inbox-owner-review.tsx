@@ -17,6 +17,12 @@ export function OwnerReview({
 }) {
   const [detail, setDetail] = useState("");
   const [checked, setChecked] = useState(false);
+  const items = [review.writeId, review.testId].map((id) =>
+    work.assignments?.find((a) => a.id === id && a.status === "finished"),
+  );
+  const complete = items.every(
+    (item) => item?.evidence || item?.result || item?.summary,
+  );
   const submit = (verdict: "approved" | "changes") =>
     send({
       action: "reviewWork",
@@ -33,11 +39,10 @@ export function OwnerReview({
       </p>
       {review.revision && <small>Revision · {review.revision}</small>}
       <small>Snapshot · {review.snapshot}</small>
-      {[review.writeId, review.testId].map((id) => {
-        const item = work.assignments?.find((a) => a.id === id);
-        return (
+      {items.map(
+        (item) =>
           item && (
-            <div key={id}>
+            <div key={item.id}>
               <strong>
                 {item.name} · {item.operation}
               </strong>
@@ -50,9 +55,9 @@ export function OwnerReview({
                 </p>
               ))}
             </div>
-          )
-        );
-      })}
+          ),
+      )}
+      {!complete && <p role="alert">Changes or test results are missing.</p>}
       <Textarea
         label="Review feedback"
         rows={2}
@@ -65,7 +70,7 @@ export function OwnerReview({
         <input
           type="checkbox"
           checked={checked}
-          disabled={disabled}
+          disabled={disabled || !complete}
           onChange={(e) => setChecked(e.target.checked)}
         />{" "}
         I reviewed these changes and test results
@@ -73,7 +78,7 @@ export function OwnerReview({
       <div className="request-actions">
         <Button
           variant="primary"
-          disabled={disabled || !checked}
+          disabled={disabled || !complete || !checked}
           onClick={() => submit("approved")}
         >
           Approve changes

@@ -1,3 +1,8 @@
+import {
+  WorkerApproval,
+  WorkerModel,
+  useWorkerEdit,
+} from "./worker-settings.js";
 import { useId, useRef, useState } from "react";
 import {
   BotIcon,
@@ -150,6 +155,34 @@ function WorkerInstruction({
   );
 }
 
+function FolderWorker({
+  worker,
+  directory,
+}: {
+  worker: NonNullable<Registry["localExecutors"]>[number];
+  directory: Directory;
+}) {
+  const edit = useWorkerEdit(directory, { executorId: worker.id });
+  if (!worker.localSettings) return null;
+  const project = directory.data?.projects.find(
+    (p) => p.id === worker.projectId,
+  );
+  return (
+    <Disclosure
+      title={[worker.name, project?.name].filter(Boolean).join(" · ")}
+    >
+      <WorkerModel
+        account={directory.account}
+        provider={worker.provider}
+        value={worker.localSettings}
+        {...edit}
+      />
+      <WorkerApproval value={worker.localSettings} {...edit} />
+      {edit.error && <p role="alert">{edit.error}</p>}
+    </Disclosure>
+  );
+}
+
 type Setup = { provider: Provider; targets: Kind[]; agentId?: string };
 export function SettingsAgents({
   directory,
@@ -195,7 +228,8 @@ export function SettingsAgents({
     start({
       provider: item.provider,
       agentId: item.environments.length ? item.id : undefined,
-      targets: missing.length ? missing : kinds(item.provider),
+      // A worker can have several independent cloud environments.
+      targets: missing.includes("cloud") ? missing : kinds(item.provider),
     });
   }
   function returnFocus(event: Event) {
@@ -240,7 +274,12 @@ export function SettingsAgents({
         }
       />
       <nav className="agent-directory" aria-label="Choose agent">
-        {!list.length && <p>No agents connected.</p>}
+        {!list.length && !data.localExecutors?.some((w) => w.localSettings) && (
+          <p>No agents connected.</p>
+        )}
+        {data.localExecutors?.map((worker) => (
+          <FolderWorker key={worker.id} worker={worker} directory={directory} />
+        ))}
         {list.map((item) => {
           const expanded = selected === item.id;
           const region = id + "-" + item.id;
@@ -365,13 +404,7 @@ export function SettingsAgents({
           inbox={inbox}
           close={close}
           returnFocus={returnFocus}
-          addWorker={() => {
-            const worker = choices.find((a) => a.provider === "codex");
-            if (worker) {
-              if (worker.environments.length) close(worker.id);
-              else add(worker);
-            }
-          }}
+          addWorker={() => start("picker")}
         />
       )}
     </>

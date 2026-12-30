@@ -127,7 +127,8 @@ export function useAgentSetup({
     return true;
   }
   async function test() {
-    if (running) return;
+    if (running || (!coordinator && selected.some((kind) => kind !== "local")))
+      return;
     start(true);
     run(true);
     try {
@@ -148,12 +149,9 @@ export function useAgentSetup({
               confirmed: true,
               name: agent?.name ?? agentProviders[provider],
               environmentName: plan.label.trim(),
+              ...(kind === "local" &&
+                !coordinator && { localSettings: plan.localSettings }),
               ...(plan.connectionId && { connectionId: plan.connectionId }),
-              ...(plan.target && {
-                cloudEnvironment:
-                  provider === "codex" ? plan.target : plan.target.trim(),
-              }),
-              ...(plan.key && { routineKey: plan.key.trim() }),
             }))
           )
             return;
@@ -187,7 +185,8 @@ export function useAgentSetup({
     }
   }
   async function finish() {
-    if (running) return;
+    if (running || (!coordinator && selected.some((kind) => kind !== "local")))
+      return;
     run(true);
     try {
       if (!coordinator)

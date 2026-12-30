@@ -13,6 +13,7 @@ type PickerProps = {
   models: Model[];
   current?: Model;
   effort?: string;
+  allowDefaultEffort?: boolean;
   disabled: boolean;
   choose: (setting: "model" | "effort", value: string) => Promise<void>;
 };
@@ -21,6 +22,7 @@ export function ModelPicker({
   models,
   current,
   effort,
+  allowDefaultEffort,
   disabled,
   choose,
 }: PickerProps) {
@@ -96,28 +98,30 @@ export function ModelPicker({
               role="group"
               aria-label="Effort"
             >
-              {efforts.map((level) => (
-                <Row
-                  key={level}
-                  disabled={disabled}
-                  aria-pressed={level === effort}
-                  onKeyDown={(event) => {
-                    if (event.key !== "ArrowLeft" && event.key !== "Escape")
-                      return;
-                    event.preventDefault();
-                    event.stopPropagation();
-                    showLevels(false);
-                    effortButton.current?.focus();
-                  }}
-                  onClick={() => {
-                    if (level !== effort) void choose("effort", level);
-                    showLevels(false);
-                  }}
-                >
-                  <span>{effortLabel(level)}</span>
-                  {level === effort && <Check size={15} />}
-                </Row>
-              ))}
+              {(allowDefaultEffort ? ["", ...efforts] : efforts).map(
+                (level) => (
+                  <Row
+                    key={level}
+                    disabled={disabled}
+                    aria-pressed={level === effort}
+                    onKeyDown={(event) => {
+                      if (event.key !== "ArrowLeft" && event.key !== "Escape")
+                        return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      showLevels(false);
+                      effortButton.current?.focus();
+                    }}
+                    onClick={() => {
+                      if (level !== effort) void choose("effort", level);
+                      showLevels(false);
+                    }}
+                  >
+                    <span>{level ? effortLabel(level) : "Default"}</span>
+                    {level === effort && <Check size={15} />}
+                  </Row>
+                ),
+              )}
             </div>
           )}
         </div>

@@ -13,6 +13,9 @@ async function setup(
     | "approval"
     | "varied"
     | "mcp"
+    | "unconnected"
+    | "cloudOnly"
+    | "githubExpired"
     | "requested"
     | "switched" = "populated",
   fromInbox = false,
@@ -42,6 +45,7 @@ async function setup(
         },
       ],
     };
+    if (mode === "requested") Object.assign(environment, { testPending: true });
     if (mode === "approval")
       Object.assign(environment.grants[0], {
         status: "pending",
@@ -77,10 +81,27 @@ async function setup(
           projectIds: ["one"],
         },
       ],
-      routineConnections: [
-        { id: "routine", name: "Review connector", projectIds: ["one"] },
+      cloudVersion: 1,
+      cloudInboxVersion: 1,
+      cloudSubscriptionVersion: 1,
+      cloudConnections: ["codex", "claude"].map((provider) => ({
+        id: "link-" + provider,
+        name: "Dedicated " + provider,
+        provider,
+        projectIds: ["one"],
+        inboxOperations: ["task"],
+      })),
+      routineConnectorUrl: "https://example.test/mcp",
+      localEnvironments: [
+        {
+          id: "studio",
+          localSettings: {
+            runWithoutApprovalPrompts: false,
+            model: "",
+            effort: "",
+          },
+        },
       ],
-      localEnvironments: [{ id: "studio" }, { id: "cloud" }],
       agents:
         mode === "empty" || mode === "retry" || mode === "confirming"
           ? []
@@ -96,10 +117,23 @@ async function setup(
                     id: "cloud",
                     kind: "cloud",
                     name: "Web workspace",
-                    testPending: mode === "requested",
+                    hosted: true,
+                    subscribed: true,
+                    wakeStatus: "received",
+                    projectIds: ["one"],
+                    setupPrompt: "Subscribe in the cloud.",
                     status: "pending",
-                    operations: ["review"],
-                    grants: [],
+                    operations: ["task"],
+                    grants: [
+                      {
+                        id: "hosted",
+                        status: "pending",
+                        projectId: "one",
+                        allowInboxWork: true,
+                        operations: ["task"],
+                        approvalRevision: 1,
+                      },
+                    ],
                   },
                 ],
               },
@@ -210,6 +244,25 @@ async function setup(
         });
       };
     }
+    if (mode === "cloudOnly") data.agents[0].environments.shift();
+    if (mode === "githubExpired") {
+      const env = data.agents[0].environments[1];
+      env.status = "verified";
+      Object.assign(env.grants[0], {
+        status: "paused",
+        projectPaused: false,
+        repository: "sample/notes",
+        error: "Reconnect GitHub to use this repository.",
+      });
+    }
+    if (mode === "unconnected") {
+      const connections = data.cloudConnections;
+      data.agents = [];
+      data.cloudConnections = [];
+      (window as any).connectWorker = () => {
+        data.cloudConnections = connections;
+      };
+    }
     host.invoke = async (command: string, args: any = {}) => {
       if (command !== "inbox_command") return original(command, args);
       if (args.action === "list")
@@ -237,7 +290,54 @@ async function setup(
         };
       if (args.action !== "agent") return original(command, args);
       const input = args.input;
+      if (input.action === "localWorkerModels")
+        return {
+          models: [
+            { id: "core", name: "Core", efforts: ["low", "high"] },
+            { id: "quick", name: "Quick", efforts: [] },
+          ],
+        };
       calls.push(input);
+      if (input.action === "setLocalWorkerSettings") {
+        const local = data.localEnvironments.find(
+          (item: any) => item.id === input.environmentId,
+        );
+        Object.assign(local.localSettings, input.localSettings);
+        return { ok: true };
+      }
+      if (input.action === "connectCloudAgent") {
+        data.agents.push({
+          id: input.agentId,
+          provider: input.provider,
+          name: input.name,
+          environments: [
+            {
+              id: input.environmentId,
+              kind: "cloud",
+              role: "executor",
+              mode: "runner",
+              name: input.environmentName,
+              providerEnvironment: input.providerEnvironment,
+              hosted: true,
+              projectIds: ["one"],
+              status: "pending",
+              setupPrompt: "Answer via MCP.",
+              subscribed: true,
+              operations: ["task"],
+              grants: [
+                {
+                  id: input.executorId,
+                  status: "pending",
+                  allowInboxWork: true,
+                  operations: ["task"],
+                  approvalRevision: 3,
+                  projectId: input.projectId,
+                },
+              ],
+            },
+          ],
+        });
+      }
       if (input.action === "connectAgent") {
         const agent = data.agents.find((a: any) => a.id === input.agentId) ?? {
           id: input.agentId,
@@ -257,11 +357,19 @@ async function setup(
           status: "pending",
           grants: [],
         });
-        data.localEnvironments.push({ id: input.environmentId });
+        data.localEnvironments.push({
+          id: input.environmentId,
+          localSettings: input.localSettings,
+        });
       }
       const env = data.agents
         .flatMap((a: any) => a.environments)
         .find((e: any) => e.id === input.environmentId);
+      if (input.action === "probeCloudAgent") env.wakeStatus = "received";
+      if (input.action === "testCloudAgent") {
+        env.status = "verified";
+        env.grants[0].status = "verified";
+      }
       if (input.action === "setWorkerInstruction") {
         if (input.applyToAllWorkers)
           data.agents.forEach((agent: any) => {
@@ -356,6 +464,22 @@ async function chooseAgent(page: Page, name: string) {
 async function more(page: Page, connection: Locator, action: string) {
   await connection.getByRole("button", { name: /More actions/ }).click();
   await page.getByRole("menuitem", { name: action, exact: true }).click();
+}
+
+const noPrompts = (page: Page) =>
+  page.getByRole("checkbox", { name: /Run without approval prompts/ });
+
+async function chooseWorkerModel(page: Page) {
+  const picker = button(page, "Model and reasoning");
+  await picker.click();
+  await button(page, "Core").click();
+  await expect(picker).toContainText("Core");
+  await picker.click();
+  await page.getByRole("button", { name: /^Effort/ }).click();
+  const levels = page.getByRole("group", { name: "Effort" });
+  await expect(levels.getByRole("button", { name: "Medium" })).toHaveCount(0);
+  await levels.getByRole("button", { name: "High" }).click();
+  await expect(picker).toContainText("High");
 }
 
 test("MCP registration, project approval and verified pickup enable a worker", async ({
@@ -608,7 +732,7 @@ test("My Agents requires both service eligibility and versioned discovery", asyn
 async function requestFolder(page: Page, mode: "confirming" | "empty") {
   await setup(page, mode);
   await chooseAgent(page, "Codex");
-  await page.getByRole("checkbox", { name: /Codex Cloud/ }).uncheck();
+  await expect(page.getByRole("radio", { name: /This Mac/ })).toBeChecked();
   await button(page, "Continue").click();
   await button(page, "Authorize").click();
   await page.getByLabel("Environment name").fill("Studio Mac");
@@ -670,6 +794,68 @@ test("Connect once, then confirm a folder and narrow permissions", async ({
     agentVersion: 1,
   });
 });
+test("only the paired worker can change its local settings without reconnecting", async ({
+  page,
+}) => {
+  await setup(page, "mcp");
+  const picker = button(page, "Model and reasoning");
+  const prompts = noPrompts(page);
+  const cloud = page.getByRole("region", { name: "Web workspace" });
+  await expect(cloud).toBeVisible();
+  await expect(cloud.getByRole("checkbox")).toHaveCount(0);
+  await expect(prompts).not.toBeChecked();
+  await prompts.click();
+  await expect(prompts).toBeChecked();
+  await chooseWorkerModel(page);
+  await prompts.click();
+  await expect(prompts).not.toBeChecked();
+  await expect(picker).toContainText("High");
+
+  await page.getByRole("button", { name: /Claude Code/ }).click();
+  await expect(prompts).toHaveCount(0);
+  await expect(picker).toHaveCount(0);
+  await page.getByRole("button", { name: /Codex/ }).click();
+  await expect(prompts).not.toBeChecked();
+  await expect(picker).toContainText("High");
+  await picker.click();
+  await button(page, "Quick").click();
+  await expect(picker).toContainText("Quick");
+  await expect(picker).not.toContainText("High");
+  await picker.click();
+  await expect(button(page, "Core")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Effort/ })).toHaveCount(0);
+
+  const changes = await actions(page);
+  for (const change of changes)
+    expect(change).toMatchObject({
+      action: "setLocalWorkerSettings",
+      environmentId: "studio",
+      confirmed: true,
+    });
+  expect(changes.map((change) => change.localSettings)).toEqual([
+    { runWithoutApprovalPrompts: true },
+    { model: "core", effort: "" },
+    { model: "core", effort: "high" },
+    { runWithoutApprovalPrompts: false },
+    { model: "quick", effort: "" },
+  ]);
+});
+
+test("Expired GitHub access does not offer a project reauthorization", async ({
+  page,
+}) => {
+  const settings = await setup(page, "githubExpired");
+  const cloud = settings.getByRole("region", { name: "Web workspace" });
+  await cloud.getByRole("button", { name: "Access", exact: true }).click();
+  await expect(
+    page.getByText("Reconnect GitHub to use this repository."),
+  ).toBeVisible();
+  await button(page, "Details").click();
+  await expect(button(page, "Revoke")).toBeVisible();
+  await expect(button(page, "Reauthorize")).toHaveCount(0);
+  expect(await actions(page)).toEqual([]);
+});
+
 test("Separate cloud sign-in and pause leave the local environment alone", async ({
   page,
 }) => {
@@ -677,8 +863,8 @@ test("Separate cloud sign-in and pause leave the local environment alone", async
   const cloud = settings.getByRole("region", { name: "Web workspace" });
   await expect(cloud.getByText("Needs test")).toBeVisible();
   await more(page, cloud, "Test");
-  await button(page, "Check runner").click();
-  await expect(button(page, "Add project")).toBeVisible();
+  await button(page, "Verify Inbox access").click();
+  await expect(page.getByText("Inbox access verified")).toBeVisible();
   await page.keyboard.press("Escape");
   await more(page, cloud, "Pause");
   await button(page, "Pause access").click();
@@ -715,7 +901,7 @@ test("the paired Mac can finish a check requested from Dashboard after a failed 
   page,
 }) => {
   const settings = await setup(page, "requested");
-  const card = settings.getByRole("region", { name: "Web workspace" });
+  const card = settings.getByRole("region", { name: "Studio Mac" });
   await expect(card.getByText("Check requested")).toBeVisible();
   await more(page, card, "Test");
   await button(page, "Check runner").click();
@@ -733,7 +919,7 @@ test("switching provider accounts requires the original sign-in or new setup", a
   const settings = await setup(page, "switched");
   await more(
     page,
-    settings.getByRole("region", { name: "Web workspace" }),
+    settings.getByRole("region", { name: "Studio Mac" }),
     "Test",
   );
   await button(page, "Check runner").click();
@@ -846,86 +1032,38 @@ test("One paste, local delegation and a matching unattended bridge pickup", asyn
   });
   expect(test).not.toHaveProperty("executorId");
 });
-test("separate runner checks and independent access for local and cloud", async ({
+test("local setup stores opt-in and model once without adding a second runner", async ({
   page,
 }) => {
-  await setup(page, "retry");
+  await setup(page, "empty");
   await chooseAgent(page, "Codex");
   await button(page, "Continue").click();
+  await expect(noPrompts(page)).not.toBeChecked();
+  await noPrompts(page).check();
+  await chooseWorkerModel(page);
   await button(page, "Authorize").click();
   await button(page, "Check sign-in").click();
   await button(page, "Allow local runs").click();
-  await expect(button(page, "Choose access")).toBeDisabled();
-  await button(page, "Choose runner").click();
-  const target = page.getByLabel("Cloud environment ID");
-  const link = button(page, "Link Codex Cloud");
-  const saved = "env~" + "A_9-".repeat(63);
-  await target.fill("cloud-workspace");
-  await button(page, "Check sign-in").click();
-  await expect(link).toBeEnabled();
-  await target.fill(saved);
-  await expect(link).toBeEnabled();
-  for (const invalid of [
-    " env",
-    "env ",
-    "--env",
-    "_env",
-    "env~",
-    "~env",
-    "env~~part",
-    "env~a~b",
-    "env~a/b",
-    "env~é",
-    "https://example.org/",
-    saved + "B",
-  ]) {
-    await target.fill(invalid);
-    await expect(link).toBeDisabled();
-  }
-  await target.fill(saved);
-  await link.click();
   await button(page, "Choose access").click();
-  for (const name of ["This Mac", "Codex Cloud"]) {
-    const panel = page.getByRole("region", { name, exact: true });
-    await panel.getByRole("checkbox", { name: "Website" }).check();
-    await panel.getByLabel("Project folder").selectOption({ index: 1 });
-    await panel
-      .getByRole("checkbox", {
-        name: name === "This Mac" ? "Run tests" : "Review",
-      })
-      .check();
-  }
-  await expect(
-    page
-      .getByRole("region", { name: "Codex Cloud" })
-      .getByRole("checkbox", { name: "Implement" }),
-  ).toBeDisabled();
+  await page.getByRole("checkbox", { name: "Website" }).check();
+  await page.getByLabel("Project folder").selectOption({ index: 1 });
+  await page.getByRole("checkbox", { name: "Run tests" }).check();
   await button(page, "Review and test").click();
   await button(page, "Run test").click();
-  await expect(page.getByText(/Check your sign-in/)).toBeVisible();
-  await button(page, "Retry").click();
   await button(page, "Save connection").click();
-  await expect(page.getByText("Codex connected")).toBeVisible();
+  await expect(button(page, "Try in Inbox")).toBeVisible();
   const calls = await actions(page);
-  expect(calls[3].requestId).toBe(calls[4].requestId);
-  calls.splice(3, 1);
   expect(calls.map((v) => v.action)).toEqual([
     "connectAgent",
     "verifyAgent",
-    "connectAgent",
-    "verifyAgent",
-    "grantAgent",
     "grantAgent",
   ]);
-  expect(calls[0].agentId).toEqual(calls[2].agentId);
-  expect(calls[0]).not.toHaveProperty("cloudEnvironment");
-  expect(calls[2].cloudEnvironment).toBe(saved);
-  expect(calls[0].environmentId).not.toEqual(calls[2].environmentId);
-  expect(calls[4].operations).toEqual(["test"]);
-  expect(calls[5].operations).toEqual(["review"]);
-  await button(page, "Try in Inbox").click();
-  await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
-  await expect(button(page, "New message")).toBeEnabled();
+  expect(calls[0].localSettings).toEqual({
+    runWithoutApprovalPrompts: true,
+    model: "core",
+    effort: "high",
+  });
+  expect(calls[2]).not.toHaveProperty("localSettings");
 });
 test("Resume needs explicit authorization, then disconnect leaves other environments alone", async ({
   page,
@@ -957,39 +1095,128 @@ test("Resume needs explicit authorization, then disconnect leaves other environm
   ]);
 });
 
-test("A cloud routine uses its dedicated connection and keeps the trigger token out of grants", async ({
+test("A new cloud connection is found on refresh without losing the trigger", async ({
   page,
 }) => {
-  await setup(page, "empty");
+  await setup(page, "unconnected");
   await chooseAgent(page, "Claude Code");
-  await page.getByRole("checkbox", { name: /This Mac/ }).uncheck();
+  await page.getByRole("radio", { name: /Cloud/ }).check();
   await button(page, "Continue").click();
-  await button(page, "Set up routine").click();
-  await page.getByLabel("Routine trigger ID or URL").fill("review-routine");
-  await page.getByLabel("Dedicated connection").selectOption("routine");
-  await page.getByLabel("Routine trigger token").fill("fixture-only");
-  await button(page, "Check sign-in").click();
-  await button(page, "Link Claude Code Cloud").click();
+  await expect(page.getByText(/Turn on “Inbox only”/)).toBeVisible();
+  const trigger = page.getByLabel("Routine ID");
+  await trigger.fill(
+    "https://example.test/v1/claude_code/routines/trig_example/fire",
+  );
+  await expect(
+    page.getByText("Paste the API trigger URL or its trig_ ID.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await trigger.fill("trig_test");
+  await expect(button(page, "Choose access")).toBeDisabled();
+  await page.evaluate(() => (window as any).connectWorker());
+  await button(page, "Refresh connections").click();
+  await expect(page.getByLabel("Thencee connection")).toHaveValue(
+    "link-claude",
+  );
+  await expect(trigger).toHaveValue("trig_test");
   await button(page, "Choose access").click();
-  await page.getByRole("checkbox", { name: "Website" }).check();
-  await page.getByLabel("Project folder").selectOption({ index: 1 });
-  await page.getByRole("checkbox", { name: "Review" }).check();
-  await button(page, "Review and test").click();
-  await button(page, "Run test").click();
-  await button(page, "Save connection").click();
-  await expect(page.getByText("Claude Code connected")).toBeVisible();
-  const [connect, verify, grant] = await actions(page);
-  expect(connect).toMatchObject({
-    kind: "cloud",
-    provider: "claude",
-    connectionId: "routine",
-    routineKey: "fixture-only",
-  });
-  expect(verify).not.toHaveProperty("routineKey");
-  expect(grant).not.toHaveProperty("routineKey");
-  expect(grant.operations).toEqual(["review"]);
+  await expect(
+    page.getByRole("checkbox", { name: "Allow Inbox tasks" }),
+  ).not.toBeChecked();
+  expect(await actions(page)).toHaveLength(0);
 });
 
+test("An existing cloud worker can add a second cloud environment directly", async ({
+  page,
+}) => {
+  const settings = await setup(page, "cloudOnly");
+  await settings
+    .getByRole("button", { name: "Add environment" })
+    .first()
+    .click();
+  await page.getByRole("radio", { name: /Cloud/ }).check();
+  await button(page, "Continue").click();
+  await expect(page.getByText("Connect via MCP")).toBeVisible();
+  expect(await actions(page)).toHaveLength(0);
+});
+
+for (const provider of ["codex", "claude"]) {
+  test(
+    "Direct cloud setup, project verification and no desktop fallback for " +
+      provider,
+    async ({ page }) => {
+      const codex = provider === "codex";
+      await setup(page, "empty");
+      await chooseAgent(page, codex ? "Codex" : "Claude Code");
+      await page.getByRole("radio", { name: /Cloud/ }).check();
+      await button(page, "Continue").click();
+      await expect(noPrompts(page)).toHaveCount(0);
+      await expect(page.getByText("Connect via MCP")).toBeVisible();
+      await page.getByText("Connection instructions").click();
+      await expect(button(page, "Refresh connections")).toBeVisible();
+      await page.getByText("Connection instructions").click();
+      await expect(page.getByLabel("Thencee connection")).toHaveValue(
+        "link-" + provider,
+      );
+      const id = page.getByLabel(codex ? "Environment ID" : "Routine ID");
+      await id.fill("invalid id");
+      await expect(button(page, "Choose access")).toBeDisabled();
+      await id.fill(
+        codex
+          ? "  env_test~workspace "
+          : " https://api.anthropic.com/v1/claude_code/routines/trig_example/fire ",
+      );
+      await expect(id).toHaveValue(
+        codex ? "env_test~workspace" : "trig_example",
+      );
+      await button(page, "Choose access").click();
+      const project = page.getByRole("combobox", {
+        name: "Project",
+        exact: true,
+      });
+      await expect(project.locator("option")).toHaveCount(2);
+      await expect(project).toHaveValue("one");
+      await expect(page.getByLabel("GitHub repository")).toHaveCount(0);
+      if (!codex)
+        await page
+          .getByLabel("Routine trigger token")
+          .fill("sk-ant-oat01-fixture");
+      await expect(button(page, "Connect")).toBeDisabled();
+      await page.getByRole("checkbox", { name: "Allow Inbox tasks" }).check();
+      await button(page, "Connect").click();
+      const verify = button(page, "Verify Inbox access");
+      if (codex) {
+        await expect(verify).toBeDisabled();
+        await button(page, "Test wake").click();
+      }
+      await verify.click();
+      await expect(page.getByText("Inbox access verified")).toContainText(
+        "Connect an orchestrator for this project",
+      );
+      await button(page, "Done").click();
+      const calls = await actions(page);
+      expect(calls.map((c) => c.action)).toEqual([
+        "connectCloudAgent",
+        ...(codex ? ["probeCloudAgent"] : []),
+        "testCloudAgent",
+      ]);
+      expect(calls[0]).toMatchObject({
+        provider,
+        connectionId: "link-" + provider,
+        confirmed: true,
+        projectId: "one",
+      });
+      expect(calls[0]).not.toHaveProperty("localSettings");
+      expect(calls[0]).not.toHaveProperty("sourceId");
+      expect(calls.at(-1)).toMatchObject({
+        executorId: calls[0].executorId,
+        approvalRevision: 3,
+      });
+      for (const call of calls.slice(1)) expect(call).not.toHaveProperty("key");
+    },
+  );
+}
 test("Agent menu and setup keep keyboard focus and unsaved text", async ({
   page,
 }) => {

@@ -58,6 +58,8 @@ export interface Assignment extends EnvironmentInfo {
     | "cancelled";
   stepIds: string[];
   sessionId?: string;
+  retryBlocked?: boolean;
+  canResume?: boolean;
   snapshot?: string;
   stepEvidence?: { id: string; evidence?: string; revision?: string }[];
   summary?: string;
@@ -75,6 +77,48 @@ export interface RequestRouting {
   routing?: "coordinated" | "local";
   executorIds?: string[];
   assignments?: Assignment[];
+}
+
+// The API fences unsafe retries and verifies whether the original worker
+// can continue this exact assignment. A session ID alone is insufficient.
+export function recoveryAction(work?: RequestRouting, agentVersion?: number) {
+  if (!work || !["blocked", "attention"].includes(work.status)) return;
+  if (
+    work.assignments?.some((item) =>
+      ["queued", "running", "waiting"].includes(item.status),
+    )
+  )
+    return;
+  const delivery = work.assignments?.at(-1);
+  if (delivery?.canResume === true && delivery.id && agentVersion === 1)
+    return { action: "resumeWorker", assignmentId: delivery.id } as const;
+  if (!delivery?.retryBlocked) return { action: "retry" } as const;
+}
+
+export function deliveryNotice(
+  item?: Assignment,
+  error?: string | null,
+  unavailable = false,
+) {
+  if (
+    !unavailable &&
+    (!item?.retryBlocked || !["blocked", "failed"].includes(item.status))
+  )
+    return;
+  // Only replace the old generic retry advice. A blocked retry can also
+  // mean the worker reported a specific reason it could not continue.
+  const reason = error?.trim() || item?.error?.trim() || item?.summary?.trim();
+  if (
+    reason &&
+    reason !==
+      "The session stopped reporting. Check its last action before retrying." &&
+    reason !==
+      "Delivery was interrupted. Check the original session and its changes before retrying."
+  )
+    return reason;
+  if (!unavailable && item?.canResume)
+    return "Delivery was interrupted. Check the last action in Agents before continuing the session.";
+  return "Delivery was interrupted. Check the worker’s last action before starting a new request.";
 }
 
 export interface AgentDirectory {
@@ -124,6 +168,7 @@ export function availableAgents(
         (item) =>
           item.projectId === projectId &&
           item.status === "verified" &&
+          item.kind !== "cloud" &&
           item.operations.length > 0,
       )
     : [];
@@ -234,16 +279,12 @@ export function resolveRoute(
           orchestrationVersion: 1,
         }
       : undefined;
-  const cloud = local
-    ? local.kind === "cloud"
-    : !!coordinator && permitted.some((item) => item.kind === "cloud");
   return {
     workerId,
     ready,
     coordinator,
     local,
     details,
-    cloud,
     scoped,
     eligible,
     primary,

@@ -36,6 +36,8 @@ import {
   agentRows,
   availableAgents,
   executionProgress,
+  recoveryAction,
+  deliveryNotice,
 } from "./inbox-routing.js";
 import {
   statusLabels,
@@ -154,6 +156,8 @@ export function RequestList({
             <span>
               {(item.status === "waiting" && item.question) ||
                 item.result ||
+                ((item.status === "attention" || item.status === "blocked") &&
+                  deliveryNotice(item.assignments?.at(-1), item.error)) ||
                 item.error ||
                 item.summary ||
                 item.goal}
@@ -410,11 +414,21 @@ function RequestView({
       if (change.action === "edit" && change.note) setNote("");
     });
   };
+  const unavailable = inboxFailure(mutation.error, "recovery_unavailable");
+  const recovery =
+    !work?.decisionOnly &&
+    !unavailable &&
+    recoveryAction(work, state.agentVersion);
+  const notice =
+    work && ["blocked", "attention"].includes(work.status)
+      ? (deliveryNotice(work.assignments?.at(-1), work.error, unavailable) ??
+        work.error)
+      : work?.error;
   const error = staleEditor
     ? "The request changed. Copy your draft, then reopen it to review the latest version."
     : refreshFailed
       ? "Couldn’t refresh private work."
-      : mutation.isError
+      : mutation.isError && !unavailable
         ? inboxFailure(mutation.error, "conflict")
           ? "This request changed. Review the latest version."
           : inboxFailure(mutation.error, "invalid_submission")
@@ -460,7 +474,7 @@ function RequestView({
     !terminal && work?.assignments?.find((item) => item.status === "running");
   const waitingForCoordinator = coordinating(work);
   const progress =
-    active && active.operation === "task"
+    work?.decisionOnly || (active && active.operation === "task")
       ? undefined
       : executionProgress(work, state.executors);
   const worker =
@@ -494,15 +508,17 @@ function RequestView({
         title="Refresh Inbox"
         onClick={refresh}
       />
-      <IconButton
-        icon={ListIcon}
-        size="sm"
-        variant="tertiary"
-        aria-label="Request details"
-        title="Request details"
-        aria-expanded={!collapsed}
-        onClick={toggle}
-      />
+      {!work?.decisionOnly && (
+        <IconButton
+          icon={ListIcon}
+          size="sm"
+          variant="tertiary"
+          aria-label="Request details"
+          title="Request details"
+          aria-expanded={!collapsed}
+          onClick={toggle}
+        />
+      )}
     </div>
   );
   return (
@@ -586,8 +602,11 @@ function RequestView({
               work.question !== description && <p>{work.question}</p>}
             {description &&
               description !== title &&
+              description !== review?.summary &&
+              description.trim() !== work?.error?.trim() &&
+              description.trim() !== notice?.trim() &&
               description !== message.title && <p>{description}</p>}
-            {work?.error && <p role="alert">{work.error}</p>}
+            {notice && <p role="alert">{notice}</p>}
             {progress && !waiting && !terminal && progress !== description && (
               <small>{progress}</small>
             )}
@@ -688,13 +707,19 @@ function RequestView({
                         <Icon icon={ArrowRightIcon} />
                       </Button>
                     )}
-                  {(work?.status === "attention" ||
-                    work?.status === "blocked") && (
+                  {work?.decisionOnly && (
+                    <Button disabled={busy} onClick={() => open("Cancel work")}>
+                      Cancel work
+                    </Button>
+                  )}
+                  {recovery && (
                     <Button
                       disabled={!writable || busy}
-                      onClick={() => send({ action: "retry" })}
+                      onClick={() => send(recovery)}
                     >
-                      Retry work
+                      {recovery.action === "resumeWorker"
+                        ? "Continue session"
+                        : "Retry work"}
                     </Button>
                   )}
                 </>
@@ -716,74 +741,78 @@ function RequestView({
           )}
           {work?.routing && !agent && <AgentApprovals work={work} />}
           {agent && <Checkpoint work={work} target={target} />}
-          <RequestLinks state={state} open={open} collapsed={collapsed} />
+          {!work?.decisionOnly && (
+            <RequestLinks state={state} open={open} collapsed={collapsed} />
+          )}
         </article>
       </div>
-      <footer className="request-footer">
-        {agent ? (
-          <div className="request-scope">
-            <Icon icon={ShieldCheckIcon} />
-            <span title={target}>
-              {!work?.routing && "Read only · "}Scoped to {target}
-            </span>
-          </div>
-        ) : work && !terminal ? (
-          <form
-            className="request-note"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (note.trim() && writable)
-                send({ action: "edit", note: note.trim() });
-            }}
-          >
-            <Icon icon={MessageSquareIcon} />
-            <input
-              aria-label="Private note"
-              placeholder="Add a private note…"
-              maxLength={2000}
-              value={note}
-              disabled={busy || !writable}
-              onChange={(event) => setNote(event.target.value)}
-            />
-            <IconButton
-              type="submit"
-              icon={ArrowUpIcon}
-              aria-label="Add private note"
-              size="sm"
-              variant="primary"
-              disabled={!note.trim() || busy || !writable}
-            />
-          </form>
-        ) : (
-          <span />
-        )}
-        <SegmentedControl
-          className="request-perspective"
-          label="Request perspective"
-          value={agent ? "agent" : "owner"}
-          options={[
-            {
-              value: "owner",
-              label: (
-                <>
-                  <Icon icon={UserIcon} size="sm" />
-                  Your view
-                </>
-              ),
-            },
-            {
-              value: "agent",
-              label: (
-                <>
-                  <Icon icon={CodeXmlIcon} size="sm" />
-                  Agent view
-                </>
-              ),
-            },
-          ]}
-          onChange={(value) => setAgent(value === "agent")}
-        />
-      </footer>
+      {!work?.decisionOnly && (
+        <footer className="request-footer">
+          {agent ? (
+            <div className="request-scope">
+              <Icon icon={ShieldCheckIcon} />
+              <span title={target}>
+                {!work?.routing && "Read only · "}Scoped to {target}
+              </span>
+            </div>
+          ) : work && !terminal ? (
+            <form
+              className="request-note"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (note.trim() && writable)
+                  send({ action: "edit", note: note.trim() });
+              }}
+            >
+              <Icon icon={MessageSquareIcon} />
+              <input
+                aria-label="Private note"
+                placeholder="Add a private note…"
+                maxLength={2000}
+                value={note}
+                disabled={busy || !writable}
+                onChange={(event) => setNote(event.target.value)}
+              />
+              <IconButton
+                type="submit"
+                icon={ArrowUpIcon}
+                aria-label="Add private note"
+                size="sm"
+                variant="primary"
+                disabled={!note.trim() || busy || !writable}
+              />
+            </form>
+          ) : (
+            <span />
+          )}
+          <SegmentedControl
+            className="request-perspective"
+            label="Request perspective"
+            value={agent ? "agent" : "owner"}
+            options={[
+              {
+                value: "owner",
+                label: (
+                  <>
+                    <Icon icon={UserIcon} size="sm" />
+                    Your view
+                  </>
+                ),
+              },
+              {
+                value: "agent",
+                label: (
+                  <>
+                    <Icon icon={CodeXmlIcon} size="sm" />
+                    Agent view
+                  </>
+                ),
+              },
+            ]}
+            onChange={(value) => setAgent(value === "agent")}
+          />
+        </footer>
+      )}
       {panel && (
         <RequestPanel
           key={typeof panel === "string" ? panel : "answer"}

@@ -135,13 +135,14 @@ pub(super) fn server(s: &mut Session, method: &str, id: &Value, p: &Value) -> Op
         "cancel"
     });
     // A review or investigation cannot be escalated out of its sandbox.
-    if s.assignment == Some(super::AssignmentAccess::Read)
-        && matches!(
-            method,
-            "item/commandExecution/requestApproval" | "item/fileChange/requestApproval"
-        )
-        || s.assignment == Some(super::AssignmentAccess::Test)
-            && method == "item/fileChange/requestApproval"
+    if matches!(
+        s.assignment,
+        Some(super::AssignmentAccess::Read | super::AssignmentAccess::Conclude)
+    ) && matches!(
+        method,
+        "item/commandExecution/requestApproval" | "item/fileChange/requestApproval"
+    ) || s.assignment == Some(super::AssignmentAccess::Test)
+        && method == "item/fileChange/requestApproval"
     {
         return Some(denied);
     }

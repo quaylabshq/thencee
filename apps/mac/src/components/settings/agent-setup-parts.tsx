@@ -25,15 +25,18 @@ export function Disclosure({
   title,
   children,
   action,
+  initiallyOpen,
 }: {
   title: string;
   children: ReactNode;
   action?: ReactNode;
+  initiallyOpen?: boolean;
 }) {
   return (
     <div className="agent-disclosure">
       <details
         className="th-disclosure"
+        open={initiallyOpen || undefined}
         onToggle={({ currentTarget }) => {
           if (currentTarget.open)
             currentTarget.scrollIntoView({ block: "nearest" });

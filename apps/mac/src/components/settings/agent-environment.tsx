@@ -1,3 +1,8 @@
+import {
+  WorkerApproval,
+  WorkerModel,
+  useWorkerEdit,
+} from "./worker-settings.js";
 import { useRef, useState } from "react";
 import {
   InfoIcon,
@@ -31,15 +36,7 @@ function available(env: Environment, mcp: boolean, registration: boolean) {
   const states = new Set(
     env.grants.map((grant) => grantAvailability(env, grant, mcp, registration)),
   );
-  if (states.has("Available"))
-    return !mcp &&
-      env.kind === "cloud" &&
-      env.role === "executor" &&
-      env.grants.every((g) =>
-        g.operations.every((op) => op === "review" || op === "investigate"),
-      )
-      ? "Read-only"
-      : "Available";
+  if (states.has("Available")) return "Available";
   if (states.has("Offline")) return "Offline";
   if (mcp) return "Messaging only";
   if (states.has("Needs Inbox access")) return "Needs Inbox access";
@@ -50,10 +47,7 @@ function available(env: Environment, mcp: boolean, registration: boolean) {
 }
 export function AgentStatus({ label }: { label: string }) {
   return (
-    <span
-      className="agent-state"
-      data-ready={label === "Available" || label === "Read-only"}
-    >
+    <span className="agent-state" data-ready={label === "Available"}>
       {label}
     </span>
   );
@@ -78,9 +72,7 @@ export function agentSummary(
       : states[0];
   }
   const count = environments.length + " environments";
-  const attention = states.find(
-    (status) => status !== "Available" && status !== "Read-only",
-  );
+  const attention = states.find((status) => status !== "Available");
   return !expanded && attention ? count + " · " + attention : count;
 }
 export function AgentEnvironment({
@@ -101,10 +93,18 @@ export function AgentEnvironment({
   const [panel, show] = useState<Panel>();
   const more = useRef<HTMLButtonElement>(null);
   const mcp = agent.provider === "mcp";
-  const paired = data.localEnvironments.some((item) => item.id === env.id);
+  const paired = data.localEnvironments.find((item) => item.id === env.id);
+  const edit = useWorkerEdit(directory, { environmentId: env.id });
+  const settings =
+    !mcp &&
+    env.mode === "runner" &&
+    env.role === "executor" &&
+    env.kind === "local" &&
+    paired?.localSettings;
   const coordinator = env.role === "coordinator",
     paused = env.status === "paused";
-  const local = mcp || paired || (coordinator && env.mode !== "bridge");
+  const local =
+    env.hosted || mcp || !!paired || (coordinator && env.mode !== "bridge");
   const status = available(env, mcp, data.inboxRegistrationVersion === 1);
   const approved = env.grants.filter((g) => g.status === "verified");
   const names = approved
@@ -158,7 +158,7 @@ export function AgentEnvironment({
       onSelect: () => fromMenu(paused ? "reconnect" : "pause"),
     },
   ];
-  if (local && !mcp && (!paused || coordinator))
+  if (local && !env.hosted && !mcp && (!paused || coordinator))
     actions.push({
       id: "reconnect",
       label: coordinator ? "Change trigger" : "Reconnect",
@@ -180,6 +180,14 @@ export function AgentEnvironment({
         <div className="agent-label">
           <strong>{env.name}</strong>
           <span>{caption}</span>
+          {settings && (
+            <WorkerModel
+              account={directory.account}
+              provider={agent.provider}
+              value={settings}
+              {...edit}
+            />
+          )}
         </div>
         <div className="agent-row agent-actions">
           <AgentStatus label={status} />
@@ -201,7 +209,9 @@ export function AgentEnvironment({
           </span>
         </div>
       </div>
-      {env.testPending && !coordinator && (
+      {settings && <WorkerApproval value={settings} {...edit} />}
+      {edit.error && <p role="alert">{edit.error}</p>}
+      {env.testPending && !env.hosted && !coordinator && (
         <p>
           {mcp
             ? "Refresh after your worker replies to the test task."

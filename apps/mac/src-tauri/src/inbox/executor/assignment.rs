@@ -1,7 +1,10 @@
 use super::*;
+use crate::live_runtime::inbox_recovery;
 use crate::session_redaction::SessionRedactor;
 use std::fs::{File, OpenOptions};
 
+pub(super) const CONTINUE: &str =
+    "Continue the interrupted Inbox turn in this same session. Use the progress and evidence already here. Do not repeat completed work, run commands, change files or request more access. Give the shared thread your concise final answer. If evidence is missing, say what is missing. Keep private details out.";
 pub(super) const INTERRUPTED: &str =
     "Delivery was interrupted. Check the original session and its changes before retrying.";
 pub(super) const UNAVAILABLE: &str =
@@ -44,7 +47,12 @@ pub(super) struct Assignment {
     #[serde(default)]
     pub snapshot: String,
     pub session_id: Option<String>,
+    #[serde(default)]
+    pub resume_only: bool,
+    pub previous_attempt_id: Option<Uuid>,
+    #[serde(default)]
     instructions: String,
+    #[serde(default)]
     goal: String,
     answer: Option<String>,
     pub revision: Option<String>,
@@ -121,7 +129,8 @@ impl Assignment {
                 .is_some_and(|ops| !self.inbox_thread || ops.iter().any(|op| !granted.contains(op)))
             || self.version == 0
             || self.fence == 0
-            || self.goal.trim().is_empty()
+            || (!self.resume_only && self.goal.trim().is_empty())
+            || self.resume_only != self.previous_attempt_id.is_some()
             || !self.inbox_thread && self.steps.is_none()
             || steps.len() > 24
             || steps
@@ -134,6 +143,27 @@ impl Assignment {
         // A coordinator cannot select a session by supplying an arbitrary ID.
         // Only a local binding to this work and grant permits continuation.
         let known = db::get(db, &self.assignment_key())?;
+        if self.resume_only {
+            if !self.inbox_thread
+                || !self.coordinated
+                || grant.selection.provider != "codex"
+                || self.session_id.is_none()
+                || self.fence < 2
+                || self.previous_attempt_id == Some(self.attempt_id)
+                || known != json!({"session":self.session_id,"executor":grant.id})
+                || !self.goal.is_empty()
+                || !self.instructions.is_empty()
+                || self.answer.is_some()
+                || self.context.is_some()
+                || self.worker_instruction.is_some()
+                || !steps.is_empty()
+            {
+                return Err(inbox_recovery::UNCONFIRMED.into());
+            }
+            if db::get(db, &self.decision_key())? == json!(self.previous_attempt_id) {
+                return Err(inbox_recovery::DECISION.into());
+            }
+        }
         if known["executor"] == json!(grant.id) && known["session"] != json!(self.session_id) {
             return Err(STALE.into());
         }
@@ -145,6 +175,18 @@ impl Assignment {
             }
         }
         Ok(())
+    }
+
+    fn decision_key(&self) -> String {
+        format!("inbox-decision:{}:{}", self.work_id, self.assignment_id)
+    }
+
+    pub fn pending_decision(&self, db: &Connection, pending: bool) -> Result<()> {
+        db::set(
+            db,
+            &self.decision_key(),
+            &json!(pending.then_some(self.attempt_id)),
+        )
     }
 
     pub fn access(&self) -> AssignmentAccess {
@@ -164,6 +206,9 @@ impl Assignment {
     }
 
     pub fn prompt(&self) -> Result<String> {
+        if self.resume_only {
+            return Ok(CONTINUE.into());
+        }
         let mut task = json!({"goal":self.goal, "revision":self.revision,
             "context":self.context,"answer":self.answer});
         let text = if self.inbox_thread {
@@ -193,6 +238,7 @@ Context
         } else {
             task["instructions"] = json!(self.instructions);
             let policy = match self.access() {
+                AssignmentAccess::Conclude => return Err(STALE.into()),
                 AssignmentAccess::Read => "Inspect only. Do not edit or run side-effecting commands.",
                 AssignmentAccess::Edit => {
                     "Edit only the assigned project files. Preserve existing changes."

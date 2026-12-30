@@ -1,3 +1,9 @@
+import {
+  defaultWorkerSettings,
+  WorkerApproval,
+  WorkerModel,
+  type WorkerSettings,
+} from "../settings/worker-settings.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -68,6 +74,7 @@ interface Device {
 type Change =
   | {
       action: "enableExecutor";
+      localSettings: WorkerSettings;
       projectId: string;
       sourceId?: string;
       provider: Provider;
@@ -257,6 +264,13 @@ function EnableAgent({
   );
   const [provider, setProvider] = useState<Provider | undefined>();
   const [name, setName] = useState("");
+  const [localSettings, setSettings] = useState(defaultWorkerSettings);
+  const controls = {
+    busy,
+    value: localSettings,
+    change: (patch: Partial<WorkerSettings>) =>
+      setSettings((previous) => ({ ...previous, ...patch })),
+  };
   const [scope, setScope] = useState<Operation[]>([]);
   const folder = choices.find((item) => item.key === selection);
   const installed = provider && data?.providers.includes(provider);
@@ -276,6 +290,7 @@ function EnableAgent({
     if (!canSave || !provider || !folder) return;
     const saved = await change({
       action: "enableExecutor",
+      localSettings,
       projectId: folder.projectId,
       sourceId: folder.sourceId,
       provider,
@@ -320,7 +335,10 @@ function EnableAgent({
           id={id + "-provider"}
           disabled={busy}
           value={installed ? provider : ""}
-          onChange={(event) => setProvider(event.target.value as Provider)}
+          onChange={(event) => {
+            setProvider(event.target.value as Provider);
+            setSettings(defaultWorkerSettings);
+          }}
         >
           <option disabled value="">
             Choose an agent
@@ -344,6 +362,16 @@ function EnableAgent({
         value={name}
         onChange={(event) => setName(event.target.value)}
       />
+      {provider && installed && !duplicate && (
+        <>
+          <WorkerModel
+            account={device.account}
+            provider={provider}
+            {...controls}
+          />
+          <WorkerApproval {...controls} />
+        </>
+      )}
       <strong>Allowed work</strong>
       {(Object.keys(operations) as Operation[]).map((op) => (
         <label key={op} className="request-permission">

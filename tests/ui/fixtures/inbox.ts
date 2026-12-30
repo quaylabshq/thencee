@@ -71,7 +71,8 @@ export interface InboxFixture {
       requests?: Record<string, unknown>[];
       needsYou?: number;
       history?: Record<string, unknown>[];
-      failure?: "request_failed" | "unavailable" | "conflict";
+      failure?:
+        "request_failed" | "unavailable" | "conflict" | "recovery_unavailable";
       loadFailure?: "request_failed" | "unavailable";
     };
     device?: {

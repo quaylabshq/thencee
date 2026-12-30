@@ -1,3 +1,4 @@
+import { WorkerApproval, WorkerModel } from "./worker-settings.js";
 import { useState } from "react";
 import { inboxRequest } from "../platform/inbox-command.js";
 import { CircleCheckIcon, CloudIcon, LaptopIcon, PlusIcon } from "lucide-react";
@@ -8,6 +9,7 @@ import { Button } from "../ui/button.js";
 import { Icon } from "../ui/icon.js";
 import {
   agentProviders,
+  availableInboxGrants,
   type Agent,
   type Directory,
   type Kind,
@@ -33,10 +35,35 @@ import {
   environmentTitle,
   toggle,
 } from "./agent-setup-parts.js";
+import { CloudSetup } from "./agent-cloud-setup.js";
 import { AgentLink } from "./agent-link.js";
 import { AgentTrigger, emptyTrigger } from "./agent-trigger.js";
 import { useAgentSetup } from "./use-agent-setup.js";
 import { homeRelativePath } from "../projects/project-sources.js";
+
+function setupDestination(data: Registry, plan: Plan, coordinator: boolean) {
+  const registration = data.inboxRegistrationVersion === 1;
+  if (!registration && !coordinator) return "inbox";
+  const available = availableInboxGrants(data);
+  const current = available.filter(
+    ({ env, grant }) =>
+      env.id === plan.environmentId &&
+      plan.scopes.some((scope) => scope.executorId === grant.id),
+  );
+  if (!current.length) return "access";
+  const matched = current.some(({ env, grant }) =>
+    available.some(
+      (other) =>
+        other.env.role !== env.role &&
+        other.grant.projectId === grant.projectId &&
+        (env.role === "coordinator"
+          ? grant.destinations?.includes(other.env.kind)
+          : other.grant.destinations?.includes(env.kind)),
+    ),
+  );
+  if (matched) return "inbox";
+  return coordinator ? "worker" : "orchestrator";
+}
 
 export function AgentWizard({
   provider,
@@ -63,7 +90,7 @@ export function AgentWizard({
 }) {
   const [previewError, setPreviewError] = useState(false);
   const [agentId] = useState(() => existing?.id ?? createRequestId());
-  const [selected, select] = useState(targets),
+  const [selected, select] = useState<Kind[]>(targets.slice(0, 1)),
     [step, go] = useState(0);
   const [plans, setPlans] = useState(() => ({
     local: emptyPlan(provider, "local"),
@@ -98,6 +125,13 @@ export function AgentWizard({
   const valid =
     selected.every((kind) => ready(data, projects, plans[kind], coordinator)) &&
     (!coordinator || (!!connector && isolate && destinations.length > 0));
+  const controls = {
+    value: plans.local.localSettings,
+    change: (patch: Partial<Plan["localSettings"]>) =>
+      update("local", {
+        localSettings: { ...plans.local.localSettings, ...patch },
+      }),
+  };
   const access = (kind: Kind) => (
     <AccessChoices
       key={kind}
@@ -110,16 +144,25 @@ export function AgentWizard({
     />
   );
   const environment = (kind: Kind) => environmentTitle(provider, kind);
-  const worker = data.agents.some((agent) =>
-    agent.environments.some(
-      (env) =>
-        env.role === "executor" &&
-        env.grants.some((g) => g.status === "verified"),
-    ),
-  );
   const finish = () => close(agentId);
   function content() {
-    if (test.saved)
+    if (test.saved) {
+      const destination = setupDestination(
+        data,
+        plans[selected[0]],
+        coordinator,
+      );
+      const notice = {
+        access: coordinator
+          ? "Open Access and turn on Delegate Inbox tasks for the projects you want to use."
+          : "Keep this Mac online and check the worker’s project in Access.",
+        orchestrator:
+          "In your orchestrator’s Access, allow local agents and turn on Delegate Inbox tasks for the same project.",
+        worker: "Connect a worker or check its access to the same project.",
+        inbox: coordinator
+          ? "Assign a message to your orchestrator in Inbox."
+          : "The runner passed its sign-in check. No work has run yet.",
+      };
       return (
         <>
           <div className="agent-row">
@@ -155,32 +198,33 @@ export function AgentWizard({
               </div>
             </div>
           ))}
-          <Notice>
-            {coordinator && !worker
-              ? "Connect a worker to delegate tasks."
-              : coordinator
-                ? "Choose a worker in Inbox."
-                : "The runner passed its sign-in check. No work has run yet."}
-          </Notice>
+          <Notice>{notice[destination]}</Notice>
           <div className="agent-tools">
-            <Button variant="tertiary" onClick={finish}>
+            <Button
+              variant={
+                destination === "inbox" || destination === "worker"
+                  ? "tertiary"
+                  : "primary"
+              }
+              onClick={finish}
+            >
               Manage connection
             </Button>
-            {coordinator && !worker ? (
+            {destination === "worker" && (
               <Button variant="primary" onClick={addWorker}>
                 <Icon icon={PlusIcon} />
-                Set up Codex
+                Connect agent
               </Button>
-            ) : (
-              inbox && (
-                <Button variant="primary" onClick={inbox}>
-                  Try in Inbox
-                </Button>
-              )
+            )}
+            {destination === "inbox" && inbox && (
+              <Button variant="primary" onClick={inbox}>
+                Try in Inbox
+              </Button>
             )}
           </div>
         </>
       );
+    }
     if (test.approving)
       return (
         <>
@@ -272,9 +316,7 @@ export function AgentWizard({
             </Notice>
           ) : (
             <Notice>
-              Allow these operations for future assignments until paused or
-              disconnected. Cloud work sends the task and exact revision to the
-              provider. Keep this Mac online.
+              Keep this Mac online for local pickup. Pause access at any time.
             </Notice>
           )}
           {test.error && <p role="alert">{test.error}</p>}
@@ -393,7 +435,6 @@ export function AgentWizard({
               <p>Each worker also needs its own project access.</p>
             </div>
             <Connector
-              routine={false}
               data={data}
               id={plans.cloud.connectionId}
               choose={(connectionId) => {
@@ -480,30 +521,15 @@ export function AgentWizard({
               <Pick
                 key={kind}
                 text={environment(kind)}
-                detail={
-                  kind === "local"
-                    ? "Installed CLI"
-                    : provider === "codex"
-                      ? "Signed-in runner"
-                      : "Cloud routine"
-                }
+                detail={kind === "local" ? "Installed CLI" : "Direct MCP"}
+                radio="worker-location"
                 checked={selected.includes(kind)}
-                change={() => select(toggle(selected, kind))}
+                change={() => select([kind])}
               >
                 <EnvironmentIcon kind={kind} />
               </Pick>
             ))}
           </div>
-          {selected.map((kind) => (
-            <div key={kind} className="agent-note">
-              <EnvironmentIcon kind={kind} />
-              <span>
-                {kind === "local"
-                  ? "Keep Thencee open for local pickup."
-                  : "Cloud runners handle private requests through a signed-in Mac."}
-              </span>
-            </div>
-          ))}
           <Foot label="Continue" disabled={!selected.length} next={next} />
         </>
       );
@@ -512,9 +538,7 @@ export function AgentWizard({
         <AgentLink
           key={link}
           directory={directory}
-          data={data}
           provider={provider}
-          kind={link}
           plan={plans[link]}
           back={() => open(undefined)}
           save={(value) => {
@@ -539,27 +563,23 @@ export function AgentWizard({
                 <EnvironmentIcon kind={kind} />
                 <div className="agent-label">
                   <strong>{environment(kind)}</strong>
-                  <span>
-                    {kind === "local"
-                      ? name + " CLI"
-                      : provider === "codex"
-                        ? "Via this Mac"
-                        : "Cloud routine · Dedicated connector"}
-                  </span>
+                  <span>{name} CLI</span>
+                  {kind === "local" && (
+                    <WorkerModel
+                      account={directory.account}
+                      provider={provider}
+                      {...controls}
+                    />
+                  )}
                 </div>
                 {plans[kind].probe && (
                   <span className="agent-state agent-ok">Linked</span>
                 )}
                 <Button onClick={() => open(kind)}>
-                  {plans[kind].probe
-                    ? "View"
-                    : kind === "local"
-                      ? "Authorize"
-                      : provider === "codex"
-                        ? "Choose runner"
-                        : "Set up routine"}
+                  {plans[kind].probe ? "View" : "Authorize"}
                 </Button>
               </div>
+              {kind === "local" && <WorkerApproval {...controls} />}
             </div>
           ))}
           <Notice>Connecting never grants access to every project.</Notice>
@@ -580,8 +600,6 @@ export function AgentWizard({
         <div className="agent-dual">{selected.map(access)}</div>
         <Notice>
           This does not grant permission to merge, publish or deploy.
-          {selected.includes("cloud") &&
-            " Cloud access uses the selected folder to verify the exact revision."}
         </Notice>
         <Foot
           back={back}
@@ -592,6 +610,19 @@ export function AgentWizard({
       </>
     );
   }
+  if (provider !== "grok" && selected[0] === "cloud" && step > 0)
+    return (
+      <CloudSetup
+        provider={provider}
+        name={existing?.name ?? name}
+        directory={directory}
+        data={data}
+        agentId={agentId}
+        back={back}
+        close={close}
+        returnFocus={returnFocus}
+      />
+    );
   return (
     <Modal
       title={test.saved ? name : "Connect " + name}

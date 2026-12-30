@@ -180,10 +180,15 @@ async function invalidateInbox(
   });
 }
 
-export function useInboxMessage(account: InboxAccount, id: string) {
+export function useInboxMessage(
+  account: InboxAccount,
+  id: string,
+  enabled = true,
+) {
   const scope = useWorkspaceScope();
   return useQuery({
     queryKey: ["inbox", scope, "message", id],
+    enabled,
     queryFn: () => inboxRequest<InboxDetail>(account, "read", { id }),
     staleTime: 0,
     refetchOnWindowFocus: true,

@@ -7,12 +7,6 @@ use std::{
     time::Duration,
 };
 
-pub(super) fn cloud_command(root: &std::path::Path) -> Result<Command> {
-    let mut cmd = live_runtime::private_command("codex", root)?;
-    cmd.env("CODEX_HOME", native::codex_home()?);
-    Ok(cmd)
-}
-
 async fn output(mut cmd: Command) -> Option<Vec<u8>> {
     cmd.stdin(Stdio::null());
     let output = tokio::time::timeout(
@@ -63,38 +57,10 @@ async fn version(provider: &str) -> Option<String> {
     version_number(&output(cmd).await?).map(str::to_owned)
 }
 
-pub(super) fn has_flag(help: &str, flag: &str) -> bool {
-    help.split_ascii_whitespace()
-        .any(|item| item.trim_end_matches(',') == flag)
-}
-
-async fn supports_cloud() -> Result<bool> {
-    let root = db::home()?;
-    for resume in [false, true] {
-        let mut cmd = cloud_command(&root)?;
-        cmd.arg("exec");
-        if resume {
-            cmd.arg("resume");
-        }
-        cmd.arg("--help");
-        let Some(bytes) = output(cmd).await else {
-            return Ok(false);
-        };
-        let help = String::from_utf8_lossy(&bytes);
-        if !has_flag(&help, "--cloud")
-            || !has_flag(&help, "--json")
-            || !resume && !has_flag(&help, "--env")
-        {
-            return Ok(false);
-        }
-    }
-    Ok(true)
-}
-
 pub(super) async fn check(input: &Value, expected: Option<&str>) -> Result<Value> {
     let provider = input["provider"].as_str().ok_or(INVALID)?;
     let kind = input["kind"].as_str().ok_or(INVALID)?;
-    if !matches!(provider, "claude" | "codex") || !matches!(kind, "local" | "cloud") {
+    if !matches!(provider, "claude" | "codex") || kind != "local" {
         return Err(INVALID.into());
     }
     let installed = native::binary(provider).is_ok();
@@ -108,29 +74,16 @@ pub(super) async fn check(input: &Value, expected: Option<&str>) -> Result<Value
         return Err(PROVIDER_CHANGED.into());
     }
     let signed = current.is_some();
-    let supported = installed
-        && (kind == "local"
-            || if provider == "claude" {
-                routine::supports_cloud().await?
-            } else {
-                supports_cloud().await?
-            });
+    let supported = installed;
     let operations = if !supported || !signed {
         json!([])
-    } else if kind == "cloud" {
-        json!(["investigate", "review"])
     } else {
         json!(["investigate", "implement", "test", "review", "correct"])
     };
-    let launch = match (kind, provider) {
-        ("cloud", "claude") => "routine",
-        ("cloud", _) => "cloud",
-        _ => "local",
-    };
     let mut result = json!({
         "installed":installed,"signedIn":signed,"supported":supported,"operations":operations,
-        "runner":"thisDevice","requiresDevice":true,"launch":launch,
-        "resumeSupported":supported,"readOnly":kind == "cloud"
+        "runner":"thisDevice","requiresDevice":true,"launch":"local",
+        "resumeSupported":supported,"readOnly":false
     });
     if let Some(version) = cli_version {
         result["cliVersion"] = json!(version);
@@ -146,10 +99,11 @@ fn only_a_numeric_cli_version_can_reach_the_renderer() {
     assert_eq!(version_number(b"tool 1.2.3-untrusted"), None);
 }
 
-#[test]
-fn unsupported_cli_options_cannot_confirm_cloud_support() {
-    assert!(has_flag("  --cloud <ID>  pick a session", "--cloud"));
-    assert!(!has_flag("--cloud-mode", "--cloud"));
-    assert!(!has_flag("--json-schema", "--json"));
-    assert!(!has_flag("--environment", "--env"));
+#[tokio::test]
+async fn cloud_setup_never_uses_local_credentials() {
+    for provider in ["codex", "claude"] {
+        assert!(check(&json!({"provider":provider,"kind":"cloud"}), None)
+            .await
+            .is_err());
+    }
 }

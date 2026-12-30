@@ -1,3 +1,4 @@
+import type { WorkerSettings } from "./worker-settings.js";
 import { listen } from "@tauri-apps/api/event";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -16,9 +17,15 @@ export const agentProviders = { ...providerNames, grok: "Grokbot" };
 export type Provider = keyof typeof agentProviders;
 type State = "pending" | "verified" | "paused" | "attention";
 export interface Grant {
+  projectPaused?: boolean;
   approvalRevision?: number;
   inboxDelegation?: boolean;
   inboxThreads?: boolean;
+  allowInboxWork?: boolean;
+  repository?: string;
+  checkStatus?: string;
+  checkId?: string;
+  testPending?: boolean;
   id: string;
   projectId: string;
   operations: Operation[];
@@ -33,6 +40,12 @@ export interface Environment {
   name: string;
   role: "coordinator" | "executor";
   kind: Kind;
+  hosted?: boolean;
+  setupPrompt?: string;
+  subscribed?: boolean;
+  subscriptionExpiresAt?: string;
+  providerEnvironment?: string;
+  wakeStatus?: string;
   mode: "runner" | "scheduled" | "webhook" | "bridge";
   status: State;
   operations: Operation[];
@@ -54,7 +67,7 @@ export function grantAvailability(
   if (grant.status !== "verified") {
     if (grant.status === "paused") return "Paused";
     if (grant.status === "pending")
-      return coordinator || mcp ? "Needs test" : "Needs approval";
+      return coordinator || mcp || env.hosted ? "Needs test" : "Needs approval";
     return "Needs attention";
   }
   if (
@@ -63,6 +76,11 @@ export function grantAvailability(
   )
     return "Messaging only";
   if (env.status !== "verified" || env.testPending) return "Needs test";
+  if (env.hosted) {
+    if (!env.subscribed || !env.projectIds?.includes(grant.projectId))
+      return "Needs attention";
+    return grant.allowInboxWork ? "Available" : "Private requests only";
+  }
   if (coordinator) {
     if (
       (registration || mcp) &&
@@ -79,6 +97,20 @@ export function grantAvailability(
       return mcp ? "Messaging only" : "Private requests only";
   }
   return grant.online ? "Available" : "Offline";
+}
+export function availableInboxGrants(data: Registry) {
+  const registration = data.inboxRegistrationVersion === 1;
+  return data.agents.flatMap(({ provider, environments }) =>
+    environments.flatMap((env) =>
+      env.grants
+        .filter(
+          (grant) =>
+            grantAvailability(env, grant, provider === "mcp", registration) ===
+            "Available",
+        )
+        .map((grant) => ({ env, grant })),
+    ),
+  );
 }
 export interface Agent {
   id: string;
@@ -104,16 +136,35 @@ export interface Registry {
   mcpOrchestratorSetupPrompt?: string;
   mcpWorkerSetupPrompt?: string;
   projects: { id: string; name: string }[];
-  localEnvironments: {
+  localExecutors?: {
     id: string;
-    cloudEnvironment?: string;
+    name: string;
+    provider: "claude" | "codex";
+    projectId: string;
+    localSettings?: WorkerSettings;
+  }[];
+  localEnvironments: {
+    localSettings?: WorkerSettings;
+    id: string;
     bridge?: boolean;
     hasWebhook?: boolean;
   }[];
   connections: Connection[];
   routineConnectorUrl?: string;
   agentSetupPrompt?: string;
-  routineConnections: Connection[];
+  cloudVersion?: number;
+  cloudInboxVersion?: number;
+  cloudProofAvailable?: boolean;
+  cloudSubscriptionVersion?: number;
+  cloudConnections?: (Connection & {
+    provider: Provider;
+    inboxOperations?: string[];
+  })[];
+  cloudRepositories?: {
+    projectId: string;
+    repositoryId: string;
+    repository: string;
+  }[];
   coordinatorSetupPrompt?: string;
 }
 export interface Probe {
@@ -139,7 +190,6 @@ export function useAgentRegistry(state: Snapshot, open: boolean) {
             data.agents,
             data.projects,
             data.connections,
-            data.routineConnections,
             data.localEnvironments,
           ].every(Array.isArray)
           ? data
@@ -182,6 +232,7 @@ export type Directory = ReturnType<typeof useAgentRegistry>;
 export type Command = Record<string, unknown> &
   (
     | { action: string; environmentId: string }
+    | { action: "setLocalWorkerSettings"; executorId: string }
     | {
         action: "setWorkerInstruction";
         agentId: string;
@@ -200,7 +251,6 @@ export function useAgentChange(directory: Directory) {
     const payload = JSON.stringify({
       ...input,
       key: undefined,
-      routineKey: undefined,
       url: undefined,
     });
     if (previous.current?.payload !== payload)

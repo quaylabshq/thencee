@@ -5,14 +5,16 @@ mod app_server;
 mod approvals;
 mod catalog;
 pub(crate) mod images;
+pub(crate) mod inbox_recovery;
 pub(crate) mod peer;
 mod pipe;
 pub(crate) use pipe::command as private_command;
 mod preferences;
 mod questions;
 mod stream;
-pub(crate) use stream::command as stream_command;
 pub(crate) mod tools;
+#[cfg(test)]
+mod worker_approval_tests;
 
 use crate::{db::Result, session_redaction::SessionRedactor};
 pub(crate) use app_server::{recorded_sandbox, ExternalQueue};
@@ -132,9 +134,47 @@ struct Pending {
     images: Images,
 }
 
+/// These preferences come from the local owner, never from a queued assignment.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct WorkerSettings {
+    pub run_without_approval_prompts: bool,
+    pub model: String,
+    pub effort: String,
+}
+
+impl WorkerSettings {
+    pub(crate) fn validate(&self, models: &[Value]) -> Result<()> {
+        let offered = models.iter().find(|m| m["id"] == self.model);
+        if self.model.is_empty() && self.effort.is_empty()
+            || !self.model.is_empty()
+                && offered.is_some_and(|m| {
+                    self.effort.is_empty()
+                        || m["efforts"]
+                            .as_array()
+                            .is_some_and(|efforts| efforts.iter().any(|e| e == &self.effort))
+                })
+        {
+            Ok(())
+        } else {
+            Err("Choose an available model and reasoning level for this worker.".into())
+        }
+    }
+}
+
+/// Read the same model catalog used by Canvas without starting a conversation.
+pub(crate) fn worker_models(provider: &str) -> Result<Vec<Value>> {
+    match protocol(provider)? {
+        Protocol::Server => app_server::worker_models(),
+        Protocol::Stream => stream::worker_models(),
+    }
+}
+
 /// Derived from the owner's approved operations for this device.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AssignmentAccess {
+    /// Only summarize existing session evidence. Never a project grant.
+    Conclude,
     Read,
     Edit,
     Test,
@@ -142,6 +182,13 @@ pub(crate) enum AssignmentAccess {
 }
 
 impl AssignmentAccess {
+    // Both providers' prompt-free modes can run commands and modify files.
+    // Keep narrower grants on the provider's restricted path.
+    fn worker_settings(self, mut worker: WorkerSettings) -> WorkerSettings {
+        worker.run_without_approval_prompts &= self == Self::EditAndTest;
+        worker
+    }
+
     pub(crate) fn edits(self) -> bool {
         matches!(self, Self::Edit | Self::EditAndTest)
     }
@@ -154,6 +201,7 @@ impl AssignmentAccess {
 struct Session {
     assignment: Option<AssignmentAccess>,
     inbox_thread: bool,
+    worker: WorkerSettings,
     subscription: Option<String>,
     protocol: Protocol,
     id: String,
@@ -191,6 +239,7 @@ impl Session {
         Self {
             assignment: None,
             inbox_thread: false,
+            worker: WorkerSettings::default(),
             subscription: None,
             protocol,
             root,
@@ -364,6 +413,7 @@ impl Runtime {
         access: AssignmentAccess,
         inbox_thread: bool,
         subscription: Option<String>,
+        worker: WorkerSettings,
     ) -> Result<Self> {
         if let Some(id) = native_id {
             if active(tool, id)? {
@@ -373,6 +423,9 @@ impl Runtime {
         let mut session = Session::new(protocol(tool)?, workspace(root)?, native_id);
         session.assignment = Some(access);
         session.inbox_thread = inbox_thread;
+        if inbox_thread {
+            session.worker = access.worker_settings(worker);
+        }
         session.subscription = subscription;
         Self::connect(session, None, None)
     }

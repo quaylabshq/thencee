@@ -6,6 +6,7 @@ Run this optional check from the repository root on a Mac with the desktop build
 
 ```sh
 node scripts/live-session-probe/adapters.mjs "$APP_SERVER_CLI" "$STREAM_CLI"
+node scripts/live-session-probe/adapters.mjs "$APP_SERVER_CLI" "$STREAM_CLI" --workers
 node scripts/live-session-probe/shared-thread.mjs "$APP_SERVER_CLI"
 node scripts/live-session-probe/peer.mjs "$STREAM_CLI"
 ```
@@ -13,6 +14,8 @@ node scripts/live-session-probe/peer.mjs "$STREAM_CLI"
 The runner builds the native tests and starts a synthetic model on loopback. Each case gets a disposable provider home, permission settings and workspace. The test needs no signed-in account or paid inference. The regular Rust test suite skips this case because it depends on that isolation.
 
 Each provider runs once with ordinary permissions and once with full access set in its temporary owner profile. The test verifies exact prompt text, stale steer rejection, interruption and delivery of partial replies through native events. The model requests a native read and an edit to a dummy file. In ordinary mode the write waits for a local, single-use approval. In full access mode the provider handles the edit directly. The test also exercises duplicate control rejection, handover through the local catalog, and reopening the same conversation with its original mode.
+
+The `--workers` check uses a local fixture for pull request 631. Each provider resumes a restricted worker with full access, changes its reasoning level, then restores restricted access and the default model. It verifies the actual requests and command output, repeats both modes on fresh tasks and leaves both private approval requests unanswered.
 
 **Continue here** stops only the selected turn on a verified shared connection and resumes the same thread. With a private writer, it forks saved history immediately in the original folder. The tests hold the original reply open until the fork receives its first prompt. They check that a late reply stays in the original, permissions carry over, approvals and image input work, and the next prompt is delivered once after Stop.
 

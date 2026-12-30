@@ -686,7 +686,7 @@ test("local work keeps decisions and notes but does not offer unsupported brief 
   await expect(page.getByRole("button", { name: "Send answer" })).toBeEnabled();
 });
 
-test("cloud execution requires the full revision and preserves the chosen grant", async ({
+test("retired cloud runners never appear as local workers", async ({
   page,
 }) => {
   await inboxFixture(page, {
@@ -708,25 +708,11 @@ test("cloud execution requires the full revision and preserves the chosen grant"
     firstRequest,
   });
   await open(page);
-  await page.getByRole("button", { name: "Start work" }).click();
-  await page
-    .getByRole("combobox", { name: "Agent", exact: true })
-    .selectOption("local/author");
-  await page
-    .getByRole("combobox", { name: "Operation", exact: true })
-    .selectOption("investigate");
-  const revision = page.getByRole("textbox", { name: "Revision" });
-  const send = page.getByRole("button", { name: "Send to agent" });
-  await revision.fill("main");
-  await expect(send).toBeDisabled();
-  await revision.fill("a".repeat(40));
-  await send.click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  expect((await calls(page, "work"))[0]).toMatchObject({
-    agentVersion: 1,
-    executorIds: ["author"],
-    revision: "a".repeat(40),
-  });
+  const start = page.getByRole("button", { name: "Start work" });
+  if ((await start.isVisible()) && (await start.isEnabled()))
+    await start.click();
+  await expect(page.locator('option[value="local/author"]')).toHaveCount(0);
+  expect(await calls(page, "work")).toHaveLength(0);
 });
 for (const choice of ["implement", "investigate", "owner"]) {
   const operation = choice === "owner" ? "implement" : choice;
@@ -755,7 +741,7 @@ for (const choice of ["implement", "investigate", "owner"]) {
         .selectOption("coordinated/planner");
       await expect(
         page.getByRole("option", { name: /Cloud reviewer/ }),
-      ).toHaveCount(1);
+      ).toHaveCount(0);
       await page.getByLabel("Delegate work to").selectOption("author");
       await page
         .getByLabel("Operation", { exact: true })
@@ -803,6 +789,22 @@ for (const verdict of ["approved", "changes"]) {
           status: "waiting",
           routing: "coordinated",
           executorIds: ["author"],
+          assignments: [
+            {
+              id: "write",
+              name: executor.name,
+              operation: "implement",
+              status: "finished",
+              evidence: "Updated folder ordering.",
+            },
+            {
+              id: "test",
+              name: executor.name,
+              operation: "test",
+              status: "finished",
+              evidence: "Folder tests passed.",
+            },
+          ],
           brief: { ...requestWork.brief, ownerReview: review },
         },
       },
@@ -837,5 +839,244 @@ for (const verdict of ["approved", "changes"]) {
       version: requestWork.version,
       detail: verdict === "changes" ? "Preserve case." : "",
     });
+  });
+}
+
+for (const missing of [false, true]) {
+  test(
+    "retired private review " +
+      (missing
+        ? "cannot approve missing evidence"
+        : "shows only the linked evidence"),
+    async ({ page }) => {
+      const work = {
+        ...requestWork,
+        title: "Private request",
+        goal: "",
+        question: "Approve this tested workspace or request changes?",
+        summary: undefined,
+        workerName: coordinator.name,
+        workerId: coordinator.id,
+        decisionOnly: true,
+        status: "waiting",
+        routing: "coordinated",
+        brief: {
+          ownerReview: {
+            id: "review-1",
+            revision: "abc",
+            snapshot: "b".repeat(64),
+            writeId: "write",
+            testId: "test",
+            summary: "Sort folders consistently.",
+          },
+          nextOwner: "You",
+          steps: [{ id: "step", label: "Alphabetical sort" }],
+        },
+        assignments: [
+          {
+            id: "write",
+            name: executor.name,
+            operation: "implement",
+            status: "finished",
+            evidence: "Updated folder ordering.",
+          },
+          ...(missing
+            ? []
+            : [
+                {
+                  id: "test",
+                  name: executor.name,
+                  operation: "test",
+                  status: "finished",
+                  evidence: "Folder tests passed.",
+                  stepEvidence: [{ id: "step", evidence: "Order matches." }],
+                },
+              ]),
+        ],
+      };
+      const workers = {
+        ...directory,
+        agentVersion: 1,
+        ownerReviewVersion: 1,
+        work,
+        requests: [work],
+        decisionContext: {
+          id: work.messageId,
+          projectId: firstTeam,
+          status: "open",
+          revision: 1,
+          claimedByYou: false,
+        },
+      };
+      await inboxFixture(page, { firstRequest, workers });
+      await page.getByRole("button", { name: "Inbox", exact: true }).click();
+      await page.getByRole("button", { name: /^Requests/ }).click();
+      await page.getByRole("button", { name: /^Private request/ }).click();
+      const region = page.getByRole("region", { name: "Your review" });
+      await expect(region).toContainText("Updated folder ordering.");
+      await expect(page.getByText(requestTitle)).toHaveCount(0);
+      const check = page.getByLabel(/I reviewed these changes/);
+      const approve = page.getByRole("button", { name: "Approve changes" });
+      await expect(approve).toBeDisabled();
+      if (missing) {
+        await expect(check).toBeDisabled();
+        await expect(region.getByRole("alert")).toContainText(
+          "test results are missing",
+        );
+        return;
+      }
+      await expect(region).toContainText("Folder tests passed.");
+      await expect(region).toContainText("Alphabetical sort · Order matches.");
+      await check.check();
+      await approve.click();
+      await expect
+        .poll(() => calls(page, "work"))
+        .toEqual([
+          expect.objectContaining({
+            action: "reviewWork",
+            reviewId: "review-1",
+            verdict: "approved",
+          }),
+        ]);
+    },
+  );
+}
+
+const interruption =
+  "The session stopped reporting. Check its last action before retrying.";
+async function interruptedRequest(
+  page: Page,
+  mode: "unsafe" | "retry" | "resume",
+  failure?: "recovery_unavailable" | "conflict",
+  reason = interruption,
+) {
+  const canResume = mode === "resume";
+  const agent = canResume ? coordinator : executor;
+  const work = {
+    ...requestWork,
+    routing: canResume ? "coordinated" : "local",
+    workerId: agent.id,
+    workerName: agent.name,
+    status: "blocked",
+    brief: { nextOwner: "You", inboxThread: canResume },
+    question: undefined,
+    error: reason,
+    summary: reason,
+    assignments: [
+      {
+        ...executor,
+        id: "write",
+        executorId: executor.id,
+        status: reason === interruption ? "blocked" : "failed",
+        summary: reason,
+        sessionId: "same-session",
+        operation: "implement",
+        stepIds: [],
+        version: 2,
+        retryBlocked: mode !== "retry",
+        canResume,
+      },
+    ],
+  };
+  await inboxFixture(page, {
+    firstRequest: canResume
+      ? {
+          ...firstRequest,
+          status: "claimed",
+          claimedByYou: true,
+          assignedAgentName: coordinator.name,
+        }
+      : firstRequest,
+    workers: { ...directory, agentVersion: 1, work, requests: [work], failure },
+  });
+  await page.getByRole("button", { name: "Inbox", exact: true }).click();
+  if (canResume) await page.getByRole("button", { name: /^Requests/ }).click();
+  await page.getByRole("button", { name: /^Try a teammate/ }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+}
+
+test("an unsafe retry shows one interruption and no relaunch", async ({
+  page,
+}) => {
+  await interruptedRequest(page, "unsafe");
+  await expect(page.getByText(interruption)).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveText(
+    "Delivery was interrupted. Check the worker’s last action before starting a new request.",
+  );
+  await expect(
+    page.getByRole("button", { name: /Retry work|Continue session/ }),
+  ).toHaveCount(0);
+  expect(await calls(page, "work")).toEqual([]);
+});
+
+test("a blocked continuation keeps the worker’s actual failure once", async ({
+  page,
+}) => {
+  const reason = "Session is no longer bound.";
+  await interruptedRequest(page, "unsafe", undefined, reason);
+  await expect(page.getByRole("alert")).toHaveText(reason);
+  await expect(page.getByText(reason, { exact: true })).toHaveCount(1);
+  await expect(page.getByText(/Delivery was interrupted/)).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /Retry work|Continue session/ }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: /^Agents \d/ }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText(reason);
+});
+
+test("a retryable interruption keeps one message and the normal retry", async ({
+  page,
+}) => {
+  await interruptedRequest(page, "retry");
+  await expect(page.getByText(interruption, { exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "Retry work" }).click();
+  await expect
+    .poll(() => calls(page, "work"))
+    .toEqual([
+      expect.objectContaining({ action: "retry", workId: requestWork.id }),
+    ]);
+});
+
+test("continuing an interrupted worker retains the original assignment", async ({
+  page,
+}) => {
+  await interruptedRequest(page, "resume");
+  await expect(page.getByRole("button", { name: "Retry work" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Continue session" }).click();
+  await expect
+    .poll(() => calls(page, "work"))
+    .toEqual([
+      expect.objectContaining({
+        action: "resumeWorker",
+        assignmentId: "write",
+        workId: requestWork.id,
+        messageId: requestWork.messageId,
+        version: requestWork.version,
+        agentVersion: 1,
+      }),
+    ]);
+});
+
+for (const failure of ["recovery_unavailable", "conflict"] as const) {
+  test("recovery refreshes and distinguishes " + failure, async ({ page }) => {
+    await interruptedRequest(page, "resume", failure);
+    const before = (await calls(page, "workers")).length;
+    await page.getByRole("button", { name: "Continue session" }).click();
+    await expect
+      .poll(async () => (await calls(page, "workers")).length)
+      .toBeGreaterThan(before);
+    if (failure === "recovery_unavailable") {
+      await expect(
+        page.getByRole("button", { name: /Retry work|Continue session/ }),
+      ).toHaveCount(0);
+      await expect(page.getByRole("alert")).toContainText(
+        "before starting a new request",
+      );
+      await expect(page.getByText(/This request changed/)).toHaveCount(0);
+    } else {
+      await expect(
+        page.getByText("This request changed. Review the latest version."),
+      ).toBeVisible();
+    }
   });
 }

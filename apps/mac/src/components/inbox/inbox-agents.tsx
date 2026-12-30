@@ -10,6 +10,7 @@ import { Switch } from "../ui/switch.js";
 import {
   agentRows,
   assignmentStatus,
+  deliveryNotice,
   assignmentLabel,
   executionLimit,
   operations,
@@ -255,11 +256,7 @@ export function useAssignment(agents: Recipients) {
         </Field>
       )}
       {route.details && (
-        <p>
-          {route.cloud
-            ? "Enter the full Git commit in Revision. Cloud agents can investigate or review a clean checkout. Changes need an independent local reviewer. Keep each approved runner online."
-            : executionLimit + " Offline agents wait until they reconnect."}
-        </p>
+        <p>{executionLimit + " Offline agents wait until they reconnect."}</p>
       )}
     </>
   );
@@ -465,13 +462,17 @@ export function AssignmentDetails({
             </small>
           ))}
           {item.summary &&
+            item.summary.trim() !== item.error?.trim() &&
+            !deliveryNotice(item) &&
             !(work.brief?.inboxThread && (item.question || item.result)) && (
               <p>{item.summary}</p>
             )}
           {item.question && <p>{item.question}</p>}
           {item.result && <p>{item.result}</p>}
           {item.evidence && <p>Evidence · {item.evidence}</p>}
-          {item.error && <p role="alert">{item.error}</p>}
+          {(deliveryNotice(item) || item.error) && (
+            <p role="alert">{deliveryNotice(item) || item.error}</p>
+          )}
           {item.provider !== "mcp" &&
             item.kind !== "cloud" &&
             item.sessionId &&

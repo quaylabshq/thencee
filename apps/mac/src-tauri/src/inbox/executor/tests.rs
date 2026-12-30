@@ -539,6 +539,7 @@ async fn subscription_writing_task() {
             work.access(),
             work.inbox_thread,
             Some(account.clone()),
+            Default::default(),
         )
         .unwrap();
         if resumed {
@@ -699,7 +700,9 @@ async fn installed_executor() {
             }
             assert_eq!(
                 route,
-                if request["action"] == "pollExecutor" {
+                if request["action"] == "pollExecutor" && provider == "codex" {
+                    "POST /v2/inbox-workers?inboxThread=2&resumeWorker=1"
+                } else if request["action"] == "pollExecutor" {
                     "POST /v2/inbox-workers?inboxThread=2"
                 } else {
                     "POST /v2/inbox-workers"

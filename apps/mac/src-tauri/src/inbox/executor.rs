@@ -2,11 +2,11 @@
 //! sees status and one-shot approval previews, never a device key or a prompt.
 mod assignment;
 mod bridge;
-mod cloud;
 mod events;
 mod probe;
 mod registry;
-mod routine;
+mod revision;
+mod settings;
 mod snapshot;
 #[cfg(test)]
 mod tests;
@@ -155,7 +155,7 @@ impl Scope {
         )?
         .into_iter()
         .filter_map(|v| serde_json::from_value::<Grant>(v).ok())
-        .filter(|g| g.profile == self.profile)
+        .filter(|g| g.profile == self.profile && !g.cloud())
         .collect())
     }
 
@@ -238,6 +238,9 @@ impl Scope {
             g.generation = Uuid::new_v4();
             g
         };
+        if enable {
+            settings::initialize(&tx, &grant.settings_key(), input)?;
+        }
         let mut request = if enable {
             let s = &grant.selection;
             json!({"action":"registerExecutor","name":s.name,"projectId":s.project_id,
@@ -257,7 +260,8 @@ impl Scope {
     }
 
     fn view(&self) -> Result<Value> {
-        let grants = self.grants()?;
+        let db = self.db()?;
+        let grants = self.read_grants(&db)?;
         let providers: Vec<_> = ["codex", "claude"]
             .into_iter()
             .filter(|p| native::binary(p).is_ok())
@@ -278,6 +282,8 @@ impl Scope {
             row["id"] = json!(g.id);
             if let Some(env) = &g.environment {
                 row["environmentId"] = json!(env.id);
+            } else if g.enabled && db::get(&db, "device")? == g.device {
+                row["localSettings"] = json!(g.worker_settings(&db, true)?);
             }
             row["folder"] = json!(g.folder.root);
             row["state"] = json!(if g.enabled { "blocked" } else { "paused" });
@@ -311,7 +317,7 @@ impl Grant {
 
     fn checkout(&self, scope: &Scope) -> Result<()> {
         let db = self.check(scope)?;
-        if !self.enabled || scope.folder(&db, &self.selection)? != self.folder {
+        if self.cloud() || !self.enabled || scope.folder(&db, &self.selection)? != self.folder {
             return Err(STALE.into());
         }
         native::binary(&self.selection.provider)?;
@@ -487,6 +493,9 @@ pub(super) async fn command(
     match action {
         "enableExecutor" | "disableExecutor" => {
             let enable = action == "enableExecutor";
+            if enable {
+                settings::validate(input, input["provider"].as_str().ok_or(INVALID)?).await?;
+            }
             let saved = scope.clone();
             let input = input.clone();
             let grant = tokio::task::spawn_blocking(move || saved.change(enable, &input))

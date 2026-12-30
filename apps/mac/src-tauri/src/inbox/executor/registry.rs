@@ -1,18 +1,7 @@
 //! Account registry on the service, device identity in Keychain, approved
-//! checkout and cloud environment selector in this device's scoped database.
+//! local checkout in this device's scoped database.
 use super::super::message_id;
 use super::*;
-
-fn valid_cloud_environment_id(id: &str) -> bool {
-    (1..=256).contains(&id.len())
-        && id.as_bytes()[0].is_ascii_alphanumeric()
-        && id.splitn(2, '~').all(|part| {
-            !part.is_empty()
-                && part
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
-        })
-}
 
 #[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(super) struct Environment {
@@ -20,8 +9,7 @@ pub(super) struct Environment {
     pub agent_id: Uuid,
     pub provider: String,
     pub kind: String,
-    pub cloud_environment: Option<String>,
-    device: String,
+    pub(super) device: String,
     // Local only, pinned at connection and never replaced on reauthorization.
     pub subscription: String,
 }
@@ -42,39 +30,23 @@ impl Environment {
         if id.is_nil()
             || agent_id.is_nil()
             || !matches!(provider, "codex" | "claude")
-            || !matches!(kind, "local" | "cloud")
+            || kind != "local"
             || input["confirmed"] != true
         {
             return Err(INVALID.into());
         }
-        let cloud_environment = if kind == "cloud" && provider == "claude" {
-            Some(routine::endpoint(
-                input["cloudEnvironment"].as_str().ok_or(INVALID)?,
-            )?)
-        } else if kind == "cloud" {
-            Some(
-                input["cloudEnvironment"]
-                    .as_str()
-                    .filter(|id| valid_cloud_environment_id(id))
-                    .ok_or(INVALID)?
-                    .to_owned(),
-            )
-        } else {
-            None
-        };
         Ok(Self {
             id,
             agent_id,
             provider: provider.into(),
             kind: kind.into(),
-            cloud_environment,
             device,
             subscription,
         })
     }
 
     fn probe_input(&self) -> Value {
-        json!({"environmentId":self.id,"kind":self.kind,"provider":self.provider,"cloudEnvironment":self.cloud_environment})
+        json!({"environmentId":self.id,"kind":self.kind,"provider":self.provider})
     }
 
     pub(super) async fn check_account(&self) -> Result<()> {
@@ -98,7 +70,7 @@ impl Environment {
         Ok(result["operations"].clone())
     }
 
-    fn remote<'a>(&self, info: &'a Value) -> Option<&'a Value> {
+    pub(super) fn remote<'a>(&self, info: &'a Value) -> Option<&'a Value> {
         info["agents"]
             .as_array()?
             .iter()
@@ -132,11 +104,11 @@ impl Scope {
 
     pub(super) async fn agents(&self) -> Result<Value> {
         self.require_registry().await?;
-        let info = sync::api_at(
+        let mut info = sync::api_at(
             &self.account,
             &self.origin,
             "GET",
-            &format!("{WORKERS_PATH}?agentVersion=1"),
+            &format!("{WORKERS_PATH}?agentVersion=1&cloudVersion=1"),
             None,
         )
         .await?;
@@ -144,17 +116,34 @@ impl Scope {
         if info["experimental"] != true || info["agentVersion"] != 1 || !info["agents"].is_array() {
             return Err(UNAVAILABLE.into());
         }
+        // Older servers may still include a retired desktop cloud runner.
+        let agents = info["agents"].as_array_mut().ok_or(STALE)?;
+        for agent in agents.iter_mut() {
+            if agent["provider"] != "mcp" {
+                agent["environments"]
+                    .as_array_mut()
+                    .ok_or(STALE)?
+                    .retain(|e| {
+                        !(e["kind"] == "cloud" && e["role"] == "executor" && e["hosted"] != true)
+                    });
+            }
+        }
+        agents.retain(|a| {
+            a["environments"]
+                .as_array()
+                .is_some_and(|envs| !envs.is_empty())
+        });
         Ok(info)
     }
 
-    fn environment(&self, id: Uuid) -> Result<Option<Environment>> {
+    pub(super) fn environment(&self, id: Uuid) -> Result<Option<Environment>> {
         let db = self.db()?;
         let data = db::get(&db, &Environment::storage_key(id))?;
         if data.is_null() {
             return Ok(None);
         }
         let env: Environment = serde_json::from_value(data).map_err(|_| STALE)?;
-        if env.id != id || db::get(&db, "device")? != env.device {
+        if env.id != id || env.kind != "local" || db::get(&db, "device")? != env.device {
             return Err(STALE.into());
         }
         Ok(Some(env))
@@ -168,12 +157,41 @@ impl Scope {
         let env = Environment::from_input(input, db::device(&tx)?, subscription)?;
         let key = Environment::storage_key(env.id);
         let existing = db::get(&tx, &key)?;
-        if !existing.is_null() && existing != json!(env) {
+        if !existing.is_null()
+            && serde_json::from_value::<Environment>(existing.clone())
+                .ok()
+                .as_ref()
+                != Some(&env)
+        {
             return Err(STALE.into());
+        }
+        // A failed connection can return to an editable setup. Keep it
+        // restricted until the latest request has a confirmed receipt.
+        let prefs = settings::key(env.id, &env.device, true);
+        if existing.is_null() || db::get(&tx, &prefs)?.get("connecting").is_some() {
+            db::set(&tx, &prefs, &json!({"connecting":input["requestId"]}))?;
         }
         db::set(&tx, &key, &json!(env))?;
         tx.commit().map_err(|e| e.to_string())?;
         Ok(env)
+    }
+
+    fn finish_setup(&self, env: &Environment, input: &Value) -> Result<()> {
+        let mut db = self.db()?;
+        let tx = db
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
+        let key = settings::key(env.id, &env.device, true);
+        let current = db::get(&tx, &key)?;
+        if current.get("connecting").is_none() {
+            // A replay must not overwrite an existing worker or an owner edit.
+            return Ok(());
+        }
+        if current["connecting"] != input["requestId"] || db::get(&tx, "device")? != env.device {
+            return Err(STALE.into());
+        }
+        settings::initialize(&tx, &key, input)?;
+        tx.commit().map_err(|e| e.to_string())
     }
 
     fn project_grant(&self, env: Environment, remote: &Value, input: &Value) -> Result<Grant> {
@@ -187,11 +205,10 @@ impl Scope {
         let allowed = remote["operations"].as_array().ok_or(STALE)?;
         if id.is_nil()
             || operations.is_empty()
-            || operations.iter().enumerate().any(|(i, op)| {
-                operations[..i].contains(op)
-                    || !allowed.contains(&json!(op))
-                    || env.kind == "cloud" && op.access() != AssignmentAccess::Read
-            })
+            || operations
+                .iter()
+                .enumerate()
+                .any(|(i, op)| operations[..i].contains(op) || !allowed.contains(&json!(op)))
         {
             return Err(INVALID.into());
         }
@@ -224,9 +241,6 @@ impl Scope {
         };
         let db = self.db()?;
         let folder = self.folder(&db, &selection)?;
-        if env.kind == "cloud" && !folder.root.join(".git").exists() {
-            return Err(INVALID.into());
-        }
         Ok(Grant {
             id,
             generation: Uuid::new_v4(),
@@ -344,6 +358,7 @@ impl Scope {
         };
         if receipt["ok"] != true
             || (body["action"] != "grantAgent" || !body["executorId"].is_null())
+                && body["action"] != "testCloudAgent"
                 && body[key] != json!(id)
         {
             return Err(STALE.into());
@@ -352,8 +367,8 @@ impl Scope {
     }
 }
 
-// Build each request from a narrow allowlist. In particular, activation
-// secrets, environment selectors, folder paths and source IDs stay local.
+// Only a dedicated hosted routine may send its trigger token to the service.
+// Local preferences, device secrets and folder paths stay on this device.
 fn body(input: &Value, action: &str) -> Result<Value> {
     let mut body =
         json!({"action":action,"agentVersion":1,"requestId":message_id(input,"requestId")?});
@@ -364,7 +379,40 @@ fn body(input: &Value, action: &str) -> Result<Value> {
         return Ok(body);
     }
     body["environmentId"] = json!(message_id(input, "environmentId")?);
+    if matches!(action, "connectCloudAgent" | "grantCloudAgent") {
+        if input["confirmed"] != true {
+            return Err(INVALID.into());
+        }
+        body["operations"] = json!(["task"]);
+        body["allowInboxWork"] = json!(true);
+        if input.get("repositoryId").is_some() {
+            body["repositoryId"] = json!(input["repositoryId"].as_str().ok_or(INVALID)?);
+            body["repository"] = json!(input["repository"].as_str().ok_or(INVALID)?);
+        }
+        body["executorId"] = json!(message_id(input, "executorId")?);
+        body["projectId"] = json!(message_id(input, "projectId")?);
+        if action == "connectCloudAgent" {
+            body["kind"] = json!("cloud");
+            if input["provider"] == "claude" {
+                let routine = input["providerEnvironment"].as_str().ok_or(INVALID)?;
+                body["url"] = json!(format!(
+                    "https://api.anthropic.com/v1/claude_code/routines/{routine}/fire"
+                ));
+                body["key"] = json!(input["key"].as_str().ok_or(INVALID)?);
+            }
+        }
+    }
     let fields: &[&str] = match action {
+        "connectCloudAgent" => &[
+            "agentId",
+            "name",
+            "environmentName",
+            "provider",
+            "providerEnvironment",
+            "connectionId",
+        ],
+        "grantCloudAgent" | "probeCloudAgent" | "resetCloudSubscription" => &[],
+        "testCloudAgent" => &["executorId", "approvalRevision", "reconciledCheckId"],
         "connectAgent" => &[
             "agentId",
             "name",
@@ -443,9 +491,13 @@ pub(super) async fn command(scope: Arc<Scope>, command: &str, input: &Value) -> 
                     if let Some(view) = bridge::view(&scope, id)? {
                         local.push(view);
                     }
-                } else if let Some(env) = scope.environment(id)? {
-                    if env.remote(&info).is_some() {
-                        local.push(json!({"id":id,"cloudEnvironment":env.cloud_environment}));
+                } else if row["kind"] == "local" {
+                    if let Some(env) = scope.environment(id)? {
+                        if env.remote(&info).is_some() {
+                            local.push(json!({"id":id,"localSettings":settings::load(
+                                &scope.db()?, &settings::key(id, &env.device, true)
+                            )?}));
+                        }
                     }
                 }
             }
@@ -455,6 +507,14 @@ pub(super) async fn command(scope: Arc<Scope>, command: &str, input: &Value) -> 
         return Ok(info);
     }
     let action = input["action"].as_str().ok_or(INVALID)?;
+    if action == "localWorkerModels" {
+        scope.supported().await?;
+        let models = settings::models(input["provider"].as_str().ok_or(INVALID)?).await?;
+        return Ok(json!({"models":models}));
+    }
+    if action == "setLocalWorkerSettings" {
+        return scope.edit_worker(input).await;
+    }
     let mut request = body(input, action)?;
     if matches!(action, "setWorkerInstruction" | "setInboxDelegation") {
         if scope.agents().await?["inboxRegistrationVersion"] != 1 {
@@ -467,6 +527,35 @@ pub(super) async fn command(scope: Arc<Scope>, command: &str, input: &Value) -> 
         .get("executorId")
         .map(|_| message_id(input, "executorId"))
         .transpose()?;
+    if matches!(
+        action,
+        "connectCloudAgent"
+            | "grantCloudAgent"
+            | "probeCloudAgent"
+            | "resetCloudSubscription"
+            | "testCloudAgent"
+    ) || input["hosted"] == true
+    {
+        let info = scope.agents().await?;
+        if info["cloudVersion"] != 1
+            || matches!(action, "connectCloudAgent" | "grantCloudAgent")
+                && info["cloudInboxVersion"] != 1
+        {
+            return Err(UNAVAILABLE.into());
+        }
+        if action != "connectCloudAgent"
+            && !info["agents"]
+                .as_array()
+                .ok_or(STALE)?
+                .iter()
+                .filter_map(|a| a["environments"].as_array())
+                .flatten()
+                .any(|env| env["id"] == json!(id) && env["hosted"] == true)
+        {
+            return Err(STALE.into());
+        }
+        return scope.mutate(&request).await;
+    }
     if matches!(action, "pauseAgent" | "revokeAgent" | "reauthorizeAgent") {
         // Stop local work even when the service can't acknowledge a pause.
         scope.suspend(id, executor)?;
@@ -487,6 +576,9 @@ pub(super) async fn command(scope: Arc<Scope>, command: &str, input: &Value) -> 
             return Err(INVALID.into());
         }
         let subscription = probe::account(input["provider"].as_str().ok_or(INVALID)?).await?;
+        if input["kind"] == "local" {
+            settings::validate(input, input["provider"].as_str().ok_or(INVALID)?).await?;
+        }
         scope.remember(input, subscription)?
     } else {
         let Some(env) = scope.environment(id)? else {
@@ -498,34 +590,22 @@ pub(super) async fn command(scope: Arc<Scope>, command: &str, input: &Value) -> 
         env
     };
     let remote = env.remote(&info);
-    if connect && remote.is_some() {
-        // A lost receipt may have left the environment active already.
-        // Replay the same request without rotating any local credentials.
-        request["deviceKey"] = json!(env.key(&scope, false).await?);
-        return scope.mutate(&request).await;
+    if connect {
+        // A lost receipt must not rotate an active environment's key.
+        request["deviceKey"] = json!(env.key(&scope, remote.is_none()).await?);
+        let receipt = scope.mutate(&request).await?;
+        scope.finish_setup(&env, input)?;
+        return Ok(receipt);
     }
-    if !connect && remote.is_none() && action != "revokeAgent" {
+    if remote.is_none() && action != "revokeAgent" {
         return Err(STALE.into());
     }
     if matches!(action, "reauthorizeAgent" | "grantAgent" | "approveAgent") {
         env.check_account().await?;
     }
-    if matches!(action, "verifyAgent" | "grantAgent" | "approveAgent") {
-        routine::configured(&scope.profile, &env).await?;
-    }
     match action {
-        "connectAgent" | "reauthorizeAgent" if executor.is_none() => {
-            if env.kind == "cloud" && env.provider == "claude" {
-                if !connect
-                    && (remote.ok_or(STALE)?["status"] != "paused"
-                        || routine::endpoint(input["cloudEnvironment"].as_str().ok_or(INVALID)?)?
-                            != env.cloud_environment.as_deref().ok_or(INVALID)?)
-                {
-                    return Err(STALE.into());
-                }
-                routine::configure(&scope.profile, env.id, input).await?;
-            }
-            request["deviceKey"] = json!(env.key(&scope, connect).await?);
+        "reauthorizeAgent" if executor.is_none() => {
+            request["deviceKey"] = json!(env.key(&scope, false).await?);
         }
         "verifyAgent" => {
             request["operations"] = env.verify().await?;
@@ -562,18 +642,7 @@ pub(super) async fn command(scope: Arc<Scope>, command: &str, input: &Value) -> 
         }
         _ => (),
     }
-    let receipt = scope.mutate(&request).await?;
-    if action == "revokeAgent"
-        && executor.is_none()
-        && env.provider == "claude"
-        && env.kind == "cloud"
-    {
-        let profile = scope.profile.clone();
-        tokio::task::spawn_blocking(move || routine::forget(&profile, id))
-            .await
-            .map_err(|_| STALE)??;
-    }
-    Ok(receipt)
+    scope.mutate(&request).await
 }
 
 #[cfg(test)]
@@ -607,7 +676,7 @@ mod tests {
                 .extend(value.as_object().unwrap().clone());
             requests.push(("GET /v2/inbox-workers", Value::Null, 200, current.clone()));
             requests.push((
-                "GET /v2/inbox-workers?agentVersion=1",
+                "GET /v2/inbox-workers?agentVersion=1&cloudVersion=1",
                 Value::Null,
                 200,
                 info,
@@ -685,68 +754,63 @@ mod tests {
                 assert!(outgoing.get(key).is_none());
             }
         }
-        let plain = Environment::from_input(&data, "desktop".into(), "verified".into()).unwrap();
-        data["cloudEnvironment"] =
-            json!("https://api.anthropic.com/v1/claude_code/routines/trig_demo/fire");
-        assert!(
-            Environment::from_input(&data, "desktop".into(), "verified".into()).unwrap() == plain
-        );
-    }
-
-    #[test]
-    fn cloud_environment_ids_preserve_opaque_components() {
-        let mut data = json!({"agentId":Uuid::new_v4(),"environmentId":Uuid::new_v4(),
-            "kind":"cloud","provider":"codex","confirmed":true});
-        let longest = format!("env~{}", "A".repeat(252));
-        for valid in ["1", "env_1", "a-B~_-9", &longest] {
-            data["cloudEnvironment"] = json!(valid);
-            let env = Environment::from_input(&data, "desktop".into(), "verified".into()).unwrap();
-            assert_eq!(env.cloud_environment.as_deref(), Some(valid));
-        }
-        for invalid in [
-            "",
-            "--env",
-            "_env",
-            "../../foo",
-            "name value",
-            " name",
-            "name ",
-            "name\n",
-            "https://example.org/",
-            "~env",
-            "env~",
-            "env~~part",
-            "env~a~b",
-            "env~a/b",
-            "env~é",
-            &format!("{longest}B"),
-        ] {
-            data["cloudEnvironment"] = json!(invalid);
-            assert!(Environment::from_input(&data, "desktop".into(), "verified".into()).is_err());
-        }
-        data["cloudEnvironment"] = json!("env_1");
-        data["confirmed"] = json!(false);
         assert!(Environment::from_input(&data, "desktop".into(), "verified".into()).is_err());
+        data["projectId"] = json!(Uuid::new_v4());
+        data["executorId"] = json!(Uuid::new_v4());
+        data["providerEnvironment"] = json!("trig_demo");
+        data["key"] = json!("dedicated-trigger");
+        data["localSettings"] = json!({"runWithoutApprovalPrompts":true});
+        let direct = body(&data, "connectCloudAgent").unwrap();
+        assert_eq!(direct["key"], "dedicated-trigger");
+        assert_eq!(direct["operations"], json!(["task"]));
+        assert_eq!(direct["allowInboxWork"], true);
+        assert_eq!(
+            direct["url"],
+            "https://api.anthropic.com/v1/claude_code/routines/trig_demo/fire"
+        );
+        assert!(direct.get("deviceKey").is_none() && direct.get("localSettings").is_none());
+        data["provider"] = json!("codex");
+        for action in [
+            "connectCloudAgent",
+            "grantCloudAgent",
+            "testCloudAgent",
+            "probeCloudAgent",
+            "resetCloudSubscription",
+        ] {
+            let body = body(&data, action).unwrap();
+            assert!(body.get("key").is_none() && body.get("url").is_none());
+        }
     }
 
-    #[tokio::test]
-    async fn a_remote_runner_needs_its_own_valid_trigger_in_keychain() {
+    #[cfg(unix)]
+    #[test]
+    fn only_the_acknowledged_setup_can_enable_local_preferences() {
         use super::super::tests::signed_in;
         use crate::test_home::TestHome;
         let home = TestHome::new(tempfile::tempdir().unwrap());
         let (scope, _) = signed_in(&home.create_project(), "http://127.0.0.1:1");
-        let input = json!({"agentId":Uuid::new_v4(),"environmentId":Uuid::new_v4(),
-            "provider":"claude","kind":"cloud","confirmed":true,
-            "cloudEnvironment":"trig_sample","routineKey":"sk-ant-oat01-fixture"});
-        let mut env = scope.remember(&input, "sample".into()).unwrap();
-        assert!(routine::configured(&scope.profile, &env).await.is_err());
-        routine::configure(&scope.profile, env.id, &input)
-            .await
-            .unwrap();
-        routine::configured(&scope.profile, &env).await.unwrap();
-        env.cloud_environment = Some("trig_different".into());
-        assert!(routine::configured(&scope.profile, &env).await.is_err());
-        routine::forget(&scope.profile, env.id).unwrap();
+        let first = json!({"agentId":Uuid::new_v4(),"environmentId":Uuid::new_v4(),
+            "requestId":Uuid::new_v4(),"confirmed":true,"kind":"local","provider":"codex",
+            "localSettings":{"runWithoutApprovalPrompts":true,"model":"first","effort":"high"}});
+        let env = scope.remember(&first, "verified".into()).unwrap();
+        let key = settings::key(env.id, &env.device, true);
+        let load = || settings::load(&scope.db().unwrap(), &key).unwrap();
+        assert!(!load().run_without_approval_prompts);
+        let mut retry = first.clone();
+        retry["requestId"] = json!(Uuid::new_v4());
+        retry["localSettings"] =
+            json!({"runWithoutApprovalPrompts":false,"model":"second","effort":"low"});
+        scope.remember(&retry, "verified".into()).unwrap();
+        assert!(scope.finish_setup(&env, &first).is_err());
+        scope.finish_setup(&env, &retry).unwrap();
+        scope.remember(&first, "verified".into()).unwrap();
+        scope.finish_setup(&env, &first).unwrap();
+        let worker = load();
+        assert!(!worker.run_without_approval_prompts);
+        assert_eq!(
+            (worker.model.as_str(), worker.effort.as_str()),
+            ("second", "low")
+        );
     }
 
     #[cfg(unix)]

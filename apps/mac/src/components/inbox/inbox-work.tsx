@@ -1,6 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
-import type { AgentDirectory, RequestRouting } from "./inbox-routing.js";
+import {
+  deliveryNotice,
+  recoveryAction,
+  type AgentDirectory,
+  type RequestRouting,
+} from "./inbox-routing.js";
 import { createRequestId } from "../../lib/request-id.js";
 import { invoke } from "../platform/product-command.js";
 import { useWorkspaceScope } from "../platform/workspace-cache.js";
@@ -101,6 +106,7 @@ export interface Brief {
   total?: number;
 }
 export interface Work extends RequestRouting {
+  decisionOnly?: boolean;
   id: string;
   version: number;
   status: keyof typeof statusLabels;
@@ -125,6 +131,10 @@ export interface Workers extends AgentDirectory {
   manageUrl: string;
   coordinationVersion?: number;
   needsYou?: number;
+  decisionContext?: Pick<
+    InboxMessage,
+    "id" | "projectId" | "status" | "revision" | "claimedByYou"
+  >;
   requests?: Work[];
   work?: Work;
   history?: Work[];
@@ -284,7 +294,11 @@ export function useWorkMutation(
           kind: "error",
           title: "Couldn’t save. Check your Inbox access.",
         });
-      } else if (!inboxFailure(error, "conflict")) return;
+      } else if (
+        !inboxFailure(error, "conflict") &&
+        !inboxFailure(error, "recovery_unavailable")
+      )
+        return;
       await client.invalidateQueries({ queryKey: ["inbox", scope] });
     },
   });
@@ -321,8 +335,20 @@ function PrivateWork({
   useEffect(() => {
     if (starting) (select.current?.value ? goal : select).current?.focus();
   }, [starting]);
-  const { mutation, submit: send } = useWorkMutation(account, message);
+  const { mutation, submit: send } = useWorkMutation(
+    account,
+    message,
+    state.agentVersion,
+  );
   const { work } = state;
+  const unavailable = inboxFailure(mutation.error, "recovery_unavailable");
+  const recovery =
+    !unavailable &&
+    !work?.decisionOnly &&
+    recoveryAction(work, state.agentVersion);
+  const notice =
+    deliveryNotice(work?.assignments?.at(-1), work?.error, unavailable) ??
+    work?.error;
   const workers = state.workers.filter(
     (worker) => worker.status === "verified",
   );
@@ -339,7 +365,7 @@ function PrivateWork({
   const waiting = work?.status === "waiting";
   const scheduled = worker?.mode === "scheduled";
   const busy = mutation.isPending || refreshFailed;
-  const submit = (action: "start" | "answer" | "cancel" | "retry") => {
+  const submit = (action: "start" | "answer" | "cancel") => {
     if (busy || (action === "start" ? !worker : !work)) return;
     const body =
       action === "start"
@@ -389,7 +415,9 @@ function PrivateWork({
       {work && (
         <>
           <p>{work.goal}</p>
-          {work.summary && <p>{work.summary}</p>}
+          {work.summary &&
+            work.summary.trim() !== work.error?.trim() &&
+            work.summary.trim() !== notice?.trim() && <p>{work.summary}</p>}
           {work.question && (
             <p>{waiting ? <strong>{work.question}</strong> : work.question}</p>
           )}
@@ -400,7 +428,7 @@ function PrivateWork({
             </p>
           )}
           {work.evidence && <p>Evidence · {work.evidence}</p>}
-          {work.error && <p role="alert">{work.error}</p>}
+          {notice && <p role="alert">{notice}</p>}
         </>
       )}
       {available && (terminal ? !workers.length : !worker) && (
@@ -458,13 +486,17 @@ function PrivateWork({
               {waiting ? "Send answer" : "Send to agent"}
             </Button>
           )}
-          {(work?.status === "attention" || work?.status === "blocked") && (
+          {recovery && work && (
             <Button
               size="sm"
               disabled={busy || !worker || !available}
-              onClick={() => submit("retry")}
+              onClick={() =>
+                send({ ...recovery, workId: work.id, version: work.version })
+              }
             >
-              Retry work
+              {recovery.action === "resumeWorker"
+                ? "Continue session"
+                : "Retry work"}
             </Button>
           )}
           <Button
@@ -485,7 +517,8 @@ function PrivateWork({
           </Button>
         </p>
       ) : (
-        mutation.isError && (
+        mutation.isError &&
+        !unavailable && (
           <p role="alert">
             {inboxFailure(mutation.error, "conflict")
               ? "This request changed. Check its latest status."

@@ -230,6 +230,7 @@ function MessageReader({
   workersEnabled: boolean;
   request?: {
     fromQueue: boolean;
+    decisionOnly: boolean;
     headerActions: HTMLDivElement | null;
     messages: InboxMessage[];
     source: (id: string) => void;
@@ -241,9 +242,10 @@ function MessageReader({
   onBack: () => void;
   onRefresh: () => void;
 }) {
-  const messageQuery = useInboxMessage(account, id);
+  const decisionOnly = request?.decisionOnly === true;
+  const messageQuery = useInboxMessage(account, id, !decisionOnly);
   const mutation = useUpdateInboxMessage(account, id);
-  const message = messageQuery.data;
+  const message = decisionOnly ? undefined : messageQuery.data;
   const rootUnavailable = inboxAccessLost(messageQuery.error);
   const threadsSupported = message?.replyCount !== undefined;
   const replies = useInboxReplies(
@@ -255,8 +257,29 @@ function MessageReader({
     rootUnavailable || (threadsSupported && inboxAccessLost(replies.error));
   const pending = messageQuery.isFetching && !messageQuery.isFetchedAfterMount;
   const readable = !pending && !gone ? message : undefined;
-  const details = useInboxWorkers(account, Boolean(request && readable), id);
+  const details = useInboxWorkers(
+    account,
+    decisionOnly || Boolean(request && readable),
+    id,
+  );
   const work = details.data?.work;
+  const context = details.data?.decisionContext;
+  const privateMessage = decisionOnly
+    ? work?.decisionOnly && context?.id === id && !details.isError
+      ? {
+          ...context,
+          title: work.title,
+          createdAt: work.updatedAt,
+          projectName: null,
+          claimedByName: null,
+          authorName: "",
+          preview: "",
+          body: "",
+        }
+      : undefined
+    : work?.decisionOnly
+      ? undefined
+      : readable;
   const sourceThread = work
     ? work.brief?.inboxThread &&
       !work.brief.prompt &&
@@ -328,9 +351,12 @@ function MessageReader({
   const agentUnavailable =
     mutation.variables?.action === "assign" &&
     inboxFailure(mutation.error, "unavailable");
-  if (request && readable && details.isPending)
+  if (request && (decisionOnly || readable) && details.isPending)
     return <InboxLoading title="Loading request" id="inbox-request" />;
-  if (request && readable && details.data === null) {
+  if (
+    (decisionOnly && !privateMessage) ||
+    (request && readable && details.data === null)
+  ) {
     return (
       <section className="inbox-reader-pane" aria-label="Request unavailable">
         <div className="inbox-reader-actions">
@@ -345,11 +371,11 @@ function MessageReader({
     );
   }
   const privateRequest =
-    request && readable && coordination && details.data ? (
+    request && privateMessage && coordination && details.data ? (
       <InboxRequest
         {...request}
         account={account}
-        message={readable}
+        message={privateMessage}
         state={details.data}
         refreshFailed={details.isError}
         refresh={onRefresh}
@@ -902,6 +928,13 @@ export function Inbox({
                     headerActions,
                     source: setThreadId,
                     fromQueue: queue,
+                    decisionOnly:
+                      queue &&
+                      !!workers &&
+                      !!workers.requests?.some(
+                        (row) =>
+                          row.messageId === selectedId && row.decisionOnly,
+                      ),
                   }
                 : undefined
             }

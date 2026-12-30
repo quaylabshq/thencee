@@ -207,6 +207,23 @@ fn work_action(input: &Value) -> Result<Value> {
                 body["detail"] = json!(detail);
             }
         }
+        Some("resumeWorker") => {
+            let assignment = message_id(input, "assignmentId")?;
+            let work = message_id(input, "workId")?;
+            if input["agentVersion"] != 1
+                || assignment.is_nil()
+                || work.is_nil()
+                || message_id(&body, "messageId")?.is_nil()
+                || message_id(&body, "requestId")?.is_nil()
+                || !input["version"].as_i64().is_some_and(|v| v > 0)
+            {
+                return Err("400: Choose a current worker session".into());
+            }
+            body["assignmentId"] = json!(assignment);
+            body["workId"] = json!(work);
+            body["version"] = input["version"].clone();
+            body["agentVersion"] = json!(1);
+        }
         Some("answer" | "edit" | "cancel" | "retry") => {
             body["workId"] = json!(message_id(input, "workId")?);
             body["version"] = input["version"].clone();
@@ -487,6 +504,15 @@ fn error_code(action: &str, error: &str) -> &'static str {
     match (action, error.split_once(": ").map(|(code, _)| code)) {
         ("list", Some("404")) => "unsupported",
         (_, Some("401" | "403" | "404")) => "unavailable",
+        ("work", Some("409"))
+            if matches!(
+                error,
+                "409: This session cannot be continued"
+                    | "409: Check the last session and start a fresh request"
+            ) =>
+        {
+            "recovery_unavailable"
+        }
         (_, Some("409")) => "conflict",
         ("send" | "reply", Some("413")) => "images_too_large",
         ("work" | "agent" | "probeAgent" | "previewCoordinator" | "enableExecutor" | "executorApproval", Some("400")) => "invalid_submission",
@@ -579,6 +605,33 @@ fn private_work_passes_only_owner_fields_and_checks_links() {
 }
 
 #[cfg(test)]
+#[test]
+fn continuing_work_requires_a_current_assignment_and_keeps_its_identity() {
+    let input = json!({
+        "action": "resumeWorker", "agentVersion": 1, "version": 3,
+        "messageId": Uuid::new_v4(), "requestId": Uuid::new_v4(),
+        "workId": Uuid::new_v4(), "assignmentId": Uuid::new_v4()
+    });
+    assert_eq!(work_action(&input).unwrap(), input);
+    for key in ["assignmentId", "workId", "agentVersion", "version"] {
+        let mut invalid = input.clone();
+        invalid[key] = Value::Null;
+        assert!(work_action(&invalid).is_err());
+    }
+    assert_eq!(
+        error_code("work", "409: This session cannot be continued"),
+        "recovery_unavailable"
+    );
+    assert_eq!(
+        error_code("work", "409: Refresh the current request"),
+        "conflict"
+    );
+    let mut extra = input.clone();
+    extra["answer"] = json!("Do something else");
+    extra["sessionId"] = json!("another-session");
+    assert_eq!(work_action(&extra).unwrap(), input);
+}
+
 #[test]
 fn private_work_only_accepts_message_actions() {
     let mut input = json!({

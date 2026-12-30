@@ -8,6 +8,7 @@ type InboxFailure =
   | "unsupported"
   | "unavailable"
   | "conflict"
+  | "recovery_unavailable"
   | "scope_changed"
   | "provider_changed"
   | "images_too_large"

@@ -296,3 +296,55 @@ test("a long choice wraps inside its button", async ({ page }) => {
     expect(size.height).toBeLessThanOrEqual(40);
   }
 });
+
+test("a pending private decision opens without fetching the retired conversation", async ({
+  page,
+}) => {
+  await requestFixture(page, {
+    ...requestWork,
+    title: "Private request",
+    goal: "",
+    summary: undefined,
+    decisionOnly: true,
+    brief: { prompt: brief.prompt, nextOwner: "You" },
+  });
+  await page.evaluate(() => {
+    const state = (window as unknown as InboxFixture).inboxState;
+    state.readFailures.read = "unavailable";
+    const { id, projectId, status, revision, claimedByYou } = state.items[0];
+    Object.assign(state.workers!, {
+      decisionContext: { id, projectId, status, revision, claimedByYou },
+    });
+  });
+  await page.getByRole("button", { name: /^Requests/ }).click();
+  await page.getByRole("button", { name: /^Private request/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "Private request" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Request details" }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Agent view" })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Private note" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByText(requestTitle)).toHaveCount(0);
+  expect(
+    await page.evaluate(() =>
+      (window as unknown as InboxFixture).inboxState.calls.filter(
+        ({ action }) => ["read", "replies", "image"].includes(action),
+      ),
+    ),
+  ).toEqual([]);
+  await page.getByRole("button", { name: "Keep on hold" }).click();
+  await page.getByRole("button", { name: "Send answer" }).click();
+  await expect
+    .poll(() => changes(page))
+    .toEqual([
+      expect.objectContaining({
+        action: "answer",
+        answer: "Keep on hold",
+        workId: requestWork.id,
+      }),
+    ]);
+});

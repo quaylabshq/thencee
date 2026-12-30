@@ -44,6 +44,7 @@ export type Change =
       detail: string;
     }
   | { action: "cancel" | "retry" }
+  | { action: "resumeWorker"; assignmentId: string }
   | { action: "start"; workerId: string; goal: string }
   | { action: "answer"; answer: string; detail?: string; hold?: string }
   | {
@@ -165,9 +166,6 @@ function BriefEditor({
     .map((line) => line.trim())
     .filter(Boolean);
   const invalid =
-    (start &&
-      route.cloud &&
-      !/^[a-f0-9]{40}([a-f0-9]{24})?$/.test(fields.revision)) ||
     labels.length > 24 ||
     labels.some((label) => label.length > 200) ||
     new Set(labels).size !== labels.length ||

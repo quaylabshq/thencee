@@ -16,7 +16,12 @@ import {
   type Command,
 } from "./agent-registry.js";
 import { TriggerFields } from "./agent-trigger.js";
-import { Choice, Connector, TriggerSecret } from "./agent-setup.js";
+import {
+  CloudGrant,
+  CloudVerification,
+  ResetSubscription,
+} from "./agent-cloud-setup.js";
+import { Choice, Connector } from "./agent-setup.js";
 
 const titles = {
   test: "Test connection",
@@ -60,21 +65,22 @@ export function AgentAccess({
   const { submit, busy, error, clear } = useAgentChange(directory);
   const local = data.localEnvironments.find((item) => item.id === env.id);
   const coordinator = env.role === "coordinator",
-    mcp = agent.provider === "mcp",
-    routine = agent.provider === "claude" && env.kind === "cloud";
+    mcp = agent.provider === "mcp";
   const grant = env.grants.find((g) => g.id === grantId);
   const target = {
     environmentId: env.id,
+    ...(env.hosted && { hosted: true }),
     ...(grantId && { executorId: grantId }),
   };
   const paused = env.status === "paused";
   const projectName = (g: Grant) =>
     data.projects.find((p) => p.id === g.projectId)?.name ??
     "Unavailable project";
-  const canGrant = mcp || coordinator || env.status === "verified";
+  const canGrant =
+    env.hosted || mcp || coordinator || env.status === "verified";
   const available = data.projects.some(
     (p) =>
-      (!mcp || env.projectIds?.includes(p.id)) &&
+      (!(mcp || env.hosted) || env.projectIds?.includes(p.id)) &&
       !env.grants.some((g) => g.projectId === p.id),
   );
   function go(next: Panel, g?: Grant) {
@@ -130,7 +136,9 @@ export function AgentAccess({
                 {env.kind === "local" ? "Local" : "Cloud"} ·{" "}
                 {mcp ? env.name : role}
               </strong>
-              {mcp ? (
+              {env.hosted ? (
+                <p>Direct MCP · {env.providerEnvironment}</p>
+              ) : mcp ? (
                 <p>Approve project access and test pickup through MCP.</p>
               ) : coordinator ? (
                 <p>
@@ -143,11 +151,10 @@ export function AgentAccess({
               ) : (
                 <p>
                   Keep {local ? "this" : "the paired"} Mac online. Use the
-                  paired account to approve access. Changing computers or cloud
-                  environments requires a new connection.
+                  paired account to approve access. Changing computers requires
+                  a new connection.
                 </p>
               )}
-              {local?.cloudEnvironment && <p>{local.cloudEnvironment}</p>}
               {env.lastVerifiedAt && (
                 <p>
                   Last connection check ·{" "}
@@ -174,9 +181,18 @@ export function AgentAccess({
                 const scope = coordinator
                   ? "Coordinate only · " +
                     (item.destinations ?? []).join(" and ")
-                  : mcp
-                    ? "Inbox worker"
-                    : item.operations.map((op) => operations[op]).join(", ");
+                  : env.hosted
+                    ? [
+                        item.allowInboxWork
+                          ? "Inbox worker"
+                          : "Private requests only",
+                        item.repository,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : mcp
+                      ? "Inbox worker"
+                      : item.operations.map((op) => operations[op]).join(", ");
                 const visible = details === item.id;
                 return (
                   <div className="agent-fields" key={item.id}>
@@ -242,14 +258,16 @@ export function AgentAccess({
                         <div className="agent-row">
                           {!paused && (
                             <>
-                              {(coordinator || mcp) &&
+                              {(coordinator || mcp || env.hosted) &&
                                 item.status !== "paused" && (
                                   <Button
                                     disabled={env.testPending}
                                     onClick={() =>
                                       go(
                                         "test",
-                                        mcp && !coordinator ? item : undefined,
+                                        (mcp || env.hosted) && !coordinator
+                                          ? item
+                                          : undefined,
                                       )
                                     }
                                   >
@@ -257,9 +275,15 @@ export function AgentAccess({
                                   </Button>
                                 )}
                               {item.status === "paused" ? (
-                                <Button onClick={() => go("reconnect", item)}>
-                                  Reauthorize
-                                </Button>
+                                (!env.hosted ||
+                                  (item.projectPaused &&
+                                    env.projectIds?.includes(
+                                      item.projectId,
+                                    ))) && (
+                                  <Button onClick={() => go("reconnect", item)}>
+                                    Reauthorize
+                                  </Button>
+                                )
                               ) : (
                                 <Button onClick={() => go("pause", item)}>
                                   Pause
@@ -295,19 +319,36 @@ export function AgentAccess({
                 ))}
             </>
           )}
-          {(panel === "add" || panel === "approve") && (
-            <AgentGrant
-              data={data}
-              env={env}
-              projects={projects}
-              local={!!local && !coordinator}
-              mcp={mcp}
-              grant={grant}
-              submit={(cmd) => void save(cmd, "access")}
-            />
-          )}
+          {(panel === "add" || panel === "approve") &&
+            (env.hosted ? (
+              <CloudGrant
+                data={data}
+                env={env}
+                provider={agent.provider}
+                submit={(cmd) => save(cmd, "test")}
+              />
+            ) : (
+              <AgentGrant
+                data={data}
+                env={env}
+                projects={projects}
+                local={!!local && !coordinator}
+                mcp={mcp}
+                grant={grant}
+                submit={(cmd) => void save(cmd, "access")}
+              />
+            ))}
           {panel === "test" &&
-            (mcp && !coordinator ? (
+            (env.hosted ? (
+              <CloudVerification
+                data={data}
+                env={env}
+                provider={agent.provider}
+                directory={directory}
+                submit={submit}
+                grant={grant}
+              />
+            ) : mcp && !coordinator ? (
               <>
                 <p>
                   Thencee sends a test task through MCP. After your worker
@@ -400,6 +441,9 @@ export function AgentAccess({
                 Check access again before this environment picks up work.
                 Existing approvals cannot expand to new operations.
               </p>
+              {!grant && env.hosted && agent.provider === "codex" && (
+                <ResetSubscription env={env} submit={submit} />
+              )}
               {!grant && !mcp && coordinator && (
                 <Choice
                   label="Trigger"
@@ -413,11 +457,10 @@ export function AgentAccess({
                   )}
                 </Choice>
               )}
-              {!grant && !mcp && (coordinator || routine) && (
+              {!grant && !mcp && coordinator && (
                 <>
                   <Connector
                     current={env.connectionId}
-                    routine={routine}
                     data={data}
                     id={connection}
                     choose={choose}
@@ -425,14 +468,10 @@ export function AgentAccess({
                   <Button onClick={() => void directory.refresh()}>
                     Refresh connections
                   </Button>
-                  {routine && (
-                    <TriggerSecret value={secret} change={setSecret} />
-                  )}
                 </>
               )}
               <Button
                 variant="primary"
-                disabled={!grant && routine && (!connection || !secret.trim())}
                 onClick={() =>
                   void save(
                     {
@@ -441,11 +480,6 @@ export function AgentAccess({
                       confirmed: true,
                       ...(!grant && !mcp && coordinator && { mode }),
                       ...(connection && { connectionId: connection }),
-                      ...(!grant &&
-                        routine && {
-                          cloudEnvironment: local?.cloudEnvironment,
-                          routineKey: secret.trim(),
-                        }),
                     },
                     "access",
                   )

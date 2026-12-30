@@ -1,3 +1,7 @@
+import {
+  defaultWorkerSettings,
+  type WorkerSettings,
+} from "./worker-settings.js";
 import { createRequestId } from "../../lib/request-id.js";
 import type { Project } from "../../types.js";
 import type { Operation } from "../platform/agent-operations.js";
@@ -13,11 +17,10 @@ import {
 
 export type Scope = { projectId: string; executorId: string; folder: string };
 export type Plan = {
+  localSettings: WorkerSettings;
   environmentId: string;
   label: string;
   connectionId: string;
-  target: string;
-  key: string;
   probe?: Probe;
   scopes: Scope[];
   operations: Operation[];
@@ -25,10 +28,9 @@ export type Plan = {
 export function emptyPlan(provider: Provider, kind: Kind): Plan {
   return {
     environmentId: createRequestId(),
+    localSettings: defaultWorkerSettings,
     label: environmentTitle(provider, kind),
     connectionId: "",
-    target: "",
-    key: "",
     scopes: [],
     operations: [],
   };
@@ -46,10 +48,10 @@ export function selectedFolder(projects: Project[], scope: Scope) {
       option.projectId === scope.projectId && option.key === scope.folder,
   );
 }
-function choices(data: Registry, plan: Plan, coordinator: boolean) {
-  const connector = (
-    coordinator ? data.connections : data.routineConnections
-  ).find((item) => item.id === plan.connectionId);
+function choices(data: Registry, plan: Plan) {
+  const connector = data.connections.find(
+    (item) => item.id === plan.connectionId,
+  );
   return data.projects.filter(
     (p) => !plan.connectionId || connector?.projectIds.includes(p.id),
   );
@@ -64,9 +66,7 @@ export function ready(
     plan.scopes.length > 0 &&
     plan.scopes.every(
       (scope) =>
-        choices(data, plan, coordinator).some(
-          (p) => p.id === scope.projectId,
-        ) &&
+        choices(data, plan).some((p) => p.id === scope.projectId) &&
         (coordinator || selectedFolder(projects, scope)),
     ) &&
     (coordinator ||
@@ -90,7 +90,7 @@ export function AccessChoices({
   update: (patch: Partial<Plan>) => void;
 }) {
   const coordinator = provider === "grok",
-    options = choices(data, plan, coordinator);
+    options = choices(data, plan);
   return (
     <section
       className="agent-inset"

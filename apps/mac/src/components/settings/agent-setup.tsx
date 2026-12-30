@@ -9,7 +9,6 @@ import {
 
 import { CopyLinkButton } from "../ui/copy-link-button.js";
 import { Field } from "../ui/field.js";
-import { TextField } from "../ui/text-field.js";
 import { Button } from "../ui/button.js";
 import { Modal } from "../ui/modal.js";
 import { Disclosure } from "./agent-setup-parts.js";
@@ -162,8 +161,9 @@ export function McpSetup({
         )}
         <Disclosure title="Advanced permissions">
           <p>
-            Approve Inbox and Inbox management on this connection. Choose
-            project access separately in My Agents.
+            Use a new connection. Turn on “Inbox only” and select your projects.
+            Otherwise turn off “Only me items” and keep only “Inbox messages”
+            and “Send messages and manage handoffs”.
           </p>
         </Disclosure>
         <Choice
@@ -196,60 +196,34 @@ export function McpSetup({
 }
 
 export function Connector({
-  routine,
   data,
   id,
   choose,
   current,
 }: {
-  routine: boolean;
   data: Registry;
   id: string;
   choose: (id: string) => void;
   current?: string;
 }) {
-  const options = (
-    routine
-      ? data.routineConnections
-      : data.connections.filter((c) => c.agentEligible && c.agentPrepared)
-  ).filter(
-    (c) =>
-      c.id === current ||
-      !data.agents.some((agent) =>
-        agent.environments.some((env) => env.connectionId === c.id),
-      ),
-  );
+  const options = data.connections
+    .filter((c) => c.agentEligible && c.agentPrepared)
+    .filter(
+      (c) =>
+        c.id === current ||
+        !data.agents.some((agent) =>
+          agent.environments.some((env) => env.connectionId === c.id),
+        ),
+    );
   return (
     <>
-      {routine ? (
-        <>
-          <p>
-            Create an API-triggered routine with a dedicated MCP connection.
-            Approve only Inbox and Inbox management. Use the approved repository
-            and enable both assigned work tools.
-          </p>
-          <Instructions
-            value={data.routineConnectorUrl}
-            label="Copy connector URL"
-          />
-          <Instructions
-            value="Use get_assigned_work to read the task or follow-up in the same session. Stay within your approved access. Use report_assigned_work for updates, questions, blockers and your final reply. For Inbox threads, reply naturally in text or Markdown. Follow the returned requirements for private assignments."
-            label="Copy routine instructions"
-          />
-        </>
-      ) : (
-        <>
-          <p>
-            Approve Inbox and Inbox management on a dedicated connection for
-            Grokbot.
-          </p>
-        </>
-      )}
+      <p>
+        Approve Inbox and Inbox management on a dedicated connection for
+        Grokbot.
+      </p>
       <Choice label="Dedicated connection" value={id} onChange={choose}>
         <option value="">
-          {current && !routine
-            ? "Keep current connection"
-            : "Choose a connection"}
+          {current ? "Keep current connection" : "Choose a connection"}
         </option>
         {options.map((c) => (
           <option key={c.id} value={c.id}>
@@ -261,24 +235,5 @@ export function Connector({
         <p>After you authorize a new connector, refresh this list.</p>
       )}
     </>
-  );
-}
-
-export function TriggerSecret({
-  value,
-  change,
-}: {
-  value: string;
-  change: (s: string) => void;
-}) {
-  return (
-    <TextField
-      type="password"
-      autoComplete="off"
-      label="Routine trigger token"
-      hint="Saved in Keychain on this Mac. Use only the token for this routine."
-      value={value}
-      onChange={(e) => change(e.target.value)}
-    />
   );
 }

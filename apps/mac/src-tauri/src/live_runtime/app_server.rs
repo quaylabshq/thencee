@@ -268,13 +268,22 @@ fn subscription_identity(reply: &Value) -> Result<String> {
     ))
 }
 
-pub(super) fn subscription() -> Result<String> {
+fn probe() -> Result<Connection> {
     let home = native::codex_home()?;
     let root = crate::db::home()?;
     let pipe = private_pipe(&root, &home)?;
     let session = Session::new(Protocol::Server, root, None);
+    handshake(session, pipe, &home)
+}
+
+pub(super) fn worker_models() -> Result<Vec<Value>> {
+    let catalog = rpc(&mut probe()?, "model/list", json!({"limit":100}))?;
+    Ok(super::preferences::server_models(&catalog))
+}
+
+pub(super) fn subscription() -> Result<String> {
     // No model list, thread or token refresh is needed to verify the runner.
-    let mut connection = handshake(session, pipe, &home)?;
+    let mut connection = probe()?;
     subscription_identity(&read_account(&mut connection)?)
 }
 
@@ -343,6 +352,39 @@ fn private_pipe(root: &Path, home: &Path) -> Result<Pipe> {
     Pipe::start(&mut cmd)
 }
 
+fn worker_model(c: &mut Connection, config: &Value, params: &mut Value) -> Result<()> {
+    // Native resume restores the last model and effort. Explicitly selecting
+    // today's model also resets an earlier effort override to its default.
+    let resume = !c.session.id.is_empty();
+    let configured = super::preferences::label(&config["model"]);
+    if c.session.model_request.is_some()
+        && (!c.session.worker.model.is_empty() || resume && configured.is_none())
+    {
+        c.until(|s, _| s.model_request.is_none())?;
+    }
+    let worker = &c.session.worker;
+    worker.validate(&c.session.models)?;
+    if !worker.model.is_empty() {
+        params["model"] = json!(worker.model);
+    } else if resume {
+        let default = configured
+            .or_else(|| {
+                c.session
+                    .models
+                    .iter()
+                    .find(|m| m["isDefault"] == true)?
+                    .get("id")?
+                    .as_str()
+            })
+            .ok_or(MISMATCH)?;
+        params["model"] = json!(default);
+    }
+    if !worker.effort.is_empty() {
+        params["config"]["model_reasoning_effort"] = json!(worker.effort);
+    }
+    Ok(())
+}
+
 pub(super) fn open(
     session: Session,
     parent: Option<(&str, Option<&Access>)>,
@@ -364,13 +406,35 @@ pub(super) fn open(
     let mut params = json!({"cwd":cwd, "config":{"mcp_servers":servers}});
     let mut source_provider = None;
     let method = if let Some(access) = c.session.assignment {
-        // Never inherit a user's full-access default or attach to a shared writer.
+        if c.session.inbox_thread {
+            worker_model(&mut c, &effective["config"], &mut params)?;
+        }
+        // Pin both settings on every start and resume, including a return
+        // to restricted access after an earlier full-access turn.
         params["runtimeWorkspaceRoots"] = json!([cwd]);
-        params["sandbox"] = json!(if access.edits() {
-            "workspace-write"
+        if c.session.worker.run_without_approval_prompts {
+            params["sandbox"] = json!("danger-full-access");
+            params["approvalPolicy"] = json!("never");
         } else {
-            "read-only"
-        });
+            params["sandbox"] = json!(if access.edits() {
+                "workspace-write"
+            } else {
+                "read-only"
+            });
+            params["config"]["sandbox_workspace_write"] =
+                json!({"network_access":false,"writable_roots":[]});
+            params["approvalPolicy"] = json!("on-request");
+        }
+        if access == super::AssignmentAccess::Conclude {
+            if c.session.id.is_empty() || !c.session.inbox_thread {
+                return Err(MISMATCH.into());
+            }
+            // Even a read-only sandbox can execute commands. A recovered
+            // worker can only answer from the transcript it already has.
+            for feature in ["shell_tool", "unified_exec"] {
+                params["config"]["features"][feature] = json!(false);
+            }
+        }
         params["config"]["web_search"] = json!("disabled");
         params["useSearchMcp"] = json!(false);
         // Thread settings can re-enable the built-in apps server even
@@ -382,9 +446,6 @@ pub(super) fn open(
         {
             params["config"]["features"][feature] = json!(false);
         }
-        params["config"]["sandbox_workspace_write"] =
-            json!({"network_access":false,"writable_roots":[]});
-        params["approvalPolicy"] = json!("on-request");
         params["approvalsReviewer"] = json!("user");
         if c.session.id.is_empty() {
             "thread/start"
@@ -440,12 +501,17 @@ pub(super) fn open(
     };
     let result = rpc(&mut c, method, params)?;
     if let Some(access) = c.session.assignment {
-        let expected = if access.edits() {
+        let expected = if c.session.worker.run_without_approval_prompts {
+            "Full access · Never ask"
+        } else if access.edits() {
             "Default · Ask when needed"
         } else {
             "Read only · Ask when needed"
         };
+        let worker = &c.session.worker;
         if !within_review(&result, expected)
+            || !worker.model.is_empty() && result["model"] != worker.model
+            || !worker.effort.is_empty() && result["reasoningEffort"] != worker.effort
             || c.session.subscription.is_some() && result["modelProvider"] != "openai"
         {
             return Err(MISMATCH.into());
