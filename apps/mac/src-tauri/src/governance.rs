@@ -643,7 +643,9 @@ fn reset_source(db: &Connection, project_id: &str, events: &Value, p: &Value) ->
         if !crate::sources::matches(p, &handoff["resource"]) {
             continue;
         }
-        if !available {
+        // A moved checkout retains old paths only to trace transcripts.
+        // The current receipt owns cleanup, even if the old path is reused.
+        if !available || handoff["historicalPath"] == true {
             continue;
         }
         if handoff["sources"].as_array().is_some_and(|sources| {

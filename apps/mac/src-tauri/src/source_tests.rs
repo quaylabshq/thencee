@@ -144,6 +144,10 @@ fn provider_verified_checkout_stops_sync_when_its_verified_remote_changes() {
     recovery::apply_verified(&mut source, &reply, &keys, root, &git).unwrap();
     assert!(source["remoteKey"].is_null());
     assert_eq!(sources::source_folder_state(&source), "connected");
+    let mut private = source.clone();
+    private["repository"] = Value::Null;
+    private["repositoryIdentity"] = json!(true);
+    assert!(sources::validate(&private).is_ok());
     let original = fs::read_to_string(&config).unwrap();
     fs::write(
         &config,
@@ -151,6 +155,15 @@ fn provider_verified_checkout_stops_sync_when_its_verified_remote_changes() {
     )
     .unwrap();
     assert_eq!(sources::source_folder_state(&source), "repository-conflict");
+    assert_eq!(
+        sources::source_folder_state(&private),
+        "repository-conflict"
+    );
+    assert!(sources::paused_upload_sources(&private).contains(&Value::Null));
+    assert_eq!(
+        sources::validate(&private).unwrap_err(),
+        sources::PIN_MISMATCH
+    );
     fs::rename(root.join(".git"), root.join(".git-original")).unwrap();
     fs::create_dir(root.join(".git")).unwrap();
     fs::write(&config, original).unwrap();
@@ -1471,4 +1484,198 @@ fn removing_a_source_releases_only_its_reference_to_the_global_skill() {
     assert!(path.join("SKILL.md").is_file());
     crate::projects::remove_local(&f.db, project_id).unwrap();
     assert!(!crate::shared_skills::used_elsewhere(&f.db, &owners[0], &path).unwrap());
+}
+
+#[test]
+fn upgrade_coalesces_legacy_folder_failures_and_disconnect_retires_only_that_cause() {
+    let f = Fixture::new();
+    let project = multi_source(&f);
+    let id = project["id"].as_str().unwrap();
+    let source = project["sources"][0]["id"].as_str().unwrap();
+    let other = project["sources"][1]["id"].as_str().unwrap();
+    db::upsert(&f.db, "projects", id, id, &project).unwrap();
+    let tx = f.db.unchecked_transaction().unwrap();
+    for i in 0..211 {
+        let key = format!("legacy-{i}");
+        db::upsert(
+            &tx,
+            "resources",
+            &key,
+            id,
+            &json!({"resourceId":key,"projectId":id,"sourceId":source,"kind":"skill"}),
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO errors VALUES(?,?)",
+            [key.as_str(), sources::PIN_MISMATCH],
+        )
+        .unwrap();
+    }
+    db::upsert(&tx, "resources", "edited", id, &json!({"sourceId":source})).unwrap();
+    sync::record_result(
+        &tx,
+        "edited",
+        Err(crate::skill_reconciliation::LOCAL_EDITS.into()),
+    )
+    .unwrap();
+    sync::record_result(
+        &tx,
+        &format!("{id}:memory-index:{other}"),
+        Err(sources::SOURCE_UNAVAILABLE.into()),
+    )
+    .unwrap();
+    db::set(&tx, "sourceDiagnosticsV1", &Value::Null).unwrap();
+    tx.commit().unwrap();
+    let upgraded = db::open().unwrap();
+    let errors = || {
+        db::rows(
+            &upgraded,
+            "SELECT json_quote(source) FROM errors ORDER BY source",
+            &[],
+        )
+        .unwrap()
+    };
+    assert_eq!(errors().len(), 3);
+    assert!(errors().contains(&json!(format!("{id}:source:{source}"))));
+    sync::record_result(&upgraded, "legacy-1", Err(sources::PIN_MISMATCH.into())).unwrap();
+    sync::record_result(&upgraded, "edited", Err(sources::PIN_MISMATCH.into())).unwrap();
+    assert_eq!(errors().len(), 3);
+    let before = upgraded.total_changes();
+    sources::diagnostics::migrate(&upgraded).unwrap();
+    assert_eq!(upgraded.total_changes(), before);
+    tokio::runtime::Runtime::new()
+        .unwrap()
+        .block_on(sources::disconnect_project_source(id.into(), source.into()))
+        .unwrap();
+    assert_eq!(errors().len(), 2);
+    assert!(errors().contains(&json!("edited")));
+    assert!(errors().contains(&json!(format!("{id}:source:{other}"))));
+    assert_eq!(f.resources().len(), 212);
+}
+
+#[test]
+fn wrong_remote_is_never_scanned_or_repaired_and_other_sources_still_scan() {
+    let f = Fixture::new();
+    let mut project = multi_source(&f);
+    let git = |args: &[&str]| {
+        assert!(std::process::Command::new("/usr/bin/git")
+            .args(args)
+            .current_dir(&f.root)
+            .status()
+            .unwrap()
+            .success());
+    };
+    git(&["init", "-q"]);
+    git(&[
+        "remote",
+        "add",
+        "origin",
+        "https://github.com/example/private.git",
+    ]);
+    let key = crate::onboarding::discovery::key_for_remote("https://github.com/example/public.git")
+        .unwrap();
+    project["sources"][0]["remoteKey"] = json!(key);
+    let healthy = PathBuf::from(project["sources"][1]["path"].as_str().unwrap());
+    fs::write(f.root.join("AGENTS.md"), "unrelated private content").unwrap();
+    fs::write(healthy.join("AGENTS.md"), "healthy").unwrap();
+    indexer::scan(&f.db, &project).unwrap();
+    indexer::memory_index(&f.db, &project).unwrap();
+    let errors = db::rows(&f.db, "SELECT json_quote(error) FROM errors", &[]).unwrap();
+    assert_eq!(errors, [json!(sources::PIN_MISMATCH)]);
+    assert_eq!(f.resources().len(), 1);
+    assert_eq!(f.resources()[0]["sourceId"], project["sources"][1]["id"]);
+    assert!(!f.root.join(".orka/memory/index.md").exists());
+    assert_eq!(
+        fs::read_to_string(f.root.join("AGENTS.md")).unwrap(),
+        "unrelated private content"
+    );
+    let mut linked = project.clone();
+    linked["sources"][0]["remoteKey"] = Value::Null;
+    linked["sources"][0]["repository"] =
+        json!({"cloneUrl":"https://github.com/example/public.git"});
+    indexer::scan(&f.db, &linked).unwrap();
+    indexer::memory_index(&f.db, &linked).unwrap();
+    let errors = db::rows(&f.db, "SELECT json_quote(error) FROM errors", &[]).unwrap();
+    assert_eq!(errors.len(), 1);
+    assert!(errors[0]
+        .as_str()
+        .unwrap()
+        .contains("does not match the linked repository"));
+    git(&[
+        "remote",
+        "set-url",
+        "origin",
+        "git@github.com:example/public.git",
+    ]);
+    assert_eq!(
+        sources::source_folder_state(&project["sources"][0]),
+        "connected"
+    );
+    indexer::scan(&f.db, &project).unwrap();
+    let remaining = db::rows(&f.db, "SELECT json_quote(error) FROM errors", &[]).unwrap();
+    assert!(remaining.is_empty(), "{remaining:?}");
+    assert_eq!(f.resources().len(), 2);
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+fn verified_move_preserves_baselines_and_frozen_uploads_and_never_reclaims_a_replacement() {
+    use crate::onboarding::discovery::{github_checkout_identity, key_for_remote};
+    let mut f = Fixture::new();
+    let mut project = multi_source(&f);
+    let id = project["id"].as_str().unwrap().to_string();
+    let root = f.root.canonicalize().unwrap();
+    let git = root.join(".git");
+    fs::create_dir(&git).unwrap();
+    let config = "[remote \"origin\"]\n url = https://github.com/example/public.git\n";
+    fs::write(git.join("config"), config).unwrap();
+    let key = key_for_remote("https://github.com/example/public.git").unwrap();
+    let source = &mut project["sources"][0];
+    let sid = source["id"].as_str().unwrap().to_owned();
+    source["remoteKey"] = json!(key);
+    source["repositoryIdentity"] = json!(true);
+    source["verifiedRepositoryCheckout"] =
+        json!({"remoteKey":key,"gitIdentity":github_checkout_identity(&root).unwrap()});
+    let moved = root.parent().unwrap().join("moved");
+    db::upsert(&f.db, "projects", &id, &id, &project).unwrap();
+    let original = json!({"base":{"sourceId":sid,"revision":42},"paths":[root.join("AGENTS.md"),"/external/document"],"guards":["a","b"]});
+    db::upsert(&f.db, "bindings", "item", &id, &original).unwrap();
+    let queued = json!({"resource":{"sourceId":sid,"kind":"memory"},"baseRevision":42});
+    f.db.execute(
+        "INSERT INTO outbox VALUES('upload',?,'/v2/sync/push',?,NULL)",
+        rusqlite::params![id, queued.to_string()],
+    )
+    .unwrap();
+    fs::write(root.join("AGENTS.md"), "unpublished").unwrap();
+    fs::rename(&root, &moved).unwrap();
+    fs::create_dir(&root).unwrap();
+    // An existing replacement at the old path requires a human decision.
+    sources::relocation::reconcile(&mut f.db).unwrap();
+    assert_eq!(
+        crate::governance::project(&f.db, &id).unwrap()["sources"][0]["path"],
+        json!(f.root)
+    );
+    fs::remove_dir(&root).unwrap();
+    fs::write(
+        moved.join(".git/config"),
+        "[remote \"origin\"]\n url = https://github.com/example/private.git\n",
+    )
+    .unwrap();
+    sources::relocation::reconcile(&mut f.db).unwrap();
+    assert_eq!(indexer::binding(&f.db, "item").unwrap(), original);
+    fs::write(moved.join(".git/config"), config).unwrap();
+    sources::relocation::reconcile(&mut f.db).unwrap();
+    let recovered = crate::governance::project(&f.db, &id).unwrap();
+    assert_eq!(recovered["sources"][0]["path"], json!(moved));
+    let mut expected = original;
+    expected["paths"][0] = json!(moved.join("AGENTS.md"));
+    assert_eq!(indexer::binding(&f.db, "item").unwrap(), expected);
+    assert_eq!(f.outbox(), [queued]);
+    assert_eq!(
+        fs::read_to_string(moved.join("AGENTS.md")).unwrap(),
+        "unpublished"
+    );
+    let changes = f.db.total_changes();
+    sources::relocation::reconcile(&mut f.db).unwrap();
+    assert_eq!(f.db.total_changes(), changes);
 }

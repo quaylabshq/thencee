@@ -19,8 +19,10 @@ export function syncIssueRecovery(error: string): string | undefined {
   }
 }
 
-export function isFolderError(error: string): boolean {
-  return /folder (changed|unavailable)|mount is missing/i.test(error);
+export function isFolderError(error: string | null): boolean {
+  return /^Connected (?:source )?folder (?:changed|unavailable)\b/i.test(
+    error ?? "",
+  );
 }
 
 export const isRepositoryMismatch = (error: string | null) =>
@@ -28,8 +30,20 @@ export const isRepositoryMismatch = (error: string | null) =>
     "This folder does not match the source's saved Git repository.",
   ) === true;
 
+export const isSourceFolderError = (error: string | null) =>
+  isFolderError(error) || isRepositoryMismatch(error);
+
+export const mergeConflictReason = "Local and shared edits overlap";
+
+export const isMergeConflict = (error: string | null) =>
+  error === "resource_merge_conflict" ||
+  error?.startsWith("409: Both versions changed the same content.") === true;
+
 export function isTerminalUploadError(error: string | null): boolean {
-  return /^4\d\d:/.test(error ?? "") && !/^(401|408|429):/.test(error ?? "");
+  return (
+    isMergeConflict(error) ||
+    (/^4\d\d:/.test(error ?? "") && !/^(401|408|429):/.test(error ?? ""))
+  );
 }
 
 export function serviceStatus(error: unknown): number | undefined {
@@ -44,8 +58,10 @@ export function serviceMessage(error: unknown): string {
 export const accountOrServiceChanged = (error: unknown) =>
   /^(?:Error:\s*)?Account or service changed\b/.test(String(error));
 
-export const writeError = (error: string) =>
-  /^(?:Error:\s*)?403: knowledge_role_consumer:/.test(error)
+export function writeError(error: string) {
+  if (isMergeConflict(error))
+    return `${mergeConflictReason}. Review both copies before syncing.`;
+  return /^(?:Error:\s*)?403: knowledge_role_consumer:/.test(error)
     ? consumerNotice
     : sourceAccessMessage(error)
         .replace(
@@ -56,3 +72,4 @@ export const writeError = (error: string) =>
           "Legacy knowledge requires review in Orka before publication",
           "Legacy knowledge requires review in the desktop app before publication",
         );
+}

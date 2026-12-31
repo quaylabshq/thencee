@@ -1962,6 +1962,28 @@ paths fit the downloadable archive and that links in `SKILL.md` do not point
 to packaged files removed by either branch. A previous skill revision can
 still be republished against the current base.
 
+## Concurrent document edits
+
+For a stale plan upload in a project without governance, the server keeps
+independent edits to the title and Markdown and counts identical edits once.
+If the two writers changed the same passage differently, or one deleted
+text that the other edited, the server leaves the accepted revision intact.
+The same rules protect concurrent changes to the title. The generic file
+merge also refuses conflicting additions, file deletions, binary edits and
+changes to executable files. The v2 protocol's standalone `mergeText` helper
+still implements its original acceptance order for compatibility.
+
+A direct request returns HTTP 409 with code `resource_merge_conflict`.
+File conflicts include the affected relative paths in `paths`. With
+`?intake=2`, the terminal receipt has outcome `rejected` and reason
+`resource_merge_conflict`. Keep the local candidate until the upload has a
+final outcome. On this refusal, retain it for comparison with the latest
+accepted revision. Submit the reviewed result with a fresh request ID and
+the revision the author reviewed. No automatic retry can resolve this choice.
+
+Governed plans and resource deletions still require the exact revision.
+Sessions, learned memories and skills keep their own resolution rules.
+
 ## Reviewed resource deletion
 
 `resourceDeletion: 1` in `/v2/projects/capabilities` advertises exact-revision

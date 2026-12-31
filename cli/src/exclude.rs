@@ -482,9 +482,8 @@ fn share(lock: &fs::File) {
 }
 
 /// Whether `error` says the file system can't lock the file, as a Mac
-/// volume mounted with `nolocks` (`ENOTSUP`, which Rust calls
-/// `Unsupported`), NFS without its lock service (`ENOLCK`, which it
-/// doesn't), or, for a file opened only to read, NFS on Linux (`EBADF`).
+/// volume mounted with `nolocks` (`ENOTSUP`), NFS without its lock service
+/// (`ENOLCK`), or NFS on Linux for a file opened only to read (`EBADF`).
 fn cant_lock(error: &io::Error, read_only: bool) -> bool {
     #[cfg(unix)]
     let (codes, read_only_codes) = ([libc::ENOLCK], [libc::EBADF]);
@@ -493,7 +492,7 @@ fn cant_lock(error: &io::Error, read_only: bool) -> bool {
     let (codes, read_only_codes): ([i32; 1], [i32; 0]) = ([50], []);
     #[cfg(not(any(unix, windows)))]
     let (codes, read_only_codes): ([i32; 0], [i32; 0]) = ([], []);
-    error.kind() == io::ErrorKind::Unsupported
+    files::unsupported(error)
         || error.raw_os_error().is_some_and(|code| {
             codes.contains(&code) || (read_only && read_only_codes.contains(&code))
         })

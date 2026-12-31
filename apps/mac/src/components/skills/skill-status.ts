@@ -6,6 +6,7 @@ import {
   ClockIcon,
   CloudAlertIcon,
   FileWarningIcon,
+  FolderClosedIcon,
   HourglassIcon,
   MessageSquareIcon,
   MonitorDownIcon,
@@ -13,14 +14,17 @@ import {
   PencilIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import type { ProjectResource } from "../../types.js";
+import type { Project, ProjectResource } from "../../types.js";
 import type { IconGlyph } from "../ui/icons.js";
 import type { SkillReviewState } from "./skill-review-state.js";
 import {
   isSkillConflictMessage,
   type AttentionItem,
 } from "../sync/sync-attention.js";
-import { isTerminalUploadError } from "../sync/sync-issues.js";
+import {
+  isSourceFolderError,
+  isTerminalUploadError,
+} from "../sync/sync-issues.js";
 
 export type SkillStatusKey =
   | "conflict"
@@ -35,7 +39,8 @@ export type SkillStatusKey =
   | "suggestion"
   | "sharing-queued"
   | "sharing-paused"
-  | "local-edits";
+  | "local-edits"
+  | "disconnected";
 
 export interface IndexStatus<Key extends string = string> {
   key: Key;
@@ -67,6 +72,7 @@ export const skillStatuses: SkillStatus[] = [
   status("sharing-queued", "Sharing queued", "neutral", ClockIcon),
   status("sharing-paused", "Sharing paused", "neutral", PauseIcon),
   status("local-edits", "Local edits", "neutral", PencilIcon),
+  status("disconnected", "Folder disconnected", "neutral", FolderClosedIcon),
 ];
 
 const byKey = new Map(skillStatuses.map((item) => [item.key, item]));
@@ -75,8 +81,16 @@ const tones: BadgeTone[] = ["danger", "warning", "info", "neutral"];
 export const statusRank = (value: IndexStatus | null) =>
   value ? tones.indexOf(value.tone) : tones.length;
 
+export function groupedSkillStatus(statuses: (IndexStatus | null)[]) {
+  const others = statuses.filter((status) => status?.key !== "disconnected");
+  return others.length
+    ? others.sort((a, b) => statusRank(a) - statusRank(b))[0]
+    : statuses[0];
+}
+
 export interface SkillStatusInput {
   resource: ProjectResource;
+  project?: Project;
   conflicted: boolean;
   attention?: AttentionItem;
   review: SkillReviewState;
@@ -103,6 +117,7 @@ function couldNotRead(
 
 export function skillStatus({
   resource,
+  project,
   conflicted,
   attention,
   review,
@@ -111,7 +126,8 @@ export function skillStatus({
   if (conflicted) return pick("conflict");
 
   const sharingBlocked = resource.local && resource.sharing === "blocked";
-  const uploads = attention?.uploads ?? [];
+  const uploads =
+    attention?.uploads.filter(({ error }) => !isSourceFolderError(error)) ?? [];
   const blockedUpload =
     sharingBlocked &&
     uploads.length === 1 &&
@@ -119,7 +135,9 @@ export function skillStatus({
   if (uploads.length && !blockedUpload) return pick("upload-failed");
 
   const errors = attention?.errors.filter(
-    ({ error }) => !review.incomingBlocked || !isSkillConflictMessage(error),
+    ({ error }) =>
+      !isSourceFolderError(error) &&
+      (!review.incomingBlocked || !isSkillConflictMessage(error)),
   );
   if (errors?.length)
     return pick(
@@ -145,5 +163,11 @@ export function skillStatus({
     );
   if (attention?.requests.some((request) => request.canReview))
     return pick("suggestion");
-  return review.outgoing || resource.localChanges ? pick("local-edits") : null;
+  if (review.outgoing || resource.localChanges) return pick("local-edits");
+  const source = project?.sources
+    ? project.sources.find((entry) => entry.id === resource.sourceId)
+    : project;
+  if (source && !source.path && !review.binding?.globalSkillInstalled)
+    return pick("disconnected");
+  return null;
 }

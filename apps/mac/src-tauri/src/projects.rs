@@ -768,7 +768,7 @@ pub fn remove_local(db: &Connection, id: &str) -> Result<()> {
         tx.execute(&format!("DELETE FROM {table} WHERE project=?"), [id])
             .map_err(|e| e.to_string())?;
     }
-    tx.execute("DELETE FROM errors WHERE source=?", [id])
+    tx.execute("DELETE FROM errors WHERE source=?1 OR instr(source, ?1||':cache:')=1 OR instr(source, ?1||':source:')=1", [id])
         .map_err(|e| e.to_string())?;
     tx.execute(
         "DELETE FROM meta WHERE key GLOB 'heldCapture:*' AND json_extract(value,'$.projectId')=?",

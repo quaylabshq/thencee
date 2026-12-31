@@ -399,6 +399,44 @@ mod transfer {
     }
 
     #[tokio::test]
+    async fn a_verified_checkout_can_follow_a_second_verified_rename_but_not_a_replacement() {
+        let mut f = Fixture::new();
+        let (listener, request, reply) = unverified_checkout(&mut f, true).await;
+        let queued = f.outbox();
+        let mut again = request.clone();
+        again["input"]["remote"] = json!("team/moved-again");
+        let mut second = reply.clone();
+        second["repository"]["fullName"] = json!("team/moved-again");
+        let server = tokio::spawn(serve(
+            listener,
+            vec![
+                (ACTION, request, 200, reply),
+                (ACTION, again, 200, second),
+                capabilities(),
+            ],
+        ));
+        let first = refresh_checkouts(&mut f).await;
+        let next = "git@github.com:team/moved-again.git";
+        git(&f.root, &["remote", "set-url", "origin", next]);
+        assert!(sources::paused_upload_sources(&first).contains(&json!(SOURCE)));
+        let second = refresh_checkouts(&mut f).await;
+        let source = &second["sources"][0];
+        assert_eq!(sources::source_folder_state(source), "connected");
+        assert_eq!(
+            source["verifiedRepositoryCheckout"]["remoteKey"],
+            json!(key_for_remote(next))
+        );
+        assert_eq!(source["remoteKey"], json!(key_for_remote(ORIGINAL)));
+        fs::rename(f.root.join(".git"), f.root.join("old-git")).unwrap();
+        git(&f.root, &["init", "-q"]);
+        git(&f.root, &["remote", "add", "origin", next]);
+        let replacement = refresh_checkouts(&mut f).await;
+        assert!(sources::paused_upload_sources(&replacement).contains(&json!(SOURCE)));
+        assert_eq!(f.outbox(), queued);
+        assert_no_extra_checks(&f, server).await;
+    }
+
+    #[tokio::test]
     async fn catalog_rejects_unproven_moves_and_changed_bindings() {
         let mut f = Fixture::new();
         let (listener, request, reply) = unverified_checkout(&mut f, false).await;

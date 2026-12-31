@@ -262,7 +262,12 @@ fn menu_bar_groups_blocked_writes_by_source_and_preserves_independent_issues() {
     let project = f.project["id"].as_str().unwrap();
     for (id, folder) in [("first", "a"), ("second", "a"), ("third", "b")] {
         db::upsert(&f.db, "resources", id, project, &json!({"sourceId":folder})).unwrap();
-        sync::record_result(&f.db, id, Err(crate::sources::SOURCE_UNAVAILABLE.into())).unwrap();
+        // Seed the previous on-disk format. New writes group by source before storage.
+        f.db.execute(
+            "INSERT INTO errors VALUES(?,?)",
+            [id, crate::sources::SOURCE_UNAVAILABLE],
+        )
+        .unwrap();
     }
     for (key, error) in [
         ("source:a", indexer::FOLDER_UNAVAILABLE),

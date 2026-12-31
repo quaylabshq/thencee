@@ -28,17 +28,7 @@ pub fn workspace(db: &rusqlite::Connection) -> Result<()> {
 }
 
 pub(crate) fn project_state(db: &rusqlite::Connection, project: &Value) -> Result<()> {
-    let Some(root) = project["path"].as_str().map(Path::new) else {
-        return Ok(());
-    };
-    if crate::sources::waiting_to_sync(db, project)? {
-        return Ok(());
-    }
-    if !root.is_dir()
-        || project["folderIdentity"].as_str().is_some_and(|expected| {
-            !indexer::folder_identity_matches(root, expected).unwrap_or(false)
-        })
-    {
+    if crate::sources::waiting_to_sync(db, project)? || crate::sources::validate(project).is_err() {
         return Ok(());
     }
     let project_id = project["id"].as_str().ok_or("Missing project")?;

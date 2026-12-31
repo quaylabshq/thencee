@@ -858,6 +858,104 @@ describe("Needs you", () => {
     expect(result.chip.count).toBe(4);
   });
 
+  test("old folder diagnostics without folderState still produce a single reconnect action", () => {
+    const resources = ["one", "two"].map((name) =>
+      resource("skill-" + name, "one", "skill", name),
+    );
+    const result = panel({
+      resources,
+      errors: resources.map(({ resourceId }) => ({
+        source: resourceId,
+        error: "Connected folder unavailable; deletions paused",
+      })),
+    });
+    expect(rows(result)).toHaveLength(1);
+    expect(rows(result)[0]).toMatchObject({
+      reason: "~/product can’t be found · 2 skills affected",
+      action: { kind: "reconnect", projectId: "one" },
+    });
+  });
+
+  test("a disconnected or repaired checkout retires its old errors without moving them to another checkout", () => {
+    const error =
+      "This folder does not match the source's saved Git repository.";
+    const resources = ["first", "second", "active"].map((name) => ({
+      ...resource(name, "one", "skill", name),
+      sourceId: name === "active" ? "active" : "old",
+    }));
+    const status = (
+      folderState: "locate" | "connected" | "repository-conflict" | "reconnect",
+    ) =>
+      panel({
+        projects: [
+          {
+            ...base.projects[0],
+            sources: [
+              {
+                id: "old",
+                name: "Original",
+                path: folderState === "locate" ? null : "/old",
+                folderState,
+                remoteKey: "same",
+              },
+              {
+                id: "active",
+                name: "Other",
+                path: "/active",
+                folderState: "connected",
+                remoteKey: "same",
+              },
+            ],
+          },
+        ],
+        resources,
+        errors: [
+          ...["one:source:old", "one:memory-index:old", "first", "second"].map(
+            (source) => ({ source, error }),
+          ),
+          { source: "active", error: "Cannot read SKILL.md" },
+        ],
+      });
+    for (const folder of ["locate", "connected"] as const)
+      expect(rows(status(folder)).map((r) => r.reason)).toEqual([
+        "Cannot read SKILL.md",
+      ]);
+    for (const folder of ["repository-conflict", "reconnect"] as const) {
+      const result = rows(status(folder));
+      expect(result).toHaveLength(2);
+      expect(result[0].action).toMatchObject({ sourceId: "old" });
+      expect(result[0].reason).toContain("2 skills affected");
+      expect(result[0].reason).toContain(
+        "Other is connected to the same saved remote",
+      );
+    }
+  });
+
+  test("multiple connected copies never select a checkout for a paused source", () => {
+    const sources = ["old", "one", "two", "removed"].map((name) => ({
+      id: name,
+      name,
+      path: "/" + name,
+      remoteKey: "r",
+      folderState:
+        name === "old"
+          ? ("repository-conflict" as const)
+          : ("connected" as const),
+      removedAt: name === "removed" ? "2026-01-01" : null,
+    }));
+    const result = rows(
+      panel({ projects: [{ ...base.projects[0], sources }] }),
+    );
+    expect(result).toHaveLength(1);
+    expect(result[0].reason).toContain(
+      "2 other folders share this saved remote",
+    );
+    expect(result[0].action).toMatchObject({
+      kind: "sourceFolders",
+      sourceId: "old",
+    });
+  });
+
   test("repository conflicts surface per checkout before a scan and from saved folder errors", () => {
     const error =
       "This folder does not match the source's saved Git repository.";
@@ -1640,6 +1738,52 @@ describe("Recent", () => {
       ["Docs · Launch plan", null],
       ["Session", null],
     ]);
+  });
+
+  test("overlapping edits offer the queued comparison when available and never retry blindly", () => {
+    const plan = resource("plan", "one", "plan", "Release checklist");
+    const receipts = [
+      receipt("refused", "rejected", "resource_merge_conflict", {
+        resourceId: "plan",
+        kind: "plan",
+      }),
+    ];
+    for (const error of [
+      "409: Both versions changed the same content. Review the local and shared copies before syncing.",
+      "resource_merge_conflict",
+    ]) {
+      const upload = {
+        id: "queued",
+        project: "one",
+        resourceId: "plan",
+        kind: "plan" as const,
+        error,
+      };
+      const result = panel({
+        resources: [plan],
+        receipts,
+        outbox: [{ ...upload, reviewable: true }],
+      });
+      const [needs] = rows(result);
+      expect(needs).toMatchObject({
+        reason: "Local and shared edits overlap",
+        label: "Review",
+        action: { kind: "reviewUpload", uploadId: "queued" },
+      });
+      expect(result.recent?.[0].action).toEqual(needs.action);
+      const [withoutReview] = rows(
+        panel({ resources: [plan], receipts, outbox: [upload] }),
+      );
+      expect(withoutReview.reason).toContain("Local and shared edits overlap");
+      expect(withoutReview.action).toMatchObject({
+        kind: "open",
+        resourceId: "plan",
+      });
+    }
+    expect(panel({ receipts }).recent?.[0]).toMatchObject({
+      reason: "Local and shared edits overlap",
+      action: null,
+    });
   });
 
   test("a refused skill merge is a choice only while Needs you lists the skill", () => {

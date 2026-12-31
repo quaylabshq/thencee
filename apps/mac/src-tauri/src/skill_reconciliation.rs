@@ -3,6 +3,7 @@ use crate::{
     db::{self, Result},
     governance, indexer,
 };
+use orka_sync::reconcile::{compare, Change};
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
 use std::{
@@ -854,12 +855,10 @@ fn merge_manifest(base: &Value, shared: &Value, local: &Value) -> Option<Value> 
         let base = base.get(path).copied();
         let shared = shared.get(path).copied();
         let local = local.get(path).copied();
-        let selected = if local == base || local == shared {
-            shared.cloned()
-        } else if shared == base {
-            local.cloned()
-        } else {
-            Some(merge_file(base?, shared?, local?)?)
+        let selected = match compare(&base, &local, &shared) {
+            Change::Equivalent | Change::RemoteOnly => shared.cloned(),
+            Change::LocalOnly => local.cloned(),
+            Change::Diverged => Some(merge_file(base?, shared?, local?)?),
         };
         merged.extend(selected);
     }

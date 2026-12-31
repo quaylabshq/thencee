@@ -4,6 +4,7 @@ use crate::{
     db::{self, Result},
     global_skills, indexer, native, packages,
 };
+use orka_sync::skill_move::matches_global;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -200,29 +201,59 @@ pub(crate) const SHARED_FOLDER_IN_USE: &str =
     "Another shared skill uses this global folder. Existing files were preserved.";
 pub(crate) const ALIAS_IN_USE: &str = "Another global skill already uses ";
 
-fn missing_aliases(path: &Path, name: &str) -> Result<Vec<PathBuf>> {
-    let mut missing = Vec::new();
-    for alias in aliases(path, name)? {
-        let parent = alias.parent().ok_or("Missing skill folder")?;
-        let base = if parent == shared_root()? {
-            home()?
-        } else {
-            parent.parent().ok_or("Missing home")?.to_owned()
-        };
-        packages::safe_directory(&base, parent)?;
+#[derive(Default)]
+struct Aliases {
+    missing: Vec<PathBuf>,
+    separate_copy: bool,
+}
+
+fn alias_parent(alias: &Path) -> Result<(PathBuf, &Path)> {
+    let parent = alias.parent().ok_or("Missing skill folder")?;
+    let base = if parent == shared_root()? {
+        home()?
+    } else {
+        parent.parent().ok_or("Missing home")?.to_owned()
+    };
+    Ok((base, parent))
+}
+
+// A package can already be present as independent copies in two or more
+// assistants. Recognize those copies only when every file matches. Never
+// follow a redirected destination or treat a matching alias as writable.
+fn inspect_aliases(path: &Path, resource: &Value) -> Result<Aliases> {
+    let mut result = Aliases::default();
+    for alias in aliases(path, name(resource)?)? {
+        let (base, parent) = alias_parent(&alias)?;
+        if !parent.try_exists().map_err(|e| e.to_string())? {
+            result.missing.push(alias);
+            continue;
+        }
+        packages::check_existing_directory(&base, parent)?;
         match fs::symlink_metadata(&alias) {
             Ok(m) if m.is_symlink() && fs::read_link(&alias).is_ok_and(|p| p == path) => (),
+            Ok(m)
+                if m.is_dir()
+                    && matches_global(&alias, &resource["files"])
+                    && (result.separate_copy || matches_global(path, &resource["files"])) =>
+            {
+                result.separate_copy = true;
+            }
             Ok(_) => {
                 return Err(format!(
                     "{ALIAS_IN_USE}{}. Existing files were preserved.",
                     alias.display()
                 ))
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => missing.push(alias),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => result.missing.push(alias),
             Err(e) => return Err(e.to_string()),
         }
     }
-    Ok(missing)
+    // Matching independent copies must not expose the package to another
+    // assistant. Keep checking occupied destinations on each sync.
+    if result.separate_copy {
+        result.missing.clear();
+    }
+    Ok(result)
 }
 
 pub(crate) fn current(binding: &Value, resource: &Value) -> bool {
@@ -238,12 +269,18 @@ pub(crate) fn current(binding: &Value, resource: &Value) -> bool {
     if !path.join("SKILL.md").is_file() {
         return false;
     }
-    let Ok(links) = aliases(&path, resource["logicalPath"].as_str().unwrap_or_default()) else {
+    let Ok(aliases) = inspect_aliases(&path, resource) else {
         return false;
     };
-    links
-        .iter()
-        .all(|alias| fs::read_link(alias).is_ok_and(|target| target == path))
+    if !aliases.missing.is_empty() {
+        return false;
+    }
+    if aliases.separate_copy {
+        // The first observation must pass through install under the global
+        // lock before any new read-only binding can be considered current.
+        return binding["globalSkillReadOnly"] == true;
+    }
+    binding["globalSkillReadOnly"] != true || matches_global(&path, &resource["files"])
 }
 
 fn require_untracked(path: &Path) -> Result<()> {
@@ -458,15 +495,17 @@ pub(crate) fn install(
                 )?;
                 let candidate = entry.path().canonicalize().map_err(|e| e.to_string())?;
                 validate_path(&candidate)?;
-                if manifest(&candidate)? == incoming {
+                if matches_global(&candidate, &resource["files"]) {
                     path = candidate;
                     break 'roots;
                 }
             }
         }
     }
-    let missing = missing_aliases(&path, name)?;
-    for alias in &missing {
+    let aliases = inspect_aliases(&path, resource)?;
+    for alias in &aliases.missing {
+        let (base, parent) = alias_parent(alias)?;
+        packages::safe_directory(&base, parent)?;
         require_untracked(alias)?;
     }
     let exists = path.try_exists().map_err(|e| e.to_string())?;
@@ -486,15 +525,19 @@ pub(crate) fn install(
         && indexer::folder_identity_matches(&path, &installation.directory)?
         && live.as_ref() == Some(&installation.hash);
     let recovering = same_package && installation.sources.contains(&source);
+    // A second engine may still have an old writable binding after the
+    // first observed independent copies. Its binding cannot restore the
+    // write permission relinquished in their shared installation record.
+    let read_only =
+        aliases.separate_copy || (binding["globalSkillOwned"] == true && !installation.managed);
     let write = live.as_ref() != Some(&incoming);
     if write {
-        if used_elsewhere(db, id, &path)? {
+        if read_only || binding["globalSkillReadOnly"] == true || used_elsewhere(db, id, &path)? {
             return Err(SHARED_FOLDER_IN_USE.into());
         }
         if let Some(hash) = live {
             if !recovering
                 && (selected.is_none()
-                    || binding["globalSkillReadOnly"] == true
                     || (binding["guards"][0] != hash
                         && indexer::local_manifest_hash("skill", &binding["base"]["files"])
                             != hash))
@@ -506,12 +549,16 @@ pub(crate) fn install(
     }
     if selected.is_none() {
         let legacy = project_paths(root, resource)?;
-        crate::private_cloud::delivery::yield_to_team(db, &legacy)?;
+        if !aliases.separate_copy {
+            crate::private_cloud::delivery::yield_to_team(db, &legacy)?;
+        }
         crate::sync::guard_unbound_destinations(binding, resource, root, &legacy)?;
     }
     installation.sources.insert(source);
     installation.hash = incoming;
-    installation.managed = if selected.is_some() {
+    installation.managed = if read_only {
+        false
+    } else if selected.is_some() {
         binding["globalSkillOwned"] == true
     } else {
         !exists || same_package
@@ -530,13 +577,18 @@ pub(crate) fn install(
         installation.directory = indexer::folder_identity(&path)?;
         installation.save(&path)?;
     }
-    for alias in missing {
+    for alias in aliases.missing {
         #[cfg(unix)]
         std::os::unix::fs::symlink(&path, &alias).map_err(|e| e.to_string())?;
         #[cfg(windows)]
         std::os::windows::fs::symlink_dir(&path, &alias).map_err(|e| e.to_string())?;
     }
-    if selected.is_none() {
+    if read_only {
+        // Matching files prove availability, not permission to retire project
+        // mirrors, publish later edits, or overwrite/remove a user's original.
+        binding["globalSkillOwned"] = json!(false);
+        binding["globalSkillReadOnly"] = json!(true);
+    } else if selected.is_none() {
         let promoted =
             !path.starts_with(root) && retire_mirrors(db, root, resource, previous, reviewed)?;
         if promoted && (!exists || recovering) {

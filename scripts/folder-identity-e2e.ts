@@ -485,6 +485,15 @@ async function run() {
   check(await member.catalog());
   member.elapseGrace();
   await member.sync();
+  if (process.platform === "darwin") {
+    const from = clones[0];
+    clones[0] = join(member.root, "verified-move");
+    await rename(from, clones[0]);
+    await member.sync();
+    check(await member.catalog());
+    assert.deepEqual(member.pending(), []);
+    await assert.rejects(readdir(from), { code: "ENOENT" });
+  }
   async function checkCache(path: string, expected: string[]) {
     const dir = join(path, ".orka/memory/resources");
     const contents = await Promise.all(

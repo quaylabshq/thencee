@@ -140,7 +140,10 @@ import {
   projectAttention,
   type AttentionItem,
 } from "./components/sync/sync-attention.js";
-import type { SyncPanelAction } from "./components/sync/sync-panel-model.js";
+import {
+  skillFolderWarnings,
+  type SyncPanelAction,
+} from "./components/sync/sync-panel-model.js";
 import { skillReviewState } from "./components/skills/skill-review-state.js";
 import {
   skillStatus,
@@ -316,6 +319,16 @@ export function App() {
   );
 }
 
+function cacheResourceStatus(
+  compute: (resource: ProjectResource) => IndexStatus | null,
+) {
+  const cache = new WeakMap<ProjectResource, IndexStatus | null>();
+  return (resource: ProjectResource) => {
+    if (!cache.has(resource)) cache.set(resource, compute(resource));
+    return cache.get(resource) ?? null;
+  };
+}
+
 function WorkspaceApp({
   workspace,
 }: {
@@ -477,11 +490,14 @@ function WorkspaceApp({
         if (!accepted) projectPickerTrigger.current?.focus();
       },
     );
-  const openProjectSettings = (id: string, section: SettingsSection) => {
-    if (section === "folder") projectPickerTrigger.current?.focus();
-    setSettingsProject(id);
-    setSettings(section);
-  };
+  const openProjectSettings = useCallback(
+    (id: string, section: SettingsSection) => {
+      if (section === "folder") projectPickerTrigger.current?.focus();
+      setSettingsProject(id);
+      setSettings(section);
+    },
+    [],
+  );
   const openSettings = useCallback((section: SettingsSection) => {
     if (settingsNavigation.current)
       settingsNavigation.current.requestSection(section);
@@ -929,6 +945,15 @@ function WorkspaceApp({
     () => projectAttention(attentionRecords, project),
     [attentionRecords, project],
   );
+  const skillWarnings = useMemo(
+    () =>
+      tab === "skill" && selectedProject
+        ? skillFolderWarnings(selectedProject, attention.items, resources, () =>
+            openProjectSettings(selectedProject.id, "folder"),
+          )
+        : undefined,
+    [tab, selectedProject, attention.items, resources, openProjectSettings],
+  );
   const statusOf = useMemo(() => {
     const items = new Map(
       attention.items.map((item) => [item.resourceId ?? item.key, item]),
@@ -946,41 +971,36 @@ function WorkspaceApp({
       if (id && bindingProjectId(binding) === project)
         files.set(id, binding.paths ?? []);
     }
-    const cache = new WeakMap<ProjectResource, IndexStatus | null>();
-    return (resource: ProjectResource) => {
+    return cacheResourceStatus((resource) => {
       const id = resource.resourceId;
-      if (!cache.has(resource))
-        cache.set(
-          resource,
-          resource.kind === "skill"
-            ? skillStatus({
-                resource,
-                conflicted: conflicted.has(id),
-                attention: items.get(id),
-                review: skillReviewState(
-                  resource,
-                  {
-                    bindings: state.bindings,
-                    drafts: state.drafts,
-                    governance: state.governance,
-                    outbox: state.outbox,
-                  },
-                  {
-                    governed: selectedProject?.governed,
-                  },
-                ),
-              })
-            : listStatus({
-                resource,
-                conflicted: conflicted.has(id),
-                attention: items.get(id),
-                uploads: uploads.get(id) ?? [],
-                governed: Boolean(selectedProject?.governed),
-                files: files.get(id) ?? [],
-              }),
-        );
-      return cache.get(resource) ?? null;
-    };
+      return resource.kind === "skill"
+        ? skillStatus({
+            resource,
+            project: selectedProject,
+            conflicted: conflicted.has(id),
+            attention: items.get(id),
+            review: skillReviewState(
+              resource,
+              {
+                bindings: state.bindings,
+                drafts: state.drafts,
+                governance: state.governance,
+                outbox: state.outbox,
+              },
+              {
+                governed: selectedProject?.governed,
+              },
+            ),
+          })
+        : listStatus({
+            resource,
+            conflicted: conflicted.has(id),
+            attention: items.get(id),
+            uploads: uploads.get(id) ?? [],
+            governed: Boolean(selectedProject?.governed),
+            files: files.get(id) ?? [],
+          });
+    });
   }, [
     attention,
     conflicted,
@@ -989,7 +1009,7 @@ function WorkspaceApp({
     state.governance,
     state.outbox,
     project,
-    selectedProject?.governed,
+    selectedProject,
   ]);
   const updatesDialog =
     settings === "updates" && (!state.user || state.onboarding?.active) ? (
@@ -1941,14 +1961,16 @@ function WorkspaceApp({
                       discoveryResult={localCatalog.result}
                       onRefreshLocal={localCatalog.refresh}
                       warnings={
-                        sessionTitles.unavailable
-                          ? [
-                              sessionTitleWarning(
-                                sessionTitles.retry,
-                                sessionTitles.loading,
-                              ),
-                            ]
-                          : undefined
+                        tab === "skill"
+                          ? skillWarnings
+                          : sessionTitles.unavailable
+                            ? [
+                                sessionTitleWarning(
+                                  sessionTitles.retry,
+                                  sessionTitles.loading,
+                                ),
+                              ]
+                            : undefined
                       }
                       focusResource={returnFocus}
                       onFocusHandled={clearReturnFocus}

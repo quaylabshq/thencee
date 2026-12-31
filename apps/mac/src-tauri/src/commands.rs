@@ -969,15 +969,18 @@ pub fn disconnect_project(id: String) -> Result<()> {
     }
     let root = p["path"].as_str().map(PathBuf::from);
     p["path"] = Value::Null;
-    db::upsert(&db, "projects", &id, &id, &p)?;
-    db.execute(
+    let tx = db.unchecked_transaction().map_err(|e| e.to_string())?;
+    db::upsert(&tx, "projects", &id, &id, &p)?;
+    crate::sources::diagnostics::retire(&tx, &id, None, true)?;
+    tx.execute(
         &format!(
             "DELETE FROM bindings WHERE project=? AND json_type(value,'$.globalSkillPath') IS NULL{}",
             crate::pi_sessions::KEEP_COPY_BINDINGS
         ),
-        [id],
+        [&id],
     )
     .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())?;
     if let Some(root) = root {
         crate::sources::remove_unused_hooks(&db, &root, p["folderIdentity"].as_str());
     }

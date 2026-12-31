@@ -64,6 +64,36 @@ for (const width of [1160, 900])
     });
   });
 
+test("overlapping edits lead to the saved comparison without retrying", async ({
+  page,
+}) => {
+  await loadFixture(page);
+  await page.evaluate(() => {
+    window.attentionFixture.state.outbox[0].error =
+      "409: Both versions changed the same content. Review the local and shared copies before syncing.";
+  });
+  await page.locator(".workspace-header .sync-status").click();
+  const row = page
+    .getByRole("dialog", { name: "Sync status and notifications" })
+    .getByRole("listitem")
+    .filter({ hasText: "Release checklist" });
+  await expect(row).toContainText("Local and shared edits overlap");
+  await row
+    .getByRole("button", { name: "Review Release checklist", exact: true })
+    .press("Enter");
+  const review = page.getByRole("dialog", { name: "Review queued upload" });
+  await expect(review).toContainText("Queued milestone");
+  await expect(review).toContainText("Shared milestone");
+  expect(
+    await page.evaluate(() =>
+      window.attentionFixture.calls.filter(
+        ({ name, args }) =>
+          name === "retry_uploads" || args?.action === "retry-upload",
+      ),
+    ),
+  ).toEqual([]);
+});
+
 test("a consumer reviews a queued upload but can’t queue it again", async ({
   page,
 }) => {

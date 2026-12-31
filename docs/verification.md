@@ -13,6 +13,13 @@ It simulates authentication and GitHub responses. It checks the first-sync
 delay before advancing the local timer. Set `ORKA_TEST_SERVER_ROOT` to run
 the same test with another server checkout.
 
+Run `bun run test:sync-reconciliation` after building the native debug app.
+Two isolated profiles use real Git checkouts, SQLite, local files and a loopback
+service fixture. The test checks interrupted and corrupt downloads, isolation of
+a mismatched checkout, cached installation after a verified reconnect, an
+unchanged second pass and an intentional disconnect. The test substitutes
+an in-memory credential store for Keychain.
+
 ### Design system check
 
 `bun run check:design-system` runs in `scripts/ci-checks.sh`. It counts, per file in `apps/mac/src`, literal colors, radii, font sizes, shadows and durations, raw spacing, `@apply`, icon imports outside `lucide-react`, raw `<button>` elements and inline `style={{...}}` objects. A failure lists each file over its limit and what to use instead. [The baseline](../tests/design-system.baseline.json) records the violations that already exist. The check fails when a file has more than its baseline allows, and also when it has fewer. After removing violations, lower the baseline with `bun run check:design-system --prune` and commit the result. Pruning never raises a count, and it records a newly added rule in full the first time. Raising one means editing the baseline by hand and giving the reason in the PR.

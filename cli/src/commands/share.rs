@@ -378,6 +378,7 @@ fn install_shared(
         store.check_project(units, &BTreeSet::new())?;
         let report = store.apply(
             std::slice::from_mut(&mut unit),
+            std::slice::from_ref(resource),
             &content,
             &BTreeSet::new(),
             Some((root, target)),
