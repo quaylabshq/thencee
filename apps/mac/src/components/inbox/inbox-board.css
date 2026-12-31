@@ -7,7 +7,7 @@
   grid-area: 1 / 2;
   inset: 0;
   z-index: 3;
-  background: color-mix(in srgb, var(--fg-default) 12%, transparent);
+  background: var(--bg-tint-strong);
 }
 .inbox-content[data-agent-board]
   :is(.inbox-request, .inbox-agent-workload, .inbox-board-empty-panel) {
@@ -30,7 +30,7 @@
   min-height: 0;
   min-width: 0;
   flex-direction: column;
-  background: color-mix(in srgb, var(--bg-content) 60%, var(--bg-app));
+  background: var(--bg-app);
 }
 .inbox-board-list[hidden] {
   display: none;

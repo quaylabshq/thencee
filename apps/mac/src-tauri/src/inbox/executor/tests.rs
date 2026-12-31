@@ -350,14 +350,13 @@ fn versioned_general_work_uses_one_request_and_only_approved_capabilities() {
         "result":"Reviewed, changed and tested the project."})
     );
     assert_eq!(response(&work, "[REDACTED]")["mode"], "blocked");
-    assert_eq!(
+    assert!(
         response(&work, &"界".repeat(5000))["result"]
             .as_str()
             .unwrap()
             .chars()
             .count()
-            <= 4000,
-        true
+            <= 4000
     );
     assert_eq!(
         answer(
