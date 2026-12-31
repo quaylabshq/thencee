@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { invoke } from "../platform/product-command.js";
-import type { Project } from "../../types.js";
+import type { Project, ProjectResource } from "../../types.js";
 import { useLocalResources } from "./use-local-resources.js";
 
 vi.mock("../platform/product-command.js", () => ({ invoke: vi.fn() }));
@@ -49,4 +49,52 @@ test("a list whose refresh failed stays unsettled so its count is left out", asy
     expect(result.current.errors).toEqual(["Error: Folder gone"]),
   );
   expect(result.current.unsettledCounts).toEqual(["session"]);
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
+test("refresh called while a load is in flight runs one follow-up fetch", async () => {
+  const first = deferred<{ resources: ProjectResource[]; errors: string[] }>();
+  const second = deferred<{ resources: ProjectResource[]; errors: string[] }>();
+  const updated = {
+    resourceId: "session-2",
+    kind: "session",
+  } as ProjectResource;
+  let refreshes = 0;
+
+  vi.mocked(invoke).mockImplementation(async (_command, args) => {
+    if (!(args as { refresh: boolean }).refresh) {
+      return { resources: [], errors: [] };
+    }
+    refreshes += 1;
+    return refreshes === 1 ? first.promise : second.promise;
+  });
+
+  const { result } = render();
+  await waitFor(() => expect(refreshes).toBe(1));
+
+  act(() => {
+    result.current.refresh();
+    result.current.refresh();
+  });
+
+  await act(async () => {
+    first.resolve({ resources: [], errors: [] });
+  });
+
+  await waitFor(() => expect(refreshes).toBe(2));
+
+  await act(async () => {
+    second.resolve({ resources: [updated], errors: [] });
+  });
+
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  expect(refreshes).toBe(2);
+  expect(result.current.resources).toEqual([updated]);
 });

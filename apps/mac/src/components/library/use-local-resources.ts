@@ -24,6 +24,7 @@ type CatalogEntry = {
   restoreFailed?: boolean;
   restoring?: Promise<void>;
   pending?: Promise<void>;
+  rerun?: boolean;
 };
 type Catalogs = Partial<Record<LocalKind, CatalogEntry>>;
 
@@ -109,7 +110,9 @@ export function useLocalResources({
   }, [args, catalogs]);
   const refresh = useCallback(() => {
     for (const entry of kind ? [catalogs[kind]] : Object.values(catalogs)) {
-      if (entry) entry.updatedAt = 0;
+      if (!entry) continue;
+      entry.updatedAt = 0;
+      if (entry.pending) entry.rerun = true;
     }
     setRetry((value) => value + 1);
   }, [catalogs, kind]);
@@ -138,43 +141,49 @@ export function useLocalResources({
       running = true;
       window.clearTimeout(timer);
       const entry = (catalogs[kind] ??= { updatedAt: 0 });
-      if (
-        !entry.pending &&
-        (!entry.updatedAt || Date.now() - entry.updatedAt >= refreshInterval)
-      ) {
-        entry.pending = Promise.resolve(entry.restoring)
-          .then(() =>
-            invoke<Catalog | null>("local_resource_catalog", {
-              ...args,
-              kind,
-              refresh: true,
-            }),
-          )
-          .then((result) => {
-            entry.catalog = {
-              resources: result?.resources ?? [],
-              errors: result?.errors ?? [],
-              refreshPending: result?.refreshPending,
-            };
-            entry.restoredAt = Date.now();
-            entry.updatedAt = result?.refreshPending ? 0 : Date.now();
-          })
-          .catch((error) => {
-            entry.catalog = {
-              resources: entry.catalog?.resources ?? [],
-              errors: [String(error)],
-              failed: true,
-            };
-            entry.updatedAt = Date.now();
-          })
-          .finally(() => {
-            entry.pending = undefined;
-            setVersion((value) => value + 1);
-          });
-      }
-      if (entry.pending) {
-        setVersion((value) => value + 1);
-        await entry.pending;
+      for (;;) {
+        if (canceled) break;
+        if (
+          !entry.pending &&
+          (!entry.updatedAt || Date.now() - entry.updatedAt >= refreshInterval)
+        ) {
+          entry.rerun = false;
+          entry.pending = Promise.resolve(entry.restoring)
+            .then(() =>
+              invoke<Catalog | null>("local_resource_catalog", {
+                ...args,
+                kind,
+                refresh: true,
+              }),
+            )
+            .then((result) => {
+              entry.catalog = {
+                resources: result?.resources ?? [],
+                errors: result?.errors ?? [],
+                refreshPending: result?.refreshPending,
+              };
+              entry.restoredAt = Date.now();
+              entry.updatedAt =
+                result?.refreshPending || entry.rerun ? 0 : Date.now();
+            })
+            .catch((error) => {
+              entry.catalog = {
+                resources: entry.catalog?.resources ?? [],
+                errors: [String(error)],
+                failed: true,
+              };
+              entry.updatedAt = entry.rerun ? 0 : Date.now();
+            })
+            .finally(() => {
+              entry.pending = undefined;
+              setVersion((value) => value + 1);
+            });
+        }
+        if (entry.pending) {
+          setVersion((value) => value + 1);
+          await entry.pending;
+        }
+        if (!entry.rerun) break;
       }
       running = false;
       if (!canceled) schedule();
