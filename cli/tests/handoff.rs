@@ -94,15 +94,29 @@ fn suggests_session_context_and_exports_only_reviewed_attachments() {
         format!("cwd: {}\n\nSearch field test setup.", repo.root.display()),
     )
     .unwrap();
+    let foreign = repo.root.with_file_name("working tree other");
+    fs::create_dir(&foreign).unwrap();
     fs::write(
         native.join("foreign.md"),
-        "cwd: /foreign/project\n\nSearch field secret.",
+        format!("cwd: {}\n\nSearch field secret.", foreign.display()),
     )
     .unwrap();
     let suggested = preview(&[]);
+    let mut titles = suggested["context"]["memories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["title"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    titles.sort_unstable();
     assert_eq!(
-        suggested["context"]["memories"].as_array().unwrap().len(),
-        4,
+        titles,
+        [
+            "AGENTS.md",
+            "cache.md",
+            "search-field.md",
+            "search-summary.md"
+        ],
         "{suggested}"
     );
     assert_eq!(
