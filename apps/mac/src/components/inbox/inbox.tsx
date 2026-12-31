@@ -13,7 +13,9 @@ import { createPortal } from "react-dom";
 import {
   ChevronRightIcon,
   FolderIcon,
+  MoonIcon,
   PanelRightIcon,
+  SunIcon,
   UsersIcon,
 } from "lucide-react";
 import { useElementWidth } from "../../hooks/use-element-width.js";
@@ -868,6 +870,7 @@ export function Inbox({
   const [panel, setPanel] = useState<"progress" | "agents" | "closed">(
     "progress",
   );
+  const [light, setLight] = useState(false);
   const [legacyWork, setLegacyWork] = useState<Work | null>(null);
   const [composing, setComposing] = useState(false);
   const returnTo = useRef<string | null>(null);
@@ -909,6 +912,16 @@ export function Inbox({
   const showMessages =
     messages.length > 0 && !pending && !unavailable && !accessLost;
   const board = !!workers;
+  useLayoutEffect(() => {
+    if (!board || !light) return;
+    const root = document.documentElement;
+    const previous = root.dataset.theme;
+    root.dataset.theme = "light";
+    return () => {
+      if (previous === undefined) delete root.dataset.theme;
+      else root.dataset.theme = previous;
+    };
+  }, [board, light]);
   const visibleLegacyWork =
     legacyWork?.messageId === selectedId ? legacyWork : null;
   const boardWorkers = useMemo(() => {
@@ -972,6 +985,16 @@ export function Inbox({
                   title="Refresh Inbox"
                   disabled={query.isFetching || accessLost}
                   onClick={refreshInbox}
+                />
+                <IconButton
+                  icon={light ? MoonIcon : SunIcon}
+                  size="sm"
+                  variant="tertiary"
+                  aria-label={
+                    light ? "Use dark appearance" : "Use light appearance"
+                  }
+                  title={light ? "Use dark appearance" : "Use light appearance"}
+                  onClick={() => setLight((current) => !current)}
                 />
                 <IconButton
                   icon={PanelRightIcon}

@@ -705,7 +705,7 @@ main[data-inbox] .workspace-header .sync-status-count {
 }
 
 .inbox-compose .th-field .inbox-destination {
-  color-scheme: dark;
+  color-scheme: inherit;
   padding-right: var(--field-height);
 }
 

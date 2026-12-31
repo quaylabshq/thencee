@@ -54,3 +54,17 @@ test("the Inbox groups conversations and requests together, with progress and wo
   await row.click();
   await expect(panel).toBeVisible();
 });
+
+test("the experimental board supports light appearance and restores the app appearance when leaving", async ({
+  page,
+}) => {
+  await requestFixture(page);
+  await page.getByRole("button", { name: /^Try a teammate/ }).click();
+  await page.getByRole("button", { name: "Use light appearance" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.getByRole("button", { name: "Use dark appearance" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: "Use light appearance" }).click();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+});
