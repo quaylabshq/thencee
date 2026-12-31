@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.3.72
+
+- Invited Inbox testers can coordinate work from one board. Open work details
+  to see progress, answer questions and follow the agent’s results.
+- Assign work by choosing an agent and writing instructions. The same request
+  can cover investigation, implementation, testing and review.
+
 ## 0.3.71
 
 - Invited testers can connect a cloud worker to Inbox without linking
