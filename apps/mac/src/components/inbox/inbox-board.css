@@ -1,12 +1,29 @@
 .inbox-content[data-agent-board] .inbox-workspace {
   position: relative;
-  grid-template-columns: minmax(16rem, 19.125rem) minmax(0, 1fr) minmax(
-      18rem,
-      21.5rem
-    );
-}
-.inbox-content[data-agent-board][data-panel="closed"] .inbox-workspace {
   grid-template-columns: minmax(16rem, 19.125rem) minmax(0, 1fr);
+}
+.inbox-panel-backdrop {
+  position: absolute;
+  grid-area: 1 / 2;
+  inset: 0;
+  z-index: 3;
+  background: color-mix(in srgb, var(--fg-default) 12%, transparent);
+}
+.inbox-content[data-agent-board]
+  :is(.inbox-request, .inbox-agent-workload, .inbox-board-empty-panel) {
+  position: absolute;
+  inset: var(--space-2) var(--space-2) var(--space-2) auto;
+  z-index: 4;
+  width: min(21.5rem, calc(100% - 2 * var(--space-2)));
+  height: auto;
+  border: 1px solid var(--border-edge);
+  border-radius: var(--radius-lg);
+  background: var(--bg-content);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+.inbox-content[data-agent-board] .inbox-request[hidden] {
+  display: none;
 }
 .inbox-board-list {
   display: flex;
@@ -320,29 +337,14 @@
 }
 @container inbox-window (max-width: 64rem) {
   .inbox-content[data-agent-board] .inbox-workspace {
-    grid-template-columns: minmax(15rem, 17rem) minmax(0, 1fr) minmax(
-        17rem,
-        18.5rem
-      );
-  }
-}
-@container inbox-window (max-width: 54rem) {
-  .inbox-content[data-agent-board] .inbox-workspace,
-  .inbox-content[data-agent-board][data-panel="closed"] .inbox-workspace {
     grid-template-columns: minmax(15rem, 17rem) minmax(0, 1fr);
   }
-  .inbox-content[data-agent-board]
-    :is(.inbox-request, .inbox-agent-workload, .inbox-board-empty-panel) {
-    position: absolute;
-    inset: 0 0 0 auto;
-    z-index: 4;
-    width: min(21.5rem, 100%);
-    background: var(--bg-content);
-    box-shadow: var(--shadow-lg);
-  }
-  .inbox-content[data-agent-board][data-layout="focused"] .inbox-workspace {
-    grid-template-columns: minmax(0, 1fr);
-  }
+}
+.inbox-content[data-agent-board][data-layout="focused"] .inbox-workspace {
+  grid-template-columns: minmax(0, 1fr);
+}
+.inbox-content[data-agent-board][data-layout="focused"] .inbox-panel-backdrop {
+  grid-column: 1;
 }
 
 .inbox-content[data-agent-board] .work-panel-header {
@@ -362,4 +364,19 @@
 
 .inbox-content[data-agent-board] .inbox-reader-topline .inbox-scope {
   flex: 0 1 auto;
+}
+
+.inbox-assignment-picker {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.inbox-assignment-picker .permission-select-trigger {
+  width: 100%;
+}
+
+.inbox-assignment-picker .permission-select-trigger > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

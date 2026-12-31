@@ -1,10 +1,9 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ScanEyeIcon, SquareTerminalIcon, WorkflowIcon } from "lucide-react";
 import { useWorkspaceScope } from "../platform/workspace-cache.js";
 import { useSessionMessages } from "../sessions/use-session-messages.js";
 import { Button } from "../ui/button.js";
-import { Field } from "../ui/field.js";
 import { Icon } from "../ui/icon.js";
 import { Modal } from "../ui/modal.js";
 import {
@@ -12,70 +11,12 @@ import {
   assignmentStatus,
   deliveryNotice,
   assignmentLabel,
-  assignmentChoices,
   providerNames,
   type Assignment,
-  type Recipients,
 } from "./inbox-routing.js";
 import { Approval, useLocalAgents } from "./inbox-local.js";
 import type { Work, Workers } from "./inbox-work.js";
 import { inboxFailure, inboxRequest } from "./use-inbox.js";
-
-export function useAssignment(agents: Recipients) {
-  const choices = assignmentChoices(agents);
-  const [selection, setSelection] = useState(
-    agents.direct.length === 1 ? agents.direct[0].id : "",
-  );
-  const selected = choices.find((choice) => choice.id === selection);
-  const id = useId();
-  const fields = (busy: boolean) => (
-    <>
-      <Field id={id} label="Agent" disabled={busy}>
-        <select
-          id={id}
-          className="th-field__input inbox-destination"
-          disabled={busy}
-          value={selected ? selection : ""}
-          onChange={(event) => setSelection(event.target.value)}
-        >
-          <option value="" disabled>
-            Choose an agent
-          </option>
-          {(["Agents", "Local agents", "Coordinators"] as const).map(
-            (group) => {
-              const items = choices.filter((choice) => choice.group === group);
-              return (
-                items.length > 0 && (
-                  <optgroup key={group} label={group}>
-                    {items.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                )
-              );
-            },
-          )}
-        </select>
-      </Field>
-      {selection && !selected && (
-        <p role="alert">
-          That assignment is unavailable. Choose another agent.
-        </p>
-      )}
-      {!choices.length && (
-        <p>No approved agents can take this work. Check access in My Agents.</p>
-      )}
-    </>
-  );
-  return {
-    workerId: selected?.route.workerId,
-    ready: selected?.route.ready ?? false,
-    details: selected?.route.details,
-    fields,
-  };
-}
 
 export function AgentApprovals({ work }: { work: Work }) {
   const device = useLocalAgents();

@@ -16,6 +16,10 @@ async function openRequest(
     .getByRole("button", { name: /^Review the onboarding copy/ })
     .click();
   await expect(page.locator(".inbox-post")).toBeVisible();
+  if (workers?.experimental !== false)
+    await page
+      .getByRole("button", { name: /^(Work details|Review decision)$/ })
+      .click();
   return page.getByRole("region", { name: "Work progress" });
 }
 
@@ -81,10 +85,12 @@ test("setup opens Cloud connections and selects the only verified agent on retur
   }, inboxWorkers.workers[0]);
   await page.getByRole("button", { name: "Refresh Inbox" }).click();
   await workload.getByRole("button", { name: "Close panel" }).click();
-  await page.getByRole("button", { name: "Show work progress" }).click();
+  await page
+    .getByRole("button", { name: /^(Work details|Review decision)$/ })
+    .click();
   const dialog = await openAssignment(page);
-  await expect(dialog.getByRole("combobox")).toHaveValue(
-    inboxWorkers.workers[0].id,
+  await expect(dialog.getByRole("combobox")).toHaveText(
+    inboxWorkers.workers[0].name,
   );
   await expect(dialog.getByRole("combobox")).toBeFocused();
 });
@@ -105,10 +111,19 @@ test("refresh never redirects an open goal to another agent", async ({
     (window as unknown as InboxFixture).inboxState.workers!.workers = [worker];
     window.dispatchEvent(new Event("visibilitychange"));
   }, inboxWorkers.workers[1]);
-  await expect(dialog.getByRole("combobox")).toHaveValue("");
+  await expect(dialog.getByRole("combobox")).toHaveText("Choose an agent");
   await expect(send).toBeDisabled();
   await expect(instructions).toHaveValue("Review privately");
-  await dialog.getByRole("combobox").selectOption(inboxWorkers.workers[1].id);
+  await dialog.getByRole("combobox").click();
+  await expect(
+    page.getByRole("option", {
+      name: inboxWorkers.workers[1].name,
+      exact: true,
+    }),
+  ).toHaveCount(1);
+  await page
+    .getByRole("option", { name: inboxWorkers.workers[1].name, exact: true })
+    .click();
   await expect(send).toBeEnabled();
 });
 
@@ -130,8 +145,16 @@ test("target one verified worker and preserve the request ID on retry", async ({
     .getByRole("textbox", { name: "Instructions" })
     .fill("Check keyboard navigation");
   await expect(send).toBeDisabled();
-  await expect(dialog.locator("option")).toHaveCount(3);
-  await dialog.getByRole("combobox").selectOption(inboxWorkers.workers[1].id);
+  await dialog.getByRole("combobox").click();
+  await expect(
+    page.getByRole("option", {
+      name: inboxWorkers.workers[1].name,
+      exact: true,
+    }),
+  ).toHaveCount(1);
+  await page
+    .getByRole("option", { name: inboxWorkers.workers[1].name, exact: true })
+    .click();
   await send.click();
   await expect(dialog.getByRole("alert")).toContainText("Couldn’t update");
   await page.evaluate(() => {
@@ -196,6 +219,8 @@ test("a versioned answer resumes work and polls for its result privately", async
   await page
     .getByRole("button", { name: /^Pick up the export investigation/ })
     .click();
+  await expect(panel).toBeHidden();
+  await page.getByRole("button", { name: "Work details" }).click();
   await expect(
     panel.getByRole("button", { name: "Assign agent" }),
   ).toBeVisible();
@@ -295,7 +320,6 @@ test("long private questions wrap in a compact window with light system appearan
       workerName: "W".repeat(80),
     },
   });
-  await page.getByRole("button", { name: "Show work progress" }).click();
   await expect(
     panel.getByRole("button", { name: "Answer privately" }),
   ).toBeDisabled();

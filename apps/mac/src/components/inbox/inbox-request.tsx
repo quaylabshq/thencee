@@ -14,7 +14,7 @@ import {
   XIcon,
   ArrowUpRightIcon,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../ui/button.js";
 import { Icon } from "../ui/icon.js";
 import { IconButton } from "../ui/icon-button.js";
@@ -479,7 +479,6 @@ function Details({
           <DetailFact label="Target">{brief?.target}</DetailFact>
           <DetailFact label="Revision">{brief?.revision}</DetailFact>
           <DetailFact label="Deliverable">{brief?.deliverable}</DetailFact>
-          <DetailFact label="Limits">{brief?.limits}</DetailFact>
           <DetailFact label="Next owner">{brief?.nextOwner}</DetailFact>
           <DetailFact label="Active decisions">
             {brief?.activeDecisions?.join("\n")}
@@ -632,8 +631,8 @@ interface RequestProps {
   source: (id: string) => void;
   onClose: () => void;
   onWorkload: () => void;
-  assignRequest?: number;
-  onAssignOpened?: () => void;
+  visible: boolean;
+  onAssign: () => void;
 }
 
 const tabs = ["Progress", "Details", "Agent view"] as const;
@@ -664,16 +663,20 @@ function RequestView({
   source,
   onClose,
   onWorkload,
-  assignRequest,
-  onAssignOpened,
+  visible,
+  onAssign,
 }: RequestProps) {
   const { work } = state;
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (visible && document.activeElement === document.body)
+      closeButton.current?.focus({ preventScroll: true });
+  }, [visible]);
   const brief = work?.brief ?? {};
   const [tab, setTab] = useState<Tab>("Progress");
   const [selected, setSelected] = useState("");
   const [panel, setPanel] = useState<Dialog>();
   const [openedAt, setOpenedAt] = useState<number>();
-  const [openedRevision, setOpenedRevision] = useState<number>();
   const [note, setNote] = useState("");
   const device = useLocalAgents();
   const hasApproval = hasLocalApproval(work, device?.data?.executors);
@@ -684,21 +687,17 @@ function RequestView({
   );
   const busy = mutation.isPending || refreshFailed;
   const staleEditor =
-    (openedAt !== work?.version ||
-      (panel === "Assign agent" && openedRevision !== message.revision)) &&
+    openedAt !== work?.version &&
     (typeof panel === "object" ||
       panel === "Progress" ||
       panel === "Test evidence" ||
       panel === "Source threads" ||
-      panel === "Edit brief" ||
       panel === "Cancel work" ||
-      panel === "Assign agent" ||
       panel === "owner-review");
   const open = (next: Dialog) => {
     if (mutation.isPending) return;
     mutation.reset();
     setOpenedAt(work?.version);
-    setOpenedRevision(message.revision);
     setPanel(next);
   };
   const close = () => {
@@ -826,30 +825,18 @@ function RequestView({
     ? Math.round((100 * checkpoint.completed) / checkpoint.total)
     : 0;
 
-  useEffect(() => {
-    if (assignRequest && canStart && !busy) {
-      setTab("Progress");
-      setOpenedAt(work?.version);
-      setOpenedRevision(message.revision);
-      setPanel("Assign agent");
-      onAssignOpened?.();
-    }
-  }, [
-    assignRequest,
-    canStart,
-    busy,
-    work?.version,
-    message.revision,
-    onAssignOpened,
-  ]);
-
   return (
-    <section className="inbox-request" aria-label="Work progress">
+    <section
+      className="inbox-request"
+      aria-label="Work progress"
+      hidden={!visible}
+    >
       <header className="work-panel-header">
         <div className="work-panel-heading">
           <Icon icon={PanelRightIcon} size="sm" />
           <h2>Work progress</h2>
           <IconButton
+            ref={closeButton}
             icon={XIcon}
             size="sm"
             variant="tertiary"
@@ -1072,7 +1059,7 @@ function RequestView({
                       size="sm"
                       variant="primary"
                       disabled={busy}
-                      onClick={() => open("Assign agent")}
+                      onClick={onAssign}
                     >
                       Assign agent
                     </Button>
@@ -1097,12 +1084,6 @@ function RequestView({
                 {work && !terminal && !assigned && !brief.inboxThread && (
                   <p className="work-panel-muted">
                     Open Manage agents to verify access to this Inbox.
-                  </p>
-                )}
-                {brief.hold && (
-                  <p className="work-panel-item">
-                    <Icon icon={ShieldCheckIcon} size="sm" />
-                    {brief.hold}
                   </p>
                 )}
                 {agents.length > 0 && (

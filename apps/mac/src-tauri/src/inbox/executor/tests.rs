@@ -294,6 +294,28 @@ fn inbox_tasks_use_existing_permissions_and_resume_after_a_normal_reply() {
 
 #[cfg(unix)]
 #[test]
+fn private_general_work_uses_approved_access_and_custom_instruction() {
+    let (_home, scope, project) = fixture();
+    let grant = scope.change(true, &selection(project, "claude")).unwrap();
+    let db = scope.db().unwrap();
+    let mut packet = claim(project, "task");
+    packet["steps"] = json!([]);
+    packet["approvedOperations"] = json!(["implement", "test"]);
+    packet["workerInstruction"] = json!("Use short sentences.");
+    let assignment: Assignment = serde_json::from_value(packet.clone()).unwrap();
+    assignment.validate(&grant, &db).unwrap();
+    assert!(assignment.access() == AssignmentAccess::EditAndTest);
+    assert!(assignment
+        .prompt()
+        .unwrap()
+        .ends_with("Use short sentences."));
+    packet["approvedOperations"] = json!(["review", "investigate"]);
+    let invalid: Assignment = serde_json::from_value(packet).unwrap();
+    assert!(invalid.validate(&grant, &db).is_err());
+}
+
+#[cfg(unix)]
+#[test]
 fn inbox_threads_use_only_granted_access_and_the_bound_session() {
     let (_home, scope, project) = fixture();
     let grant = scope.change(true, &selection(project, "claude")).unwrap();
@@ -724,9 +746,9 @@ async fn installed_executor() {
             assert_eq!(
                 route,
                 if request["action"] == "pollExecutor" && provider == "codex" {
-                    "POST /v2/inbox-workers?inboxThread=2&parallelWorker=1&resumeWorker=1"
+                    "POST /v2/inbox-workers?inboxThread=2&parallelWorker=1&generalWork=1&resumeWorker=1"
                 } else if request["action"] == "pollExecutor" {
-                    "POST /v2/inbox-workers?inboxThread=2&parallelWorker=1"
+                    "POST /v2/inbox-workers?inboxThread=2&parallelWorker=1&generalWork=1"
                 } else {
                     "POST /v2/inbox-workers"
                 }
@@ -1010,7 +1032,7 @@ async fn only_local_polls_advertise_inbox_thread_support() {
                     streams.push(socket);
                     continue;
                 }
-                "POST /v2/inbox-workers?inboxThread=2&parallelWorker=1" => {
+                "POST /v2/inbox-workers?inboxThread=2&parallelWorker=1&generalWork=1" => {
                     assert_eq!(request["action"], "pollExecutor");
                     assert_eq!(request["executorId"], json!(executor));
                     respond(socket, 200, &json!({"status":"empty"})).await;

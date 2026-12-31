@@ -59,7 +59,8 @@ test("assignment confirms instructions once and retries the assignment independe
     .getByRole("button", { name: /^(Assign|Assign agent|Assign to agent)$/ })
     .click();
   const dialog = page.getByRole("dialog", { name: "Assign work" });
-  await dialog.getByRole("combobox", { name: "Agent" }).selectOption(agent.id);
+  await dialog.getByRole("combobox", { name: "Agent" }).click();
+  await page.getByRole("option", { name: agent.name, exact: true }).click();
   const instructions = dialog.getByRole("textbox", { name: "Instructions" });
   await expect(dialog.getByRole("textbox")).toHaveCount(1);
   await instructions.fill("Inspect the latest version first.");
@@ -139,8 +140,8 @@ test("private work starts from one agent choice and one instruction field", asyn
     .click();
   const dialog = page.getByRole("dialog", { name: "Assign work" });
   await expect(dialog.getByRole("combobox")).toHaveCount(1);
-  await expect(dialog.getByRole("combobox", { name: "Agent" })).toHaveValue(
-    worker.id,
+  await expect(dialog.getByRole("combobox", { name: "Agent" })).toHaveText(
+    worker.name,
   );
   await expect(dialog.getByRole("textbox")).toHaveCount(1);
   const instructions = dialog.getByRole("textbox", { name: "Instructions" });

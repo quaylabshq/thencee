@@ -117,7 +117,9 @@ impl Assignment {
         let approved = self.approved_operations.as_deref();
         let permitted = match self.operation {
             AssignmentOperation::Task => {
-                self.inbox_thread && !grant.cloud() && approved.is_some_and(|ops| !ops.is_empty())
+                (self.inbox_thread || !self.coordinated)
+                    && !grant.cloud()
+                    && approved.is_some_and(|ops| !ops.is_empty())
             }
             AssignmentOperation::Scoped(op) => {
                 granted.contains(&op) && approved.is_none_or(|ops| ops.contains(&op))
@@ -125,8 +127,10 @@ impl Assignment {
         };
         if self.project_id != grant.selection.project_id
             || !permitted
-            || approved
-                .is_some_and(|ops| !self.inbox_thread || ops.iter().any(|op| !granted.contains(op)))
+            || approved.is_some_and(|ops| {
+                (!self.inbox_thread && self.operation != AssignmentOperation::Task)
+                    || ops.iter().any(|op| !granted.contains(op))
+            })
             || self.version == 0
             || self.fence == 0
             || (!self.resume_only && self.goal.trim().is_empty())
@@ -221,7 +225,7 @@ impl Assignment {
         }
         let mut task = json!({"goal":self.goal, "revision":self.revision,
             "context":self.context,"answer":self.answer});
-        let text = if self.inbox_thread {
+        let mut text = if self.inbox_thread {
             if let Some(steps) = self.steps.as_ref().filter(|steps| !steps.is_empty()) {
                 task["checklist"] = json!(steps.iter().map(|step| &step.label).collect::<Vec<_>>());
             }
@@ -258,7 +262,9 @@ Context
                     "Edit only the assigned files and run relevant checks. Preserve existing changes."
                 }
             };
-            task["operation"] = json!(self.operation);
+            if self.operation != AssignmentOperation::Task {
+                task["operation"] = json!(self.operation);
+            }
             task["steps"] = json!(self.steps);
             format!(
                 r#"Carry out one private Inbox assignment in the current project. {policy}
@@ -269,6 +275,17 @@ Task data
 {task}"#
             )
         };
+        if !self.inbox_thread && self.operation == AssignmentOperation::Task {
+            if let Some(instruction) = self
+                .worker_instruction
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                text.push_str("\n\n");
+                text.push_str(instruction);
+            }
+        }
         if text.len() > 64 * 1024 {
             return Err(INVALID.into());
         }

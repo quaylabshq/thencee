@@ -22,6 +22,12 @@ test("the Inbox groups conversations and requests together, with progress and wo
   await expect(
     reader.getByRole("heading", { name: requestTitle }),
   ).toBeVisible();
+  await expect(panel).toBeHidden();
+  const before = await reader.boundingBox();
+  await page
+    .getByRole("button", { name: /^(Work details|Review decision)$/ })
+    .click();
+  expect(await reader.boundingBox()).toEqual(before);
   await expect(
     panel.getByText("Decision needed", { exact: true }).first(),
   ).toBeVisible();
@@ -52,7 +58,13 @@ test("the Inbox groups conversations and requests together, with progress and wo
   await expect(list.getByText("No matching work")).toBeVisible();
   await list.getByRole("textbox", { name: "Search work" }).clear();
   await row.click();
+  await expect(panel).toBeHidden();
+  await page
+    .getByRole("button", { name: /^(Work details|Review decision)$/ })
+    .click();
   await expect(panel).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
 });
 
 test("the experimental board supports light appearance and restores the app appearance when leaving", async ({

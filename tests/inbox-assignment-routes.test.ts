@@ -81,12 +81,12 @@ await test("the assignment selector preserves direct and explicitly granted loca
       .filter((item) => item.group === "Local agents")
       .map((item) => item.route.details),
     [
-      ...primary.operations.map((operation) => ({
+      {
         routing: "local",
         executorIds: [primary.id],
-        operation,
+        operation: "implement",
         orchestrationVersion: 1,
-      })),
+      },
       {
         routing: "local",
         executorIds: [reviewer.id],
@@ -140,7 +140,7 @@ await test("coordinated implementation choices retain explicit independent revie
     agentVersion: 1,
     ownerReview: true,
   });
-  assert.match(ownerReview[0].label, /Owner review/);
+  assert.equal(ownerReview[0].label, coordinator.name);
 });
 
 await test("an unscoped coordinator requires distinct approved agents and online bridge delivery", () => {
@@ -175,5 +175,30 @@ await test("an unscoped coordinator requires distinct approved agents and online
       }),
     ).length,
     0,
+  );
+});
+
+await test("general work selects each executor once and carries instructions as a task", () => {
+  const choices = choicesFor(
+    directory({
+      generalWorkVersion: 1,
+      executors: [
+        { ...primary, generalWork: true },
+        { ...reviewer, generalWork: true },
+      ],
+    }),
+  );
+  assert.deepEqual(
+    choices
+      .filter((item) => item.group === "Local agents")
+      .map((item) => [item.id, item.route.details?.operation]),
+    [
+      ["local/primary", "task"],
+      ["local/reviewer", "task"],
+    ],
+  );
+  assert.equal(
+    choices.filter((item) => item.group === "Coordinators").length,
+    1,
   );
 });

@@ -16,8 +16,9 @@ async function open(
   await expect(
     page.getByRole("heading", { name: /Try a teammate/ }).first(),
   ).toBeVisible();
-  const toggle = page.getByRole("button", { name: "Show work progress" });
-  if (await toggle.isVisible()) await toggle.click();
+  await page
+    .getByRole("button", { name: /^(Work details|Review decision)$/ })
+    .click();
 }
 async function changes(page: Page) {
   return page.evaluate(() =>
@@ -48,8 +49,9 @@ test("conversation stays in the center while work tabs and sync controls stay on
       ).toBeVisible();
       const panelBox = (await panel.boundingBox())!;
       const readerBox = (await reader.boundingBox())!;
-      expect(panelBox.x).toBeGreaterThanOrEqual(
-        readerBox.x + readerBox.width - 1,
+      expect(panelBox.x).toBeLessThan(readerBox.x + readerBox.width);
+      expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(
+        readerBox.x + readerBox.width + 1,
       );
     }
   }
@@ -153,6 +155,9 @@ test("board filters and private notes", async ({ page }) => {
   await page.getByRole("button", { name: /^Needs you/ }).click();
   await page.getByRole("button", { name: /^Try a teammate/ }).click();
   await page
+    .getByRole("button", { name: /^(Work details|Review decision)$/ })
+    .click();
+  await page
     .getByRole("textbox", { name: "Private note" })
     .fill("No extra access");
   await page.getByRole("button", { name: "Add private note" }).click();
@@ -191,19 +196,17 @@ test("an event releases the worker without asking for an owner decision", async 
   await expect(page.getByText("wait_for_event")).toBeVisible();
   await expect(page.getByText("Waiting on you")).toHaveCount(0);
 });
-test("editing limits does not replace the existing checklist", async ({
+test("work records are available without an assignment limits or checklist editor", async ({
   page,
 }) => {
   await open(page);
   await page.getByRole("button", { name: "Details", exact: true }).click();
   await page.getByRole("button", { name: "Request brief" }).click();
-  await page.getByRole("button", { name: "Edit brief" }).click();
-  await page.getByLabel("Limits", { exact: true }).fill("Check public links");
-  await page.getByRole("button", { name: "Save brief" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  const [edit] = await changes(page);
-  expect(edit).toMatchObject({ action: "edit", limits: "Check public links" });
-  expect(edit).not.toHaveProperty("checklist");
+  await expect(page.getByRole("button", { name: "Edit brief" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Edit checklist" }),
+  ).toHaveCount(0);
+  expect(await changes(page)).toEqual([]);
 });
 test("notes and confirmations survive a newer checkpoint without authorizing it", async ({
   page,
@@ -310,6 +313,7 @@ test("a pending private decision opens without fetching the retired conversation
     });
   });
   await page.getByRole("button", { name: /^Private request/ }).click();
+  await page.getByRole("button", { name: "Review decision" }).click();
   await expect(
     page.getByRole("heading", { name: "Private request" }),
   ).toBeVisible();

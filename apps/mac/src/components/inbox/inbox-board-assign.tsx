@@ -1,7 +1,9 @@
-import { useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { assignmentChoices, availableAgents } from "./inbox-routing.js";
+import { useWorkMutation, type Workers } from "./inbox-work.js";
 import { createRequestId } from "../../lib/request-id.js";
 import { Button } from "../ui/button.js";
-import { Field } from "../ui/field.js";
+import { PermissionSelect } from "../ui/permission-select.js";
 import { Modal } from "../ui/modal.js";
 import { Textarea } from "../ui/textarea.js";
 import {
@@ -20,19 +22,44 @@ const INSTRUCTION_LIMIT = 8000;
 export function InboxBoardAssign({
   account,
   message,
+  state,
+  refreshFailed,
   onClose,
 }: {
   account: InboxAccount;
   message: InboxDetail;
+  state?: Workers;
+  refreshFailed: boolean;
   onClose: () => void;
 }) {
   const agents = message.assignableAgents ?? [];
   const supportsReplies = message.replyCount !== undefined;
-  const id = useId();
+  const routes =
+    state &&
+    (!state.work || ["finished", "cancelled"].includes(state.work.status))
+      ? assignmentChoices(availableAgents(state, message.projectId))
+      : [];
+  const options = [
+    ...agents.map((agent) => ({ value: agent.id, label: agent.name })),
+    ...routes
+      .filter(
+        (choice) =>
+          !agents.some((agent) =>
+            choice.connectionId
+              ? agent.id === choice.connectionId
+              : agent.name === choice.label &&
+                agent.coordinator &&
+                choice.group === "Coordinators",
+          ),
+      )
+      .map((choice) => ({ value: choice.id, label: choice.label })),
+  ];
   const [selectedId, setSelectedId] = useState(
-    agents.length === 1 ? agents[0].id : "",
+    options.length === 1 ? options[0].value : "",
   );
-  const [instructions, setInstructions] = useState("");
+  const [instructions, setInstructions] = useState(
+    agents.length ? "" : message.body.slice(0, 4000),
+  );
   const [busy, setBusy] = useState(false);
   const [posted, setPosted] = useState(false);
   const [replyLocked, setReplyLocked] = useState(false);
@@ -49,10 +76,39 @@ export function InboxBoardAssign({
   const reply = useReplyToInboxMessage(account, message.id);
   const assignment = useUpdateInboxMessage(account, message.id);
   const refresh = useRefreshInbox();
-  const selected = agents.find((agent) => agent.id === selectedId);
+  const selected = options.find((option) => option.value === selectedId);
+  const route = routes.find((choice) => choice.id === selectedId)?.route;
+  const { mutation: work, submit: submitWork } = useWorkMutation(
+    account,
+    message,
+    state?.agentVersion,
+  );
+  const working = busy || work.isPending;
+  const currentRevision = message.revision;
+  const changed = currentRevision !== expectedRevision.current;
+  const workError = work.isError
+    ? inboxFailure(work.error, "conflict")
+      ? "This conversation changed. Review it and retry the assignment."
+      : "Couldn’t update work. Try again."
+    : undefined;
 
   const submit = async () => {
-    if (submission.current || !selectedId) return;
+    if (submission.current || work.isPending || !selectedId) return;
+    if (route) {
+      if (refreshFailed || changed || !route.workerId || !instructions.trim())
+        return;
+      submitWork(
+        {
+          action: "start",
+          expectedRevision: expectedRevision.current,
+          workerId: route.workerId,
+          ...route.details,
+          goal: instructions.trim(),
+        },
+        onClose,
+      );
+      return;
+    }
     submission.current = true;
     setBusy(true);
     setError(undefined);
@@ -164,67 +220,85 @@ export function InboxBoardAssign({
         </>
       }
       onClose={() => {
-        if (!busy) onClose();
+        if (!working) onClose();
       }}
-      closeDisabled={busy}
-      error={error}
+      closeDisabled={working}
+      error={
+        error ||
+        workError ||
+        (route && changed
+          ? "This conversation changed. Reopen the assignment to review it."
+          : undefined)
+      }
       fullWidthError
       footer={
         <>
-          <Button disabled={busy} onClick={onClose}>
+          <Button disabled={working} onClick={onClose}>
             Cancel
           </Button>
           <Button
             variant="primary"
-            disabled={busy || (!selected && !assignmentAttempt.current)}
+            disabled={
+              working ||
+              (!selected && !assignmentAttempt.current) ||
+              (!!route &&
+                (refreshFailed ||
+                  changed ||
+                  !instructions.trim() ||
+                  instructions.trim().length > 4000))
+            }
             onClick={() => void submit()}
           >
-            {busy ? "Assigning…" : error ? "Retry assignment" : "Assign"}
+            {working ? "Assigning…" : error ? "Retry assignment" : "Assign"}
           </Button>
         </>
       }
     >
       <div className="request-panel">
-        <Field id={id} label="Agent" disabled={busy}>
-          <select
-            id={id}
-            className="th-field__input inbox-destination"
-            value={selected ? selected.id : ""}
-            disabled={busy}
-            onChange={(event) => {
-              setSelectedId(event.target.value);
+        <div className="inbox-assignment-picker">
+          <span className="th-field__label">Agent</span>
+          <PermissionSelect
+            label="Agent"
+            align="start"
+            placeholder="Choose an agent"
+            value={selected ? selected.value : ""}
+            disabled={working}
+            options={options}
+            onChange={(value) => {
+              setSelectedId(value);
+              if (!instructions && routes.some((choice) => choice.id === value))
+                setInstructions(message.body.slice(0, 4000));
               setError(undefined);
             }}
-          >
-            <option value="" disabled>
-              Choose an agent
-            </option>
-            {agents.map((agent) => (
-              <option key={agent.id} value={agent.id}>
-                {agent.name}
-                {agents.some((item) => item.coordinator) &&
-                  (agent.coordinator ? " · Orchestrator" : " · Messaging only")}
-              </option>
-            ))}
-          </select>
-        </Field>
+          />
+        </div>
         <Textarea
           label="Instructions"
           placeholder="Describe the work to delegate"
           hint={
-            posted
-              ? "Instructions posted in this conversation."
-              : supportsReplies
-                ? "Optional. Added as a reply in this conversation."
-                : "This service does not support added instructions."
+            route
+              ? undefined
+              : posted
+                ? "Instructions posted in this conversation."
+                : supportsReplies
+                  ? undefined
+                  : "This service does not support added instructions."
           }
           rows={5}
-          maxLength={INSTRUCTION_LIMIT}
+          maxLength={route ? 4000 : INSTRUCTION_LIMIT}
           value={instructions}
-          disabled={busy || !supportsReplies}
+          disabled={working || (!route && !supportsReplies)}
           readOnly={replyLocked}
           onChange={(event) => setInstructions(event.target.value)}
         />
+        {selectedId && !selected && (
+          <p role="alert">
+            That agent is no longer available. Choose another agent.
+          </p>
+        )}
+        {!options.length && (
+          <p>No agents are available for this conversation.</p>
+        )}
       </div>
     </Modal>
   );

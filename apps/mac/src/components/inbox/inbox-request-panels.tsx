@@ -5,12 +5,8 @@ import { Icon } from "../ui/icon.js";
 import { Modal } from "../ui/modal.js";
 import { Textarea } from "../ui/textarea.js";
 import { TextField } from "../ui/text-field.js";
-import { AssignmentDetails, useAssignment } from "./inbox-agents.js";
-import {
-  availableAgents,
-  executionLimit,
-  stepAttribution,
-} from "./inbox-routing.js";
+import { AssignmentDetails } from "./inbox-agents.js";
+import { stepAttribution } from "./inbox-routing.js";
 import type { InboxDetail, InboxMessage } from "./use-inbox.js";
 import {
   statusLabels,
@@ -20,7 +16,6 @@ import {
   type Work,
 } from "./inbox-work.js";
 
-const defaultSteps = ["Review the request", "Report findings"];
 export type Panel =
   | "Agents"
   | "Progress"
@@ -28,8 +23,6 @@ export type Panel =
   | "Test evidence"
   | "Activity"
   | "Request brief"
-  | "Edit brief"
-  | "Assign agent"
   | "Source threads"
   | "Agent payload"
   | "Issue link"
@@ -136,167 +129,6 @@ interface Props {
   close: () => void;
   send: (change: Change) => void;
   source: (id: string) => void;
-}
-
-function AssignAgent({
-  state,
-  message,
-  send,
-  busy,
-  staleEditor,
-  refreshFailed,
-  refresh,
-  close,
-  error,
-}: Props) {
-  const route = useAssignment(availableAgents(state, message.projectId));
-  const [instructions, setInstructions] = useState(message.body.slice(0, 4000));
-  const disabledClose = busy && !refreshFailed && !staleEditor;
-  return (
-    <Modal
-      title="Assign work"
-      description={
-        <>
-          Choose an agent for <strong>{message.title}</strong>.
-        </>
-      }
-      closeDisabled={disabledClose}
-      onClose={close}
-      error={error}
-      fullWidthError
-      footer={
-        <>
-          <Button disabled={disabledClose} onClick={close}>
-            Cancel
-          </Button>
-          {refreshFailed ? (
-            <Button onClick={refresh}>Try again</Button>
-          ) : (
-            <Button
-              variant="primary"
-              disabled={busy || !route.ready || !instructions.trim()}
-              onClick={() => {
-                if (route.workerId && route.ready && instructions.trim()) {
-                  send({
-                    action: "start",
-                    workerId: route.workerId,
-                    ...route.details,
-                    goal: instructions.trim(),
-                  });
-                }
-              }}
-            >
-              Assign
-            </Button>
-          )}
-        </>
-      }
-    >
-      <div className="request-panel">
-        {route.fields(busy)}
-        <Textarea
-          label="Instructions"
-          placeholder="Describe the work to delegate"
-          rows={5}
-          value={instructions}
-          onChange={(event) => setInstructions(event.target.value)}
-          disabled={busy && !staleEditor}
-          readOnly={staleEditor}
-          maxLength={4000}
-        />
-      </div>
-    </Modal>
-  );
-}
-
-function BriefEditor({ state, send, busy, staleEditor }: Props) {
-  const brief = state.work?.brief;
-  const [checklist, setChecklist] = useState(
-    brief?.steps?.map((step) => step.label).join("\n") ?? "",
-  );
-  const initial = {
-    target: brief?.target ?? "",
-    revision: brief?.revision ?? "",
-    deliverable: brief?.deliverable ?? "",
-    limits: brief?.limits ?? "",
-    hold: brief?.hold ?? "",
-  };
-  const [fields, setFields] = useState(initial);
-  const labels = checklist
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
-  const invalid =
-    labels.length === 0 ||
-    labels.length > 24 ||
-    labels.some((label) => label.length > 200) ||
-    new Set(labels).size !== labels.length;
-  const changedLabels =
-    labels.join("\n") !==
-    (brief?.steps?.map((step) => step.label).join("\n") ?? "");
-  const changes = {
-    ...Object.fromEntries(
-      Object.entries(fields).filter(
-        ([key, value]) => value !== initial[key as keyof typeof initial],
-      ),
-    ),
-    ...(changedLabels ? { checklist: labels } : {}),
-  };
-  return (
-    <>
-      {(["target", "revision", "deliverable", "limits", "hold"] as const).map(
-        (key) => (
-          <TextField
-            key={key}
-            label={
-              {
-                target: "Target",
-                revision: "Revision",
-                deliverable: "Deliverable",
-                limits: "Limits",
-                hold: "Keep on hold",
-              }[key]
-            }
-            value={fields[key]}
-            onChange={(event) =>
-              setFields({ ...fields, [key]: event.target.value })
-            }
-            disabled={busy && !staleEditor}
-            readOnly={staleEditor}
-            maxLength={key === "target" ? 300 : key === "revision" ? 200 : 2000}
-          />
-        ),
-      )}
-      <Textarea
-        label="Checklist"
-        rows={4}
-        value={checklist}
-        placeholder={defaultSteps.join("\n")}
-        disabled={busy && !staleEditor}
-        readOnly={staleEditor}
-        onChange={(event) => setChecklist(event.target.value)}
-        error={
-          invalid
-            ? "Enter 1–24 distinct steps, up to 200 characters each."
-            : undefined
-        }
-        hint="One step per line. Renaming a step clears its proof."
-      />
-      <p>
-        Saving changes interrupts any active run. The agent will use the updated
-        brief on its next pickup.
-      </p>
-      <Button
-        variant="primary"
-        onClick={() => {
-          if (!invalid) send({ action: "edit", ...changes });
-        }}
-        disabled={busy || invalid || !Object.keys(changes).length}
-      >
-        Save brief
-      </Button>
-    </>
-  );
 }
 
 function validIssueLink(answer: string) {
@@ -542,11 +374,8 @@ export function RequestPanel(props: Props) {
   const canChangeBrief =
     editable && !finished && work?.routing !== "local" && !brief.inboxThread;
   const trackedSteps = brief.inboxThread ? undefined : brief.steps;
-  if (panel === "Assign agent") return <AssignAgent {...props} />;
   const body = () => {
     switch (panel) {
-      case "Edit brief":
-        return <BriefEditor {...props} />;
       case "Agents":
         return (
           work && (
@@ -598,9 +427,6 @@ export function RequestPanel(props: Props) {
                   )}
               </div>
             ))}
-            {canChangeBrief && (
-              <Button onClick={() => open("Edit brief")}>Edit checklist</Button>
-            )}
           </>
         );
       case "Decisions":
@@ -688,14 +514,6 @@ export function RequestPanel(props: Props) {
         return (
           <>
             {work ? <RecordDetails work={work} /> : <p>{message.body}</p>}
-            <p>
-              {work?.routing
-                ? executionLimit
-                : "Read-only work. Access changes and external actions require a separate authorized person."}
-            </p>
-            {canChangeBrief && (
-              <Button onClick={() => open("Edit brief")}>Edit brief</Button>
-            )}
             {!agent && work && !finished && work.status !== "cancelled" && (
               <Button onClick={() => open("Cancel work")}>Cancel work</Button>
             )}
@@ -710,9 +528,6 @@ export function RequestPanel(props: Props) {
               work
                 ? {
                     ...work,
-                    limits: work.routing
-                      ? executionLimit
-                      : "Read only. Return evidence here. No publication, edits, merges, purchases or external messages. A reply never grants additional permissions.",
                   }
                 : {
                     messageId: message.id,

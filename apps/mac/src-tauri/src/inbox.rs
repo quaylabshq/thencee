@@ -159,9 +159,14 @@ fn work_action(input: &Value) -> Result<Value> {
                 if let Some(operation) = input["operation"].as_str() {
                     if !matches!(
                         operation,
-                        "investigate" | "implement" | "test" | "review" | "correct"
+                        "investigate" | "implement" | "test" | "review" | "correct" | "task"
                     ) {
                         return Err("400: Invalid operation".into());
+                    }
+                    if operation == "task"
+                        && (input["routing"] != "local" || input["agentVersion"] != 1)
+                    {
+                        return Err("400: General work requires an approved local agent".into());
                     }
                     body["operation"] = json!(operation);
                 }
