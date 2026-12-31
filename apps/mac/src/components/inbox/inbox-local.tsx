@@ -95,7 +95,11 @@ type Change =
       answers?: Record<string, string[]>;
     };
 
-function useDevice(account: InboxAccount, enabled: boolean) {
+function useDevice(
+  account: InboxAccount,
+  enabled: boolean,
+  generalWorkVersion?: number,
+) {
   const client = useQueryClient();
   const scope = useWorkspaceScope();
   const [busy, setBusy] = useState(false);
@@ -172,6 +176,7 @@ function useDevice(account: InboxAccount, enabled: boolean) {
   }
   return {
     account,
+    generalWorkVersion,
     data: enabled && !inboxAccessLost(query.error) ? query.data : undefined,
     change,
     busy,
@@ -183,9 +188,7 @@ function useDevice(account: InboxAccount, enabled: boolean) {
         : ""),
   };
 }
-const Context = createContext<
-  (ReturnType<typeof useDevice> & { generalWorkVersion?: number }) | null
->(null);
+const Context = createContext<ReturnType<typeof useDevice> | null>(null);
 export function LocalAgents({
   account,
   enabled,
@@ -197,11 +200,9 @@ export function LocalAgents({
   generalWorkVersion?: number;
   children: ReactNode;
 }) {
-  const device = useDevice(account, enabled);
+  const device = useDevice(account, enabled, generalWorkVersion);
   return (
-    <Context.Provider
-      value={enabled ? { ...device, generalWorkVersion } : null}
-    >
+    <Context.Provider value={enabled ? device : null}>
       {children}
     </Context.Provider>
   );
