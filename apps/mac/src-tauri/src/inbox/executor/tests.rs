@@ -341,6 +341,29 @@ fn inbox_threads_use_only_granted_access_and_the_bound_session() {
 
 #[cfg(unix)]
 #[test]
+fn connected_inbox_workers_can_share_a_folder_with_independent_reservations() {
+    let (home, scope, project) = fixture();
+    std::os::unix::fs::symlink("/usr/bin/true", home.path().join(".local/bin/codex")).unwrap();
+    let claude = scope.change(true, &selection(project, "claude")).unwrap();
+    let codex = scope.change(true, &selection(project, "codex")).unwrap();
+    assert!(claude.folder == codex.folder);
+    let mut packet = claim(project, "task");
+    packet["inboxThread"] = json!(true);
+    packet["approvedOperations"] = json!(["implement", "test"]);
+    let work: Assignment = serde_json::from_value(packet).unwrap();
+    let first = work.reserve(&claude).unwrap();
+    let second = work.reserve(&codex).unwrap();
+    assert!(work.reserve(&claude).is_err());
+    assert!(work.reserve(&codex).is_err());
+    drop(first);
+    assert!(work.reserve(&claude).is_ok());
+    assert!(work.reserve(&codex).is_err());
+    drop(second);
+    assert!(work.reserve(&codex).is_ok());
+}
+
+#[cfg(unix)]
+#[test]
 fn owner_scope_checkout_consent_and_writer_lock_are_required_for_execution() {
     let (_home, scope, project) = fixture();
     for (field, value) in [
@@ -701,9 +724,9 @@ async fn installed_executor() {
             assert_eq!(
                 route,
                 if request["action"] == "pollExecutor" && provider == "codex" {
-                    "POST /v2/inbox-workers?inboxThread=2&resumeWorker=1"
+                    "POST /v2/inbox-workers?inboxThread=2&parallelWorker=1&resumeWorker=1"
                 } else if request["action"] == "pollExecutor" {
-                    "POST /v2/inbox-workers?inboxThread=2"
+                    "POST /v2/inbox-workers?inboxThread=2&parallelWorker=1"
                 } else {
                     "POST /v2/inbox-workers"
                 }
@@ -987,7 +1010,7 @@ async fn only_local_polls_advertise_inbox_thread_support() {
                     streams.push(socket);
                     continue;
                 }
-                "POST /v2/inbox-workers?inboxThread=2" => {
+                "POST /v2/inbox-workers?inboxThread=2&parallelWorker=1" => {
                     assert_eq!(request["action"], "pollExecutor");
                     assert_eq!(request["executorId"], json!(executor));
                     respond(socket, 200, &json!({"status":"empty"})).await;
