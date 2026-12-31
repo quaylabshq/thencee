@@ -70,7 +70,7 @@ impl Grant {
         // Older services ignore query parameters but reject unknown body fields.
         let mut path = WORKERS_PATH.to_owned();
         if !self.cloud() && body["action"] == "pollExecutor" {
-            path.push_str("?inboxThread=2");
+            path.push_str("?inboxThread=2&parallelWorker=1");
             if self.selection.provider == "codex" {
                 path.push_str("&resumeWorker=1");
             }
@@ -322,7 +322,7 @@ impl Worker {
         work.validate(grant, &scope.db()?)?;
         let prompt = work.prompt()?;
         let settings = grant.worker_settings(&scope.db()?, work.inbox_thread)?;
-        let lock = assignment::reserve(&grant.folder, work.access())?;
+        let lock = work.reserve(grant)?;
         let before = if work.coordinated && work.operation != AssignmentOperation::Task {
             let current = revision(grant).await?;
             if !work.snapshot.is_empty() && current != work.snapshot {

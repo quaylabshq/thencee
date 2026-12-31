@@ -315,8 +315,10 @@ async function threadFixture(
     | "asking"
     | "decision"
     | "writing"
-    | "freeDecision",
+    | "freeDecision"
+    | "queued",
   claimedByYou = true,
+  queueReason?: string,
 ) {
   const decision = state === "decision" || state === "freeDecision";
   const steps = state === "selecting" ? requestWork.brief.steps : [];
@@ -351,7 +353,13 @@ async function threadFixture(
               name: state === "writing" ? "Scribe" : executor.name,
               provider: state === "writing" ? "mcp" : "codex",
               operation: "task",
-              status: state === "writing" ? "running" : "waiting",
+              status:
+                state === "writing"
+                  ? "running"
+                  : state === "queued"
+                    ? "queued"
+                    : "waiting",
+              queueReason,
               stepIds: [],
             },
           ],
@@ -370,24 +378,25 @@ async function threadFixture(
       coordinators: decision ? [] : directory.coordinators,
       executors: [],
     },
-    threadReplies: 2,
+    threadReplies: state === "queued" ? 0 : 2,
   });
-  await page.evaluate(
-    ({ worker, planner }) => {
-      const { replies } = (window as unknown as InboxFixture).inboxState;
-      Object.assign(replies[1], {
-        sourceAgentName: worker,
-        sourceAgent: "codex",
-        body: "Which format would you like?",
-      });
-      Object.assign(replies[0], {
-        sourceAgentName: planner,
-        sourceAgent: "grok",
-        body: "Include the two versions.",
-      });
-    },
-    { worker: executor.name, planner: coordinator.name },
-  );
+  if (state !== "queued")
+    await page.evaluate(
+      ({ worker, planner }) => {
+        const { replies } = (window as unknown as InboxFixture).inboxState;
+        Object.assign(replies[1], {
+          sourceAgentName: worker,
+          sourceAgent: "codex",
+          body: "Which format would you like?",
+        });
+        Object.assign(replies[0], {
+          sourceAgentName: planner,
+          sourceAgent: "grok",
+          body: "Include the two versions.",
+        });
+      },
+      { worker: executor.name, planner: coordinator.name },
+    );
   await page.getByRole("button", { name: "Inbox", exact: true }).click();
 }
 
@@ -430,6 +439,26 @@ test("Inbox opens the thread while the coordinator answers a worker", async ({
     "Waiting for coordinator",
   );
 });
+
+for (const [label, reason] of [
+  ["before", undefined],
+  ["after", "Waiting for Workspace to finish its current task."],
+] as const) {
+  test(`queued assignment displays one status line (${label})`, async ({
+    page,
+  }) => {
+    await threadFixture(page, "queued", true, reason);
+    await page.getByRole("button", { name: /^Requests/ }).click();
+    await page.getByRole("button", { name: /^Try a teammate/ }).click();
+    const status = reason ?? "Waiting for Workspace to pick up the assignment.";
+    await expect(page.getByText(status, { exact: true })).toBeVisible();
+    if (process.env.ORKA_QUEUE_CAPTURE) {
+      await page.screenshot({
+        path: `${process.env.ORKA_QUEUE_CAPTURE}/mac-queue-${label}.png`,
+      });
+    }
+  });
+}
 
 test("a running MCP task needs no category, sequence or extra reviewer", async ({
   page,

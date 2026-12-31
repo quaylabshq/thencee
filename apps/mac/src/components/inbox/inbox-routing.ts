@@ -58,6 +58,7 @@ export interface Assignment extends EnvironmentInfo {
     | "cancelled";
   stepIds: string[];
   sessionId?: string;
+  queueReason?: string;
   retryBlocked?: boolean;
   canResume?: boolean;
   snapshot?: string;
@@ -365,7 +366,10 @@ export function executionProgress(
     return (
       active.name + " is offline. Work will start when its device reconnects."
     );
-  return "Waiting for " + active.name + " to pick up the assignment.";
+  return (
+    active.queueReason ||
+    "Waiting for " + active.name + " to pick up the assignment."
+  );
 }
 
 export function stepAttribution(
