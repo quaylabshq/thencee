@@ -312,7 +312,10 @@ export function buildAgentWorkload(
       addJob(agent, {
         messageId: work.messageId,
         title: work.title,
-        description: step?.label || assignmentLabel(assignment.operation),
+        description:
+          work.brief?.generalWorkVersion === 2
+            ? assignment.summary || work.goal
+            : step?.label || assignmentLabel(assignment.operation),
         location:
           executorLocation(assignment) ||
           executorLocation(executors.get(assignment.executorId)),

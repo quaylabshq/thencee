@@ -18,6 +18,10 @@ import {
 import type { Project } from "../../types.js";
 import { useWorkspaceScope } from "../platform/workspace-cache.js";
 import {
+  agentPermissions,
+  toggleAgentPermission,
+} from "../platform/agent-operations.js";
+import {
   agentFolders as folders,
   homeRelativePath,
 } from "../projects/project-sources.js";
@@ -179,19 +183,25 @@ function useDevice(account: InboxAccount, enabled: boolean) {
         : ""),
   };
 }
-const Context = createContext<ReturnType<typeof useDevice> | null>(null);
+const Context = createContext<
+  (ReturnType<typeof useDevice> & { generalWorkVersion?: number }) | null
+>(null);
 export function LocalAgents({
   account,
   enabled,
+  generalWorkVersion,
   children,
 }: {
   account: InboxAccount;
   enabled: boolean;
+  generalWorkVersion?: number;
   children: ReactNode;
 }) {
   const device = useDevice(account, enabled);
   return (
-    <Context.Provider value={enabled ? device : null}>
+    <Context.Provider
+      value={enabled ? { ...device, generalWorkVersion } : null}
+    >
       {children}
     </Context.Provider>
   );
@@ -372,21 +382,22 @@ function EnableAgent({
           <WorkerApproval {...controls} />
         </>
       )}
-      <strong>Allowed work</strong>
-      {(Object.keys(operations) as Operation[]).map((op) => (
-        <label key={op} className="request-permission">
+      <strong>
+        {device.generalWorkVersion === 2 ? "Permissions" : "Allowed work"}
+      </strong>
+      {agentPermissions(
+        Object.keys(operations) as Operation[],
+        device.generalWorkVersion,
+      ).map(({ label, operations }) => (
+        <label key={label} className="request-permission">
           <Switch
-            checked={scope.includes(op)}
+            checked={scope.some((op) => operations.includes(op))}
             disabled={busy}
             onChange={() =>
-              setScope((items) =>
-                items.includes(op)
-                  ? items.filter((item) => item !== op)
-                  : [...items, op],
-              )
+              setScope((items) => toggleAgentPermission(items, operations))
             }
           />
-          {operations[op]}
+          {label}
         </label>
       ))}
       <p>
@@ -482,7 +493,12 @@ export function LocalAgentSetup({
                       </strong>
                       <p>
                         {homeRelativePath(item.folder)} ·{" "}
-                        {item.operations.map((op) => operations[op]).join(", ")}
+                        {agentPermissions(
+                          item.operations,
+                          device.generalWorkVersion,
+                        )
+                          .map(({ label }) => label)
+                          .join(", ")}
                       </p>
                       {item.state === "blocked" && (
                         <p>

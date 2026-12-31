@@ -590,9 +590,11 @@ function AgentView({
           {work.brief?.pending?.join("\n")}
         </DetailFact>
         <DetailFact label="Next owner">{work.brief?.nextOwner}</DetailFact>
-        <DetailFact label="Operation">
-          {assignment?.operation || work.brief?.operation}
-        </DetailFact>
+        {work.brief?.generalWorkVersion !== 2 && (
+          <DetailFact label="Operation">
+            {assignment?.operation || work.brief?.operation}
+          </DetailFact>
+        )}
       </Section>
       {assignment && (
         <Section title="Agent session">

@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  agentPermissions,
+  toggleAgentPermission,
+} from "../apps/mac/src/components/platform/agent-operations.js";
+import {
   assignmentChoices,
   availableAgents,
   type AgentDirectory,
@@ -200,5 +204,89 @@ await test("general work selects each executor once and carries instructions as 
   assert.equal(
     choices.filter((item) => item.group === "Coordinators").length,
     1,
+  );
+});
+
+await test("version two general work uses one capable agent with no operation or executor selection", () => {
+  const choices = choicesFor(
+    directory({
+      generalWorkVersion: 2,
+      executors: [
+        { ...primary, generalWork: true, generalWorkVersion: 1 },
+        {
+          ...reviewer,
+          generalWork: true,
+          generalWorkVersion: 2,
+          online: false,
+        },
+        {
+          ...primary,
+          id: "other-project",
+          projectId: "other",
+          generalWork: true,
+          generalWorkVersion: 2,
+        },
+        {
+          ...primary,
+          id: "paused",
+          status: "paused",
+          generalWork: true,
+          generalWorkVersion: 2,
+        },
+        {
+          ...primary,
+          id: "cloud",
+          kind: "cloud",
+          generalWork: true,
+          generalWorkVersion: 2,
+        },
+      ],
+      coordinators: [
+        coordinator,
+        { ...coordinator, id: "offline", mode: "bridge", online: false },
+        { ...coordinator, id: "paused", status: "paused" },
+      ],
+    }),
+  );
+  assert.deepEqual(
+    choices.map(({ id, route }) => [id, route.details]),
+    [
+      ["direct", undefined],
+      [
+        "local/reviewer",
+        { routing: "local", orchestrationVersion: 1, generalWorkVersion: 2 },
+      ],
+      [
+        "coordinated/coordinator",
+        {
+          routing: "coordinated",
+          orchestrationVersion: 1,
+          generalWorkVersion: 2,
+        },
+      ],
+    ],
+  );
+  assert.equal(
+    choicesFor(directory({ generalWorkVersion: 2, executors: [] })).filter(
+      (item) => item.group === "Coordinators",
+    ).length,
+    1,
+  );
+});
+
+await test("permission groups preserve the capabilities offered by the connected agent", () => {
+  const options = agentPermissions(["review", "correct", "test"], 2);
+  assert.deepEqual(options, [
+    { label: "Inspect project files", operations: ["review"] },
+    { label: "Edit project files", operations: ["correct"] },
+    { label: "Run project checks", operations: ["test"] },
+  ]);
+  assert.deepEqual(toggleAgentPermission(["review"], options[1].operations), [
+    "review",
+    "correct",
+  ]);
+  assert.deepEqual(
+    toggleAgentPermission(["review", "correct"], options[1].operations),
+    ["review"],
   );
 });

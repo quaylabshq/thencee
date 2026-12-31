@@ -151,8 +151,12 @@ export function SessionLink({
           >
             <div className="request-panel">
               <div className="request-record">
-                <small>Operation</small>
-                <p>{assignmentLabel(item.operation)}</p>
+                {item.operation !== "task" && (
+                  <>
+                    <small>Operation</small>
+                    <p>{assignmentLabel(item.operation)}</p>
+                  </>
+                )}
                 {item.sessionId && (
                   <>
                     <small>Session</small>
@@ -223,7 +227,9 @@ export function AssignmentDetails({
       {work.assignments?.map((item) => (
         <section className="request-record request-agent-record" key={item.id}>
           <strong>
-            {item.name} · {assignmentLabel(item.operation)} ·{" "}
+            {item.name} ·{" "}
+            {work.brief?.generalWorkVersion !== 2 &&
+              assignmentLabel(item.operation) + " · "}
             {assignmentStatus(work, item.status)}
           </strong>
           <small>

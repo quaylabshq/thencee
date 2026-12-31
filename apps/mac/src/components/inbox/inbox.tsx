@@ -1270,6 +1270,7 @@ export function Inbox({
     <LocalAgents
       account={account}
       enabled={!!workers && workers.orchestrationVersion === 1}
+      generalWorkVersion={workers ? workers.generalWorkVersion : undefined}
     >
       {content}
     </LocalAgents>

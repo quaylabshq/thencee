@@ -251,6 +251,57 @@ test("one offline local agent can queue general work", async ({ page }) => {
   ]);
 });
 
+for (const routing of ["local", "coordinated"] as const) {
+  test(
+    "version two work uses only an agent and instructions: " + routing,
+    async ({ page }) => {
+      const selection = routing === "local" ? executor : coordinator;
+      await inboxFixture(page, {
+        workers: {
+          ...directory,
+          workers: [],
+          coordinators: [coordinator],
+          executors: [
+            { ...executor, generalWork: true, generalWorkVersion: 2 },
+          ],
+          agentVersion: 1,
+          generalWorkVersion: 2,
+        },
+        firstRequest,
+      });
+      await open(page);
+      await page
+        .getByRole("button", { name: "Assign agent", exact: true })
+        .click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("combobox", { name: "Agent" }).click();
+      await expect(page.getByRole("option")).toHaveCount(2);
+      await page
+        .getByRole("option", { name: selection.name, exact: true })
+        .click();
+      await dialog
+        .getByLabel("Instructions")
+        .fill("Review, change, and test this.");
+      await dialog.getByRole("button", { name: "Assign", exact: true }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      const work = await calls(page, "work");
+      expect(work).toEqual([
+        expect.objectContaining({
+          routing,
+          workerId: selection.id,
+          goal: "Review, change, and test this.",
+          orchestrationVersion: 1,
+          generalWorkVersion: 2,
+        }),
+      ]);
+      expect(work[0]).not.toHaveProperty("operation");
+      expect(work[0]).not.toHaveProperty("executorIds");
+      expect(work[0]).not.toHaveProperty("ownerReview");
+      expect(work[0]).not.toHaveProperty("checklist");
+    },
+  );
+}
+
 test("older services never trigger device setup or offer coordinator routing", async ({
   page,
 }) => {
@@ -321,6 +372,36 @@ test("file changes require explicit opt-in for the folder and confirmation to di
   ]);
   expect(await calls(page, "disableExecutor")).toEqual([
     { executorId: "enabled" },
+  ]);
+});
+
+test("version two local grants describe folder capabilities", async ({
+  page,
+}) => {
+  await inboxFixture(page, {
+    workers: { ...directory, executors: [], generalWorkVersion: 2 },
+    firstRequest,
+  });
+  await page.getByRole("button", { name: "Inbox", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Agent workload", exact: true })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Local agents" }).click();
+  await page.getByRole("button", { name: "Enable a local agent" }).click();
+  await page.getByLabel("Project folder").selectOption({ index: 1 });
+  await page.getByLabel("Installed agent").selectOption("codex");
+  await page.getByLabel("Agent name").fill("Workspace");
+  await page.getByRole("switch", { name: "Edit project files" }).check();
+  await expect(
+    page.getByRole("switch", { name: "Run project checks" }),
+  ).not.toBeChecked();
+  await page.getByRole("button", { name: "Enable with file edits" }).click();
+  expect(await calls(page, "enableExecutor")).toEqual([
+    expect.objectContaining({
+      operations: ["implement", "correct"],
+      confirmed: true,
+    }),
   ]);
 });
 

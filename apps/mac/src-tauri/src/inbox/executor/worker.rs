@@ -59,7 +59,7 @@ impl Grant {
             .is_some_and(|env| env.kind == "cloud")
     }
 
-    async fn post(&self, scope: &Scope, key: Uuid) -> Result<Value> {
+    async fn post(&self, scope: &Scope, key: Uuid, general_work_v2: bool) -> Result<Value> {
         self.check(scope)?;
         let mut body = self.pending.clone();
         body["deviceKey"] = json!(key);
@@ -70,7 +70,11 @@ impl Grant {
         // Older services ignore query parameters but reject unknown body fields.
         let mut path = WORKERS_PATH.to_owned();
         if !self.cloud() && body["action"] == "pollExecutor" {
-            path.push_str("?inboxThread=2&parallelWorker=1&generalWork=1");
+            path.push_str(if general_work_v2 {
+                "?inboxThread=2&parallelWorker=1&generalWork=2"
+            } else {
+                "?inboxThread=2&parallelWorker=1&generalWork=1"
+            });
             if self.selection.provider == "codex" {
                 path.push_str("&resumeWorker=1");
             }
@@ -93,7 +97,7 @@ impl Grant {
         let progress = status("running", "Working in the approved folder.");
         self.save(scope, work.report(session, progress))?;
         let started = SystemTime::now();
-        let reply = self.post(scope, key).await?;
+        let reply = self.post(scope, key, false).await?;
         if reply["status"] == "stale" {
             self.save(scope, Value::Null)?;
             return Ok(false);
@@ -151,6 +155,7 @@ impl Worker {
         let key = blocking(move || crate::auth::executor_key(&profile, create)).await?;
         let mut signals = None;
         let mut authorized = false;
+        let mut general_work_v2 = false;
         let mut backoff = 1;
         loop {
             if !grant.enabled && grant.pending.is_null() {
@@ -159,6 +164,7 @@ impl Worker {
             if !authorized {
                 match scope.supported().await {
                     Ok(info) if grant.environment.is_none() || info["agentVersion"] == 1 => {
+                        general_work_v2 = info["generalWorkVersion"] == 2;
                         authorized = true
                     }
                     Ok(_) => return Err(UNAVAILABLE.into()),
@@ -189,7 +195,10 @@ impl Worker {
                 grant.checkout(scope)?;
                 grant.save(scope, json!({"action":"pollExecutor"}))?;
             }
-            match self.exchange(scope, &mut grant, key, approvals).await {
+            match self
+                .exchange(scope, &mut grant, key, general_work_v2, approvals)
+                .await
+            {
                 Ok(next) => {
                     backoff = 1;
                     if !matches!(next, Next::Continue) {
@@ -227,6 +236,7 @@ impl Worker {
         scope: &Scope,
         grant: &mut Grant,
         key: Uuid,
+        general_work_v2: bool,
         approvals: &mut mpsc::Receiver<Approval>,
     ) -> Result<Next> {
         if grant.pending["action"] == "approveAgent" {
@@ -237,7 +247,7 @@ impl Worker {
                 .check_account()
                 .await?;
         }
-        let reply = grant.post(scope, key).await?;
+        let reply = grant.post(scope, key, general_work_v2).await?;
         match grant.pending["action"].as_str() {
             Some("approveAgent") => {
                 if grant.environment.is_none() || reply["id"] != json!(grant.id) {

@@ -37,6 +37,7 @@ export interface Executor extends EnvironmentInfo {
   provider: Provider;
   operations: Operation[];
   generalWork?: boolean;
+  generalWorkVersion?: number;
   status: "verified" | "paused";
   online: boolean;
   lastSeenAt?: string;
@@ -75,6 +76,7 @@ export interface Assignment extends EnvironmentInfo {
 
 export interface RequestRouting {
   status: string;
+  brief?: { generalWorkVersion?: number };
   routing?: "coordinated" | "local";
   executorIds?: string[];
   assignments?: Assignment[];
@@ -189,12 +191,21 @@ export function availableAgents(
     coordinators,
     ownerReview:
       directory.agentVersion === 1 && directory.ownerReviewVersion === 1,
-    generalWork: directory.generalWorkVersion === 1,
-    available: direct.length + executors.length + coordinators.length > 0,
+    generalWorkVersion: directory.generalWorkVersion,
+    available:
+      direct.length > 0 ||
+      (directory.generalWorkVersion === 2
+        ? executors.some((item) => item.generalWorkVersion === 2) ||
+          coordinators.some(coordinatorAvailable)
+        : executors.length + coordinators.length > 0),
   };
 }
 
 export type Recipients = ReturnType<typeof availableAgents>;
+
+function coordinatorAvailable(worker: Worker) {
+  return worker.mode !== "bridge" || worker.online === true;
+}
 
 export function resolveRoute(
   recipients: Recipients,
@@ -262,7 +273,7 @@ export function resolveRoute(
   const ready =
     !!direct ||
     (!!coordinator &&
-      (coordinator.mode !== "bridge" || coordinator.online === true) &&
+      coordinatorAvailable(coordinator) &&
       (scoped ? scopedReady : independent) &&
       permitted.length === targets.length &&
       permitted.length <= 16) ||
@@ -298,12 +309,37 @@ export function resolveRoute(
   };
 }
 
+interface AssignmentRoute {
+  workerId?: string;
+  ready: boolean;
+  details?: {
+    routing: string;
+    orchestrationVersion: number;
+    generalWorkVersion?: number;
+    executorIds?: string[];
+    operation?: string;
+    agentVersion?: number;
+    ownerReview?: boolean;
+  };
+}
+
+function generalWorkRoute(
+  workerId: string,
+  routing: "local" | "coordinated",
+): AssignmentRoute {
+  return {
+    workerId,
+    ready: true,
+    details: { routing, orchestrationVersion: 1, generalWorkVersion: 2 },
+  };
+}
+
 interface AssignmentChoice {
   id: string;
   group: "Agents" | "Local agents" | "Coordinators";
   label: string;
   connectionId?: string;
-  route: ReturnType<typeof resolveRoute>;
+  route: AssignmentRoute;
 }
 
 export function assignmentChoices(agents: Recipients): AssignmentChoice[] {
@@ -341,15 +377,35 @@ export function assignmentChoices(agents: Recipients): AssignmentChoice[] {
       !executor.name.toLowerCase().includes(environment.toLowerCase())
         ? executor.name + " · " + environment
         : executor.name;
+    if (agents.generalWorkVersion === 2) {
+      if (executor.generalWorkVersion === 2)
+        add("Local agents", id, label, generalWorkRoute(executor.id, "local"));
+      continue;
+    }
     const operation = preferred.find((op) => executor.operations.includes(op));
     const route = resolveRoute(agents, id, [], operation ?? "");
-    if (agents.generalWork && executor.generalWork && route.details) {
+    if (
+      agents.generalWorkVersion === 1 &&
+      executor.generalWork &&
+      route.details
+    ) {
       route.details = { ...route.details, operation: "task" };
     }
     add("Local agents", id, label, route);
   }
   for (const coordinator of agents.coordinators) {
     const id = "coordinated/" + coordinator.id;
+    if (agents.generalWorkVersion === 2) {
+      if (coordinatorAvailable(coordinator))
+        add(
+          "Coordinators",
+          id,
+          coordinator.name,
+          generalWorkRoute(coordinator.id, "coordinated"),
+          coordinator.connectionId,
+        );
+      continue;
+    }
     const base = resolveRoute(agents, id, [], "");
     const route = preferred
       .flatMap((operation) =>

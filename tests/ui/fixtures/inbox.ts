@@ -67,6 +67,7 @@ export interface InboxFixture {
         provider: string;
         operations: string[];
         generalWork?: boolean;
+        generalWorkVersion?: number;
         status: string;
         online: boolean;
       }[];
