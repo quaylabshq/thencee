@@ -2355,6 +2355,11 @@ fn scan_source(
     if !root.is_dir() {
         return Err(FOLDER_UNAVAILABLE.into());
     }
+    // A retained path is not enough to authorize a scan. In particular, a
+    // replaced Git remote must not produce uploads, deletions or new drafts.
+    if crate::sources::has_checkout_guard(project) {
+        crate::sources::validate(project)?;
+    }
     let root = root.canonicalize().map_err(|e| e.to_string())?;
     let progress_state: RefCell<(Option<Instant>, Option<String>)> = RefCell::new((None, None));
     let report_file = |path: &Path| -> Result<()> {
@@ -3983,6 +3988,17 @@ fn scan_source(
 pub fn memory_index(db: &rusqlite::Connection, project: &Value) -> Result<()> {
     for source in crate::sources::views(project) {
         let result = source_memory_index(db, &source);
+        if let Err(error) = &result {
+            if crate::sources::diagnostics::folder_error(error) {
+                crate::sources::diagnostics::pause(
+                    db,
+                    project["id"].as_str().ok_or("Missing project")?,
+                    source["sourceId"].as_str(),
+                    error,
+                )?;
+                continue;
+            }
+        }
         crate::sync::record_result(
             db,
             &format!(

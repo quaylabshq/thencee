@@ -577,13 +577,16 @@ export async function syncAttentionFixture(
                 before: {},
               };
           }
-          if (name === "inspect_resource")
+          if (name === "inspect_resource") {
+            const skill = fixture.state.resources.find(
+              (item) => item.resourceId === args?.id && item.kind === "skill",
+            );
             return {
-              content:
-                "---\nname: writing-guide\ndescription: Shared writing guidance\n---\n# Writing guide\n",
+              content: `---\nname: ${skill?.logicalPath ?? "writing-guide"}\ndescription: Shared writing guidance\n---\n# Writing guide\n`,
               previous: null,
               paths: [],
             };
+          }
           if (name === "skill_usage") return { items: [], partial: false };
           if (name === "session_display_title") return "Implementation session";
           if (name === "list_local_resources")

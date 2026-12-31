@@ -29,6 +29,7 @@
     "backend:update": "node scripts/update-backend.mjs",
     "test:folder-identity": "bun scripts/folder-identity-e2e.ts",
     "test:repository-access": "bun scripts/repository-access-e2e.ts",
+    "test:sync-reconciliation": "bun scripts/sync-reconciliation-e2e.ts",
     "test:source-pin": "bun scripts/source-pin-e2e.ts",
     "test:plugin-native": "python3 -B scripts/plugin-native-acceptance.py",
     "prepare": "scripts/install-hooks.sh"

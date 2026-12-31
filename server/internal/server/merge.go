@@ -3,6 +3,7 @@
 package server
 
 import (
+	"slices"
 	"sort"
 	"strings"
 )
@@ -201,24 +202,63 @@ func applyEdits(original []string, start, end int, edits []TextEdit) string {
 	result.WriteString(strings.Join(original[position:end], ""))
 	return result.String()
 }
+
+// mergeUncontested takes a change made on only one side, or the same
+// change made on both sides. A nil file is a deletion.
+func mergeUncontested(base, current, incoming any) (any, bool) {
+	before, accepted, proposed := Canonical(base), Canonical(current), Canonical(incoming)
+	switch {
+	case proposed == before:
+		return current, true
+	case accepted == before || accepted == proposed:
+		return incoming, true
+	default:
+		return nil, false
+	}
+}
+
+// MergeText keeps the v2 protocol utility's acceptance-order behavior.
+// A server accepting a stale upload must instead preserve both edits.
 func MergeText(base, current, incoming string) string {
+	result, _ := mergeText(base, current, incoming, false)
+	return result
+}
+
+// Appending a line while another writer removes the preceding newline
+// would concatenate their text, even though the line ranges are disjoint.
+func joinsPartialLine(edit, insertion TextEdit) bool {
+	return edit.End == insertion.Start && insertion.Start == insertion.End &&
+		len(edit.Lines) > 0 && !strings.HasSuffix(edit.Lines[len(edit.Lines)-1], "\n")
+}
+
+func mergeText(base, current, incoming string, rejectOverlap bool) (string, bool) {
 	if incoming == base {
-		return current
+		return current, true
 	}
 	if current == base || current == incoming {
-		return incoming
+		return incoming, true
 	}
 	latest := DiffText(base, incoming)
 	merged := []TextEdit{}
 	for _, edit := range DiffText(base, current) {
 		overlap := false
 		for _, n := range latest {
-			overlap = overlap || editsOverlap(edit, n, false)
+			if !editsOverlap(edit, n, false) {
+				if rejectOverlap && (joinsPartialLine(edit, n) || joinsPartialLine(n, edit)) {
+					return "", false
+				}
+				continue
+			}
+			if rejectOverlap && (edit.Start != n.Start || edit.End != n.End || !slices.Equal(edit.Lines, n.Lines)) {
+				return "", false
+			}
+			overlap = true
+			break
 		}
 		if !overlap {
 			merged = append(merged, edit)
 		}
 	}
 	merged = append(merged, latest...)
-	return applyEdits(textLines(base), 0, len(textLines(base)), merged)
+	return applyEdits(textLines(base), 0, len(textLines(base)), merged), true
 }

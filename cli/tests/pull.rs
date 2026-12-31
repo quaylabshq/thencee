@@ -5543,6 +5543,15 @@ fn a_pull_writes_thencees_own_files_in_place_where_it_must() {
     assert!(uuid::Uuid::parse_str(id.trim()).is_ok(), "{id}");
     assert_eq!(pull_state(&checkout)["checkout"], json!(id.trim()));
     assert_eq!(shown(&checkout.root), "");
+    checkout.write(".thencee/.gitignore", "*\n!mine/\n");
+    let again = home.run_with(
+        &checkout.root,
+        &["pull", "--json"],
+        &[("THENCEE_TEST_CREATE_ERROR", &unsupported)],
+    );
+    assert_eq!(again.code, 0, "{}{}", again.stdout, again.stderr);
+    assert_eq!(checkout.read(".thencee/.gitignore"), "*\n!mine/\n");
+    assert_eq!(checkout.read(CHECKOUT_ID), id);
 }
 
 /// A pull that can't give the checkout an ID says so, once while that
@@ -6120,6 +6129,129 @@ fn a_tracked_alias_is_never_replaced_or_removed() {
     project.delete(SKILL);
     pull(&home, &checkout);
     assert!(alias.is_symlink());
+}
+
+#[cfg(unix)]
+#[test]
+fn independent_global_copies_are_rechecked_without_links_or_write_authority() {
+    use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
+    let project = Project::start(true);
+    let (home, checkout) = linked_without_approval(&project);
+    let primary = home.path.join(".agents/skills/review");
+    let alias = home.path.join(".claude/skills/review");
+    for (path, text) in project.texts(SKILL) {
+        home.write(&format!(".agents/skills/review/{path}"), &text);
+    }
+    let script = "scripts/check.sh";
+    let mode = |bits| fs::Permissions::from_mode(bits);
+    fs::set_permissions(primary.join(script), mode(0o755)).unwrap();
+    copy_folder(&primary, &alias);
+    let original = [&primary, &alias].map(|dir| fs::metadata(dir.join(script)).unwrap().ino());
+    assert_eq!(pull(&home, &checkout)["held"][0]["resourceId"], SKILL);
+    approve_fixture(&home, &project, PROJECT, SKILL);
+    for _ in 0..2 {
+        let output = pull(&home, &checkout);
+        assert_eq!(output["kinds"]["skills"], counts(0, 0, 1, 0));
+        assert_eq!(output["warnings"], json!([]));
+        assert_eq!(home.skill_state()["files"], json!({}));
+        assert!(home.skill_state()["items"][".agents/skills/review"].is_null());
+        assert_eq!(
+            [&primary, &alias].map(|dir| fs::metadata(dir.join(script)).unwrap().ino()),
+            original
+        );
+    }
+    let reject = || {
+        let run = home.run(&checkout.root, &["pull", "--json"]);
+        assert_eq!(run.code, 1, "{}", run.stdout);
+        assert_eq!(run.json()["failed"][0]["path"], "~/.agents/skills/review");
+    };
+    fs::set_permissions(alias.join(script), mode(0o644)).unwrap();
+    reject();
+    fs::set_permissions(alias.join(script), mode(0o755)).unwrap();
+    fs::write(alias.join("local.txt"), "Private").unwrap();
+    reject();
+    fs::remove_file(alias.join("local.txt")).unwrap();
+    fs::remove_file(alias.join(script)).unwrap();
+    symlink(primary.join(script), alias.join(script)).unwrap();
+    reject();
+    assert!(alias.join(script).is_symlink());
+    fs::remove_file(alias.join(script)).unwrap();
+    fs::copy(primary.join(script), alias.join(script)).unwrap();
+    pull(&home, &checkout);
+    project.update(SKILL, &[("SKILL.md", "Team update.\n")]);
+    assert_eq!(
+        pull(&home, &checkout)["kinds"]["skills"],
+        counts(0, 0, 0, 1)
+    );
+    project.delete(SKILL);
+    pull(&home, &checkout);
+    for dir in [&primary, &alias] {
+        assert!(!dir.is_symlink());
+        assert!(fs::read_to_string(dir.join("SKILL.md"))
+            .unwrap()
+            .contains("Read the diff first."));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn independent_global_copies_revoke_write_and_migration_rights_across_checkouts() {
+    let project = Project::start(true);
+    let (home, checkout) = tracked_review(&project);
+    fs::create_dir_all(home.path.join(".claude")).unwrap();
+    pull(&home, &checkout);
+    restore_review(&checkout);
+    let alias = home.path.join(".claude/skills/review");
+    assert!(alias.is_symlink());
+    fs::remove_file(&alias).unwrap();
+    let primary = home.path.join(".agents/skills/review");
+    copy_folder(&primary, &alias);
+    let file = ".agents/skills/review/SKILL.md";
+    let original = project.text(SKILL);
+    let report = pull(&home, &checkout);
+    assert_eq!(report["kinds"]["skills"], counts(0, 0, 1, 0));
+    assert_eq!(checkout.read(file), original);
+    assert_eq!(home.skill_state()["files"], json!({}));
+    fs::remove_dir_all(&alias).unwrap();
+    let other = add_worktree(&home, &checkout, "app-other");
+    project.update(SKILL, &[("SKILL.md", "Team update.\n")]);
+    assert_eq!(
+        pull_at(&home, &other)["kinds"]["skills"],
+        counts(0, 0, 0, 1)
+    );
+    assert_eq!(home.read(file), original);
+    assert_eq!(checkout.read(file), original);
+}
+
+#[test]
+fn independent_global_copies_do_not_create_a_third_link_or_restore_write_access() {
+    let project = Project::start(false);
+    let (home, checkout) = linked(&project);
+    pull(&home, &checkout);
+    let primary = home.path.join(".agents/skills/review");
+    let codex = home.path.join(".codex/skills/review");
+    let alias = home.path.join(".claude/skills/review");
+    let original = files(&primary);
+    fs::create_dir_all(home.path.join(".claude")).unwrap();
+    copy_folder(&primary, &codex);
+    for _ in 0..2 {
+        assert_eq!(
+            pull(&home, &checkout)["kinds"]["skills"],
+            counts(0, 0, 1, 0)
+        );
+        assert!(fs::symlink_metadata(&alias).is_err());
+        assert_eq!(home.skill_state()["files"], json!({}));
+    }
+    fs::remove_dir_all(codex).unwrap();
+    project.update(SKILL, &[("SKILL.md", "Team update.\n")]);
+    assert_eq!(
+        pull(&home, &checkout)["kinds"]["skills"],
+        counts(0, 0, 0, 1)
+    );
+    assert_eq!(files(&primary), original);
+    project.delete(SKILL);
+    pull(&home, &checkout);
+    assert_eq!(files(&primary), original);
 }
 
 #[test]

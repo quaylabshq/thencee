@@ -880,6 +880,88 @@ fn queued_intake_replays_frozen_bytes_without_reuploading_blobs() {
 }
 
 #[test]
+fn queued_plan_merge_conflict_survives_restart_without_retrying() {
+    let mut f = Fixture::new();
+    f.project["sharing"] = json!({"memory": true, "plan": true});
+    let project = f.project["id"].as_str().unwrap().to_owned();
+    let service = Service::start(vec![f.project.clone()]);
+    let owner = sign_in(&mut f, &service.origin);
+    let request = parse(&["--json", "--expect-account", &owner]).unwrap();
+    let sync = || {
+        let (code, output) = exit(&request.execute(proceed));
+        assert_eq!(code, 0, "{output}");
+        output["projects"][0]["pushed"].clone()
+    };
+    let path = f.root.join(".codex/plans/launch.md");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, "# Launch\nShip Monday.\n").unwrap();
+    assert_eq!(sync(), 1);
+    let plan = service.team.lock().unwrap()[0]["resourceId"].clone();
+    let local = "# Launch\nShip Tuesday.\n";
+    let shared = "# Launch\nShip Wednesday.\n";
+    fs::write(&path, local).unwrap();
+    let route = "POST /v2/sync/push?intake=2";
+    let caps = json!({"intake":1, "intakeQueue":1});
+    let receipt = Uuid::new_v4().to_string();
+    service.answer("GET /v2/projects/capabilities", caps.clone());
+    service.answer_with_status(route, 202, json!({"id":receipt, "outcome":"queued"}));
+    assert_eq!(sync(), 1);
+    let queued = db::rows(&f.db, "SELECT value FROM outbox", &[]).unwrap();
+    assert_eq!(queued.len(), 1);
+    assert_eq!(queued[0]["baseRevision"], 1);
+    assert_eq!(queued[0]["resource"]["resourceId"], plan);
+
+    service.teammate_edits(shared.as_bytes());
+    service.answers.lock().unwrap().clear();
+    service.answer("GET /v2/projects/capabilities", caps);
+    service.answer(
+        route,
+        json!({"id":receipt, "outcome":"rejected", "reason":"resource_merge_conflict"}),
+    );
+    assert_eq!(sync(), 0);
+    f.db = db::open().unwrap();
+    assert_eq!(sync(), 0);
+    let snapshot = crate::commands::snapshot().unwrap();
+    let decision = &snapshot["receipts"][0];
+    assert_eq!(decision["id"], receipt);
+    assert_eq!(decision["outcome"], "rejected");
+    assert_eq!(decision["reason"], "resource_merge_conflict");
+    let upload = &snapshot["outbox"][0];
+    assert_eq!(upload["id"], queued[0]["id"]);
+    assert_eq!(upload["error"], "409: Both versions changed the same content. Review the local and shared copies before syncing.");
+    assert_eq!(upload["reviewable"], true);
+    assert_eq!(
+        db::rows(&f.db, "SELECT value FROM outbox", &[]).unwrap(),
+        queued
+    );
+
+    service.answers.lock().unwrap().clear();
+    fs::write(f.root.join("AGENTS.md"), "# Agent instructions\n").unwrap();
+    assert_eq!(sync(), 1);
+    assert_eq!(sync(), 0);
+    assert_eq!(uploaded_kinds(&service), ["memory", "plan"]);
+    let pushes: Vec<_> = service
+        .routes()
+        .into_iter()
+        .filter(|route| route.starts_with("POST /v2/sync/push?"))
+        .collect();
+    assert_eq!(pushes, [route, route]);
+    assert_eq!(fs::read_to_string(&path).unwrap(), local);
+    let accepted = db::rows(
+        &f.db,
+        "SELECT value FROM resources WHERE id=?",
+        &[&plan.as_str().unwrap()],
+    )
+    .unwrap();
+    assert_eq!(accepted[0]["revision"], 2);
+    assert_eq!(accepted[0], service.team.lock().unwrap()[0]);
+    let input = json!({"accountId":owner, "serviceOrigin":service.origin, "projectId":project, "resourceId":plan, "uploadId":upload["id"]});
+    let preview = crate::upload_review::preview_with_current(&f.db, &input, &accepted[0]).unwrap();
+    assert_eq!(preview["before"]["content.md"], shared);
+    assert_eq!(preview["files"]["content.md"], local);
+}
+
+#[test]
 fn pushed_counts_only_uploads_sent_to_the_service() {
     let mut f = Fixture::new();
     let project = f.project["id"].as_str().unwrap().to_owned();

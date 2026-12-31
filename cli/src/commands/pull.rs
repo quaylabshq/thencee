@@ -376,17 +376,27 @@ pub(super) fn receive(
     };
     // Each pull that can't says so, but once while it stays that way.
     warnings.extend(unmarked.filter(|_| !previous.unmarked));
-    let installed = global.apply(&mut skills, &content, &deleted, None, &mut warnings)?;
+    let installed = global.apply(
+        &mut skills,
+        &resources,
+        &content,
+        &deleted,
+        None,
+        &mut warnings,
+    )?;
     global.save(&installed)?;
     drop(global);
     let mut retired = deleted.clone();
     // Treat successfully migrated packages as moved. The normal cleanup
     // checks keep edited, unrecorded and Git-tracked checkout files intact.
     for (unit, outcome) in skills.iter().zip(&installed.outcomes) {
-        if matches!(
-            outcome,
-            Outcome::Added | Outcome::Updated | Outcome::Unchanged
-        ) {
+        // Matching personal copies are available without authorizing a move.
+        if !unit.review
+            && matches!(
+                outcome,
+                Outcome::Added | Outcome::Updated | Outcome::Unchanged
+            )
+        {
             retired.extend(unit.resource_id.clone());
         }
     }

@@ -10,6 +10,8 @@ use crate::{
     layout::{self, Unit, SKILL_FOLDERS},
     paths,
 };
+use orka_sync::skill_move::matches_global;
+use serde_json::Value;
 use std::{
     collections::{BTreeSet, HashMap},
     fs,
@@ -173,6 +175,10 @@ impl Store {
         if self.previous.project_of(id) != self.previous.project_id
             || places.next().is_some()
             || !self.previous.items.contains_key(&path)
+            || !self
+                .previous
+                .files
+                .contains_key(&format!("{path}/SKILL.md"))
             || self.previous.staged_items.values().any(|owner| owner == id)
             || !fs::symlink_metadata(self.home.join(unit.incoming()))
                 .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
@@ -214,6 +220,7 @@ impl Store {
     pub fn apply(
         &self,
         units: &mut [Unit],
+        resources: &[Value],
         content: &HashMap<String, Vec<u8>>,
         deleted: &BTreeSet<String>,
         authored: Option<(&Path, &Path)>,
@@ -241,18 +248,36 @@ impl Store {
                 _ => return Err("Cannot verify the native skill record.".into()),
             }
         }
-        // A native installation in a separate checkout can still use these
-        // files. Relinquish write authority while retaining their provenance.
-        previous
-            .files
-            .retain(|file, _| !native.iter().any(|path| Path::new(file).starts_with(path)));
+        let manifests: HashMap<_, _> = resources
+            .iter()
+            .filter_map(|r| Some((r["resourceId"].as_str()?, &r["files"])))
+            .collect();
+        let mut copies = Vec::with_capacity(units.len());
+        let mut protected = native.clone();
         for unit in units.iter_mut() {
-            unit.review |= native.contains(&unit.path);
-            if let Err(error) = link(home, &unit.path, Link::Check) {
-                unit.review = true;
-                warnings.push(error.message);
+            let manifest = unit
+                .resource_id
+                .as_deref()
+                .and_then(|id| manifests.get(id).copied());
+            let check = check_copies(home, unit, manifest);
+            if matches!(check, Ok(true)) {
+                for folder in SKILL_FOLDERS {
+                    protected.insert(format!("{folder}/{}", unit.title));
+                }
             }
+            if let Err(error) = &check {
+                warnings.push(error.message.clone());
+            }
+            unit.review |= native.contains(&unit.path) || !matches!(check, Ok(false));
+            copies.push(check);
         }
+        // Drop write receipts before saving even the pending record. Another
+        // checkout must not recover ownership after one copy disappears.
+        previous.files.retain(|file, _| {
+            !protected
+                .iter()
+                .any(|path| Path::new(file).starts_with(path))
+        });
         let tracked = tracked_files(home, units, &previous)?;
         // If a primary owner leaves a shared path, transfer its record
         // before the generic installer's cleanup chooses what to remove.
@@ -298,7 +323,7 @@ impl Store {
             .state
             .skill_users
             .retain(|path, users| report.state.items.contains_key(path) && !users.is_empty());
-        for (unit, outcome) in units.iter().zip(&mut report.outcomes) {
+        for ((unit, outcome), copies) in units.iter().zip(&mut report.outcomes).zip(copies) {
             if matches!(
                 outcome,
                 Outcome::Added | Outcome::Updated | Outcome::Unchanged
@@ -320,7 +345,12 @@ impl Store {
                             .insert(id.clone());
                     }
                 }
-                if let Err(error) = link(home, &unit.path, Link::Create) {
+                let linked = match copies {
+                    Ok(true) => continue,
+                    Ok(false) => link(home, &unit.path, Link::Create),
+                    Err(error) => Err(error),
+                };
+                if let Err(error) = linked {
                     *outcome = Outcome::Failed(error.message);
                 }
             }
@@ -487,6 +517,61 @@ fn tracked_packages(
         }
     }
     Ok(tracked)
+}
+
+// Mirror shared_skills::inspect_aliases. Only a complete match in every
+// independent directory can stand in for a link. Never expose a matching
+// pair to another assistant by filling an absent link.
+fn check_copies(home: &Path, unit: &Unit, manifest: Option<&Value>) -> Result<bool> {
+    let target = home.join(&unit.path);
+    let codex = std::env::var_os("CODEX_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".codex"));
+    let mut separate = false;
+    if fs::symlink_metadata(&target).is_ok_and(|m| m.is_dir()) {
+        files::check_existing_directory(home, &target)?;
+        for config in [home.join(".agents"), layout::claude_home()?, codex] {
+            let parent = config.join("skills");
+            let alias = parent.join(&unit.title);
+            if !config.is_absolute() || alias == target || !parent.is_dir() {
+                continue;
+            }
+            let base = if config.starts_with(home) {
+                home
+            } else {
+                if paths::canonical(&config).ok().as_ref() != Some(&config) {
+                    return Err("The configured skills folder must use a direct path.".into());
+                }
+                &config
+            };
+            files::check_existing_directory(base, &parent)?;
+            match fs::symlink_metadata(&alias) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Ok(m) if m.is_symlink() && fs::read_link(&alias).is_ok_and(|p| p == target) => {
+                    continue
+                }
+                Ok(m)
+                    if m.is_dir()
+                        && manifest.is_some_and(|files| {
+                            matches_global(&alias, files)
+                                && (separate || matches_global(&target, files))
+                        }) =>
+                {
+                    separate = true
+                }
+                _ => {
+                    return Err(Error::failed(format!(
+                        "Another global skill uses {}. The existing path was preserved.",
+                        paths::display(&alias)
+                    )))
+                }
+            }
+        }
+    }
+    if !separate {
+        link(home, &unit.path, Link::Check)?;
+    }
+    Ok(separate)
 }
 
 #[derive(PartialEq)]

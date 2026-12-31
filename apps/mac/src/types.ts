@@ -105,6 +105,7 @@ export interface Binding {
   needsCopy?: boolean;
   installationState?: string;
   availableRevision?: number;
+  globalSkillInstalled?: boolean;
   skillReviewFingerprint?: string | null;
   heldSkillEvidence?: { score: 0 | 1; reason: string };
 }

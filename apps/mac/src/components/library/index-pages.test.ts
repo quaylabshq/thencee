@@ -14,7 +14,11 @@ import { listStatuses } from "./list-status.js";
 import { groupSkillCopies } from "./resource-catalog.js";
 import type { SkillReviewState } from "../skills/skill-review-state.js";
 import type { AttentionItem } from "../sync/sync-attention.js";
-import { skillStatus, skillStatuses } from "../skills/skill-status.js";
+import {
+  groupedSkillStatus,
+  skillStatus,
+  skillStatuses,
+} from "../skills/skill-status.js";
 
 const skill = (
   title: string,
@@ -331,11 +335,80 @@ describe("skillStatus with sync attention", () => {
     expect(of({}, { errors: [failure], requests })).toBe("sync-issue");
   });
 
+  it("reports the disconnected source without hiding a separate skill decision", () => {
+    const error =
+      "This folder does not match the source's saved Git repository.";
+    const project = {
+      id: "p",
+      name: "Product",
+      role: "owner" as const,
+      sources: [
+        { id: "repo", name: "Original", remoteKey: "same", path: null },
+        { id: "active", name: "Other", remoteKey: "same", path: "/active" },
+      ],
+    };
+    const input = {
+      resource: skill("a", { sourceId: "repo" }),
+      project,
+      conflicted: false,
+      review: quiet,
+      attention: attention({
+        errors: [errorAt("a", error)],
+        uploads: [upload("share", error)],
+      }),
+    };
+    expect(skillStatus(input)).toMatchObject({
+      label: "Folder disconnected",
+      tone: "neutral",
+    });
+    expect(
+      skillStatus({ ...input, resource: skill("b", { sourceId: "active" }) }),
+    ).toBeNull();
+    expect(
+      skillStatus({
+        ...input,
+        review: { ...quiet, binding: { globalSkillInstalled: true } },
+      }),
+    ).toBeNull();
+    expect(skillStatus({ ...input, conflicted: true })?.key).toBe("conflict");
+    expect(
+      skillStatus({ ...input, review: { ...quiet, pending: true } })?.key,
+    ).toBe("awaiting-approval");
+    expect(of({}, { errors: [errorAt("a", error), readFailure] })).toBe(
+      "could-not-read",
+    );
+    expect(
+      of({}, { errors: [errorAt("a", "Installation folder changed")] }),
+    ).toBe("sync-issue");
+    expect(
+      of(
+        {},
+        {
+          errors: [
+            errorAt("a", "Connected source folder changed or is unavailable"),
+          ],
+        },
+      ),
+    ).toBeUndefined();
+  });
+
+  it("marks identical grouped skills disconnected only when every checkout is disconnected", () => {
+    const offline = status("disconnected");
+    expect(groupedSkillStatus([offline, offline])).toBe(offline);
+    expect(groupedSkillStatus([offline, null])).toBeNull();
+    expect(groupedSkillStatus([offline, status("local-edits")])).toBe(
+      status("local-edits"),
+    );
+    expect(groupedSkillStatus([null, offline, status("conflict")])).toBe(
+      status("conflict"),
+    );
+  });
+
   it("offers every status it can produce, and no other", () => {
     expect(skillStatuses.map((item) => item.key)).not.toContain(
       "removed-by-team",
     );
-    expect(new Set(skillStatuses.map((item) => item.key)).size).toBe(13);
+    expect(new Set(skillStatuses.map((item) => item.key)).size).toBe(14);
   });
 });
 

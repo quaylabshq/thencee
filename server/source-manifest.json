@@ -1,8 +1,8 @@
 {
   "repository": "https://github.com/whysosaket/orka-api",
-  "commit": "9b4bb2e899102376ba46791fe56d27b4dd292c08",
+  "commit": "c26f2439bfd0a58c4e7143d08b22888a5dfe6932",
   "candidate": false,
-  "sourceTreeSha256": "bda2a3de500b54987f1777b5bf9900611c25a987830eed7dbbcbdc6503c05ffe",
+  "sourceTreeSha256": "65052ee083c56083ac81b76f0db3a59155c0564d80b7c158283d2d5149c8afd1",
   "files": [
     {
       "path": ".dockerignore",
@@ -176,7 +176,7 @@
     },
     {
       "path": "docs/compatibility.md",
-      "sha256": "f2b92a6d7c775e0a802d9f7a0147a04ba423b5c754a3112646d20e78159eac1e",
+      "sha256": "63fa6170ef08526cfd3920b032eb50d8d1c1b7644f6d9bc8446c31abc40b2b28",
       "mode": 420
     },
     {
@@ -1106,7 +1106,7 @@
     },
     {
       "path": "internal/server/merge.go",
-      "sha256": "cc0d2e32354d6c8fc9ffbea4f97bc0c82ee63baf0aae4d1be35894ea75a58745",
+      "sha256": "65cd4f65a19f5505089428573fa34194fbe454e7512ec310a6e1a881b92963e4",
       "mode": 420
     },
     {
@@ -1290,6 +1290,11 @@
       "mode": 420
     },
     {
+      "path": "internal/server/resource_merge_test.go",
+      "sha256": "f3816fe96df27776259a2d9ade7c9f1756602b4753a37b861115f4204496fde4",
+      "mode": 420
+    },
+    {
       "path": "internal/server/resource_retention_test.go",
       "sha256": "b3c859e902c043e1c8c567f54a616cc007823cb8c051af02a54dc1524cd865db",
       "mode": 420
@@ -1376,7 +1381,7 @@
     },
     {
       "path": "internal/server/skill_merge.go",
-      "sha256": "b89799ba1c2bb5036daff8f4c9ad9a3b830e6f98b8e6e8b8532ac7a6bf8a3370",
+      "sha256": "e36aaadb2cc84a1b46c6e383cae3f8a0738538ad5a4b055f4785b5ecc9fa799f",
       "mode": 420
     },
     {
@@ -1426,7 +1431,7 @@
     },
     {
       "path": "internal/server/sync.go",
-      "sha256": "ca20fa01f5efd847722f85343cd0fd8c166ec4ad0ae89b933edcb0c28eb5ec87",
+      "sha256": "7d8fffa5283d31ebab11acd74d5a3e1d549df931221edaef0c333e4bc4c8d74d",
       "mode": 420
     },
     {
@@ -2336,7 +2341,7 @@
     },
     {
       "path": "tests/intake.integration.ts",
-      "sha256": "e5cfb83f61f16cd7251ec1797c8673498b98ef603f962ae3b599875021669b75",
+      "sha256": "787f45e326bae4c2a8ddc46718517a9527c87d688e6402f2a76e314147104138",
       "mode": 420
     },
     {

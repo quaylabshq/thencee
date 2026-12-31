@@ -4,12 +4,14 @@ import type {
   SyncQueueEntry,
   SyncReceipt,
 } from "../../types.js";
+import type { HeadingWarning } from "../ui/page-heading.js";
 import { isConsumer } from "../access/knowledge-roles.js";
 import { projectLabel } from "../workspace/project-navigation.js";
 import {
   activeSources,
   homeRelativePath,
   repositoryLabel,
+  sourcePath,
 } from "../projects/project-sources.js";
 import { recoveryEpisodes, type RecoveryEpisode } from "./session-recovery.js";
 import {
@@ -21,6 +23,9 @@ import {
 } from "./sync-attention.js";
 import {
   isFolderError,
+  isSourceFolderError,
+  isMergeConflict,
+  mergeConflictReason,
   isRepositoryMismatch,
   isTerminalUploadError,
   localOnlyReason,
@@ -255,7 +260,12 @@ interface Subjects {
     item: AttentionItem;
     uploadId: string;
   };
-  queuedUpload: { projectId: string; item: AttentionItem; uploadId: string };
+  queuedUpload: {
+    overlapping: boolean;
+    projectId: string;
+    item: AttentionItem;
+    uploadId: string;
+  };
   request: { projectId: string; item: AttentionItem; reason: string };
   review: { projectId: string; item: AttentionItem; reason: string };
   folder: {
@@ -265,6 +275,7 @@ interface Subjects {
     sourceId?: string;
   };
   repositoryConflict: { projectId: string; sourceId?: string; heading: string };
+  mergeConflict: { projectId: string; item: AttentionItem };
   uploadFailed: { projectId: string; item: AttentionItem; error: string };
   uploadRejected: { projectId: string; item: AttentionItem; error: string };
   tooLarge: { projectId: string; item: AttentionItem };
@@ -317,7 +328,10 @@ const rowKinds: {
   },
   queuedUpload: {
     label: "Review",
-    copy: ({ item }) => [item.title, "Upload held for review"],
+    copy: ({ item, overlapping }) => [
+      item.title,
+      overlapping ? mergeConflictReason : "Upload held for review",
+    ],
     action: ({ uploadId }) => ({ kind: "reviewUpload", uploadId }),
   },
   request: {
@@ -363,6 +377,14 @@ const rowKinds: {
       projectId,
       sourceId,
     }),
+  },
+  mergeConflict: {
+    label: "Open",
+    copy: ({ item }) => [
+      item.resourceId ? item.title : "Upload conflict",
+      mergeConflictReason,
+    ],
+    action: open,
   },
   uploadFailed: {
     label: "Retry project uploads",
@@ -557,7 +579,11 @@ function itemRow(
     return row(
       key,
       held.error === stale ? "sharedVersionChanged" : "queuedUpload",
-      { ...subject, uploadId: held.id },
+      {
+        ...subject,
+        uploadId: held.id,
+        overlapping: isMergeConflict(held.error),
+      },
     );
   const [request] = item.requests;
   if (request)
@@ -591,10 +617,12 @@ function itemRow(
   const failed = item.uploads.find(
     (upload) =>
       upload.error &&
-      !isRepositoryMismatch(upload.error) &&
+      !isSourceFolderError(upload.error) &&
       !scheduledRetry(upload),
   );
   if (failed?.error) {
+    if (isMergeConflict(failed.error))
+      return row(key, "mergeConflict", subject);
     if (isTerminalUploadError(failed.error))
       return row(key, "uploadRejected", {
         ...subject,
@@ -615,8 +643,10 @@ function itemRow(
       )
     )
       return false;
-    if (!folders.length || !isFolderError(issue.error)) return true;
+    if (!isFolderError(issue.error)) return true;
     const sourceId = folderSourceId(projectId, issue.source, item);
+    if (!sourcePath(project, sourceId) && (sourceId || !project.sources))
+      return false;
     return !folders.some(
       ({ action }) =>
         (action?.kind === "reconnect" || action?.kind === "sourceFolders") &&
@@ -661,6 +691,7 @@ function itemRow(
   }
   const [issue] = issues;
   if (!issue) return null;
+  if (isMergeConflict(issue.error)) return row(key, "mergeConflict", subject);
   if (item.resourceId)
     return row(key, "issue", { ...subject, error: issue.error });
   const target = scanTarget(projectId, issue.source)?.target;
@@ -686,7 +717,12 @@ function folderSourceId(
   );
 }
 
-function folderRows(project: Project, items: AttentionItem[]): NeedsYouRow[] {
+function folderRows(
+  project: Project,
+  items: AttentionItem[],
+  resources: Snapshot["resources"],
+  skillsOnly = false,
+): NeedsYouRow[] {
   const sources = activeSources(project.sources);
   const folders = project.sources
     ? sources
@@ -700,32 +736,50 @@ function folderRows(project: Project, items: AttentionItem[]): NeedsYouRow[] {
       ];
   const byId = new Map(folders.map((source) => [source.id, source]));
   const conflicts = new Set<string | undefined>();
-  const rows: NeedsYouRow[] = [];
+  const unavailable = new Set<string | undefined>();
   for (const source of folders) {
+    if (!source.path) continue;
     if (source.folderState === "repository-conflict") conflicts.add(source.id);
-    if (source.path && source.folderState === "reconnect")
-      rows.push(
-        row(`${project.id}:folder:${source.id ?? ""}`, "folder", {
-          projectId: project.id,
-          heading: sources.length > 1 ? source.name : "Project folder",
-          path: source.path,
-          sourceId: source.id,
-        }),
-      );
+    if (source.folderState === "reconnect") unavailable.add(source.id);
   }
-
-  const mismatch = (id?: string) => {
-    const source = folders.length === 1 ? folders[0] : byId.get(id);
-    if (source?.folderState !== "reconnect") conflicts.add(source?.id);
-  };
-  for (const item of items) {
-    for (const issue of item.errors)
-      if (isRepositoryMismatch(issue.error))
-        mismatch(folderSourceId(project.id, issue.source, item));
-    if (item.uploads.some((upload) => isRepositoryMismatch(upload.error)))
-      mismatch(item.sourceId);
+  if (folders.some((folder) => folder.path && !folder.folderState)) {
+    const legacy = (id: string | undefined, error: string | null) => {
+      if (!isSourceFolderError(error)) return;
+      const source =
+        project.sources && id
+          ? byId.get(id)
+          : folders.length === 1
+            ? folders[0]
+            : undefined;
+      if (source?.path && !source.folderState) {
+        if (isRepositoryMismatch(error)) conflicts.add(source.id);
+        else unavailable.add(source.id);
+      } else if (!source && !id && isRepositoryMismatch(error))
+        conflicts.add(undefined);
+    };
+    for (const item of items) {
+      for (const issue of item.errors)
+        legacy(folderSourceId(project.id, issue.source, item), issue.error);
+      for (const upload of item.uploads) legacy(item.sourceId, upload.error);
+    }
   }
   if (conflicts.size > 1) conflicts.delete(undefined);
+  const rows: NeedsYouRow[] = [];
+  for (const sourceId of unavailable) {
+    const source = byId.get(sourceId);
+    if (!source?.path || conflicts.has(sourceId)) continue;
+    rows.push(
+      row(`${project.id}:folder:${sourceId ?? ""}`, "folder", {
+        projectId: project.id,
+        heading:
+          sources.length > 1
+            ? (repositoryLabel(sources, sourceId) ?? source.name)
+            : "Project folder",
+        path: source.path,
+        sourceId,
+      }),
+    );
+  }
   for (const sourceId of conflicts) {
     const path = byId.get(sourceId)?.path ?? project.path;
     rows.push(
@@ -738,7 +792,72 @@ function folderRows(project: Project, items: AttentionItem[]): NeedsYouRow[] {
       }),
     );
   }
-  return rows;
+  if (!rows.length) return [];
+  const skills = new Map<string | undefined, number>();
+  for (const resource of resources) {
+    if (
+      resource.kind !== "skill" ||
+      resource.deleted ||
+      resource.local ||
+      resource.access?.mode === "hidden"
+    )
+      continue;
+    const id = project.sources ? resource.sourceId : undefined;
+    skills.set(id, (skills.get(id) ?? 0) + 1);
+  }
+  return rows.flatMap((entry) => {
+    const action = entry.action;
+    const id =
+      action?.kind === "sourceFolders" || action?.kind === "reconnect"
+        ? action.sourceId
+        : undefined;
+    const affected = skills.get(id) ?? 0;
+    if (!affected && skillsOnly) return [];
+    const source = sources.find((s) => s.id === id);
+    const matches = source?.remoteKey
+      ? sources.filter(
+          (s) =>
+            s.id !== id &&
+            s.path &&
+            s.folderState === "connected" &&
+            s.remoteKey === source.remoteKey &&
+            (!source.repository?.id ||
+              !s.repository?.id ||
+              source.repository.id === s.repository.id),
+        )
+      : [];
+    const details = [entry.reason];
+    if (affected)
+      details.push(`${count(affected, "skill", "skills")} affected`);
+    if (matches.length === 1)
+      details.push(
+        `${repositoryLabel(sources, matches[0].id)} is connected to the same saved remote`,
+      );
+    else if (matches.length > 1)
+      details.push(`${matches.length} other folders share this saved remote`);
+    return [{ ...entry, reason: details.join(" · ") }];
+  });
+}
+
+export function skillFolderWarnings(
+  project: Project,
+  items: AttentionItem[],
+  resources: Snapshot["resources"],
+  openFolders: () => void,
+): HeadingWarning[] | undefined {
+  const affected = folderRows(project, items, resources, true);
+  if (!affected.length) return;
+  return [
+    {
+      id: "skill-folders",
+      label: affected.length === 1 ? "Check folder" : "Check folders",
+      title: "Some skills can’t sync on this Mac",
+      description:
+        "Reconnect the matching folder to resume syncing. Your local files are unchanged.",
+      details: affected.map(({ heading, reason }) => `${heading} · ${reason}`),
+      action: { label: "Folder settings", onAction: openFolders },
+    },
+  ];
 }
 
 function setupRows(state: Snapshot): NeedsYouRow[] {
@@ -1000,7 +1119,7 @@ export function indexSyncPanelAttention(
   return workspaceAttention(state).map(
     ({ project, items, resources, outbox, waitingRequests }) => ({
       project,
-      folders: folderRows(project, items),
+      folders: folderRows(project, items, resources),
       waitingRequests,
       ...projectRecovery(
         { user: state.user, resources, outbox },
@@ -1015,6 +1134,8 @@ type LiveRow = Pick<ActionRow, "label" | "accessibleLabel" | "action">;
 const choiceKinds = new Set<RowKind>([
   "conflict",
   "skillCopies",
+  "queuedUpload",
+  "mergeConflict",
   "review",
   "uploadRejected",
 ]);

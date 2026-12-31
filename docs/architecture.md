@@ -21,6 +21,14 @@ Local and shared resource identities remain separately scoped to the account, se
 
 Entry points and commands live in the Tauri workspace. Keep account and project workflows in their dedicated hooks and use the shared command bridge rather than calling Tauri from feature components. Test native contracts with [the applicable checks](verification.md).
 
+## Sync reconciliation
+
+A project can have several sources. The native engine checks each source’s saved folder and repository identity before scanning, repairing or installing content. A mismatch pauses that source and appears once in folder settings. Other sources can continue. On macOS a full refresh can follow a missing folder on the same volume when both the directory and the verified Git checkout still match. The move updates bindings, local decisions and handoff paths in one transaction. A different clone, overlapping destination or intentionally disconnected source needs an explicit choice before files can go there.
+
+[The reconciliation planner](../apps/mac/src-tauri/crates/orka-sync/src/reconcile.rs) separates a verified download from a local installation. A paused or disconnected source can receive cached revisions without changing files. On reconnect, the engine compares the accepted revision, local binding and installation guards again. Script approval, access checks and local edit review still apply. Identical independent global skill directories can satisfy an installation read-only. Their presence does not grant permission to replace or remove them.
+
+For concurrent edits, the engine compares each version with the common base. Identical changes converge and independent edits can merge. A conflicting plan upload keeps the queued snapshot for review against the accepted revision, including after a restart. The [service compatibility notes](../server/docs/compatibility.md#concurrent-document-edits) describe direct responses, queued receipts and the separate rules for governed resources.
+
 ## Sync engine boundary
 
 The desktop and thencee link `orka-core` for portable paths, digests and repository identity, and `orka-sync` for blob verification and versioned skill approval. The crates live under [the desktop Cargo workspace](../apps/mac/src-tauri/crates). The optional thencee companion also runs the desktop's native project cycle against an isolated cache with a scoped CLI credential. The companion is a separate process and uses the linked checkout's operation lock. The lightweight CLI can refresh a checkout independently through its receiver.

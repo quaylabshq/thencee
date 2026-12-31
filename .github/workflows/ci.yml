@@ -476,6 +476,7 @@ jobs:
           bun scripts/profile-e2e.ts "$binary"
       - run: bun run test:repository-access
       - run: bun run test:source-pin
+      - run: bun run test:sync-reconciliation
       # Seed even when a budget or packaging step failed, so that one slow
       # run on main does not leave every later run without a cache.
       - name: Seed the Cargo cache from main

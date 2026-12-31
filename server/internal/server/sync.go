@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"net/http"
 	"slices"
 	"sort"
 	"strings"
@@ -225,6 +226,30 @@ func fileMap(resource Object) map[string]Object {
 	}
 	return m
 }
+
+const (
+	resourceMergeConflict = "resource_merge_conflict"
+	resourceMergeMessage  = "Both versions changed the same content. Review the local and shared copies before syncing."
+)
+
+// Only an existing non-executable text file with three known versions can
+// combine concurrent edits. Never infer intent for a deletion or a new file.
+func (s *Store) mergeFileText(q *Queries, project string, base, current, incoming Object) ([]byte, bool) {
+	var versions [3]string
+	for i, f := range []Object{base, current, incoming} {
+		if f == nil || flag(f["executable"]) {
+			return nil, false
+		}
+		data := s.readBlob(q, project, text(f["hash"]))
+		if q.err != nil || bytes.IndexByte(data, 0) >= 0 || !utf8.Valid(data) {
+			return nil, false
+		}
+		versions[i] = string(data)
+	}
+	merged, ok := mergeText(versions[0], versions[1], versions[2], true)
+	return []byte(merged), ok
+}
+
 func (s *Store) mergeFiles(q *Queries, project string, base, current, incoming Object) []any {
 	b, c, n := fileMap(base), fileMap(current), fileMap(incoming)
 	paths := []string{}
@@ -236,43 +261,41 @@ func (s *Store) mergeFiles(q *Queries, project string, base, current, incoming O
 	paths = unique(paths)
 	sort.Strings(paths)
 	result := []any{}
+	var conflicts []string
+	var writes [][]byte
 	for _, path := range paths {
 		old, now, next := b[path], c[path], n[path]
-		if Canonical(next) == Canonical(old) {
-			if now != nil {
-				result = append(result, now)
+		if chosen, ok := mergeUncontested(old, now, next); ok {
+			if file := object(chosen); file != nil {
+				result = append(result, file)
 			}
 			continue
 		}
-		if next == nil {
+		data, ok := s.mergeFileText(q, project, old, now, next)
+		if q.err != nil {
+			return nil
+		}
+		if !ok {
+			conflicts = append(conflicts, path)
 			continue
 		}
-		merged := clone(next)
-		if old != nil && now != nil && next["hash"] == old["hash"] {
-			merged = merge(now, Object{"executable": next["executable"]})
-		}
-		if old != nil && now != nil && next["hash"] != old["hash"] && now["hash"] != old["hash"] && now["hash"] != next["hash"] {
-			buffers := [][]byte{}
-			valid := true
-			for _, f := range []Object{old, now, next} {
-				data := s.readBlob(q, project, text(f["hash"]))
-				buffers = append(buffers, data)
-				valid = valid && !bytes.ContainsRune(data, 0) && utf8.Valid(data)
-			}
-			if valid && q.err == nil {
-				data := []byte(MergeText(strings.TrimPrefix(string(buffers[0]), "\ufeff"), strings.TrimPrefix(string(buffers[1]), "\ufeff"), strings.TrimPrefix(string(buffers[2]), "\ufeff")))
-				hash := s.putBlob(q, project, data)
-				q.Exec("insert into orka.blobs(project_id,hash,size) values($1,$2,$3) on conflict(project_id,hash) do update set created_at=now()", project, hash, len(data))
-				merged = merge(next, Object{"hash": hash, "size": len(data)})
-			}
-		}
-		if old != nil && now != nil && next["executable"] == old["executable"] {
-			merged["executable"] = now["executable"]
-		}
-		result = append(result, merged)
+		writes = append(writes, data)
+		result = append(result, merge(next, Object{"hash": bytesHash(data), "size": len(data)}))
+	}
+	if len(conflicts) != 0 {
+		q.Check(&HTTPError{Status: http.StatusConflict, Code: resourceMergeConflict,
+			Message: resourceMergeMessage, Detail: Object{"paths": conflicts}})
+		return nil
+	}
+	// Blob writes are outside the database transaction. Defer them until
+	// every path has a safe result.
+	for _, data := range writes {
+		hash := s.putBlob(q, project, data)
+		q.Exec("insert into orka.blobs(project_id,hash,size) values($1,$2,$3) on conflict(project_id,hash) do update set created_at=now()", project, hash, len(data))
 	}
 	return result
 }
+
 func (s *Store) change(q *Queries, user string, input Object, options ChangeOptions) Object {
 	identity := input
 	if options.Original != nil {
@@ -503,10 +526,15 @@ func (s *Store) changeAtRevision(q *Queries, user string, input Object, options 
 		q.Exec("insert into orka.conflicts(id,project_id,resource_id,payload) values($1,$2,$3,$4)", input["id"], project, id, candidate)
 		resource = merge(current, Object{"revision": revision})
 	} else if current != nil && !mergeSkill && text(current["kind"]) != "session" && !flag(resource["deleted"]) && !flag(current["deleted"]) && number(input["baseRevision"]) != number(current["revision"]) {
-		if base == nil {
-			base = merge(current, Object{"files": []any{}})
+		title, ok := mergeUncontested(base["title"], current["title"], resource["title"])
+		if !q.RequireCode(ok, http.StatusConflict, resourceMergeConflict, resourceMergeMessage) {
+			return nil
 		}
+		resource["title"] = title
 		resource["files"] = s.mergeFiles(q, project, base, current, resource)
+		if q.err != nil {
+			return nil
+		}
 		var size int64
 		for _, raw := range array(resource["files"]) {
 			size += number(field(raw, "size"))

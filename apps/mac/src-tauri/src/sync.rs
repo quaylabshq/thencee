@@ -6,6 +6,7 @@ use crate::{
     sync_schedule::Interval,
 };
 use fs2::FileExt;
+use orka_sync::reconcile::{Action, Destination};
 use rusqlite::{params, Transaction, TransactionBehavior};
 use serde_json::{json, Value};
 use std::{
@@ -2918,7 +2919,7 @@ struct PullApplyState {
     errors: HashSet<String>,
     installations: HashSet<String>,
     codex_skill_refreshed: HashSet<String>,
-    valid_sources: HashMap<Option<String>, bool>,
+    destinations: HashMap<Option<String>, Destination>,
 }
 
 impl PullApplyState {
@@ -2991,11 +2992,7 @@ impl PullApplyState {
                 codex_skill_refreshed.insert(row.map_err(|e| e.to_string())?);
             }
         }
-        let mut valid_sources = HashMap::new();
-        for view in crate::sources::registered_views(project) {
-            let key = view["sourceId"].as_str().map(str::to_owned);
-            valid_sources.insert(key, crate::sources::validate(&view).is_ok());
-        }
+        let destinations = crate::sources::diagnostics::destinations(db, project)?;
         Ok(Self {
             blobs: db::BlobStore::current()?,
             bindings,
@@ -3003,52 +3000,49 @@ impl PullApplyState {
             errors,
             installations,
             codex_skill_refreshed,
-            valid_sources,
+            destinations,
         })
     }
 
-    fn is_current(&self, project: &Value, resource: &Value) -> bool {
-        let Some(id) = resource["resourceId"].as_str() else {
-            return false;
-        };
-        if self.conflicts.contains(id)
-            || self.errors.contains(id)
-            || self.installations.contains(id)
-        {
-            return false;
-        }
-        let Some(files) = resource["files"].as_array() else {
-            return false;
-        };
+    fn plan(&self, project: &Value, resource: &Value) -> Action {
+        let id = resource["resourceId"].as_str().unwrap_or_default();
         let kind = resource["kind"].as_str().unwrap_or("");
         let unknown_plan = kind == "plan" && crate::plans::unknown_source(resource);
-        if kind == "plan" && !unknown_plan && crate::plans::validate_manifest(resource).is_err() {
-            return false;
-        }
-        if kind == "skill" && packages::reject_env_files(files).is_err() {
-            return false;
-        }
-        if !self.blobs.all_present(files) {
-            return false;
-        }
-        if unknown_plan {
-            return true;
-        }
-        let Some(source) = crate::sources::for_resource(project, resource) else {
-            return true;
+        let cached = !id.is_empty()
+            && !self.errors.contains(&format!(
+                "{}:cache:{id}",
+                project["id"].as_str().unwrap_or_default()
+            ))
+            && !self.conflicts.contains(id)
+            && (kind != "plan"
+                || unknown_plan
+                || crate::plans::validate_manifest(resource).is_ok())
+            && resource["files"].as_array().is_some_and(|files| {
+                (kind != "skill" || packages::reject_env_files(files).is_ok())
+                    && self.blobs.all_present(files)
+            });
+        let key = resource["sourceId"].as_str().map(str::to_owned);
+        let destination = if unknown_plan {
+            Destination::Library
+        } else {
+            self.destinations
+                .get(&key)
+                .copied()
+                .unwrap_or(Destination::Library)
         };
-        let source_key = source["sourceId"].as_str().map(str::to_owned);
-        if !self
-            .valid_sources
-            .get(&source_key)
-            .copied()
-            .unwrap_or(false)
-        {
-            return false;
-        }
-        if !local_sync_kind(kind) {
-            return true;
-        }
+        destination.plan(cached, || {
+            if self.errors.contains(id) || self.installations.contains(id) {
+                return false;
+            }
+            if !local_sync_kind(kind) {
+                return true;
+            }
+            crate::sources::for_resource(project, resource)
+                .is_some_and(|source| self.installed(&source, resource, id, kind))
+        })
+    }
+
+    fn installed(&self, source: &Value, resource: &Value, id: &str, kind: &str) -> bool {
         let Some(b) = self.bindings.get(id) else {
             return false;
         };
@@ -3084,7 +3078,7 @@ impl PullApplyState {
             {
                 return false;
             }
-            let Ok(refresh_key) = crate::codex_skills::refresh_key(&source) else {
+            let Ok(refresh_key) = crate::codex_skills::refresh_key(source) else {
                 return false;
             };
             if !self.codex_skill_refreshed.contains(&refresh_key) {
@@ -3110,7 +3104,7 @@ impl PullApplyState {
         if source["governed"] == true
             && kind == "memory"
             && !crate::governance::protected(resource)
-            && !project_memory(&source, resource)
+            && !project_memory(source, resource)
                 .ok()
                 .is_some_and(|(_, destination)| b["paths"][0].as_str() == destination.to_str())
         {
@@ -3198,6 +3192,13 @@ fn count(
 ) {
     if let Some(moved) = moved {
         change(moved.entry(project.to_owned()).or_default());
+    }
+}
+
+fn intake_rejection(reason: &str) -> String {
+    match reason {
+        "resource_merge_conflict" => "409: Both versions changed the same content. Review the local and shared copies before syncing.".into(),
+        _ => format!("422: The service rejected this queued upload ({reason})."),
     }
 }
 
@@ -3520,6 +3521,8 @@ impl<'a> SyncPass<'a> {
         // unless the account can no longer read the items.
         let _ = crate::private_cloud::reconcile(db, &capabilities, owner, origin).await;
         if !standalone {
+            #[cfg(target_os = "macos")]
+            crate::sources::relocation::reconcile(db)?;
             crate::sources::backfill_remote_pins(db, &capabilities, |body| async move {
                 crate::sources::post_remote_pin(owner, origin, &body).await
             })
@@ -3935,11 +3938,7 @@ impl<'a> SyncPass<'a> {
                 {
                     crate::intake_receipts::record_summary(db, &input, &receipt)?;
                     let reason = receipt["reason"].as_str().unwrap_or("unknown");
-                    record_upload_failure(
-                        db,
-                        &q,
-                        &format!("422: The service rejected this queued upload ({reason})."),
-                    )?;
+                    record_upload_failure(db, &q, &intake_rejection(reason))?;
                     deferred.remove(&q["id"]);
                 }
                 Ok(Some(receipt))
@@ -4236,6 +4235,18 @@ impl<'a> SyncPass<'a> {
         let apply_state = PullApplyState::load(db, p)?;
         let mut included = Vec::with_capacity(resources.len());
         for resource in resources {
+            if resource["kind"] == "plan" && crate::plans::unknown_source(&resource) {
+                if let Some(id) = resource["resourceId"]
+                    .as_str()
+                    .filter(|id| apply_state.errors.contains(*id))
+                {
+                    db.execute(
+                        "DELETE FROM errors WHERE source=? AND error='Invalid plan source or path'",
+                        [id],
+                    )
+                    .map_err(|e| e.to_string())?;
+                }
+            }
             if crate::memory_context::hold_temporary_instruction(db, p, &resource)? {
                 if let Some(id) = resource["resourceId"]
                     .as_str()
@@ -4250,7 +4261,10 @@ impl<'a> SyncPass<'a> {
         let classify = || {
             included
                 .iter()
-                .filter(|r| !apply_state.is_current(p, r))
+                .filter_map(|r| match apply_state.plan(p, r) {
+                    Action::Wait | Action::Current => None,
+                    action => Some((r, action)),
+                })
                 .collect::<Vec<_>>()
         };
         let pending = if reconcile {
@@ -4263,7 +4277,7 @@ impl<'a> SyncPass<'a> {
             *counts.entry(project.to_owned()).or_default() += pending.len();
         });
         let mut last_progress: Option<Instant> = None;
-        for (index, r) in pending.iter().enumerate() {
+        for (index, &(r, action)) in pending.iter().enumerate() {
             if crate::projects::foreground_waiting()? || SyncQueue::cancelled(db, project)? {
                 return Ok(Break(()));
             }
@@ -4287,12 +4301,16 @@ impl<'a> SyncPass<'a> {
                 last_progress = Some(Instant::now());
             }
             let id = r["resourceId"].as_str().ok_or("Missing resource")?;
+            let cache_key = format!("{project}:cache:{id}");
             let result: Result<()> = async {
                 download(owner, r).await?;
                 for conflict in db::rows(db, "SELECT value FROM conflicts WHERE project=? AND json_extract(value,'$.resourceId')=?", &[&project, &id])? {
                     download(owner, &conflict["candidate"]).await?;
                 }
-                if crate::sources::for_resource(p, r).is_some() {
+                if apply_state.errors.contains(&cache_key) {
+                    record_result(db, &cache_key, Ok(()))?;
+                }
+                if action == Action::Apply {
                     crate::host::get().check_checkout()?;
                     materialize(db, p, r)?;
                 }
@@ -4301,7 +4319,7 @@ impl<'a> SyncPass<'a> {
             if result.as_ref().is_err_and(|e| service_error(e)) {
                 return result.map(Continue);
             }
-            if result.is_ok() && incoming.contains(id) {
+            if action == Action::Apply && result.is_ok() && incoming.contains(id) {
                 let held = r["kind"] == "skill"
                     && indexer::binding(db, id)?["pendingSkillScripts"]["revision"]
                         == r["revision"];
@@ -4309,7 +4327,18 @@ impl<'a> SyncPass<'a> {
                     count(&mut self.moved, project, |moved| moved.pulled += 1);
                 }
             }
-            record_result(db, id, result)?;
+            // A checkout can change while blobs are downloading. Attribute
+            // the failure once and leave unrelated reviews intact.
+            match result {
+                Err(error) if crate::sources::diagnostics::folder_error(&error) => {
+                    crate::sources::diagnostics::pause(db, project, r["sourceId"].as_str(), &error)?
+                }
+                Err(error) if action == Action::CacheOnly => {
+                    record_result(db, &cache_key, Err(error))?
+                }
+                Ok(()) if action == Action::CacheOnly => {}
+                other => record_result(db, id, other)?,
+            }
             if index + 1 == pending.len()
                 || last_progress.is_none_or(|at| at.elapsed() >= Duration::from_millis(100))
             {
@@ -4962,6 +4991,25 @@ pub(crate) fn record_result(
             }
         }
         Err(error) => {
+            if crate::sources::diagnostics::folder_error(&error) {
+                use rusqlite::OptionalExtension;
+                let scope = db
+                    .query_row(
+                        "SELECT project,json_extract(value,'$.sourceId') FROM resources WHERE id=?",
+                        [source],
+                        |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)),
+                    )
+                    .optional()
+                    .map_err(|e| e.to_string())?;
+                if let Some((project, sid)) = scope {
+                    return crate::sources::diagnostics::pause(
+                        db,
+                        &project,
+                        sid.as_deref(),
+                        &error,
+                    );
+                }
+            }
             db.execute(
                 "INSERT INTO errors VALUES(?,?) ON CONFLICT(source) DO UPDATE SET error=excluded.error",
                 params![source, error],
@@ -6595,9 +6643,12 @@ mod queue_tests {
         let outbox = ProjectOutbox::open(&db, "a").unwrap();
         assert!(outbox.eligible(&db, &project).unwrap().is_empty());
         assert_eq!(outbox.queued(&db).unwrap().len(), 1);
-        assert!(!PullApplyState::load(&db, &project)
-            .unwrap()
-            .is_current(&project, &resource));
+        assert_eq!(
+            PullApplyState::load(&db, &project)
+                .unwrap()
+                .plan(&project, &resource),
+            Action::Apply
+        );
 
         materialize(&db, &project, &resource).unwrap();
         for folder in [".agents", ".claude"] {

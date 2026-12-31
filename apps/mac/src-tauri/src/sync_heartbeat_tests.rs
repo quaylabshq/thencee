@@ -2502,14 +2502,15 @@ fn a_worker_stopping_for_an_update_sends_no_presence() {
         .unwrap()
         .block_on(crate::sync::run_mode(false));
     let routes = service.routes();
+    let update = routes
+        .iter()
+        .position(|route| route.starts_with("GET /v2/sync/pull"))
+        .unwrap_or_else(|| panic!("The update did not start: {routes:?}"));
+    // Presence before the pull is allowed when the worker is still running.
     assert!(
-        routes
+        !routes[update + 1..]
             .iter()
-            .any(|route| route.starts_with("GET /v2/sync/pull")),
-        "{routes:?}"
-    );
-    assert!(
-        !routes.iter().any(|route| route == "POST /v2/presence"),
+            .any(|route| route == "POST /v2/presence"),
         "{routes:?}"
     );
 }

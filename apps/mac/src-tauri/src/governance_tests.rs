@@ -1643,6 +1643,219 @@ fn shared_skill_migrates_clean_mirrors_at_the_same_revision_and_preserves_tracke
 }
 
 #[test]
+fn shared_skill_recognizes_separate_global_copies_without_owning_or_retiring_files() {
+    use std::os::unix::fs::MetadataExt;
+
+    let f = governed_fixture();
+    let mut r = f.legacy_skill(&shared(&f, "skill", "equivalent", "Team skill\n"));
+    let id = r["resourceId"].as_str().unwrap().to_owned();
+    let [agents, claude] = global_skill_files(&f, "equivalent");
+    let codex = f._home.path().join(".codex/skills/equivalent/SKILL.md");
+    let files = [agents, claude, codex];
+    let snapshot = || {
+        files.each_ref().map(|file| {
+            assert!(fs::symlink_metadata(file.parent().unwrap())
+                .unwrap()
+                .is_dir());
+            (fs::metadata(file).unwrap().ino(), fs::read(file).unwrap())
+        })
+    };
+    for file in &files {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, "Team skill\n").unwrap();
+    }
+    let before = snapshot();
+    for _ in 0..2 {
+        let db = db::open().unwrap();
+        sync::materialize(&db, &f.project, &r).unwrap();
+        let b = indexer::binding(&db, &id).unwrap();
+        assert_eq!(b["globalSkillOwned"], false);
+        assert_eq!(b["globalSkillReadOnly"], true);
+        assert!(crate::shared_skills::current(&b, &r));
+        assert_eq!(
+            b["paths"],
+            json!([files[2].parent().unwrap().canonicalize().unwrap()])
+        );
+        assert_eq!(snapshot(), before);
+        for path in crate::shared_skills::project_paths(&f.root, &r).unwrap() {
+            assert_eq!(fs::read(path.join("SKILL.md")).unwrap(), b"Team skill\n");
+        }
+    }
+
+    r["revision"] = json!(2);
+    r["files"] = shared(&f, "skill", "equivalent", "Changed\n")["files"].clone();
+    assert!(sync::materialize(&f.db, &f.project, &r).is_err());
+    assert_eq!(snapshot(), before);
+    r["deleted"] = json!(true);
+    r["files"] = json!([]);
+    sync::materialize(&f.db, &f.project, &r).unwrap();
+    assert_eq!(snapshot(), before);
+}
+
+#[test]
+fn shared_skill_recognition_does_not_link_existing_copies_into_a_third_assistant() {
+    let f = governed_fixture();
+    let r = shared(&f, "skill", "two-copies", "Same\n");
+    persist(&f, &r);
+    let [agents, claude] = global_skill_files(&f, "two-copies");
+    let codex = native::codex_home()
+        .unwrap()
+        .join("skills/two-copies/SKILL.md");
+    for file in [&agents, &codex] {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, "Same\n").unwrap();
+    }
+    let current = || {
+        let b = indexer::binding(&f.db, r["resourceId"].as_str().unwrap()).unwrap();
+        crate::shared_skills::current(&b, &r)
+    };
+    for _ in 0..2 {
+        sync::materialize(&f.db, &f.project, &r).unwrap();
+        assert!(current());
+        assert!(fs::symlink_metadata(claude.parent().unwrap()).is_err());
+    }
+    fs::create_dir_all(claude.parent().unwrap()).unwrap();
+    fs::write(&claude, "Private\n").unwrap();
+    assert!(!current());
+    assert!(sync::materialize(&f.db, &f.project, &r).is_err());
+    assert_eq!(fs::read(&claude).unwrap(), b"Private\n");
+}
+
+#[test]
+fn shared_skill_rechecks_every_copy_and_rejects_mismatched_or_redirected_packages() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    let f = governed_fixture();
+    let mut r = shared(&f, "skill", "copies", "Team skill\n");
+    let id = r["resourceId"].as_str().unwrap().to_owned();
+    let [agents, claude] =
+        global_skill_files(&f, "copies").map(|file| file.parent().unwrap().to_owned());
+    for dir in [&agents, &claude] {
+        fs::create_dir_all(dir.join("references")).unwrap();
+        fs::write(dir.join("SKILL.md"), "Team skill\n").unwrap();
+        fs::write(dir.join("references/notes.md"), "Included").unwrap();
+    }
+    r["files"] = json!(packages::directory(&agents).unwrap());
+    persist(&f, &r);
+    let apply = || sync::materialize(&f.db, &f.project, &r);
+    let current = || crate::shared_skills::current(&indexer::binding(&f.db, &id).unwrap(), &r);
+    let reject = || {
+        assert!(!current());
+        assert!(apply().is_err());
+        assert!(!current());
+    };
+    let notes = claude.join("references/notes.md");
+    fs::write(&notes, "Altered!").unwrap();
+    reject();
+    assert_eq!(fs::read(&notes).unwrap(), b"Altered!");
+    fs::write(&notes, "Included").unwrap();
+    fs::write(claude.join(".DS_Store"), "Metadata").unwrap();
+    apply().unwrap();
+    assert!(current());
+
+    fs::set_permissions(&notes, fs::Permissions::from_mode(0o755)).unwrap();
+    reject();
+    fs::set_permissions(&notes, fs::Permissions::from_mode(0o644)).unwrap();
+    fs::write(claude.join("private.txt"), "Unrelated").unwrap();
+    reject();
+    fs::remove_file(claude.join("private.txt")).unwrap();
+    fs::remove_file(&notes).unwrap();
+    reject();
+    symlink(agents.join("references/notes.md"), &notes).unwrap();
+    reject();
+    assert!(fs::read_link(&notes).is_ok());
+    fs::remove_file(&notes).unwrap();
+    fs::write(&notes, "Included").unwrap();
+    assert!(current());
+
+    let elsewhere = f._home.path().join("elsewhere");
+    fs::rename(&claude, &elsewhere).unwrap();
+    symlink(&elsewhere, &claude).unwrap();
+    reject();
+    assert_eq!(fs::read_link(&claude).unwrap(), elsewhere);
+    fs::remove_file(&claude).unwrap();
+    fs::rename(&elsewhere, &claude).unwrap();
+    fs::write(agents.join("SKILL.md"), "Personal edit\n").unwrap();
+    reject();
+    indexer::scan(&f.db, &f.project).unwrap();
+    assert!(f.outbox().is_empty());
+    assert_eq!(
+        fs::read(agents.join("SKILL.md")).unwrap(),
+        b"Personal edit\n"
+    );
+}
+
+#[test]
+fn shared_skill_replacing_a_link_with_a_copy_cannot_grant_future_write_access() {
+    let f = governed_fixture();
+    let mut r = shared(&f, "skill", "duplicate", "Installed\n");
+    persist(&f, &r);
+    let id = r["resourceId"].as_str().unwrap().to_owned();
+    sync::materialize(&f.db, &f.project, &r).unwrap();
+    let peer = db::open_at(&f._home.path().join("peer")).unwrap();
+    let fresh = db::open_at(&f._home.path().join("fresh")).unwrap();
+    let project = f.project["id"].as_str().unwrap();
+    for db in [&peer, &fresh] {
+        db::set(db, "user", &db::get(&f.db, "user").unwrap()).unwrap();
+        db::upsert(db, "projects", project, "", &f.project).unwrap();
+    }
+    sync::materialize(&peer, &f.project, &r).unwrap();
+    assert_eq!(
+        indexer::binding(&peer, &id).unwrap()["globalSkillOwned"],
+        true
+    );
+    let [agents, claude] = global_skill_files(&f, "duplicate");
+    let alias = claude.parent().unwrap();
+    fs::remove_file(alias).unwrap();
+    fs::create_dir(alias).unwrap();
+    fs::copy(&agents, &claude).unwrap();
+    let binding = || indexer::binding(&f.db, &id).unwrap();
+    assert!(!crate::shared_skills::current(&binding(), &r));
+    sync::materialize(&f.db, &f.project, &r).unwrap();
+    assert!(crate::shared_skills::current(&binding(), &r));
+    assert_eq!(binding()["globalSkillReadOnly"], true);
+    // Even after the duplicate is gone a retry cannot infer permission to
+    // overwrite an existing file from the old installation record.
+    fs::remove_file(&claude).unwrap();
+    fs::remove_dir(alias).unwrap();
+    r["files"] = shared(&f, "skill", "duplicate", "Changed\n")["files"].clone();
+    r["revision"] = json!(2);
+    persist(&f, &r);
+    let reopened = db::open().unwrap();
+    for db in [&reopened, &fresh, &peer] {
+        db::upsert(db, "resources", &id, project, &r).unwrap();
+        assert!(sync::materialize(db, &f.project, &r).is_err());
+        assert_eq!(fs::read(&agents).unwrap(), b"Installed\n");
+        assert!(!alias.exists());
+    }
+}
+
+#[test]
+fn shared_skill_matching_copies_do_not_approve_scripts() {
+    let f = governed_fixture();
+    let mut r = shared(&f, "skill", "scripts-test", "Team skill\n");
+    let [agents, claude] = global_skill_files(&f, "scripts-test");
+    for file in [&agents, &claude] {
+        let dir = file.parent().unwrap();
+        fs::create_dir_all(dir.join("scripts")).unwrap();
+        fs::write(file, "Team skill\n").unwrap();
+        fs::write(dir.join("scripts/tool.sh"), "echo test").unwrap();
+    }
+    r["files"] = json!(packages::directory(agents.parent().unwrap()).unwrap());
+    persist(&f, &r);
+    sync::materialize(&f.db, &f.project, &r).unwrap();
+    let id = r["resourceId"].as_str().unwrap();
+    let b = indexer::binding(&f.db, id).unwrap();
+    assert_eq!(b["installationState"], "review_pending");
+    assert!(b["globalSkillPath"].is_null());
+    assert!(b["approvedSkillScripts"].is_null());
+    sync::materialize_reviewed(&f.db, &f.project, &r).unwrap();
+    let b = indexer::binding(&f.db, id).unwrap();
+    assert_eq!(b["globalSkillReadOnly"], true);
+    assert!(crate::shared_skills::current(&b, &r));
+}
+
+#[test]
 fn shared_skill_never_claims_a_matching_personal_package_based_on_content_alone() {
     let f = governed_fixture();
     let r = shared(&f, "skill", "personal", "Personal\n");

@@ -33,7 +33,10 @@ import { ItemMenuButton } from "../ui/item-menu.js";
 import { useMemberPhoto } from "../access/member-names.js";
 import { ResourceItemMenu } from "./resource-menu.js";
 import type { ResourceRow } from "./resource-catalog.js";
-import { statusRank, type IndexStatus } from "../skills/skill-status.js";
+import {
+  groupedSkillStatus,
+  type IndexStatus,
+} from "../skills/skill-status.js";
 import { SourceLabel, sourceName } from "../projects/source-label.js";
 import { UpdatedTime } from "../ui/updated-time.js";
 import { untitledTitle } from "./resource-presentation.js";
@@ -107,7 +110,10 @@ function Person({ id, name }: { id: string; name: string }) {
 
 function IndexStatusPill({ status }: { status: IndexStatus }) {
   return (
-    <Badge tone={status.tone}>
+    <Badge
+      tone={status.tone}
+      variant={status.key === "disconnected" ? "sm" : undefined}
+    >
       <status.icon size={12} aria-hidden="true" />
       {status.label}
     </Badge>
@@ -541,7 +547,7 @@ const IndexRow = React.memo(function IndexRow({
     resource.repositoryName;
   const RepositoryIcon = copies ? FoldersIcon : FolderIcon;
   const status = copies
-    ? copies.map(statusOf).sort((a, b) => statusRank(a) - statusRank(b))[0]
+    ? groupedSkillStatus(copies.map(statusOf))
     : statusOf(resource);
   const location = locationOf(resource);
   useEffect(() => {

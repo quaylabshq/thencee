@@ -11,20 +11,6 @@ const (
 	skillMergeConflict   = "skill_merge_conflict"
 )
 
-// A skill file is the published blob plus its executable bit. Taking both
-// together avoids synthesizing bytes or permissions for an executable.
-func skillMergeValue(base, current, incoming any) (any, bool) {
-	before, accepted, proposed := Canonical(base), Canonical(current), Canonical(incoming)
-	switch {
-	case proposed == before:
-		return current, true
-	case accepted == before || accepted == proposed:
-		return incoming, true
-	default:
-		return nil, false
-	}
-}
-
 func (s *Store) mergeSkill(q *Queries, user, project string, base, current, incoming Object) Object {
 	reader := Reader{Store: s, User: user}
 	if !q.RequireCode(base != nil && !flag(base["deleted"]) && reader.historicalReadable(q, base),
@@ -46,7 +32,8 @@ func (s *Store) mergeSkill(q *Queries, user, project string, base, current, inco
 	merged := []any{}
 	conflicts := []string{}
 	for _, path := range paths {
-		chosen, ok := skillMergeValue(b[path], c[path], n[path])
+		// Keep the blob and executable bit together. A script is indivisible.
+		chosen, ok := mergeUncontested(b[path], c[path], n[path])
 		if !ok {
 			conflicts = append(conflicts, path)
 		} else if file := object(chosen); file != nil {
@@ -62,7 +49,7 @@ func (s *Store) mergeSkill(q *Queries, user, project string, base, current, inco
 
 	resource := merge(incoming, Object{"files": merged})
 	for _, field := range []string{"title", "contextSources"} {
-		value, ok := skillMergeValue(base[field], current[field], incoming[field])
+		value, ok := mergeUncontested(base[field], current[field], incoming[field])
 		if !q.RequireCode(ok, http.StatusConflict, skillMergeConflict,
 			"Skill metadata changed in both versions; review the current package") {
 			return nil

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "./support/test.js";
 import { AxeBuilder } from "@axe-core/playwright";
+import { openLibrary } from "./support/library.js";
 import { syncAttentionFixture } from "./fixtures/sync-attention.js";
 
 const chip = (page: Page) => page.locator(".workspace-header .sync-status");
@@ -179,6 +180,136 @@ test("a held Only me skill says why in its Up next row", async ({ page }) => {
     .analyze();
   expect(accessibility.violations).toEqual([]);
 });
+
+for (const width of [1160, 900]) {
+  test(`one checkout warning replaces legacy per-skill errors and clears on disconnect at ${width}`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width, height: width === 900 ? 640 : 800 });
+    await page.evaluate(() => {
+      const f = window.attentionFixture;
+      const skill = f.state.resources[0];
+      const resources = ["design", "deploy", "team-update"].map((title) => ({
+        ...skill,
+        resourceId: title,
+        title,
+        logicalPath: title,
+      }));
+      const error =
+        "This folder does not match the source's saved Git repository. Choose the matching checkout or repair the connection in Source folders.";
+      f.state = {
+        ...f.state,
+        projects: [
+          {
+            ...f.state.projects[0],
+            sources: [
+              {
+                id: "product-source",
+                name: "orka",
+                path: "/synthetic/orka",
+                remoteKey: "same",
+                folderState: "repository-conflict",
+              },
+              {
+                id: "active",
+                name: "orka-public",
+                path: "/synthetic/orka-public",
+                remoteKey: "same",
+                folderState: "connected",
+              },
+            ],
+          },
+        ],
+        resources: [...resources, { ...skill, sourceId: "active" }],
+        errors: [
+          ...resources.map(({ resourceId }) => ({ source: resourceId, error })),
+          { source: "one:memory-index:product-source", error },
+        ],
+        bindings: [
+          {
+            projectId: "one",
+            resourceId: "deploy",
+            globalSkillInstalled: true,
+            installationState: "current",
+          },
+        ],
+        conflicts: [],
+        reviewRequests: [],
+        outbox: [],
+        drafts: [],
+      };
+    });
+    await expect(chip(page)).toHaveAccessibleName("Needs you, 1 item");
+    await openLibrary(page, "Skills");
+    const table = page.locator(".index-table");
+    await expect(table.getByText("team-update")).toBeVisible();
+    await expect(table.getByText("Sync issue")).toHaveCount(0);
+    const check = page.getByRole("button", {
+      name: "Check folder",
+      exact: true,
+    });
+    await check.press("Enter");
+    const warning = page.getByRole("dialog", {
+      name: "Some skills can’t sync on this Mac",
+    });
+    await expect(warning).toContainText(
+      "orka · Git repository mismatch · 3 skills affected",
+    );
+    await expect(warning).toContainText(
+      "orka-public is connected to the same saved remote",
+    );
+    await expect(
+      warning.getByRole("button", { name: "Folder settings" }),
+    ).toBeInViewport();
+    await page.screenshot({
+      path: info.outputPath("skill-folder-warning.png"),
+      animations: "disabled",
+    });
+    await warning.getByRole("button", { name: "Folder settings" }).click();
+    const folders = page.getByRole("region", { name: "Source folders" });
+    await expect(folders).toContainText("orka-public");
+    await page.keyboard.press("Escape");
+    await expect(folders).toBeHidden();
+    const dialog = await openPanel(page);
+    await expect(dialog.getByRole("listitem")).toHaveCount(1);
+    await expect(dialog).toContainText(
+      "Git repository mismatch · 3 skills affected",
+    );
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => {
+      const state = structuredClone(window.attentionFixture.state);
+      const source = state.projects[0].sources![0];
+      source.path = null;
+      source.folderState = "locate";
+      window.attentionFixture.state = state;
+    });
+    await expect(chip(page)).not.toHaveAccessibleName(/Needs you/);
+    await expect(check).toHaveCount(0);
+    const badges = table.locator(".th-badge");
+    await expect(badges).toHaveText([
+      "Folder disconnected",
+      "Folder disconnected",
+    ]);
+    for (const label of ["deploy", "writing-guide"])
+      await expect(
+        table.getByRole("row").filter({ hasText: label }).locator(".th-badge"),
+      ).toHaveCount(0);
+    await expect(badges.first()).toHaveAttribute("data-tone", "neutral");
+    expect(
+      await badges
+        .first()
+        .evaluate(
+          (badge) =>
+            badge.scrollWidth <= badge.clientWidth &&
+            badge.getBoundingClientRect().right <=
+              badge.parentElement!.getBoundingClientRect().right,
+        ),
+    ).toBe(true);
+    await page.screenshot({
+      path: info.outputPath("skill-folder-disconnected.png"),
+    });
+  });
+}
 
 test("a mismatched repository opens the affected project’s Folders settings", async ({
   page,

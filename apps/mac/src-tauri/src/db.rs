@@ -428,6 +428,7 @@ pub fn open_at(root: &Path) -> Result<Connection> {
     )
     .map_err(|e| e.to_string())?;
     migrate_share_destinations(&db)?;
+    crate::sources::diagnostics::migrate(&db)?;
     Ok(db)
 }
 

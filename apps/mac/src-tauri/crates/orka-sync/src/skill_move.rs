@@ -119,14 +119,14 @@ fn verify(path: &Path, files: &BTreeMap<&str, &Value>, project: bool) -> Result<
             let entry = item.map_err(|e| e.to_string())?;
             let file = entry.path();
             let rel = file.strip_prefix(path).map_err(|_| UNSAFE)?;
-            if paths::is_os_metadata_path(rel) {
-                continue;
-            }
-            let key = paths::portable_relative(rel).map_err(|_| UNSAFE)?;
             let meta = fs::symlink_metadata(&file).map_err(|e| e.to_string())?;
             if !regular(&meta) || entry.file_name().eq_ignore_ascii_case(".git") {
                 return Err(UNSAFE.into());
             }
+            if !meta.is_dir() && paths::is_os_metadata_path(rel) {
+                continue;
+            }
+            let key = paths::portable_relative(rel).map_err(|_| UNSAFE)?;
             if meta.is_dir() {
                 if paths::OS_METADATA_FOLDERS
                     .contains(&entry.file_name().to_string_lossy().as_ref())
@@ -170,6 +170,40 @@ fn verify(path: &Path, files: &BTreeMap<&str, &Value>, project: bool) -> Result<
     Ok(true)
 }
 
+/// Compare a global directory with a published package without importing
+/// local files into the blob store or opening unexpected files.
+pub fn matches_global(global: &Path, files: &Value) -> bool {
+    verify_global(global, files).is_ok()
+}
+
+fn verify_global<'a>(global: &Path, files: &'a Value) -> Result<BTreeMap<&'a str, &'a Value>> {
+    let mut manifest = BTreeMap::new();
+    let mut total = 0;
+    for file in files.as_array().ok_or(MISMATCH)? {
+        let key = file["path"].as_str().ok_or(MISMATCH)?;
+        if paths::is_os_metadata(key) {
+            continue;
+        }
+        let size = file["size"].as_u64().ok_or(MISMATCH)?;
+        if size > 1_000_000 || total + size > 4_000_000 {
+            return Err(MISMATCH.into());
+        }
+        total += size;
+        if paths::safe_relative(key).is_err()
+            || paths::is_env_path(key)
+            || manifest.insert(key, file).is_some()
+            || manifest.len() > 200
+        {
+            return Err(MISMATCH.into());
+        }
+    }
+    if !manifest.contains_key("SKILL.md") {
+        return Err(MISMATCH.into());
+    }
+    verify(global, &manifest, false)?;
+    Ok(manifest)
+}
+
 pub fn review(root: &Path, global: &Path, name: &str, files: &Value) -> Result<Review> {
     if !root.is_absolute()
         || !global.is_absolute()
@@ -189,24 +223,7 @@ pub fn review(root: &Path, global: &Path, name: &str, files: &Value) -> Result<R
     let (identity, git_dir) = checkout::fingerprint(&root)?;
     let branch = fs::read_to_string(git_dir.join("HEAD")).map_err(|e| e.to_string())?;
     let head = inspect(&root, &["rev-parse", "--verify", "HEAD"], &[])?;
-    let mut manifest = BTreeMap::new();
-    for file in files.as_array().ok_or(MISMATCH)? {
-        let key = file["path"].as_str().ok_or(MISMATCH)?;
-        if paths::is_os_metadata(key) {
-            continue;
-        }
-        if paths::safe_relative(key).is_err()
-            || paths::is_env_path(key)
-            || manifest.insert(key, file).is_some()
-            || manifest.len() > 200
-        {
-            return Err(MISMATCH.into());
-        }
-    }
-    if !manifest.contains_key("SKILL.md") {
-        return Err(MISMATCH.into());
-    }
-    verify(&global, &manifest, false)?;
+    let manifest = verify_global(&global, files)?;
 
     let packages = FOLDERS.map(|base| format!("{base}/{name}"));
     let mut present = Vec::new();

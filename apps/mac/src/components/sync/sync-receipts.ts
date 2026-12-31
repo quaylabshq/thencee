@@ -1,3 +1,4 @@
+import { mergeConflictReason } from "./sync-issues.js";
 import type { Snapshot, SyncReceipt } from "../../types.js";
 
 export const needsChoice = "Needs your choice";
@@ -17,6 +18,7 @@ const dropped = new Map([
 
 const refused = new Map([
   ["skill_merge_conflict", "Couldn’t merge with a teammate’s edit"],
+  ["resource_merge_conflict", mergeConflictReason],
   ["credential_detected", "Refused: contains a secret"],
   ["upload_forbidden", "Refused: no permission"],
   ["knowledge_role_consumer", "Refused: no permission"],
@@ -27,7 +29,9 @@ const refused = new Map([
 
 export const awaitsChoice = ({ outcome, reason }: SyncReceipt) =>
   (outcome === "held" && reason === "conflict") ||
-  (outcome === "rejected" && reason === "skill_merge_conflict");
+  (outcome === "rejected" &&
+    (reason === "skill_merge_conflict" ||
+      reason === "resource_merge_conflict"));
 
 export function receiptStatus({ outcome, reason }: SyncReceipt): string | null {
   switch (outcome) {

@@ -2,6 +2,7 @@
 
 pub mod compact_session;
 pub mod native_session;
+pub mod reconcile;
 pub mod session_dialogue;
 pub mod session_lines;
 pub mod session_redaction;

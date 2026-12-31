@@ -156,6 +156,19 @@ pub fn create_own(base: &Path, path: &Path, bytes: &[u8]) -> Result<bool> {
     write(path, bytes, Mode::CreateOwn, &temp, &|| Ok(true))
 }
 
+// Darwin has distinct ENOTSUP and EOPNOTSUPP values. Rust's error kind
+// alone can miss the former on filesystems without exclusive rename or locks.
+pub(crate) fn unsupported(error: &io::Error) -> bool {
+    #[cfg(unix)]
+    if error
+        .raw_os_error()
+        .is_some_and(|code| [libc::ENOTSUP, libc::EOPNOTSUPP].contains(&code))
+    {
+        return true;
+    }
+    error.kind() == io::ErrorKind::Unsupported
+}
+
 /// What `write` does with what is at its path.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -230,9 +243,9 @@ fn write(
     {
         return match error.kind() {
             io::ErrorKind::AlreadyExists => Ok(false),
-            io::ErrorKind::Unsupported if mode == Mode::CreateOwn => create_in_place(path, bytes),
+            _ if mode == Mode::CreateOwn && unsupported(&error) => create_in_place(path, bytes),
             // Writing in place instead could leave part of a file there.
-            io::ErrorKind::Unsupported => Err(Error::failed(format!(
+            _ if unsupported(&error) => Err(Error::failed(format!(
                 "Can't write {}: its file system can't add a file without the risk of replacing one, as with exFAT drives on macOS ({}).",
                 display(path),
                 said(&error)

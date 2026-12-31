@@ -1,3 +1,6 @@
+pub(crate) mod diagnostics;
+#[cfg(target_os = "macos")]
+pub(crate) mod relocation;
 use crate::{
     db::{self, Result},
     indexer, native,
@@ -215,6 +218,8 @@ fn checked_root(project: &Value) -> Result<&Path> {
     Ok(root)
 }
 
+const WRONG_LINK_REMOTE: &str = "This folder's Git remote does not match the linked repository. Choose the correct checkout in Source folders.";
+const NO_LINK_REMOTE: &str = "This folder has no Git remote, so Thencee can't confirm it is the linked repository. Choose the checkout cloned from GitHub, or add its remote.";
 fn check_link(repository: &Value, remotes: &Result<Vec<String>>) -> Result<()> {
     let Some(url) = repository["cloneUrl"].as_str() else {
         return Ok(());
@@ -226,9 +231,9 @@ fn check_link(repository: &Value, remotes: &Result<Vec<String>>) -> Result<()> {
     if linked_keys(repository).iter().any(|key| keys.contains(key)) {
         Ok(())
     } else if keys.is_empty() {
-        Err("This folder has no Git remote, so Thencee can't confirm it is the linked repository. Choose the checkout cloned from GitHub, or add its remote.".into())
+        Err(NO_LINK_REMOTE.into())
     } else {
-        Err("This folder's Git remote does not match the linked repository. Choose the correct checkout in Source folders.".into())
+        Err(WRONG_LINK_REMOTE.into())
     }
 }
 
@@ -532,9 +537,15 @@ pub(crate) fn refresh_pin_verification(source: &mut Value, previous: &Value) {
     }
 }
 
+pub(crate) fn has_checkout_guard(view: &Value) -> bool {
+    view["sourceRemoteKey"].is_string()
+        || view["repository"]["cloneUrl"].is_string()
+        || view["verifiedRepositoryCheckout"].is_object()
+}
+
 pub fn validate(project: &Value) -> Result<()> {
     let root = checked_root(project)?;
-    if project["sourceRemoteKey"].is_string() || project["repository"]["cloneUrl"].is_string() {
+    if has_checkout_guard(project) {
         let remotes = remote_keys(root);
         match verified_repository_checkout(project, root, &remotes) {
             Some(true) => return Ok(()),
@@ -568,14 +579,13 @@ pub(crate) fn paused_upload_sources(project: &Value) -> UploadHolds {
     for source in registered_views(project).into_iter().filter(|source| {
         source["firstSyncWaiting"] == true
             || (source["path"].is_string()
-                && (source["sourceRemoteKey"].is_string()
-                    || source["repository"]["cloneUrl"].is_string())
+                && (has_checkout_guard(source) || source["folderIdentity"].is_string())
                 && validate(source).is_err())
     }) {
         if let Some(id) = source["sourceId"].as_str() {
             holds.source_ids.insert(id.to_owned());
-            holds.project_wide |= source["mergedIntoSourceId"].is_null();
         }
+        holds.project_wide |= source["mergedIntoSourceId"].is_null();
     }
     holds
 }
@@ -640,7 +650,7 @@ pub fn folder_state(source: &Value) -> &'static str {
     let Ok(root) = checked_root(source) else {
         return "reconnect";
     };
-    if source["sourceRemoteKey"].is_string() || source["repository"]["cloneUrl"].is_string() {
+    if has_checkout_guard(source) {
         let remotes = remote_keys(root);
         match verified_repository_checkout(source, root, &remotes) {
             Some(true) => return "connected",
@@ -1000,9 +1010,16 @@ pub(crate) async fn backfill_remote_pins<F: std::future::Future<Output = Result<
                         && source["repository"]["id"].is_string()))
                     && is_active_source(source)
                     && source["folderIdentity"].is_string()
-                    && source["verifiedRepositoryCheckout"].is_null()
                     && tokio::time::Instant::now() < deadline
                     && source_folder_state(source) != "connected"
+                    && (source["verifiedRepositoryCheckout"].is_null()
+                        || source["verifiedRepositoryCheckout"]["gitIdentity"]
+                            .as_str()
+                            .is_some_and(|expected| {
+                                checked_root(source)
+                                    .and_then(github_checkout_identity)
+                                    .is_ok_and(|current| current == expected)
+                            }))
             }) {
                 if let Ok(Ok(candidate)) = tokio::time::timeout_at(
                     deadline,
@@ -1805,9 +1822,12 @@ pub async fn disconnect_project_source(id: String, source_id: String) -> Result<
     source["folderIdentity"] = Value::Null;
     source["verifiedRemoteKey"] = Value::Null;
     source["verifiedRepositoryCheckout"] = Value::Null;
-    db::upsert(&db, "projects", &id, &id, &project)?;
-    clear_sync_after(&db, &id, &source_id)?;
-    forget_source_bindings(&db, &id, &source_id)?;
+    let tx = db.unchecked_transaction().map_err(|e| e.to_string())?;
+    db::upsert(&tx, "projects", &id, &id, &project)?;
+    clear_sync_after(&tx, &id, &source_id)?;
+    forget_source_bindings(&tx, &id, &source_id)?;
+    diagnostics::retire(&tx, &id, Some(&source_id), true)?;
+    tx.commit().map_err(|e| e.to_string())?;
     crate::onboarding::discovery::invalidate_cache();
     if let Some(root) = root {
         remove_unused_hooks(&db, &root, identity.as_deref());
