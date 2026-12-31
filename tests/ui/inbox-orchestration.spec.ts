@@ -353,7 +353,12 @@ async function threadFixture(
               name: state === "writing" ? "Scribe" : executor.name,
               provider: state === "writing" ? "mcp" : "codex",
               operation: "task",
-              status: state === "writing" ? "running" : state === "queued" ? "queued" : "waiting",
+              status:
+                state === "writing"
+                  ? "running"
+                  : state === "queued"
+                    ? "queued"
+                    : "waiting",
               queueReason,
               stepIds: [],
             },
@@ -375,22 +380,23 @@ async function threadFixture(
     },
     threadReplies: state === "queued" ? 0 : 2,
   });
-  if (state !== "queued") await page.evaluate(
-    ({ worker, planner }) => {
-      const { replies } = (window as unknown as InboxFixture).inboxState;
-      Object.assign(replies[1], {
-        sourceAgentName: worker,
-        sourceAgent: "codex",
-        body: "Which format would you like?",
-      });
-      Object.assign(replies[0], {
-        sourceAgentName: planner,
-        sourceAgent: "grok",
-        body: "Include the two versions.",
-      });
-    },
-    { worker: executor.name, planner: coordinator.name },
-  );
+  if (state !== "queued")
+    await page.evaluate(
+      ({ worker, planner }) => {
+        const { replies } = (window as unknown as InboxFixture).inboxState;
+        Object.assign(replies[1], {
+          sourceAgentName: worker,
+          sourceAgent: "codex",
+          body: "Which format would you like?",
+        });
+        Object.assign(replies[0], {
+          sourceAgentName: planner,
+          sourceAgent: "grok",
+          body: "Include the two versions.",
+        });
+      },
+      { worker: executor.name, planner: coordinator.name },
+    );
   await page.getByRole("button", { name: "Inbox", exact: true }).click();
 }
 
@@ -438,14 +444,18 @@ for (const [label, reason] of [
   ["before", undefined],
   ["after", "Waiting for Workspace to finish its current task."],
 ] as const) {
-  test(`queued assignment displays one status line (${label})`, async ({ page }) => {
+  test(`queued assignment displays one status line (${label})`, async ({
+    page,
+  }) => {
     await threadFixture(page, "queued", true, reason);
     await page.getByRole("button", { name: /^Requests/ }).click();
     await page.getByRole("button", { name: /^Try a teammate/ }).click();
     const status = reason ?? "Waiting for Workspace to pick up the assignment.";
     await expect(page.getByText(status, { exact: true })).toBeVisible();
     if (process.env.ORKA_QUEUE_CAPTURE) {
-      await page.screenshot({ path: `${process.env.ORKA_QUEUE_CAPTURE}/mac-queue-${label}.png` });
+      await page.screenshot({
+        path: `${process.env.ORKA_QUEUE_CAPTURE}/mac-queue-${label}.png`,
+      });
     }
   });
 }

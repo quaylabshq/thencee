@@ -366,7 +366,10 @@ export function executionProgress(
     return (
       active.name + " is offline. Work will start when its device reconnects."
     );
-  return active.queueReason || "Waiting for " + active.name + " to pick up the assignment.";
+  return (
+    active.queueReason ||
+    "Waiting for " + active.name + " to pick up the assignment."
+  );
 }
 
 export function stepAttribution(
