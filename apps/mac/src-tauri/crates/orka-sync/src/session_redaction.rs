@@ -6,13 +6,17 @@ use std::sync::LazyLock;
 pub struct SessionRedactor;
 
 static SECRET_NAME: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?:^|[^a-z0-9])(?:api[_ -]?key|token|secret|password|private[_ -]?key)(?:$|[^a-z0-9])").unwrap()
+    Regex::new(r"(?i)(?:^|[^a-z0-9])(?:api[_ -]?key|token|secret|password|passwd|pgpassword|private[_ -]?key)(?:$|[^a-z0-9])").unwrap()
 });
 static CREDENTIAL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
         r"\b(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|",
         r"AKIA[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{35}|xox[baprs]-[A-Za-z0-9-]{10,}|",
-        r"[sr]k_live_[A-Za-z0-9]{16,}|thencee_(?:cli|ticket|agent)_[A-Za-z0-9_-]{43})"
+        r"[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|rzp_(?:live|test)_[A-Za-z0-9]{14,}|",
+        r"glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{36}|hf_[A-Za-z0-9]{30,}|",
+        r"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|",
+        r"https://hooks\.slack\.com/services/[A-Za-z0-9/]+|",
+        r"thencee_(?:cli|ticket|agent)_[A-Za-z0-9_-]{43})"
     ))
     .unwrap()
 });
@@ -20,6 +24,10 @@ static CREDENTIAL: LazyLock<Regex> = LazyLock::new(|| {
 // surrounding prose, including punctuation and the rest of its URL.
 static BROWSER_HANDOFF: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"/handoff/([A-Fa-f0-9]{64,})").unwrap());
+// A password embedded in a connection URL, such as
+// postgres://user:password@host. Keep the scheme, user and host.
+static URL_PASSWORD: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\b([a-z][a-z0-9+.-]*://[^\s:/@]+:)[^\s@/]+@").unwrap());
 static BEARER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\b(Bearer[ \t]+)[A-Za-z0-9._~+/-]+=*").unwrap());
 static PRIVATE_KEY: LazyLock<Regex> = LazyLock::new(|| {
@@ -105,6 +113,7 @@ impl SessionRedactor {
                 c[0].to_owned()
             }
         });
+        let text = URL_PASSWORD.replace_all(&text, "${1}[REDACTED]@");
         let text = CREDENTIAL.replace_all(&text, "[REDACTED]");
         BEARER.replace_all(&text, "${1}[REDACTED]").into_owned()
     }
@@ -124,6 +133,77 @@ mod tests {
         );
         assert!(SessionRedactor::check_upload(text.as_bytes()).is_err());
         assert!(SessionRedactor::check_upload(b"No credential is included.").is_ok());
+    }
+
+    // Synthetic values only: each has the shape of a real credential.
+    #[test]
+    fn more_provider_token_formats_are_redacted_and_block_upload() {
+        let tokens = [
+            format!("glpat-{}", "a1B2".repeat(5)),
+            format!("npm_{}", "a1B2".repeat(9)),
+            format!("hf_{}", "a1B2".repeat(8)),
+            format!("sk_test_{}", "a1B2".repeat(4)),
+            format!("rzp_live_{}", "a1B2c".repeat(3)),
+            format!("rzp_test_{}", "a1B2c".repeat(3)),
+            format!(
+                "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.{}",
+                "a1B2".repeat(4)
+            ),
+            "https://hooks.slack.com/services/T0000000/B0000000/a1B2a1B2a1B2a1B2".to_owned(),
+        ];
+        for token in tokens {
+            let text = format!("The log printed {token} on its own.");
+            assert_eq!(
+                SessionRedactor::text(&text),
+                "The log printed [REDACTED] on its own.",
+                "{token}"
+            );
+            assert!(
+                SessionRedactor::check_upload(text.as_bytes()).is_err(),
+                "{token}"
+            );
+        }
+    }
+
+    #[test]
+    fn passwords_in_connection_urls_are_redacted_but_the_rest_is_kept() {
+        assert_eq!(
+            SessionRedactor::text(
+                "Connect with postgres://admin:S3cretPass@db.example.com:5432/app now."
+            ),
+            "Connect with postgres://admin:[REDACTED]@db.example.com:5432/app now."
+        );
+        assert_eq!(
+            SessionRedactor::text("Clone https://user:pa55word@git.example.com/repo.git"),
+            "Clone https://user:[REDACTED]@git.example.com/repo.git"
+        );
+        // URLs without a password are unchanged.
+        for text in [
+            "Open https://example.com:8080/path",
+            "Clone ssh://git@github.com/org/repo.git",
+            "Mail ops@example.com about postgres://db.example.com/app",
+        ] {
+            assert_eq!(SessionRedactor::text(text), text);
+        }
+    }
+
+    #[test]
+    fn password_variable_spellings_are_redacted() {
+        assert_eq!(
+            SessionRedactor::text("export PGPASSWORD=hunter2\nDB_PASSWD: hunter2\nPWD=/tmp/app"),
+            "export PGPASSWORD=[REDACTED]\nDB_PASSWD: [REDACTED]\nPWD=/tmp/app"
+        );
+    }
+
+    #[test]
+    fn ordinary_identifiers_with_these_prefixes_are_kept() {
+        for text in [
+            "Set npm_config_cache before installing.",
+            "Call hf_hub_download for the weights.",
+            "The header starts with eyJ but is not a token.",
+        ] {
+            assert_eq!(SessionRedactor::text(text), text);
+        }
     }
 }
 
