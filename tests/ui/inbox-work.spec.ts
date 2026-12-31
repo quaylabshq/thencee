@@ -16,7 +16,34 @@ async function openRequest(
     .getByRole("button", { name: /^Review the onboarding copy/ })
     .click();
   await expect(page.locator(".inbox-post")).toBeVisible();
-  return page.getByRole("region", { name: "Private agent work" });
+  return page.getByRole("region", { name: "Work progress" });
+}
+
+async function openAssignment(page: Page) {
+  await page
+    .getByRole("region", { name: "Work progress" })
+    .getByRole("button", { name: "Assign agent" })
+    .click();
+  return page.getByRole("dialog", { name: "Assign work" });
+}
+
+async function openAnswer(page: Page) {
+  await page
+    .getByRole("region", { name: "Work progress" })
+    .getByRole("button", { name: "Answer privately" })
+    .click();
+  return page.getByRole("dialog", { name: "Private answer" });
+}
+
+async function cancelWork(page: Page) {
+  await page
+    .getByRole("region", { name: "Work progress" })
+    .getByRole("button", { name: "Cancel work" })
+    .click();
+  await page
+    .getByRole("dialog", { name: "Cancel work" })
+    .getByRole("button", { name: "Confirm cancellation" })
+    .click();
 }
 
 test("disabled accounts see only ordinary Inbox actions", async ({ page }) => {
@@ -37,7 +64,12 @@ test("setup opens Cloud connections and selects the only verified agent on retur
   page,
 }) => {
   const panel = await openRequest(page, { experimental: true, workers: [] });
-  await page.getByRole("button", { name: "Connect agent" }).click();
+  await page
+    .getByRole("button", { name: "Agent workload", exact: true })
+    .first()
+    .click();
+  const workload = page.getByRole("complementary", { name: "Agent workload" });
+  await workload.getByRole("button", { name: "Connect agent" }).click();
   expect(
     await page.evaluate(
       () => (window as unknown as InboxFixture).inboxState.openedUrl,
@@ -48,36 +80,35 @@ test("setup opens Cloud connections and selects the only verified agent on retur
     (window as unknown as InboxFixture).inboxState.workers!.workers = [worker];
   }, inboxWorkers.workers[0]);
   await page.getByRole("button", { name: "Refresh Inbox" }).click();
-  await panel.getByRole("button", { name: "Start work" }).click();
-  await expect(panel.getByRole("combobox")).toHaveValue(
+  await workload.getByRole("button", { name: "Close panel" }).click();
+  await page.getByRole("button", { name: "Show work progress" }).click();
+  const dialog = await openAssignment(page);
+  await expect(dialog.getByRole("combobox")).toHaveValue(
     inboxWorkers.workers[0].id,
   );
-  await expect(panel.getByRole("textbox")).toBeFocused();
+  await expect(dialog.getByRole("combobox")).toBeFocused();
 });
 
 test("refresh never redirects an open goal to another agent", async ({
   page,
 }) => {
-  const panel = await openRequest(page, {
+  await openRequest(page, {
     ...inboxWorkers,
     workers: [inboxWorkers.workers[0]],
   });
-  await panel.getByRole("button", { name: "Start work" }).click();
-  await panel.getByRole("textbox").fill("Review privately");
-  const send = panel.getByRole("button", { name: "Send to agent" });
+  const dialog = await openAssignment(page);
+  const instructions = dialog.getByRole("textbox", { name: "Instructions" });
+  await instructions.fill("Review privately");
+  const send = dialog.getByRole("button", { name: "Assign", exact: true });
   await expect(send).toBeEnabled();
   await page.evaluate((worker) => {
     (window as unknown as InboxFixture).inboxState.workers!.workers = [worker];
+    window.dispatchEvent(new Event("visibilitychange"));
   }, inboxWorkers.workers[1]);
-  await page.getByRole("button", { name: "Refresh Inbox" }).click();
-  await expect(panel.getByRole("combobox")).toHaveValue("");
+  await expect(dialog.getByRole("combobox")).toHaveValue("");
   await expect(send).toBeDisabled();
-  await panel.getByRole("button", { name: "Back", exact: true }).click();
-  await panel.getByRole("button", { name: "Start work" }).click();
-  await expect(panel.getByRole("combobox")).toHaveValue("");
-  await expect(send).toBeDisabled();
-  await expect(panel.getByRole("textbox")).toHaveValue("Review privately");
-  await panel.getByRole("combobox").selectOption(inboxWorkers.workers[1].id);
+  await expect(instructions).toHaveValue("Review privately");
+  await dialog.getByRole("combobox").selectOption(inboxWorkers.workers[1].id);
   await expect(send).toBeEnabled();
 });
 
@@ -92,22 +123,24 @@ test("target one verified worker and preserve the request ID on retry", async ({
       { ...inboxWorkers.workers[0], status: "pending", name: "New worker" },
     ],
   });
-  await panel.getByRole("button", { name: "Start work" }).press("Enter");
-  await expect(panel.getByRole("combobox")).toBeFocused();
-  const send = panel.getByRole("button", { name: "Send to agent" });
-  await panel.getByRole("textbox").fill("Check keyboard navigation");
+  const dialog = await openAssignment(page);
+  await expect(dialog.getByRole("combobox")).toBeFocused();
+  const send = dialog.getByRole("button", { name: "Assign", exact: true });
+  await dialog
+    .getByRole("textbox", { name: "Instructions" })
+    .fill("Check keyboard navigation");
   await expect(send).toBeDisabled();
-  await expect(panel.locator("option")).toHaveCount(3);
-  await panel.getByRole("combobox").selectOption(inboxWorkers.workers[1].id);
+  await expect(dialog.locator("option")).toHaveCount(3);
+  await dialog.getByRole("combobox").selectOption(inboxWorkers.workers[1].id);
   await send.click();
-  await expect(panel.getByRole("alert")).toContainText("Couldn’t update");
+  await expect(dialog.getByRole("alert")).toContainText("Couldn’t update");
   await page.evaluate(() => {
     delete (window as unknown as InboxFixture).inboxState.workers!.failure;
   });
   await send.click();
-  await expect(panel.getByRole("status")).toContainText(
-    "Checks every 5 minutes",
-  );
+  await expect(dialog).toHaveCount(0);
+  await expect(panel.getByRole("status")).toHaveText("Queued");
+  await expect(panel).toContainText("Checks every 5 minutes");
   const requests = await page.evaluate(() =>
     (window as unknown as InboxFixture).inboxState.calls.filter(
       (item) => item.action === "work",
@@ -122,7 +155,7 @@ test("target one verified worker and preserve the request ID on retry", async ({
     requestId: expect.any(String),
     goal: "Check keyboard navigation",
   });
-  await panel.getByRole("button", { name: "Cancel work" }).click();
+  await cancelWork(page);
   await expect(panel.getByRole("status")).toHaveText("Cancelled");
 });
 
@@ -130,11 +163,12 @@ test("a versioned answer resumes work and polls for its result privately", async
   page,
 }) => {
   const panel = await openRequest(page, waitingForAnswer);
-  await expect(panel.getByText(waitingForAnswer.work.question)).toBeVisible();
-  await panel
+  await expect(panel).toContainText(waitingForAnswer.work.question);
+  const dialog = await openAnswer(page);
+  await dialog
     .getByRole("textbox", { name: "Private answer" })
     .fill("Yes, add a hint.");
-  await panel.getByRole("button", { name: "Send answer" }).press("Enter");
+  await dialog.getByRole("button", { name: "Send answer" }).press("Enter");
   await expect(panel.getByRole("status")).toHaveText("Queued");
   const requests = await page.evaluate(() => {
     const { workers, calls } = (window as unknown as InboxFixture).inboxState;
@@ -155,14 +189,16 @@ test("a versioned answer resumes work and polls for its result privately", async
     messageId: "f0000000-0000-4000-8000-000000000001",
     answer: "Yes, add a hint.",
   });
-  await expect(panel.getByRole("status")).toHaveText("Finished", {
+  await expect(panel.getByRole("status")).toHaveText("Completed", {
     timeout: 9000,
   });
   await expect(panel).toContainText("Keyboard hint verified.");
   await page
     .getByRole("button", { name: /^Pick up the export investigation/ })
     .click();
-  await expect(panel.getByRole("button", { name: "Start work" })).toBeVisible();
+  await expect(
+    panel.getByRole("button", { name: "Assign agent" }),
+  ).toBeVisible();
   await expect(panel).not.toContainText("Keyboard hint verified.");
 });
 
@@ -202,17 +238,21 @@ test("a denied answer clears private content before an offline refresh", async (
   page,
 }) => {
   const panel = await openRequest(page, waitingForAnswer);
-  await panel.getByRole("textbox").fill("Private response");
+  const dialog = await openAnswer(page);
+  await dialog
+    .getByRole("textbox", { name: "Private answer" })
+    .fill("Private response");
   await page.evaluate(() => {
     const state = (window as unknown as InboxFixture).inboxState.workers!;
     state.failure = "unavailable";
     state.loadFailure = "request_failed";
   });
-  await panel.getByRole("button", { name: "Send answer" }).click();
+  await dialog.getByRole("button", { name: "Send answer" }).click();
   await expect(
     page.getByText("Couldn’t save. Check your Inbox access."),
   ).toBeVisible();
   await expect(panel).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Manage agents" })).toHaveCount(
     0,
   );
@@ -222,20 +262,21 @@ test("a denied answer clears private content before an offline refresh", async (
 test("a brief refresh failure preserves the private draft", async ({
   page,
 }) => {
-  const panel = await openRequest(page, waitingForAnswer);
-  const answer = panel.getByRole("textbox");
+  await openRequest(page, waitingForAnswer);
+  const dialog = await openAnswer(page);
+  const answer = dialog.getByRole("textbox", { name: "Private answer" });
   await answer.fill("Yes, include a keyboard hint.");
   await page.evaluate(() => {
     (window as unknown as InboxFixture).inboxState.workers!.loadFailure =
       "request_failed";
+    window.dispatchEvent(new Event("visibilitychange"));
   });
-  await page.getByRole("button", { name: "Refresh Inbox" }).click();
-  await expect(panel.getByRole("alert")).toContainText("Couldn’t refresh");
+  await expect(dialog.getByRole("alert")).toContainText("Couldn’t refresh");
   await expect(answer).toBeDisabled();
   await page.evaluate(() => {
     delete (window as unknown as InboxFixture).inboxState.workers!.loadFailure;
   });
-  await panel.getByRole("button", { name: "Try again" }).click();
+  await dialog.getByRole("button", { name: "Try again" }).click();
   await expect(answer).toBeEnabled();
   await expect(answer).toHaveValue("Yes, include a keyboard hint.");
 });
@@ -254,15 +295,15 @@ test("long private questions wrap in a compact window with light system appearan
       workerName: "W".repeat(80),
     },
   });
-  await expect(panel.getByRole("textbox")).toBeDisabled();
+  await page.getByRole("button", { name: "Show work progress" }).click();
   await expect(
-    panel.getByRole("button", { name: "Send answer" }),
+    panel.getByRole("button", { name: "Answer privately" }),
   ).toBeDisabled();
   expect(
     await panel.evaluate(
       (element) => element.scrollWidth <= element.clientWidth,
     ),
   ).toBe(true);
-  await panel.getByRole("button", { name: "Cancel work" }).click();
+  await cancelWork(page);
   await expect(panel.getByRole("status")).toHaveText("Cancelled");
 });

@@ -16,6 +16,8 @@ async function open(
   await expect(
     page.getByRole("heading", { name: /Try a teammate/ }).first(),
   ).toBeVisible();
+  const toggle = page.getByRole("button", { name: "Show work progress" });
+  if (await toggle.isVisible()) await toggle.click();
 }
 async function changes(page: Page) {
   return page.evaluate(() =>
@@ -24,52 +26,37 @@ async function changes(page: Page) {
       .map((entry) => entry.input),
   );
 }
-test("request keeps Inbox and time above the canvas and the view switch at bottom right", async ({
+test("conversation stays in the center while work tabs and sync controls stay on the side", async ({
   page,
 }) => {
   await open(page);
-  const canvas = page.locator(".request-body");
-  const bar = page.getByRole("navigation", { name: "Request navigation" });
-  const back = bar.getByRole("button", { name: "Back to Inbox" });
-  const views = page
-    .locator(".request-footer")
-    .getByRole("group", { name: "Request perspective" });
-  await expect(back).toHaveText("Inbox");
-  await expect(back.locator("svg")).toHaveCount(0);
-  const title = bar.locator('[aria-current="page"]');
-  await expect(title).toHaveText(requestTitle);
-  await expect(bar.locator("time")).toContainText("UTC");
-  for (const width of [1280, 1160, 840]) {
+  const panel = page.getByRole("region", { name: "Work progress" });
+  const canvas = panel.locator(".work-panel-body");
+  const reader = page.getByRole("region", { name: "Reading pane" });
+  const views = panel.getByRole("group", { name: "Work progress view" });
+  for (const width of [1280, 1160]) {
     await page.setViewportSize({ width, height: 610 });
-    for (const name of ["Agent view", "Your view"]) {
-      await views.getByRole("button", { name }).click();
+    for (const name of ["Progress", "Details", "Agent view"]) {
+      await views.getByRole("button", { name, exact: true }).click();
       await canvas.evaluate((el) => (el.scrollTop = el.scrollHeight));
-      await expect(views).toBeInViewport({ ratio: 1 });
-      await expect(bar.locator("time")).toBeInViewport({ ratio: 1 });
-      await expect(back).toBeInViewport({ ratio: 1 });
-      await expect(title).toBeInViewport({ ratio: 1 });
-      const left = (await back.boundingBox())!;
-      const date = (await bar.locator("time").boundingBox())!;
-      const right = (await views.boundingBox())!;
-      const crumb = (await title.boundingBox())!;
-      expect(left.y + left.height).toBeLessThanOrEqual(crumb.y);
-      expect(crumb.x + crumb.width).toBeLessThan(date.x + date.width);
+      await expect(views).toBeInViewport();
       await expect(
-        page.locator(".inbox-request").getByText(requestTitle, { exact: true }),
-      ).toHaveCount(1);
-      const body = (await canvas.boundingBox())!;
-      expect(date.y + date.height).toBeLessThanOrEqual(body.y);
-      expect(right.y).toBeGreaterThanOrEqual(body.y + body.height);
-      expect(
-        Math.abs(right.x + right.width - (date.x + date.width)),
-      ).toBeLessThan(2);
+        panel.getByRole("button", { name: "Synced work state" }),
+      ).toBeInViewport();
+      await expect(
+        reader.getByRole("heading", { name: requestTitle }),
+      ).toBeVisible();
+      const panelBox = (await panel.boundingBox())!;
+      const readerBox = (await reader.boundingBox())!;
+      expect(panelBox.x).toBeGreaterThanOrEqual(
+        readerBox.x + readerBox.width - 1,
+      );
     }
-    await page.getByRole("button", { name: "Request details" }).click();
   }
-  await back.click();
-  await expect(views).toHaveCount(0);
+  await panel.getByRole("button", { name: "Close work progress" }).click();
+  await expect(panel).toBeHidden();
   await expect(
-    page.getByRole("button", { name: /^Try a teammate/ }),
+    reader.getByRole("heading", { name: requestTitle }),
   ).toBeVisible();
 });
 
@@ -78,7 +65,7 @@ test("one request exposes matching owner and agent checkpoints, with private dec
 }) => {
   await open(page);
   await expect(
-    page.getByRole("button", { name: "Progress 0 of 4" }),
+    page.getByRole("progressbar", { name: "Completed checkpoints" }).last(),
   ).toBeVisible();
   await page.getByRole("button", { name: "Agent view" }).click();
   await expect(page.getByText("request_decision")).toBeVisible();
@@ -87,11 +74,14 @@ test("one request exposes matching owner and agent checkpoints, with private dec
     "Local and hosted use required",
   );
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Your view", exact: true }).click();
-  await page.getByRole("button", { name: "Allow within limits" }).click();
+  await page.getByRole("button", { name: "Progress", exact: true }).click();
+  await page.getByRole("button", { name: "Review options" }).click();
+  await page.getByRole("radio", { name: "Allow within limits" }).check();
   await page.locator("summary", { hasText: "Details and limits" }).click();
   await page.getByLabel("Details and limits").fill("Read only");
-  await page.getByLabel("Keep on hold", { exact: true }).fill("No storage");
+  await page
+    .getByRole("textbox", { name: "Keep on hold", exact: true })
+    .fill("No storage");
   await page.getByRole("button", { name: "Send answer" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "Queued" }),
@@ -107,19 +97,24 @@ test("one request exposes matching owner and agent checkpoints, with private dec
     }),
   ]);
 });
-test("review and assign explicit criteria before pickup", async ({ page }) => {
+test("assign a selected agent with one instructions field", async ({
+  page,
+}) => {
   await open(page, null);
-  await page.getByRole("button", { name: "Assign to Review agent" }).click();
-  await page.getByLabel("Target", { exact: true }).fill("Review");
-  await page.getByLabel("Checklist", { exact: true }).fill("Review\nReport");
-  await page.getByRole("button", { name: "Send to agent" }).click();
+  await page.getByRole("button", { name: "Assign agent", exact: true }).click();
+  await page
+    .getByLabel("Instructions", { exact: true })
+    .fill("Review and report.");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Assign", exact: true })
+    .click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(await changes(page)).toEqual([
     expect.objectContaining({
       action: "start",
       workerId: requestWork.workerId,
-      checklist: ["Review", "Report"],
-      target: "Review",
+      goal: "Review and report.",
       expectedRevision: 1,
     }),
   ]);
@@ -128,7 +123,8 @@ test("replace a decision by ID without altering the source discussion", async ({
   page,
 }) => {
   await open(page);
-  await page.getByRole("button", { name: "Decisions 1" }).click();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("button", { name: "Decisions", exact: true }).click();
   await page.getByRole("button", { name: "Replace decision" }).click();
   await page
     .getByRole("textbox", { name: "Private answer" })
@@ -144,23 +140,18 @@ test("replace a decision by ID without altering the source discussion", async ({
   ]);
   await page.getByRole("button", { name: /Source thread/ }).click();
   await page.getByRole("button", { name: "Open source thread" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator(".inbox-post").first()).toBeVisible();
-  await page.getByRole("button", { name: "Back to request" }).click();
-  await expect(page.getByRole("button", { name: "Decisions 1" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: requestTitle })).toBeVisible();
 });
-test("request filters, collapsible details and private notes", async ({
-  page,
-}) => {
+test("board filters and private notes", async ({ page }) => {
   await requestFixture(page);
-  await page.getByRole("button", { name: /^Requests/ }).click();
   await page.getByRole("button", { name: "Working", exact: true }).click();
-  await expect(page.getByText("No requests here")).toBeVisible();
-  await page.getByRole("button", { name: "Needs you", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: /^Try a teammate/ }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: /^Needs you/ }).click();
   await page.getByRole("button", { name: /^Try a teammate/ }).click();
-  await page.getByRole("button", { name: "Request details" }).click();
-  await expect(page.getByRole("button", { name: "Decisions 1" })).toHaveCount(
-    0,
-  );
   await page
     .getByRole("textbox", { name: "Private note" })
     .fill("No extra access");
@@ -204,6 +195,7 @@ test("editing limits does not replace the existing checklist", async ({
   page,
 }) => {
   await open(page);
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   await page.getByRole("button", { name: "Request brief" }).click();
   await page.getByRole("button", { name: "Edit brief" }).click();
   await page.getByLabel("Limits", { exact: true }).fill("Check public links");
@@ -219,7 +211,8 @@ test("notes and confirmations survive a newer checkpoint without authorizing it"
   await open(page, { ...requestWork, question: "Confirm both scopes?" });
   const draft = page.getByRole("textbox", { name: "Private note" });
   await draft.fill("My draft");
-  await page.getByRole("button", { name: "Allow within limits" }).click();
+  await page.getByRole("button", { name: "Review options" }).click();
+  await page.getByRole("radio", { name: "Allow within limits" }).check();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Confirm both scopes?");
   await page.getByRole("textbox", { name: "Private answer" }).fill("My limits");
@@ -257,14 +250,19 @@ test("draft preview is distinct from a decision and requires review of the actua
       },
     },
   });
-  await page.getByRole("button", { name: "Review draft", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Review options", exact: true })
+    .click();
+  await page.getByRole("radio", { name: "Review draft" }).check();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Return only the proposal?");
   await expect(dialog).toContainText("Proposed change");
   expect(await changes(page)).toEqual([]);
 });
 
-test("a long choice wraps inside its button", async ({ page }) => {
+test("a long decision option fits and wraps in the review dialog", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 900, height: 640 });
   const choice =
     "Allow the investigation within the current access limits and stop before anything changes in storage, permissions or billing";
@@ -275,26 +273,21 @@ test("a long choice wraps inside its button", async ({ page }) => {
       prompt: { ...brief.prompt, options: [choice, "Keep on hold"] },
     },
   });
-  const button = page.getByRole("button", { name: choice, exact: true });
-  const room = await button.evaluate((element) => {
-    const text = document.createRange();
-    text.selectNodeContents(element);
-    const inner = text.getBoundingClientRect();
-    const outer = element.getBoundingClientRect();
-    return {
-      wraps: inner.height > 24,
-      top: inner.top - outer.top,
-      bottom: outer.bottom - inner.bottom,
-    };
+  await page.getByRole("button", { name: "Review options" }).click();
+  const dialog = page.getByRole("dialog");
+  const option = dialog.getByRole("radio", { name: choice });
+  await expect(option).toBeVisible();
+  const label = dialog.getByText(choice, { exact: true });
+  const fits = await label.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    const outer = element.closest("fieldset")!.getBoundingClientRect();
+    return bounds.width <= outer.width && bounds.height > 24;
   });
-  expect(room.wraps).toBe(true);
-  expect(room.top).toBeGreaterThanOrEqual(4);
-  expect(room.bottom).toBeGreaterThanOrEqual(4);
-  for (const link of await page.locator(".request-section-link").all()) {
-    const size = (await link.boundingBox())!;
-    expect(size.height).toBeGreaterThanOrEqual(28);
-    expect(size.height).toBeLessThanOrEqual(40);
-  }
+  expect(fits).toBe(true);
+  await option.check();
+  await expect(
+    dialog.getByRole("textbox", { name: "Private answer" }),
+  ).toHaveValue(choice);
 });
 
 test("a pending private decision opens without fetching the retired conversation", async ({
@@ -316,13 +309,14 @@ test("a pending private decision opens without fetching the retired conversation
       decisionContext: { id, projectId, status, revision, claimedByYou },
     });
   });
-  await page.getByRole("button", { name: /^Requests/ }).click();
   await page.getByRole("button", { name: /^Private request/ }).click();
   await expect(
     page.getByRole("heading", { name: "Private request" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Request details" }),
+    page
+      .getByRole("region", { name: "Work progress" })
+      .getByRole("button", { name: "Details" }),
   ).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Agent view" })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Private note" })).toHaveCount(
@@ -336,7 +330,8 @@ test("a pending private decision opens without fetching the retired conversation
       ),
     ),
   ).toEqual([]);
-  await page.getByRole("button", { name: "Keep on hold" }).click();
+  await page.getByRole("button", { name: "Review options" }).click();
+  await page.getByRole("radio", { name: "Keep on hold" }).check();
   await page.getByRole("button", { name: "Send answer" }).click();
   await expect
     .poll(() => changes(page))

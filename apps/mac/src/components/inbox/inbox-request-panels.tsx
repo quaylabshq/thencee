@@ -138,18 +138,79 @@ interface Props {
   source: (id: string) => void;
 }
 
-function BriefEditor({
+function AssignAgent({
   state,
   message,
-  panel,
   send,
   busy,
   staleEditor,
+  refreshFailed,
+  refresh,
+  close,
+  error,
 }: Props) {
-  const start = panel === "Assign agent";
   const route = useAssignment(availableAgents(state, message.projectId));
-  const brief = start ? undefined : state.work?.brief;
-  const [goal, setGoal] = useState(message.body.slice(0, 4000));
+  const [instructions, setInstructions] = useState(message.body.slice(0, 4000));
+  const disabledClose = busy && !refreshFailed && !staleEditor;
+  return (
+    <Modal
+      title="Assign work"
+      description={
+        <>
+          Choose an agent for <strong>{message.title}</strong>.
+        </>
+      }
+      closeDisabled={disabledClose}
+      onClose={close}
+      error={error}
+      fullWidthError
+      footer={
+        <>
+          <Button disabled={disabledClose} onClick={close}>
+            Cancel
+          </Button>
+          {refreshFailed ? (
+            <Button onClick={refresh}>Try again</Button>
+          ) : (
+            <Button
+              variant="primary"
+              disabled={busy || !route.ready || !instructions.trim()}
+              onClick={() => {
+                if (route.workerId && route.ready && instructions.trim()) {
+                  send({
+                    action: "start",
+                    workerId: route.workerId,
+                    ...route.details,
+                    goal: instructions.trim(),
+                  });
+                }
+              }}
+            >
+              Assign
+            </Button>
+          )}
+        </>
+      }
+    >
+      <div className="request-panel">
+        {route.fields(busy)}
+        <Textarea
+          label="Instructions"
+          placeholder="Describe the work to delegate"
+          rows={5}
+          value={instructions}
+          onChange={(event) => setInstructions(event.target.value)}
+          disabled={busy && !staleEditor}
+          readOnly={staleEditor}
+          maxLength={4000}
+        />
+      </div>
+    </Modal>
+  );
+}
+
+function BriefEditor({ state, send, busy, staleEditor }: Props) {
+  const brief = state.work?.brief;
   const [checklist, setChecklist] = useState(
     brief?.steps?.map((step) => step.label).join("\n") ?? "",
   );
@@ -166,10 +227,10 @@ function BriefEditor({
     .map((line) => line.trim())
     .filter(Boolean);
   const invalid =
+    labels.length === 0 ||
     labels.length > 24 ||
     labels.some((label) => label.length > 200) ||
-    new Set(labels).size !== labels.length ||
-    (!start && labels.length === 0);
+    new Set(labels).size !== labels.length;
   const changedLabels =
     labels.join("\n") !==
     (brief?.steps?.map((step) => step.label).join("\n") ?? "");
@@ -181,34 +242,8 @@ function BriefEditor({
     ),
     ...(changedLabels ? { checklist: labels } : {}),
   };
-  const apply = () => {
-    if (invalid) return;
-    if (start && route.ready && route.workerId)
-      send({
-        action: "start",
-        workerId: route.workerId,
-        ...route.details,
-        goal: goal.trim(),
-        ...changes,
-      });
-    if (!start) send({ action: "edit", ...changes });
-  };
   return (
     <>
-      {start && (
-        <>
-          {route.fields(busy)}
-          <Textarea
-            label="What should the agent do?"
-            rows={3}
-            value={goal}
-            onChange={(event) => setGoal(event.target.value)}
-            disabled={busy && !staleEditor}
-            readOnly={staleEditor}
-            maxLength={4000}
-          />
-        </>
-      )}
       {(["target", "revision", "deliverable", "limits", "hold"] as const).map(
         (key) => (
           <TextField
@@ -248,23 +283,17 @@ function BriefEditor({
         hint="One step per line. Renaming a step clears its proof."
       />
       <p>
-        {start
-          ? route.details
-            ? "Questions and results stay private in this request."
-            : "The agent receives this private brief with read-only access."
-          : "Saving changes interrupts any active run. The agent will use the updated brief on its next pickup."}
+        Saving changes interrupts any active run. The agent will use the updated
+        brief on its next pickup.
       </p>
       <Button
         variant="primary"
-        onClick={apply}
-        disabled={
-          busy ||
-          invalid ||
-          (!start && !Object.keys(changes).length) ||
-          (start && (!route.ready || !goal.trim()))
-        }
+        onClick={() => {
+          if (!invalid) send({ action: "edit", ...changes });
+        }}
+        disabled={busy || invalid || !Object.keys(changes).length}
       >
-        {start ? "Send to agent" : "Save brief"}
+        Save brief
       </Button>
     </>
   );
@@ -306,6 +335,8 @@ function Answer({
   const question = replace?.question ?? work.question;
   const draft = replace ? replace.draft : work.brief?.draft;
   const validLink = !url || validIssueLink(answer);
+  const options = !choice && !replace ? [...new Set(prompt?.options)] : [];
+  const optionId = useId();
   const previous =
     replace ??
     work.brief?.decisions?.find((item) => item.id === prompt?.supersedes);
@@ -327,6 +358,22 @@ function Answer({
         </details>
       )}
       {draft && <pre>{draft}</pre>}
+      {options.length > 0 && (
+        <fieldset className="request-options" disabled={busy}>
+          <legend>Choose an option</legend>
+          {options.map((option) => (
+            <label className="request-permission" key={option}>
+              <input
+                type="radio"
+                name={optionId}
+                checked={answer === option}
+                onChange={() => setAnswer(option)}
+              />
+              {option}
+            </label>
+          ))}
+        </fieldset>
+      )}
       <Textarea
         label={url ? "Issue link" : undefined}
         aria-label={url ? undefined : "Private answer"}
@@ -495,10 +542,10 @@ export function RequestPanel(props: Props) {
   const canChangeBrief =
     editable && !finished && work?.routing !== "local" && !brief.inboxThread;
   const trackedSteps = brief.inboxThread ? undefined : brief.steps;
+  if (panel === "Assign agent") return <AssignAgent {...props} />;
   const body = () => {
     switch (panel) {
       case "Edit brief":
-      case "Assign agent":
         return <BriefEditor {...props} />;
       case "Agents":
         return (

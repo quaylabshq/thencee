@@ -1,5 +1,6 @@
 import {
   operations,
+  providerNames,
   type Provider,
   type Operation,
 } from "../platform/agent-operations.js";
@@ -293,6 +294,126 @@ export function resolveRoute(
     choices,
     reviewers,
   };
+}
+
+interface AssignmentChoice {
+  id: string;
+  group: "Agents" | "Local agents" | "Coordinators";
+  label: string;
+  route: ReturnType<typeof resolveRoute>;
+}
+
+export function assignmentChoices(agents: Recipients): AssignmentChoice[] {
+  const choices: AssignmentChoice[] = [];
+  const add = (
+    group: AssignmentChoice["group"],
+    selection: string,
+    label: string,
+    executorIds: string[] = [],
+    operation = "",
+  ) => {
+    const route = resolveRoute(agents, selection, executorIds, operation);
+    if (route.ready) {
+      choices.push({
+        id: [selection, ...executorIds, operation].filter(Boolean).join("/"),
+        group,
+        label,
+        route,
+      });
+    }
+  };
+
+  for (const agent of agents.direct) {
+    add(
+      "Agents",
+      agent.id,
+      `${agent.name} · ${agent.mode === "scheduled" ? "Every 5 minutes" : "Instant"}`,
+    );
+  }
+
+  for (const executor of agents.executors) {
+    for (const operation of executor.operations) {
+      add(
+        "Local agents",
+        "local/" + executor.id,
+        [
+          executor.name,
+          providerNames[executor.provider],
+          operations[operation],
+          executor.environmentName,
+          executor.online ? "Online" : "Offline",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        [],
+        operation,
+      );
+    }
+  }
+
+  for (const coordinator of agents.coordinators) {
+    const selection = "coordinated/" + coordinator.id;
+    const base = resolveRoute(agents, selection, [], "");
+    if (!base.scoped) {
+      for (const primary of agents.executors) {
+        if (
+          !primary.operations.includes("investigate") &&
+          !primary.operations.includes("test")
+        )
+          continue;
+        for (const reviewer of agents.executors) {
+          if (
+            (reviewer.agentId ?? reviewer.id) ===
+              (primary.agentId ?? primary.id) ||
+            !reviewer.operations.includes("review")
+          )
+            continue;
+          add(
+            "Coordinators",
+            selection,
+            `${coordinator.name} · ${primary.name} · Review by ${reviewer.name}`,
+            [primary.id, reviewer.id],
+          );
+        }
+      }
+      continue;
+    }
+
+    for (const primary of base.eligible) {
+      const selected = resolveRoute(agents, selection, [primary.id], "");
+      for (const operation of selected.choices) {
+        const label = [
+          coordinator.name,
+          primary.name,
+          operations[operation],
+        ].join(" · ");
+        if (operation !== "implement") {
+          add("Coordinators", selection, label, [primary.id], operation);
+          continue;
+        }
+        if (agents.ownerReview) {
+          add(
+            "Coordinators",
+            selection,
+            label + " · Owner review",
+            [primary.id, "owner"],
+            operation,
+          );
+        }
+        for (const reviewer of selected.reviewers) {
+          add(
+            "Coordinators",
+            selection,
+            label + " · Review by " + reviewer.name,
+            [primary.id, reviewer.id],
+            operation,
+          );
+        }
+      }
+    }
+  }
+
+  return choices;
 }
 
 export function assignmentLabel(operation: Assignment["operation"]) {

@@ -1,51 +1,45 @@
 import {
-  ArrowRightIcon,
+  AlertCircleIcon,
   ArrowUpIcon,
-  BoxIcon,
-  ChevronRightIcon,
-  CodeXmlIcon,
+  BotIcon,
+  CheckCircle2Icon,
+  CircleIcon,
+  Clock3Icon,
   FileTextIcon,
-  HistoryIcon,
   MessageSquareIcon,
-  ListIcon,
+  PanelRightIcon,
+  RefreshCwIcon,
   ShieldCheckIcon,
-  UserIcon,
+  UsersIcon,
+  XIcon,
+  ArrowUpRightIcon,
 } from "lucide-react";
-import { OwnerReview } from "./inbox-owner-review.js";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "../ui/button.js";
-import { EmptyState } from "../ui/empty-state.js";
 import { Icon } from "../ui/icon.js";
 import { IconButton } from "../ui/icon-button.js";
+import { Modal } from "../ui/modal.js";
 import { SegmentedControl } from "../ui/segmented-control.js";
+import { AgentApprovals, SessionLink } from "./inbox-agents.js";
+import { useLocalAgents } from "./inbox-local.js";
+import { OwnerReview } from "./inbox-owner-review.js";
 import {
-  InboxPrivateIcon,
-  InboxRefreshIcon,
-  InboxTeamIcon,
-} from "./inbox-icons.js";
-import {
-  Fact,
   RequestPanel,
   requestTime,
   type Change,
   type Panel,
 } from "./inbox-request-panels.js";
-import { AgentApprovals } from "./inbox-agents.js";
 import {
   agentRows,
   availableAgents,
-  executionProgress,
-  recoveryAction,
   deliveryNotice,
+  executionProgress,
   lastAssignment,
+  recoveryAction,
+  stepAttribution,
+  type Assignment,
 } from "./inbox-routing.js";
-import {
-  statusLabels,
-  useWorkMutation,
-  type Work,
-  type Workers,
-} from "./inbox-work.js";
+import { useWorkMutation, type Work, type Workers } from "./inbox-work.js";
 import {
   inboxFailure,
   type InboxAccount,
@@ -54,19 +48,29 @@ import {
 } from "./use-inbox.js";
 import "./inbox-request.css";
 
-const groups = ["Needs you", "Working", "Finished", "All"] as const;
-type Group = (typeof groups)[number];
-function group(work: Work): Group {
-  if (
-    work.status === "blocked" &&
-    work.brief?.nextOwner !== "You" &&
-    work.brief?.prompt?.kind === "event"
-  )
-    return "Working";
-  if (["waiting", "blocked", "attention"].includes(work.status))
-    return "Needs you";
-  if (["finished", "cancelled"].includes(work.status)) return "Finished";
-  return "Working";
+type LocalApprovalState = {
+  id: string;
+  assignmentId?: string;
+  approval?: unknown;
+};
+
+export function hasLocalApproval(
+  work?: Work,
+  executors?: LocalApprovalState[],
+) {
+  return Boolean(
+    !work?.decisionOnly &&
+    executors?.some(
+      (executor) =>
+        executor.approval &&
+        work?.assignments?.some(
+          (assignment) =>
+            assignment.executorId === executor.id &&
+            assignment.id === executor.assignmentId &&
+            assignment.status === "running",
+        ),
+    ),
+  );
 }
 
 function coordinating(work?: Work | null) {
@@ -76,253 +80,541 @@ function coordinating(work?: Work | null) {
     : undefined;
 }
 
-function requestStatus(work: Work) {
+export function requestStatus(work: Work, hasApproval = false) {
   const { status, brief, assignments } = work;
-  if (status === "waiting" || (status === "blocked" && brief?.prompt))
-    return brief?.prompt?.kind === "event"
-      ? "Waiting for event"
-      : "Waiting for you";
+  if (status === "cancelled") return "Cancelled";
+  if (status === "finished") return "Completed";
+  if (work.decisionOnly) return "Private decision";
+  if (hasApproval) return "Permission needed";
+  if (status === "waiting" || (status === "blocked" && brief?.prompt)) {
+    if (brief?.ownerReview) return "Review ready";
+    switch (brief?.prompt?.kind) {
+      case "access":
+        return "Permission needed";
+      case "event":
+        return "Waiting for event";
+      case "decision":
+        return "Decision needed";
+      default:
+        return "Waiting for you";
+    }
+  }
   if (coordinating(work)) return "Waiting for coordinator";
   if (
     (status === "queued" || status === "delivered") &&
     assignments?.some((item) => item.status === "running")
   )
-    return "Working";
+    return "In progress";
   if (status === "queued" && brief?.operation === "resume") return "Resuming";
-  return statusLabels[status];
+  if (status === "queued") return "Queued";
+  if (status === "delivered" || status === "running") return "In progress";
+  return status === "attention" ? "Needs recovery" : "Blocked";
 }
 
-export function RequestList({
-  state,
-  onRead,
-  refresh,
-  failed,
-  filter,
-  setFilter,
+export function workGroup(
+  work: Work,
+  hasApproval = false,
+): "Needs you" | "Working" | "Done" {
+  if (["finished", "cancelled"].includes(work.status)) return "Done";
+  if (work.decisionOnly || hasApproval) return "Needs you";
+  if (
+    ["blocked", "waiting"].includes(work.status) &&
+    work.brief?.prompt?.kind === "event" &&
+    work.brief.nextOwner !== "You"
+  )
+    return "Working";
+  if (["waiting", "blocked", "attention"].includes(work.status))
+    return "Needs you";
+  return "Working";
+}
+
+export function checkpointProgress(work: Work) {
+  if (work.decisionOnly) return { completed: 0, total: 0 };
+  const brief = work.brief;
+  const total = brief?.steps?.length || brief?.total || 0;
+  const completed = brief?.steps?.length
+    ? brief.steps.filter((step) => step.status === "done").length
+    : (brief?.completed ?? 0);
+  return { completed: Math.min(completed, total), total };
+}
+
+function requestTone(work: Work, hasApproval = false) {
+  const group = workGroup(work, hasApproval);
+  if (group === "Needs you")
+    return work.status === "attention" ||
+      (work.status === "blocked" && !work.brief?.prompt)
+      ? "danger"
+      : "warning";
+  if (group === "Done") return work.status === "finished" ? "success" : "muted";
+  return requestStatus(work, hasApproval) === "Queued" ? "muted" : "accent";
+}
+
+function Section({
+  title,
+  action,
+  children,
 }: {
-  state: Workers;
-  onRead: (id: string) => void;
-  refresh: () => void;
-  failed: boolean;
-  filter: Group;
-  setFilter: (next: Group) => void;
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
 }) {
-  const all = state.requests ?? [];
-  const visible = all.filter(
-    (item) => filter === "All" || group(item) === filter,
-  );
   return (
-    <section className="request-list" aria-label="Private requests">
-      <div className="inbox-reader-actions">
-        <SegmentedControl
-          label="Request status"
-          value={filter}
-          options={groups.map((value) => ({ value, label: value }))}
-          onChange={setFilter}
-        />
-        <IconButton
-          icon={InboxRefreshIcon}
-          size="sm"
-          variant="tertiary"
-          aria-label="Refresh requests"
-          onClick={refresh}
-        />
-      </div>
-      {failed && (
-        <p role="alert">
-          Couldn’t refresh requests.{" "}
-          <Button size="sm" onClick={refresh}>
-            Try again
-          </Button>
-        </p>
-      )}
-      {visible.length === 0 && (
-        <EmptyState
-          title="No requests here"
-          description="Open a message to assign a private request."
-        />
-      )}
-      {visible.map((item) => (
-        <Button
-          key={item.id}
-          id={"inbox-message-" + item.messageId}
-          className="request-row"
-          onClick={() => onRead(item.messageId)}
-        >
-          <span>
-            <b>{item.title}</b>
-            <small>
-              {item.workerName} · {requestTime(item.updatedAt)}
-            </small>
-            <span>
-              {(item.status === "waiting" && item.question) ||
-                item.result ||
-                ((item.status === "attention" || item.status === "blocked") &&
-                  deliveryNotice(lastAssignment(item), item.error)) ||
-                item.error ||
-                item.summary ||
-                item.goal}
-            </span>
-          </span>
-          {item.brief?.total != null && !item.brief.inboxThread && (
-            <small>
-              {item.brief.completed} of {item.brief.total}
-            </small>
-          )}
-          <span className="request-status">
-            {group(item) === "Needs you" ? "Needs you" : requestStatus(item)}
-          </span>
-          <Icon icon={ChevronRightIcon} size="sm" />
-        </Button>
-      ))}
+    <section className="work-panel-section" aria-label={title}>
+      <h3>
+        {title}
+        {action}
+      </h3>
+      {children}
     </section>
   );
 }
 
-function SectionLink({
+function PanelLink({
+  children,
+  onClick,
   label,
-  hint,
-  click,
 }: {
-  label: string;
-  hint?: ReactNode;
-  click: () => void;
+  children: ReactNode;
+  onClick: () => void;
+  label?: string;
 }) {
   return (
-    <Button className="request-section-link" onClick={click}>
-      {label}
-      <span>
-        {hint}
-        <Icon icon={ChevronRightIcon} size="sm" />
-      </span>
+    <Button
+      size="sm"
+      variant="tertiary"
+      className="work-panel-link"
+      onClick={onClick}
+      aria-label={label}
+    >
+      {children}
     </Button>
   );
 }
 
-function RequestLinks({
-  open,
-  collapsed,
-  state,
+function DetailFact({
+  label,
+  children,
 }: {
-  open: (panel: Panel) => void;
-  collapsed: boolean;
-  state: Workers;
+  label: string;
+  children: ReactNode;
 }) {
-  const { work } = state;
-  const brief = work?.brief;
-  const steps = brief?.steps ?? [];
-  const decisions = brief?.decisions ?? [];
-  const threads = 1 + (brief?.linked?.length ?? 0);
-  const activity = brief?.activity?.length;
+  return children ? (
+    <div className="work-panel-fact">
+      <small>{label}</small>
+      <span>{children}</span>
+    </div>
+  ) : null;
+}
+
+function Status({
+  label,
+  tone,
+  live,
+}: {
+  label: string;
+  tone: string;
+  live?: boolean;
+}) {
   return (
-    <section className="request-links" aria-label="Request details">
-      {work?.routing && (
-        <SectionLink
-          label="Agents"
-          hint={
-            agentRows(work, state.executors).length +
-            (work.routing === "coordinated" ? 1 : 0)
-          }
-          click={() => open("Agents")}
-        />
-      )}
-      {steps.length > 0 &&
-        (brief?.inboxThread ? (
-          <details className="request-labels">
-            <summary>Checkpoints</summary>
-            <ul>
-              {steps.map((step) => (
-                <li key={step.id}>{step.label}</li>
-              ))}
-            </ul>
-          </details>
-        ) : (
-          <SectionLink
-            label="Progress"
-            hint={
-              steps.filter((step) => step.status === "done").length +
-              " of " +
-              steps.length
-            }
-            click={() => open("Progress")}
-          />
-        ))}
-      {!collapsed && (
-        <>
-          <SectionLink
-            label="Request brief"
-            click={() => open("Request brief")}
-          />
-          <SectionLink
-            label={threads > 1 ? "Source threads" : "Source thread"}
-            hint={threads > 1 ? threads : undefined}
-            click={() => open("Source threads")}
-          />
-          {decisions.length > 0 && (
-            <SectionLink
-              label="Decisions"
-              hint={decisions.length}
-              click={() => open("Decisions")}
-            />
-          )}
-          {activity || state.history?.length ? (
-            <SectionLink
-              label="Recent activity"
-              hint={activity}
-              click={() => open("Activity")}
-            />
-          ) : null}
-          {work &&
-            (!brief?.inboxThread ||
-              work.evidence ||
-              brief.proof ||
-              work.assignments?.some(
-                (item) => item.evidence || item.stepEvidence?.length,
-              )) && (
-              <SectionLink
-                label="Test evidence"
-                click={() => open("Test evidence")}
-              />
-            )}
-          {brief?.draft && work?.status !== "waiting" && (
-            <SectionLink
-              label="Issue draft"
-              click={() => open("Issue draft")}
-            />
-          )}
-          {decisions.some(
-            (item) =>
-              item.prompt?.kind === "url" && !item.replacedBy && !item.outdated,
-          ) && (
-            <SectionLink label="Issue link" click={() => open("Issue link")} />
-          )}
-        </>
-      )}
-    </section>
+    <span
+      className="work-panel-status"
+      data-tone={tone}
+      role={live ? "status" : undefined}
+    >
+      <span aria-hidden="true" />
+      {label}
+    </span>
   );
 }
 
-function Checkpoint({ work, target }: { work?: Work; target: string }) {
+type Agent = {
+  id: string;
+  name: string;
+  role: string;
+  location?: string;
+  status: string;
+  assignment?: Assignment;
+};
+
+function workAgents(
+  work: Work,
+  state: Workers,
+  executors?: LocalApprovalState[],
+): Agent[] {
+  const rows = agentRows(work, state.executors).map((row) => {
+    const assignment = work.assignments
+      ?.filter((item) => item.executorId === row.id)
+      .reduce<Assignment | undefined>((previous, item) => {
+        if (
+          previous?.status === "waiting" ||
+          (previous?.status === "running" && item.status !== "waiting")
+        )
+          return previous;
+        return item;
+      }, undefined);
+    const executor = state.executors?.find((item) => item.id === row.id);
+    const kind = assignment?.kind ?? executor?.kind;
+    return {
+      ...row,
+      status: hasLocalApproval(
+        work,
+        executors?.filter((item) => item.id === row.id),
+      )
+        ? "Permission needed"
+        : row.status,
+      assignment,
+      location:
+        assignment?.environmentName ||
+        executor?.environmentName ||
+        (kind === "cloud" ? "Cloud" : kind === "local" ? "Local" : undefined),
+    };
+  });
+  if (work.routing === "local" && rows.length > 0) return rows;
+  const worker = [...state.workers, ...(state.coordinators ?? [])].find(
+    (item) => item.id === work.workerId,
+  );
+  return [
+    {
+      id: work.workerId,
+      name: work.workerName,
+      role: work.routing === "coordinated" ? "Coordinator" : "Assigned agent",
+      location: worker?.mode === "bridge" ? "Local" : undefined,
+      status:
+        work.routing === "coordinated" && requestStatus(work) === "In progress"
+          ? "Coordinating"
+          : requestStatus(work),
+    },
+    ...rows,
+  ];
+}
+
+function agentTone(status: string) {
+  if (["Finished", "Completed"].includes(status)) return "success";
+  if (["Working", "In progress", "Resuming", "Coordinating"].includes(status))
+    return "accent";
+  if (["Blocked", "Failed", "Needs recovery"].includes(status)) return "danger";
+  if (
+    [
+      "Waiting for you",
+      "Decision needed",
+      "Permission needed",
+      "Review ready",
+    ].includes(status)
+  )
+    return "warning";
+  return "muted";
+}
+
+function AgentRows({
+  agents,
+  select,
+}: {
+  agents: Agent[];
+  select: (id: string) => void;
+}) {
+  return (
+    <div className="work-panel-agents">
+      {agents.map((agent) => (
+        <div className="work-panel-agent" key={agent.id}>
+          <span className="work-panel-agent-icon">
+            <Icon icon={BotIcon} size="sm" />
+          </span>
+          <div className="work-panel-agent-text">
+            <bdi>{agent.name}</bdi>
+            <small>
+              {[agent.role, agent.location].filter(Boolean).join(" · ")}
+            </small>
+            <PanelLink onClick={() => select(agent.id)}>
+              {agent.assignment?.sessionId ? "View session" : "View agent"}
+              <Icon icon={ArrowUpRightIcon} size="sm" />
+            </PanelLink>
+          </div>
+          <Status label={agent.status} tone={agentTone(agent.status)} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Checkpoints({
+  work,
+  open,
+}: {
+  work: Work;
+  open: (panel: Panel) => void;
+}) {
+  const steps = work.brief?.steps ?? [];
+  return steps.length ? (
+    <Section
+      title="Checkpoints"
+      action={
+        <PanelLink
+          label="View checkpoint details"
+          onClick={() => open("Progress")}
+        >
+          {checkpointProgress(work).completed}/{steps.length}
+        </PanelLink>
+      }
+    >
+      <div className="work-panel-checkpoints">
+        {steps.map((step) => {
+          const attribution = stepAttribution(work, step);
+          return (
+            <div
+              className="work-panel-checkpoint"
+              key={step.id}
+              data-step={step.status}
+            >
+              <Icon
+                size="sm"
+                icon={
+                  step.status === "done"
+                    ? CheckCircle2Icon
+                    : step.status === "active"
+                      ? Clock3Icon
+                      : step.status === "blocked"
+                        ? AlertCircleIcon
+                        : CircleIcon
+                }
+              />
+              <span>
+                {step.label}
+                {attribution && <small>{attribution}</small>}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </Section>
+  ) : null;
+}
+
+function Evidence({
+  work,
+  open,
+}: {
+  work: Work;
+  open: (panel: Panel) => void;
+}) {
+  const items = work.assignments?.filter(
+    (item) => item.evidence || item.result || item.stepEvidence?.length,
+  );
+  const proof = work.evidence || work.brief?.proof;
+  const steps = work.brief?.steps?.filter((step) => step.evidence) ?? [];
+  if (!proof && !items?.length && !steps.length) return null;
+  return (
+    <Section
+      title="Evidence"
+      action={
+        <PanelLink
+          label="View test evidence"
+          onClick={() => open("Test evidence")}
+        >
+          {Number(Boolean(proof)) + (items?.length ?? 0) + steps.length}
+        </PanelLink>
+      }
+    >
+      {proof && <p className="work-panel-evidence">{proof}</p>}
+      {items?.map((item) => (
+        <div className="work-panel-item" key={item.id}>
+          <Icon icon={FileTextIcon} size="sm" />
+          <span>
+            {item.name}
+            <small>{item.evidence || item.result || item.operation}</small>
+          </span>
+        </div>
+      ))}
+      {steps.map((step) => (
+        <div className="work-panel-item" key={step.id}>
+          <Icon icon={FileTextIcon} size="sm" />
+          <span>
+            {step.label}
+            <small>{step.evidence}</small>
+          </span>
+        </div>
+      ))}
+    </Section>
+  );
+}
+
+function Details({
+  message,
+  work,
+  state,
+  agents,
+  open,
+  select,
+}: {
+  message: InboxDetail;
+  work?: Work;
+  state: Workers;
+  agents: Agent[];
+  open: (panel: Panel) => void;
+  select: (id: string) => void;
+}) {
   const brief = work?.brief;
   return (
-    <section className="request-updates">
-      <h3>
-        Current checkpoint{" "}
-        <span>{[target, brief?.revision].filter(Boolean).join(" · ")}</span>
-      </h3>
-      <Fact label="Last update">
-        {work?.result || work?.summary || work?.goal || "Awaiting assignment"}
-      </Fact>
-      <Fact label="Prior work">{brief?.proof || work?.evidence}</Fact>
-      <Fact label="Active rule">
-        {brief?.activeDecisions?.join("\n") || brief?.limits}
-      </Fact>
-      <Fact label="Pending">{brief?.pending?.join("\n")}</Fact>
-      <Fact label="Next owner">{brief?.nextOwner || "You"}</Fact>
-      <Fact label="Operation">
-        <code>{brief?.operation ?? "assign"}</code>
-      </Fact>
-    </section>
+    <>
+      <Section title="Conversation">
+        <DetailFact label="Subject">{message.title}</DetailFact>
+        <DetailFact label="From">{message.authorName}</DetailFact>
+        <DetailFact label="Project">
+          {message.projectName || "Only me"}
+        </DetailFact>
+        <DetailFact label="Created">
+          {requestTime(message.createdAt)}
+        </DetailFact>
+        <DetailFact label="Assigned to">
+          {message.assignedAgentName ||
+            work?.workerName ||
+            message.claimedByName}
+        </DetailFact>
+      </Section>
+      {work && (
+        <Section title="Work context">
+          <DetailFact label="Instructions">{work.goal}</DetailFact>
+          {!brief?.decisions?.length && (
+            <DetailFact label="Your answer">{work.answer}</DetailFact>
+          )}
+          <DetailFact label="Target">{brief?.target}</DetailFact>
+          <DetailFact label="Revision">{brief?.revision}</DetailFact>
+          <DetailFact label="Deliverable">{brief?.deliverable}</DetailFact>
+          <DetailFact label="Limits">{brief?.limits}</DetailFact>
+          <DetailFact label="Next owner">{brief?.nextOwner}</DetailFact>
+          <DetailFact label="Active decisions">
+            {brief?.activeDecisions?.join("\n")}
+          </DetailFact>
+          <DetailFact label="Pending">{brief?.pending?.join("\n")}</DetailFact>
+          <PanelLink onClick={() => open("Test evidence")}>
+            Test evidence
+          </PanelLink>
+          <PanelLink onClick={() => open("Request brief")}>
+            Request brief
+          </PanelLink>
+          <PanelLink onClick={() => open("Source threads")}>
+            {brief?.linked?.length ? "Source threads" : "Source thread"}
+          </PanelLink>
+          {Boolean(brief?.decisions?.length) && (
+            <PanelLink onClick={() => open("Decisions")}>Decisions</PanelLink>
+          )}
+          {Boolean(brief?.activity?.length || state.history?.length) && (
+            <PanelLink onClick={() => open("Activity")}>
+              Recent activity
+            </PanelLink>
+          )}
+          {brief?.draft && (
+            <PanelLink onClick={() => open("Issue draft")}>
+              Issue draft
+            </PanelLink>
+          )}
+          {brief?.decisions?.some(
+            (item) =>
+              item.prompt?.kind === "url" && !item.replacedBy && !item.outdated,
+          ) && (
+            <PanelLink onClick={() => open("Issue link")}>Issue link</PanelLink>
+          )}
+        </Section>
+      )}
+      {agents.length > 0 && (
+        <Section title="Participants">
+          <AgentRows agents={agents} select={select} />
+        </Section>
+      )}
+    </>
+  );
+}
+
+function AgentView({
+  message,
+  work,
+  agents,
+  selected,
+  select,
+  open,
+}: {
+  message: InboxDetail;
+  work?: Work;
+  agents: Agent[];
+  selected: string;
+  select: (id: string) => void;
+  open: (panel: Panel) => void;
+}) {
+  const agent = agents.find((item) => item.id === selected) ?? agents[0];
+  const assignment = agent?.assignment;
+  if (!agent || !work)
+    return <p className="work-panel-muted">No assigned agents yet.</p>;
+  return (
+    <>
+      <Section
+        title="Assigned agent"
+        action={
+          <PanelLink onClick={() => open("Agents")}>All agents</PanelLink>
+        }
+      >
+        {agents.length > 1 && (
+          <select
+            aria-label="Assigned agent"
+            value={agent.id}
+            onChange={(event) => select(event.target.value)}
+          >
+            {agents.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        )}
+        <div className="work-panel-agent">
+          <span className="work-panel-agent-icon">
+            <Icon icon={BotIcon} size="sm" />
+          </span>
+          <div className="work-panel-agent-text">
+            <bdi>{agent.name}</bdi>
+            <small>
+              {[agent.role, agent.location].filter(Boolean).join(" · ")}
+            </small>
+          </div>
+          <Status label={agent.status} tone={agentTone(agent.status)} />
+        </div>
+        <DetailFact label="Current work">
+          {assignment?.question ||
+            assignment?.summary ||
+            work.summary ||
+            work.goal}
+        </DetailFact>
+        <DetailFact label="Target">{work.brief?.target}</DetailFact>
+        <DetailFact label="Revision">{work.brief?.revision}</DetailFact>
+        <DetailFact label="Active rule">
+          {work.brief?.activeDecisions?.join("\n") || work.brief?.limits}
+        </DetailFact>
+        <DetailFact label="Pending">
+          {work.brief?.pending?.join("\n")}
+        </DetailFact>
+        <DetailFact label="Next owner">{work.brief?.nextOwner}</DetailFact>
+        <DetailFact label="Operation">
+          {assignment?.operation || work.brief?.operation}
+        </DetailFact>
+      </Section>
+      {assignment && (
+        <Section title="Agent session">
+          <div className="work-panel-session">
+            <DetailFact label="Session">{assignment.sessionId}</DetailFact>
+            <DetailFact label="Last action">
+              {assignment.error || assignment.result || assignment.summary}
+            </DetailFact>
+            {assignment.sessionId && message.projectId && (
+              <SessionLink item={assignment} projectId={message.projectId} />
+            )}
+          </div>
+        </Section>
+      )}
+      {assignment?.evidence && (
+        <Section title="Evidence">
+          <p>{assignment.evidence}</p>
+        </Section>
+      )}
+      <PanelLink onClick={() => open("Agent payload")}>View payload</PanelLink>
+    </>
   );
 }
 
@@ -333,23 +625,27 @@ interface RequestProps {
   state: Workers;
   refreshFailed: boolean;
   refresh: () => void;
-  headerActions: HTMLDivElement | null;
-  back: () => void;
   source: (id: string) => void;
+  onClose: () => void;
+  onWorkload: () => void;
+  assignRequest?: number;
+  onAssignOpened?: () => void;
 }
 
+const tabs = ["Progress", "Details", "Agent view"] as const;
+type Tab = (typeof tabs)[number];
+type Dialog = Panel | "owner-review" | "permission";
+
 export function InboxRequest(props: RequestProps) {
-  const [agent, setAgent] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
   const { state, message } = props;
   return (
     <RequestView
       {...props}
-      key={JSON.stringify([message.id, message.revision, state.work?.id])}
-      agent={agent}
-      setAgent={setAgent}
-      collapsed={collapsed}
-      toggle={() => setCollapsed(!collapsed)}
+      key={JSON.stringify([
+        message.id,
+        state.work?.id,
+        state.work?.decisionOnly,
+      ])}
     />
   );
 }
@@ -361,51 +657,51 @@ function RequestView({
   state,
   refreshFailed,
   refresh,
-  headerActions,
-  back,
   source,
-  agent,
-  setAgent,
-  collapsed,
-  toggle,
-}: RequestProps & {
-  agent: boolean;
-  setAgent: (agent: boolean) => void;
-  collapsed: boolean;
-  toggle: () => void;
-}) {
+  onClose,
+  onWorkload,
+  assignRequest,
+  onAssignOpened,
+}: RequestProps) {
   const { work } = state;
   const brief = work?.brief ?? {};
-  const [panel, setPanel] = useState<Panel>();
+  const [tab, setTab] = useState<Tab>("Progress");
+  const [selected, setSelected] = useState("");
+  const [panel, setPanel] = useState<Dialog>();
   const [openedAt, setOpenedAt] = useState<number>();
+  const [openedRevision, setOpenedRevision] = useState<number>();
+  const [note, setNote] = useState("");
+  const device = useLocalAgents();
+  const hasApproval = hasLocalApproval(work, device?.data?.executors);
+  const { mutation, submit } = useWorkMutation(
+    account,
+    message,
+    state.agentVersion,
+  );
+  const busy = mutation.isPending || refreshFailed;
   const staleEditor =
-    openedAt !== work?.version &&
+    (openedAt !== work?.version ||
+      (panel === "Assign agent" && openedRevision !== message.revision)) &&
     (typeof panel === "object" ||
       panel === "Progress" ||
       panel === "Test evidence" ||
       panel === "Source threads" ||
       panel === "Edit brief" ||
       panel === "Cancel work" ||
-      panel === "Assign agent");
-  const [note, setNote] = useState("");
-  const backButton = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => {
-    backButton.current?.focus({ preventScroll: true });
-  }, []);
-  const { mutation, submit } = useWorkMutation(
-    account,
-    message,
-    state.agentVersion,
-  );
-  const open = (next: Panel) => {
+      panel === "Assign agent" ||
+      panel === "owner-review");
+  const open = (next: Dialog) => {
     if (mutation.isPending) return;
     mutation.reset();
     setOpenedAt(work?.version);
+    setOpenedRevision(message.revision);
     setPanel(next);
   };
-  const busy = mutation.isPending || refreshFailed;
+  const close = () => {
+    if (!mutation.isPending) setPanel(undefined);
+  };
   const send = (change: Change) => {
-    if (busy || agent || staleEditor) return;
+    if (busy || tab === "Agent view" || staleEditor) return;
     const body =
       change.action === "start"
         ? { ...change, expectedRevision: message.revision }
@@ -445,9 +741,6 @@ function RequestView({
         : activeWorkers.direct
   ).find((item) => item.id === work?.workerId);
   const review = work?.status === "waiting" ? brief.ownerReview : undefined;
-  const pending =
-    work?.status === "waiting" &&
-    work.assignments?.find((item) => item.status === "waiting");
   const claimed = message.status === "claimed" && message.claimedByYou;
   const available = message.status === "open" || claimed;
   const writable = Boolean(
@@ -457,8 +750,12 @@ function RequestView({
       ? claimed && work.messageId === message.id && work.workerId
       : assigned && available),
   );
-  const finished = work?.status === "finished";
-  const terminal = finished || work?.status === "cancelled";
+  const terminal = work?.status === "finished" || work?.status === "cancelled";
+  const canStart =
+    (!work || terminal) &&
+    available &&
+    activeWorkers.available &&
+    !work?.decisionOnly;
   const prompt =
     work?.status === "waiting" || work?.status === "blocked"
       ? brief.prompt
@@ -466,255 +763,281 @@ function RequestView({
   const waiting =
     work?.status === "waiting" ||
     (work?.status === "blocked" && !!prompt && prompt.kind !== "event");
-  const options = prompt?.options ?? [];
-  const target = brief.target || message.projectName || "Request brief";
-  const suggested =
-    activeWorkers.direct.length === 1 ? activeWorkers.direct[0] : undefined;
-  const status = work ? requestStatus(work) : "New request";
-  const active =
-    !terminal && work?.assignments?.find((item) => item.status === "running");
-  const waitingForCoordinator = coordinating(work);
-  const progress =
-    work?.decisionOnly || (active && active.operation === "task")
-      ? undefined
-      : executionProgress(work, state.executors);
-  const worker =
-    (pending && pending.name) ||
-    waitingForCoordinator?.name ||
-    (active && active.name);
-  const title =
-    waiting || prompt?.kind === "event"
-      ? (review ? "Review the tested changes" : prompt?.title) ||
-        work?.question ||
-        "Your answer is needed"
-      : waitingForCoordinator?.question ||
-        (!brief.inboxThread &&
-          !terminal &&
-          brief.steps?.find((step) => step.status === "active")?.label);
-  const description = !work
-    ? message.body
-    : waiting || prompt?.kind === "event"
-      ? (agent ? prompt?.reason : prompt?.detail) ||
-        prompt?.detail ||
-        work.summary ||
-        work.goal
-      : work.result || work.summary || work.goal;
-  const header = (
-    <div className="request-controls">
-      <IconButton
-        icon={InboxRefreshIcon}
-        size="sm"
-        variant="tertiary"
-        aria-label="Refresh Inbox"
-        title="Refresh Inbox"
-        onClick={refresh}
-      />
-      {!work?.decisionOnly && (
-        <IconButton
-          icon={ListIcon}
-          size="sm"
-          variant="tertiary"
-          aria-label="Request details"
-          title="Request details"
-          aria-expanded={!collapsed}
-          onClick={toggle}
-        />
-      )}
-    </div>
+  const decisionNeeded = waiting && prompt?.kind !== "event";
+  const coordinator = coordinating(work);
+  const progress = work?.decisionOnly
+    ? undefined
+    : executionProgress(work, state.executors);
+  const queued =
+    work?.status === "queued" &&
+    !work.assignments?.some((item) => item.status === "running");
+  const blocked = Boolean(
+    work && ["blocked", "attention"].includes(work.status) && !prompt,
   );
+  const label = work
+    ? requestStatus(work, hasApproval)
+    : message.status === "done"
+      ? "Completed"
+      : message.status === "claimed"
+        ? "Assigned"
+        : "Unassigned";
+  const tone = work ? requestTone(work, hasApproval) : "muted";
+  const title = work
+    ? work.decisionOnly
+      ? review
+        ? "Review the tested changes"
+        : prompt?.title || "Your answer is needed"
+      : hasApproval
+        ? "Permission needed"
+        : waiting || prompt?.kind === "event"
+          ? (review ? "Review the tested changes" : prompt?.title) || label
+          : coordinator?.question ||
+            (!terminal &&
+              brief.steps?.find((step) => step.status === "active")?.label) ||
+            label
+    : label;
+  const description = work
+    ? decisionNeeded || prompt?.kind === "event"
+      ? prompt?.detail || work.question || work.summary || work.goal
+      : work.result || work.summary || work.goal
+    : message.status === "done"
+      ? "This conversation is complete."
+      : "No private work has been started for this conversation.";
+  const decisionDescription =
+    review?.summary ||
+    work?.question ||
+    prompt?.detail ||
+    "Your answer stays in this private request.";
+  const agents =
+    work && !work.decisionOnly
+      ? workAgents(work, state, device?.data?.executors)
+      : [];
+  const select = (id: string) => {
+    setSelected(id);
+    setTab("Agent view");
+  };
+  const checkpoint =
+    work && !work.decisionOnly ? checkpointProgress(work) : undefined;
+  const percent = checkpoint?.total
+    ? Math.round((100 * checkpoint.completed) / checkpoint.total)
+    : 0;
+
+  useEffect(() => {
+    if (assignRequest && canStart && !busy) {
+      setTab("Progress");
+      setOpenedAt(work?.version);
+      setOpenedRevision(message.revision);
+      setPanel("Assign agent");
+      onAssignOpened?.();
+    }
+  }, [
+    assignRequest,
+    canStart,
+    busy,
+    work?.version,
+    message.revision,
+    onAssignOpened,
+  ]);
+
   return (
-    <section className="inbox-request" aria-label="Private agent work">
-      {headerActions ? createPortal(header, headerActions) : header}
-      <nav className="request-navigation" aria-label="Request navigation">
-        <div className="request-breadcrumb">
-          <Button
-            ref={backButton}
-            aria-label="Back to Inbox"
+    <section className="inbox-request" aria-label="Work progress">
+      <header className="work-panel-header">
+        <div className="work-panel-heading">
+          <Icon icon={PanelRightIcon} size="sm" />
+          <h2>Work progress</h2>
+          <IconButton
+            icon={XIcon}
             size="sm"
             variant="tertiary"
-            onClick={back}
-          >
-            Inbox
-          </Button>
-          <time dateTime={work?.updatedAt || message.createdAt}>
-            {requestTime(work?.updatedAt || message.createdAt)}
-          </time>
+            aria-label="Close work progress"
+            onClick={onClose}
+          />
         </div>
-        <div className="request-heading">
-          <h1 aria-current="page" dir="auto" title={message.title}>
-            {message.title}
-          </h1>
-          <span className="request-status" role="status">
-            {status}
-          </span>
-        </div>
-      </nav>
-      <div className="request-body">
-        <article className="request-main">
-          <div className="request-meta">
-            <Icon
-              icon={message.projectId ? InboxTeamIcon : InboxPrivateIcon}
-              size="sm"
-            />
-            <span>
-              {message.projectId ? message.projectName || "Team" : "Only me"}
-              {work?.routing === "coordinated" && (
+        {!work?.decisionOnly && (
+          <SegmentedControl
+            className="work-panel-tabs"
+            label="Work progress view"
+            value={tab}
+            options={tabs.map((value) => ({ value, label: value }))}
+            onChange={setTab}
+          />
+        )}
+      </header>
+      <div className="work-panel-body">
+        {error && !panel && (
+          <p role="alert">
+            {error}{" "}
+            {refreshFailed && (
+              <Button size="sm" onClick={refresh}>
+                Try again
+              </Button>
+            )}
+          </p>
+        )}
+        {tab === "Progress" && (
+          <>
+            <div className="work-panel-summary">
+              <div className="work-panel-meta">
+                <Status label={label} tone={tone} live />
+                {work && !work.decisionOnly && (
+                  <small>Updated {requestTime(work.updatedAt)}</small>
+                )}
+              </div>
+              <h1>{title}</h1>
+              {description &&
+                description !== title &&
+                !(
+                  decisionNeeded &&
+                  !hasApproval &&
+                  description === decisionDescription
+                ) &&
+                description !== review?.summary &&
+                description !== notice &&
+                description !== work?.error && <p>{description}</p>}
+              {notice && <p role="alert">{notice}</p>}
+              {progress &&
+                !queued &&
+                !waiting &&
+                !terminal &&
+                progress !== description && <small>{progress}</small>}
+              {checkpoint && checkpoint.total > 0 && (
                 <>
-                  {" "}
-                  · Coordinated by <bdi>{work.workerName}</bdi>
+                  <progress
+                    value={checkpoint.completed}
+                    max={checkpoint.total}
+                    aria-label="Completed checkpoints"
+                  />
+                  <div className="work-panel-meta">
+                    <small>
+                      {checkpoint.completed} of {checkpoint.total} checkpoints
+                    </small>
+                    <small>{percent}%</small>
+                  </div>
                 </>
               )}
-              {!work && (
-                <>
-                  {" "}
-                  · <bdi>{message.authorName}</bdi>
-                </>
-              )}
-            </span>
-          </div>
-          <section className="request-action">
-            {work &&
-              (agent ||
-                waiting ||
-                worker ||
-                work.routing !== "coordinated") && (
-                <div className="request-kicker">
+            </div>
+            {(decisionNeeded ||
+              hasApproval ||
+              blocked ||
+              queued ||
+              canStart ||
+              work?.decisionOnly) && (
+              <div className="work-panel-action" data-tone={tone}>
+                <div className="work-panel-kicker">
                   <Icon
                     icon={
-                      agent ? CodeXmlIcon : waiting ? InboxPrivateIcon : BoxIcon
+                      hasApproval || prompt?.kind === "access"
+                        ? ShieldCheckIcon
+                        : recovery
+                          ? AlertCircleIcon
+                          : review
+                            ? CheckCircle2Icon
+                            : MessageSquareIcon
                     }
                     size="sm"
                   />
-                  {agent ? (
-                    "Agent view"
-                  ) : (
-                    <>
-                      {waiting && "Private decision · "}
-                      <bdi>{worker || work.workerName}</bdi>
-                    </>
-                  )}
+                  {hasApproval || prompt?.kind === "access"
+                    ? "Permission required"
+                    : review
+                      ? "Review your result"
+                      : decisionNeeded
+                        ? "Your input needed"
+                        : blocked
+                          ? "Recovery required"
+                          : queued
+                            ? "Waiting to start"
+                            : "Start coordinating work"}
                 </div>
-              )}
-            {title && <h2>{title}</h2>}
-            {waiting &&
-              !agent &&
-              work?.question &&
-              work.question !== title &&
-              work.question !== description && <p>{work.question}</p>}
-            {description &&
-              description !== title &&
-              description !== review?.summary &&
-              description.trim() !== work?.error?.trim() &&
-              description.trim() !== notice?.trim() &&
-              description !== message.title && <p>{description}</p>}
-            {notice && <p role="alert">{notice}</p>}
-            {progress && !waiting && !terminal && progress !== description && (
-              <small>{progress}</small>
-            )}
-            {!progress &&
-              !worker &&
-              work?.status === "queued" &&
-              assigned &&
-              "mode" in assigned &&
-              assigned.mode === "scheduled" && (
-                <small>Checks every 5 minutes</small>
-              )}
-            {prompt?.supersedes && (
-              <Button
-                className="request-resource"
-                onClick={() => open("Decisions")}
-              >
-                <Icon icon={HistoryIcon} />
-                Replaces the prior decision
-              </Button>
-            )}
-            {brief.draft && waiting && (
-              <Button onClick={() => open("Issue draft")}>
-                <Icon icon={FileTextIcon} />
-                {brief.draft.split("\n")[0].slice(0, 160)}
-              </Button>
-            )}
-            {(brief.hold || (agent && brief.limits)) && (
-              <div className="request-limit">
-                <Icon icon={ShieldCheckIcon} />
-                {[brief.hold, agent && brief.limits]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </div>
-            )}
-            {work && !terminal && !assigned && !brief.inboxThread && (
-              <p>Open Manage agents to verify access to this Inbox.</p>
-            )}
-            {work && review && !agent && (
-              <OwnerReview
-                key={review.id + work.version}
-                work={work}
-                review={review}
-                send={send}
-                disabled={busy || !writable || state.ownerReviewVersion !== 1}
-              />
-            )}
-            <div className="request-actions">
-              {agent ? (
-                <>
-                  <Button onClick={() => open("Agent payload")}>
-                    <Icon icon={CodeXmlIcon} />
-                    View payload
-                  </Button>
-                </>
-              ) : (
-                <>
-                  {(!work || terminal) &&
-                    available &&
-                    activeWorkers.available && (
+                {work && decisionNeeded && !hasApproval && (
+                  <p>{decisionDescription}</p>
+                )}
+                {hasApproval && (
+                  <p>
+                    {
+                      device?.data?.executors.find((item) =>
+                        hasLocalApproval(work, [item]),
+                      )?.approval?.description
+                    }
+                  </p>
+                )}
+                {canStart && (
+                  <p>Choose an agent and provide instructions to start work.</p>
+                )}
+                {blocked && !decisionNeeded && (
+                  <p>Review the last action before continuing work.</p>
+                )}
+                {queued && (
+                  <p>
+                    {progress ||
+                      (assigned &&
+                      "mode" in assigned &&
+                      assigned.mode === "scheduled"
+                        ? "Checks every 5 minutes"
+                        : "Waiting for the assigned agent to pick up work.")}
+                  </p>
+                )}
+                {prompt?.supersedes && !work?.decisionOnly && (
+                  <PanelLink onClick={() => open("Decisions")}>
+                    Replaces the prior decision
+                  </PanelLink>
+                )}
+                {brief.draft && decisionNeeded && !work?.decisionOnly && (
+                  <PanelLink onClick={() => open("Issue draft")}>
+                    Review issue draft
+                  </PanelLink>
+                )}
+                <div className="work-panel-actions">
+                  {hasApproval && (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={busy}
+                      onClick={() => open("permission")}
+                    >
+                      Review permission
+                    </Button>
+                  )}
+                  {review && (
+                    <>
                       <Button
+                        size="sm"
                         variant="primary"
-                        onClick={() => open("Assign agent")}
+                        onClick={() => open("owner-review")}
                         disabled={busy}
                       >
-                        {!work && suggested
-                          ? "Assign to " + suggested.name
-                          : "Start work"}
-                        <Icon icon={ArrowRightIcon} />
+                        Review result
                       </Button>
-                    )}
-                  {waiting &&
-                    !review &&
-                    options.map((choice) => (
                       <Button
-                        key={choice}
-                        variant={
-                          choice === prompt?.recommended
-                            ? "primary"
-                            : "secondary"
+                        size="sm"
+                        onClick={() => open("owner-review")}
+                        disabled={
+                          busy || !writable || state.ownerReviewVersion !== 1
                         }
-                        disabled={!writable || busy}
-                        onClick={() => open({ choice })}
                       >
-                        <span>{choice}</span>
+                        Request changes
                       </Button>
-                    ))}
-                  {waiting &&
-                    !review &&
-                    (!options.length || prompt?.kind === "url") && (
-                      <Button
-                        variant="primary"
-                        disabled={!writable || busy}
-                        onClick={() => open({})}
-                      >
-                        {prompt?.kind === "url"
-                          ? "Add issue link"
-                          : "Answer privately"}
-                        <Icon icon={ArrowRightIcon} />
-                      </Button>
-                    )}
-                  {work?.decisionOnly && (
-                    <Button disabled={busy} onClick={() => open("Cancel work")}>
-                      Cancel work
+                    </>
+                  )}
+                  {decisionNeeded && !review && !hasApproval && (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={!writable || busy}
+                      onClick={() => open({})}
+                    >
+                      {prompt?.kind === "url"
+                        ? "Add issue link"
+                        : prompt?.options?.length
+                          ? "Review options"
+                          : prompt?.kind === "access"
+                            ? "Review permission"
+                            : "Answer privately"}
                     </Button>
                   )}
                   {recovery && (
                     <Button
+                      size="sm"
+                      variant="primary"
                       disabled={!writable || busy}
                       onClick={() => send(recovery)}
                     >
@@ -723,98 +1046,191 @@ function RequestView({
                         : "Retry work"}
                     </Button>
                   )}
-                </>
-              )}
-            </div>
-          </section>
-          {error && !panel && (
-            <p role="alert">
-              {error}{" "}
-              {refreshFailed && (
-                <Button size="sm" onClick={refresh}>
-                  Try again
-                </Button>
-              )}
-            </p>
-          )}
-          {waiting && !agent && !review && (
-            <small>Your answer stays in this private request.</small>
-          )}
-          {work?.routing && !agent && <AgentApprovals work={work} />}
-          {agent && <Checkpoint work={work} target={target} />}
-          {!work?.decisionOnly && (
-            <RequestLinks state={state} open={open} collapsed={collapsed} />
-          )}
-        </article>
-      </div>
-      {!work?.decisionOnly && (
-        <footer className="request-footer">
-          {agent ? (
-            <div className="request-scope">
-              <Icon icon={ShieldCheckIcon} />
-              <span title={target}>
-                {!work?.routing && "Read only · "}Scoped to {target}
-              </span>
-            </div>
-          ) : work && !terminal ? (
-            <form
-              className="request-note"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (note.trim() && writable)
-                  send({ action: "edit", note: note.trim() });
-              }}
-            >
-              <Icon icon={MessageSquareIcon} />
-              <input
-                aria-label="Private note"
-                placeholder="Add a private note…"
-                maxLength={2000}
-                value={note}
-                disabled={busy || !writable}
-                onChange={(event) => setNote(event.target.value)}
-              />
-              <IconButton
-                type="submit"
-                icon={ArrowUpIcon}
-                aria-label="Add private note"
-                size="sm"
-                variant="primary"
-                disabled={!note.trim() || busy || !writable}
-              />
-            </form>
-          ) : (
-            <span />
-          )}
-          <SegmentedControl
-            className="request-perspective"
-            label="Request perspective"
-            value={agent ? "agent" : "owner"}
-            options={[
-              {
-                value: "owner",
-                label: (
-                  <>
-                    <Icon icon={UserIcon} size="sm" />
-                    Your view
-                  </>
-                ),
-              },
-              {
-                value: "agent",
-                label: (
-                  <>
-                    <Icon icon={CodeXmlIcon} size="sm" />
-                    Agent view
-                  </>
-                ),
-              },
-            ]}
-            onChange={(value) => setAgent(value === "agent")}
+                  {blocked && agents.length > 0 && (
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        select(lastAssignment(work)?.executorId || agents[0].id)
+                      }
+                    >
+                      {lastAssignment(work)?.sessionId
+                        ? "View last session"
+                        : "View last action"}
+                    </Button>
+                  )}
+                  {queued && (
+                    <Button size="sm" onClick={onWorkload}>
+                      Agent workload
+                    </Button>
+                  )}
+                  {canStart && (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={busy}
+                      onClick={() => open("Assign agent")}
+                    >
+                      Assign agent
+                    </Button>
+                  )}
+                  {work?.decisionOnly && (
+                    <Button
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => open("Cancel work")}
+                    >
+                      Cancel work
+                    </Button>
+                  )}
+                </div>
+                {decisionNeeded && !review && !hasApproval && (
+                  <small>Your answer stays in this private request.</small>
+                )}
+              </div>
+            )}
+            {!work?.decisionOnly && (
+              <>
+                {work && !terminal && !assigned && !brief.inboxThread && (
+                  <p className="work-panel-muted">
+                    Open Manage agents to verify access to this Inbox.
+                  </p>
+                )}
+                {brief.hold && (
+                  <p className="work-panel-item">
+                    <Icon icon={ShieldCheckIcon} size="sm" />
+                    {brief.hold}
+                  </p>
+                )}
+                {agents.length > 0 && (
+                  <Section
+                    title="Agents"
+                    action={
+                      <PanelLink onClick={() => open("Agents")}>
+                        View all
+                      </PanelLink>
+                    }
+                  >
+                    <AgentRows agents={agents} select={select} />
+                  </Section>
+                )}
+                {work && <Checkpoints work={work} open={open} />}
+                {work && <Evidence work={work} open={open} />}
+                {work && !terminal && (
+                  <form
+                    className="request-note"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (note.trim() && writable)
+                        send({ action: "edit", note: note.trim() });
+                    }}
+                  >
+                    <Icon icon={MessageSquareIcon} size="sm" />
+                    <input
+                      aria-label="Private note"
+                      placeholder="Add a private note…"
+                      maxLength={2000}
+                      value={note}
+                      disabled={busy || !writable}
+                      onChange={(event) => setNote(event.target.value)}
+                    />
+                    <IconButton
+                      type="submit"
+                      icon={ArrowUpIcon}
+                      aria-label="Add private note"
+                      size="sm"
+                      variant="primary"
+                      disabled={!note.trim() || busy || !writable}
+                    />
+                  </form>
+                )}
+                {work && !terminal && available && (
+                  <PanelLink onClick={() => open("Cancel work")}>
+                    Cancel work
+                  </PanelLink>
+                )}
+              </>
+            )}
+          </>
+        )}
+        {tab === "Details" && !work?.decisionOnly && (
+          <Details
+            message={message}
+            work={work}
+            state={state}
+            agents={agents}
+            open={open}
+            select={select}
           />
-        </footer>
+        )}
+        {tab === "Agent view" && !work?.decisionOnly && (
+          <AgentView
+            message={message}
+            work={work}
+            agents={agents}
+            selected={selected}
+            select={select}
+            open={open}
+          />
+        )}
+      </div>
+      <footer className="work-panel-footer">
+        <Button
+          size="sm"
+          variant="secondary"
+          className="work-panel-link"
+          onClick={refresh}
+          disabled={mutation.isPending}
+        >
+          <Icon icon={RefreshCwIcon} size="sm" />
+          {refreshFailed ? "Retry sync" : "Synced work state"}
+        </Button>
+        {!work?.decisionOnly && (
+          <PanelLink onClick={onWorkload}>
+            <Icon icon={UsersIcon} size="sm" />
+            Agent workload
+          </PanelLink>
+        )}
+      </footer>
+      {panel === "owner-review" && work && (
+        <Modal
+          title="Review result"
+          size="wide"
+          error={error}
+          closeDisabled={mutation.isPending}
+          onClose={close}
+        >
+          <div className="request-panel">
+            {review ? (
+              <OwnerReview
+                key={review.id}
+                work={work}
+                review={review}
+                send={send}
+                disabled={
+                  busy ||
+                  staleEditor ||
+                  !writable ||
+                  state.ownerReviewVersion !== 1
+                }
+              />
+            ) : (
+              <p>This result has already changed. Reopen the latest review.</p>
+            )}
+          </div>
+        </Modal>
       )}
-      {panel && (
+      {panel === "permission" && work && !work.decisionOnly && (
+        <Modal title="Review permission" onClose={close}>
+          <div className="request-panel">
+            {hasApproval ? (
+              <AgentApprovals work={work} />
+            ) : (
+              <p>There are no remaining permissions to review.</p>
+            )}
+          </div>
+        </Modal>
+      )}
+      {panel && panel !== "owner-review" && panel !== "permission" && (
         <RequestPanel
           key={typeof panel === "string" ? panel : "answer"}
           panel={panel}
@@ -824,15 +1240,16 @@ function RequestView({
           busy={busy || staleEditor}
           staleEditor={staleEditor}
           writable={writable}
-          agent={agent}
+          agent={tab === "Agent view"}
           error={error}
           refreshFailed={refreshFailed}
           refresh={refresh}
           send={send}
-          source={source}
-          close={() => {
-            if (!mutation.isPending) setPanel(undefined);
+          source={(id) => {
+            close();
+            source(id);
           }}
+          close={close}
           open={open}
         />
       )}

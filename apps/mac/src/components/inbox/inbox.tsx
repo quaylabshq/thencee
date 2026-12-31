@@ -10,6 +10,12 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import {
+  ChevronRightIcon,
+  FolderIcon,
+  PanelRightIcon,
+  UsersIcon,
+} from "lucide-react";
 import { useElementWidth } from "../../hooks/use-element-width.js";
 import {
   useFluidHover,
@@ -30,10 +36,13 @@ import { useToasts } from "../ui/toasts.js";
 import { UpdatedTime } from "../ui/updated-time.js";
 import type { Project } from "../../types.js";
 import { availableAgents } from "./inbox-routing.js";
-import { LocalAgents, LocalAgentSetup } from "./inbox-local.js";
+import { LocalAgents, LocalAgentSetup, useLocalAgents } from "./inbox-local.js";
 import { InboxAgentMenu, InboxAssigneeMenu } from "./inbox-agent-menu.js";
-import { InboxWork, WorkerSetup, useInboxWorkers } from "./inbox-work.js";
-import { InboxRequest, RequestList } from "./inbox-request.js";
+import { WorkerSetup, useInboxWorkers, type Work } from "./inbox-work.js";
+import { InboxRequest, hasLocalApproval } from "./inbox-request.js";
+import { boardRows, BoardStatus, InboxBoardList } from "./inbox-board.js";
+import { InboxAgentWorkload } from "./inbox-agent-workload.js";
+import { InboxBoardAssign } from "./inbox-board-assign.js";
 import { InboxComposer } from "./inbox-composer.js";
 import { useFeatureFlags, useFlagExposure } from "../platform/feature-flags.js";
 import { InboxEntryContent } from "./inbox-entry-content.js";
@@ -68,6 +77,7 @@ import {
   type InboxStatus,
 } from "./use-inbox.js";
 import "./inbox.css";
+import "./inbox-board.css";
 
 const READING_PANE_MIN_WIDTH = 800;
 const THREAD_DETAILS_MIN_WIDTH = 640;
@@ -84,7 +94,13 @@ const statusLabel: Record<InboxStatus, string> = {
   done: "Done",
 };
 
-function MessageScope({ message }: { message: InboxMessage }) {
+function MessageScope({
+  message,
+  board = false,
+}: {
+  message: InboxMessage;
+  board?: boolean;
+}) {
   const label = message.projectId
     ? `Team · ${message.projectName ?? "Project"}`
     : "Only me";
@@ -95,10 +111,24 @@ function MessageScope({ message }: { message: InboxMessage }) {
       data-scope={message.projectId ? "team" : "private"}
     >
       <Icon
-        icon={message.projectId ? InboxTeamIcon : InboxPrivateIcon}
+        icon={
+          message.projectId
+            ? board
+              ? FolderIcon
+              : InboxTeamIcon
+            : InboxPrivateIcon
+        }
         size="sm"
       />
-      <span>{label}</span>
+      {board && message.projectId ? (
+        <>
+          <span>{message.projectName ?? "Project"}</span>
+          <Icon icon={ChevronRightIcon} size="sm" />
+          <span>Team conversation</span>
+        </>
+      ) : (
+        <span>{label}</span>
+      )}
     </span>
   );
 }
@@ -216,7 +246,6 @@ function InboxLoading({ title, id }: { title: string; id: string }) {
 function MessageReader({
   account,
   id,
-  workersEnabled,
   request,
   focused,
   showDetails,
@@ -227,13 +256,15 @@ function MessageReader({
 }: {
   account: InboxAccount;
   id: string;
-  workersEnabled: boolean;
   request?: {
-    fromQueue: boolean;
     decisionOnly: boolean;
-    headerActions: HTMLDivElement | null;
     messages: InboxMessage[];
     source: (id: string) => void;
+    showPanel: boolean;
+    onClosePanel: () => void;
+    onShowPanel: () => void;
+    onWorkload: () => void;
+    onLegacyWork?: (work: Work | null) => void;
   };
   focused: boolean;
   showDetails: boolean;
@@ -263,8 +294,24 @@ function MessageReader({
     id,
   );
   const work = details.data?.work;
+  const onLegacyWork = request?.onLegacyWork;
+  useEffect(() => {
+    if (!onLegacyWork) return;
+    if (!work || details.isError || !readable || work.decisionOnly) {
+      onLegacyWork(null);
+      return;
+    }
+    onLegacyWork({
+      ...work,
+      messageId: id,
+      title: work.title || readable.title,
+      updatedAt:
+        work.updatedAt || readable.lastActivityAt || readable.createdAt,
+    });
+  }, [onLegacyWork, work, details.isError, readable, id]);
   const context = details.data?.decisionContext;
-  const privateMessage = decisionOnly
+  const restricted = decisionOnly || work?.decisionOnly === true;
+  const privateMessage = restricted
     ? work?.decisionOnly && context?.id === id && !details.isError
       ? {
           ...context,
@@ -277,35 +324,27 @@ function MessageReader({
           body: "",
         }
       : undefined
-    : work?.decisionOnly
-      ? undefined
-      : readable;
-  const sourceThread = work
-    ? work.brief?.inboxThread &&
-      !work.brief.prompt &&
-      !work.brief.ownerReview &&
-      (!request?.fromQueue || work.status === "waiting")
-    : readable?.status === "open" &&
-      readable.assignableAgents?.some((item) => item.coordinator);
-  const coordination =
-    request &&
-    !sourceThread &&
-    details.data?.coordinationVersion === 1 &&
-    (work ||
-      (availableAgents(details.data, readable?.projectId).available &&
-        (readable?.status === "open" ||
-          (readable?.status === "claimed" && readable.claimedByYou))));
+    : readable;
   const handoffScope = {
     ...account,
     projectId: readable?.projectId ?? undefined,
   };
-  const agentThread = details.data?.coordinationVersion === 1 && !!request;
+  const agentThread = !!request;
+  const available =
+    details.data && readable
+      ? availableAgents(details.data, readable.projectId).available
+      : false;
   const combinedPicker = agentThread && !!readable?.assignableAgents?.length;
+  const privateAssignable =
+    agentThread &&
+    available &&
+    !restricted &&
+    (!work || work.status === "finished" || work.status === "cancelled") &&
+    !!readable &&
+    (readable.status === "open" ||
+      (readable.status === "claimed" && readable.claimedByYou));
   const canClaim = Boolean(
-    !combinedPicker &&
-    !coordination &&
-    handoffScope.projectId &&
-    readable?.status === "open",
+    !combinedPicker && handoffScope.projectId && readable?.status === "open",
   );
   const handoffVariant = useFeatureFlags(
     handoffScope,
@@ -313,6 +352,16 @@ function MessageReader({
   ).inbox_handoff_cta;
   useFlagExposure(handoffScope, "inbox_handoff_cta", handoffVariant, canClaim);
   const showContext = showDetails && !agentThread;
+  const [assignRequest, setAssignRequest] = useState(0);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const local = useLocalAgents();
+  const approval = work
+    ? hasLocalApproval(work, local?.data?.executors)
+    : false;
+  const startPrivateWork = () => {
+    request?.onShowPanel();
+    setAssignRequest((value) => value + 1);
+  };
   const metadata = readable?.metadata;
   const hasMetadata = metadata && Object.keys(metadata).length > 0;
   const subject = useId();
@@ -327,12 +376,12 @@ function MessageReader({
     if (
       active === document.body ||
       (focused
-        ? active?.closest(".inbox-list-pane, .inbox-toolbar")
+        ? active?.closest(".inbox-list-pane, .inbox-toolbar, .inbox-board-list")
         : active === threadRefresh.current)
     ) {
-      back.current?.focus();
+      if (focused || !agentThread) back.current?.focus();
     }
-  }, [focused]);
+  }, [focused, agentThread]);
   useEffect(() => {
     if (!restoreActionFocus.current || mutation.isPending) return;
     restoreActionFocus.current = false;
@@ -351,38 +400,115 @@ function MessageReader({
   const agentUnavailable =
     mutation.variables?.action === "assign" &&
     inboxFailure(mutation.error, "unavailable");
-  if (request && (decisionOnly || readable) && details.isPending)
-    return <InboxLoading title="Loading request" id="inbox-request" />;
-  if (
-    (decisionOnly && !privateMessage) ||
-    (request && readable && details.data === null)
-  ) {
-    return (
-      <section className="inbox-reader-pane" aria-label="Request unavailable">
-        <div className="inbox-reader-actions">
-          <Button onClick={onBack}>Back to Inbox</Button>
-          <Button onClick={onRefresh}>Refresh Inbox</Button>
-        </div>
-        <EmptyState
-          title="Request unavailable"
-          description="Refresh to check your access to this message."
+  const privateRequest =
+    request && privateMessage && details.data ? (
+      <Activity mode={request.showPanel ? "visible" : "hidden"}>
+        <InboxRequest
+          account={account}
+          message={privateMessage}
+          messages={request.messages}
+          state={details.data}
+          refreshFailed={details.isError}
+          refresh={onRefresh}
+          source={request.source}
+          onClose={request.onClosePanel}
+          onWorkload={request.onWorkload}
+          assignRequest={assignRequest}
+          onAssignOpened={() => setAssignRequest(0)}
         />
-      </section>
+      </Activity>
+    ) : request?.showPanel ? (
+      <aside className="inbox-board-empty-panel" aria-label="Work progress">
+        <div className="inbox-board-panel-heading">
+          <strong>Work progress</strong>
+          <IconButton
+            icon={PanelRightIcon}
+            size="sm"
+            variant="tertiary"
+            aria-label="Close progress panel"
+            onClick={request.onClosePanel}
+          />
+        </div>
+        {details.isPending && (pending || restricted || readable) ? (
+          <InboxLoading title="Loading work progress" id="inbox-request" />
+        ) : (
+          <EmptyState
+            size="compact"
+            title={
+              details.isError
+                ? "Couldn’t load work progress"
+                : "Work progress unavailable"
+            }
+            description="Refresh to check your access to this work."
+            actions={
+              <Button size="sm" onClick={onRefresh}>
+                Try again
+              </Button>
+            }
+          />
+        )}
+      </aside>
+    ) : null;
+  if (restricted && request) {
+    return (
+      <>
+        <section
+          className="inbox-reader-pane"
+          aria-label="Reading pane"
+          data-agent-thread
+        >
+          <div className="inbox-reader-header">
+            <header className="inbox-reader-frame inbox-reader-heading">
+              <div className="inbox-reader-topline">
+                {focused && (
+                  <Button size="sm" variant="tertiary" onClick={onBack}>
+                    Back to Inbox
+                  </Button>
+                )}
+                <span className="inbox-scope">
+                  <Icon icon={InboxPrivateIcon} size="sm" />
+                  Private
+                </span>
+                {privateMessage && <BoardStatus work={work} />}
+              </div>
+              {privateMessage && (
+                <div className="inbox-reader-subject">
+                  <h2>{privateMessage.title}</h2>
+                </div>
+              )}
+            </header>
+          </div>
+          {details.isPending ? (
+            <InboxLoading
+              title="Loading private decision"
+              id="inbox-decision"
+            />
+          ) : (
+            <EmptyState
+              size="compact"
+              title={
+                privateMessage ? "Private decision" : "Decision unavailable"
+              }
+              description={
+                privateMessage
+                  ? "Only the decision shared with you is available. Review it in the progress panel."
+                  : "Refresh to check your access to this decision."
+              }
+              actions={
+                <Button
+                  size="sm"
+                  onClick={privateMessage ? request.onShowPanel : onRefresh}
+                >
+                  {privateMessage ? "Show progress" : "Refresh Inbox"}
+                </Button>
+              }
+            />
+          )}
+        </section>
+        {privateRequest}
+      </>
     );
   }
-  const privateRequest =
-    request && privateMessage && coordination && details.data ? (
-      <InboxRequest
-        {...request}
-        account={account}
-        message={privateMessage}
-        state={details.data}
-        refreshFailed={details.isError}
-        refresh={onRefresh}
-        back={onBack}
-      />
-    ) : null;
-  if (privateRequest && !work?.brief?.inboxThread) return privateRequest;
   const thread = (
     <section
       className="inbox-reader-pane"
@@ -393,6 +519,7 @@ function MessageReader({
         <header className="inbox-reader-frame inbox-reader-heading">
           <div className="inbox-reader-topline">
             <Button
+              hidden={agentThread && !focused}
               className={
                 focused
                   ? "inbox-reader-back"
@@ -411,7 +538,22 @@ function MessageReader({
                 <Icon icon={InboxCloseIcon} size="sm" />
               )}
             </Button>
-            {readable && <MessageScope message={readable} />}
+            {readable && (
+              <MessageScope message={readable} board={agentThread} />
+            )}
+            {agentThread && readable && (
+              <span
+                ref={status}
+                tabIndex={-1}
+                className="inbox-board-reader-status"
+              >
+                <BoardStatus
+                  message={readable}
+                  work={work}
+                  approval={approval}
+                />
+              </span>
+            )}
             <IconButton
               ref={threadRefresh}
               className="inbox-reader-refresh"
@@ -420,7 +562,7 @@ function MessageReader({
               variant="tertiary"
               aria-label="Refresh Inbox"
               title="Refresh Inbox"
-              hidden={!focused}
+              hidden={!focused || agentThread}
               disabled={refreshing}
               onClick={onRefresh}
             />
@@ -431,15 +573,17 @@ function MessageReader({
                 <h2 id={subject} title={readable.title}>
                   {readable.title}
                 </h2>
-                <span
-                  ref={status}
-                  className="inbox-row-status"
-                  data-status={readable.status}
-                  role="status"
-                  tabIndex={-1}
-                >
-                  {statusLabel[readable.status]}
-                </span>
+                {!agentThread && (
+                  <span
+                    ref={status}
+                    className="inbox-row-status"
+                    data-status={readable.status}
+                    role="status"
+                    tabIndex={-1}
+                  >
+                    {statusLabel[readable.status]}
+                  </span>
+                )}
               </div>
               <div ref={actions} className="inbox-reader-actions">
                 {readable.status === "open" && !combinedPicker && (
@@ -454,20 +598,49 @@ function MessageReader({
                     Assign to me
                   </Button>
                 )}
-                {readable.status === "open" && assignableAgents.length > 0 && (
-                  <InboxAgentMenu
-                    agents={assignableAgents}
-                    onClaim={
-                      combinedPicker
-                        ? () => change({ action: "claim" })
-                        : undefined
-                    }
-                    disabled={mutation.isPending}
-                    onAssign={(agentConnectionId) =>
-                      change({ action: "assign", agentConnectionId })
-                    }
-                  />
-                )}
+                {agentThread &&
+                  readable.status === "open" &&
+                  assignableAgents.length > 0 && (
+                    <Button
+                      size="sm"
+                      disabled={mutation.isPending}
+                      onClick={() => setAssignOpen(true)}
+                    >
+                      <Icon icon={UsersIcon} size="sm" /> Assign
+                    </Button>
+                  )}
+                {privateAssignable &&
+                  !(readable.status === "open" && assignableAgents.length) && (
+                    <Button
+                      size="sm"
+                      disabled={mutation.isPending || details.isError}
+                      onClick={startPrivateWork}
+                    >
+                      <Icon icon={UsersIcon} size="sm" /> Assign
+                    </Button>
+                  )}
+                {!agentThread &&
+                  readable.status === "open" &&
+                  assignableAgents.length > 0 && (
+                    <InboxAgentMenu
+                      agents={assignableAgents}
+                      disabled={mutation.isPending}
+                      onAssign={(agentConnectionId) =>
+                        change({ action: "assign", agentConnectionId })
+                      }
+                    />
+                  )}
+                {agentThread &&
+                  combinedPicker &&
+                  readable.status === "open" && (
+                    <Button
+                      size="sm"
+                      disabled={mutation.isPending}
+                      onClick={() => change({ action: "claim" })}
+                    >
+                      Assign to me
+                    </Button>
+                  )}
                 {readable.status === "claimed" && readable.claimedByYou && (
                   <>
                     {agentThread ? (
@@ -537,16 +710,14 @@ function MessageReader({
             aria-labelledby={subject}
             data-details={showContext || undefined}
           >
-            {request && details.isError && (
-              <p role="alert">
-                Couldn’t load private work.{" "}
-                <Button size="sm" onClick={onRefresh}>
-                  Try again
-                </Button>
-              </p>
-            )}
-            {workersEnabled && (
-              <InboxWork account={account} message={message} />
+            {agentThread && (
+              <div className="inbox-board-date">
+                {new Date(message.createdAt).toLocaleDateString(undefined, {
+                  month: "short",
+                  day: "numeric",
+                  year: "numeric",
+                })}
+              </div>
             )}
             <div className="inbox-post">
               <InboxAvatar
@@ -645,6 +816,7 @@ function MessageReader({
             {threadsSupported && (
               <InboxThread
                 compact={agentThread}
+                board={agentThread}
                 account={account}
                 replyCount={message.replyCount ?? 0}
                 replies={replies}
@@ -658,6 +830,7 @@ function MessageReader({
           account={account}
           messageId={message.id}
           compact={agentThread}
+          board={agentThread}
           project={!!message.projectId}
           imagesSupported={imagesSupported}
           disabled={!replies.data}
@@ -667,8 +840,15 @@ function MessageReader({
   );
   return (
     <>
+      {thread}
       {privateRequest}
-      <Activity mode={privateRequest ? "hidden" : "visible"}>{thread}</Activity>
+      {assignOpen && readable && (
+        <InboxBoardAssign
+          account={account}
+          message={readable}
+          onClose={() => setAssignOpen(false)}
+        />
+      )}
     </>
   );
 }
@@ -685,11 +865,10 @@ export function Inbox({
   const [workspace, width] = useElementWidth<HTMLDivElement>();
   const [filter, setFilter] = useState<InboxFilter>("open");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [requests, setRequests] = useState(false);
-  const [group, setGroup] = useState<
-    "Needs you" | "Working" | "Finished" | "All"
-  >("All");
-  const [threadId, setThreadId] = useState<string | null>(null);
+  const [panel, setPanel] = useState<"progress" | "agents" | "closed">(
+    "progress",
+  );
+  const [legacyWork, setLegacyWork] = useState<Work | null>(null);
   const [composing, setComposing] = useState(false);
   const returnTo = useRef<string | null>(null);
   const refresh = useRef<HTMLButtonElement>(null);
@@ -708,33 +887,53 @@ export function Inbox({
       ),
     [query.data],
   );
-  const readMessage = useCallback((id: string) => {
-    returnTo.current = id;
-    setSelectedId(id);
-  }, []);
+  const readMessage = useCallback(
+    (id: string) => {
+      returnTo.current = id;
+      setSelectedId(id);
+      setPanel(width > 0 && width < 864 ? "closed" : "progress");
+    },
+    [width],
+  );
   const { notify } = useToasts();
   const pending = query.isFetching && !query.isFetchedAfterMount;
   const unavailable = inboxFailure(query.error, "unsupported");
   const accessLost = inboxAccessLost(query.error);
   const canRead = !accessLost && !unavailable && !!destinations;
   const agents = useInboxWorkers(account, canRead);
-  const workers = canRead && !inboxAccessLost(agents.error) && agents.data;
+  const workers =
+    !accessLost &&
+    !unavailable &&
+    !inboxAccessLost(agents.error) &&
+    agents.data;
   const showMessages =
     messages.length > 0 && !pending && !unavailable && !accessLost;
-  const coordinated = !!workers && workers.coordinationVersion === 1;
-  const compactAgents =
-    coordinated &&
-    workers.orchestrationVersion === 1 &&
-    width > 0 &&
-    width < 690;
-  const queue = coordinated && requests;
-  const compact =
-    (width > 0 && width < READING_PANE_MIN_WIDTH) ||
-    !!(coordinated && selectedId) ||
-    queue;
+  const board = !!workers;
+  const visibleLegacyWork =
+    legacyWork?.messageId === selectedId ? legacyWork : null;
+  const boardWorkers = useMemo(() => {
+    if (!workers) return undefined;
+    if (workers.requests || !visibleLegacyWork) return workers;
+    return { ...workers, requests: [visibleLegacyWork] };
+  }, [workers, visibleLegacyWork]);
+  const rows = useMemo(
+    () => boardRows(messages, boardWorkers?.requests),
+    [messages, boardWorkers],
+  );
+  const selectedRow = rows.find((row) => row.id === selectedId);
+  const compact = width > 0 && width < (board ? 620 : READING_PANE_MIN_WIDTH);
+  const compactAgents = width > 0 && width < 690;
   const showReader = selectedId !== null && !accessLost;
   const focused = compact && showReader;
-  const showDetails = focused && width >= THREAD_DETAILS_MIN_WIDTH;
+  const showDetails = !board && focused && width >= THREAD_DETAILS_MIN_WIDTH;
+  const canCompose =
+    !pending &&
+    !query.isError &&
+    !!destinations &&
+    (destinations.privateAvailable || destinations.projects.length > 0);
+  useEffect(() => {
+    if (board && filter !== "all") setFilter("all");
+  }, [board, filter]);
   useEffect(() => {
     if (!selectedId && returnTo.current) {
       const previous = document.getElementById(
@@ -748,68 +947,88 @@ export function Inbox({
     <div
       className="inbox-content"
       data-layout={compact ? "focused" : "reading"}
+      data-agent-board={board || undefined}
+      data-panel={board ? panel : undefined}
     >
       {headerActions &&
-        !(coordinated && selectedId && !threadId) &&
         createPortal(
           <div className="inbox-reader-actions">
-            {threadId && coordinated ? (
-              <Button size="sm" onClick={() => setThreadId(null)}>
-                Back to request
-              </Button>
-            ) : (
-              coordinated && (
+            {board ? (
+              <>
                 <Button
                   size="sm"
-                  onClick={() => {
-                    setRequests(!queue);
-                    setSelectedId(null);
-                    setThreadId(null);
-                  }}
+                  aria-label="Agent workload"
+                  onClick={() => setPanel("agents")}
                 >
-                  {queue
-                    ? "Messages"
-                    : "Requests" +
-                      (workers.needsYou ? " · " + workers.needsYou : "")}
+                  <Icon icon={UsersIcon} />
+                  {!compactAgents && " Agents"}
                 </Button>
-              )
+                <IconButton
+                  ref={refresh}
+                  icon={InboxRefreshIcon}
+                  size="sm"
+                  variant="tertiary"
+                  aria-label="Refresh Inbox"
+                  title="Refresh Inbox"
+                  disabled={query.isFetching || accessLost}
+                  onClick={refreshInbox}
+                />
+                <IconButton
+                  icon={PanelRightIcon}
+                  size="sm"
+                  variant="tertiary"
+                  aria-label={
+                    panel === "closed"
+                      ? "Show work progress"
+                      : "Hide side panel"
+                  }
+                  title={
+                    panel === "closed"
+                      ? "Show work progress"
+                      : "Hide side panel"
+                  }
+                  onClick={() =>
+                    setPanel(panel === "closed" ? "progress" : "closed")
+                  }
+                />
+              </>
+            ) : (
+              <Button
+                variant="primary"
+                size="sm"
+                aria-label="New message"
+                title="New message"
+                disabled={!canCompose}
+                onClick={(event) => {
+                  event.currentTarget.focus({ preventScroll: true });
+                  setComposing(true);
+                }}
+              >
+                <Icon icon={InboxComposeIcon} />
+                {!compactAgents && " New message"}
+              </Button>
             )}
-            <LocalAgentSetup projects={projects} compact={compactAgents} />
-            {workers && <WorkerSetup state={workers} compact={compactAgents} />}
-            <Button
-              variant="primary"
-              size="sm"
-              aria-label="New message"
-              title={compactAgents ? "New message" : undefined}
-              disabled={
-                pending ||
-                query.isError ||
-                !destinations ||
-                !(destinations.privateAvailable || destinations.projects.length)
-              }
-              onClick={(event) => {
-                event.currentTarget.focus({ preventScroll: true });
-                setComposing(true);
-              }}
-            >
-              <Icon icon={InboxComposeIcon} />
-              {!compactAgents && " New message"}
-            </Button>
           </div>,
           headerActions,
         )}
       <div ref={workspace} className="inbox-workspace">
-        {queue ? (
-          !focused && (
-            <RequestList
-              state={workers}
-              onRead={readMessage}
-              refresh={refreshInbox}
-              failed={agents.isError}
-              filter={group}
-              setFilter={setGroup}
-            />
-          )
+        {boardWorkers ? (
+          <InboxBoardList
+            rows={rows}
+            state={boardWorkers}
+            projects={destinations?.projects ?? []}
+            selectedId={selectedId}
+            hidden={focused}
+            canCompose={canCompose}
+            onCompose={() => setComposing(true)}
+            onRead={readMessage}
+            refreshFailed={query.isRefetchError || agents.isError}
+            onRefresh={refreshInbox}
+            hasMore={query.hasNextPage}
+            loadingMore={query.isFetchingNextPage}
+            moreFailed={query.isFetchNextPageError}
+            onMore={() => void query.fetchNextPage()}
+          />
         ) : (
           <div className="inbox-list-pane" hidden={focused}>
             <div className="inbox-toolbar">
@@ -918,43 +1137,37 @@ export function Inbox({
         )}
         {showReader ? (
           <MessageReader
-            key={JSON.stringify([selectedId, threadId, coordinated])}
+            key={JSON.stringify([selectedId, board])}
             account={account}
-            id={threadId ?? selectedId}
+            id={selectedId}
             request={
-              coordinated && !threadId
+              board
                 ? {
                     messages,
-                    headerActions,
-                    source: setThreadId,
-                    fromQueue: queue,
-                    decisionOnly:
-                      queue &&
-                      !!workers &&
-                      !!workers.requests?.some(
-                        (row) =>
-                          row.messageId === selectedId && row.decisionOnly,
-                      ),
+                    source: readMessage,
+                    decisionOnly: selectedRow?.work?.decisionOnly === true,
+                    showPanel: panel === "progress",
+                    onClosePanel: () => setPanel("closed"),
+                    onShowPanel: () => setPanel("progress"),
+                    onWorkload: () => setPanel("agents"),
+                    onLegacyWork:
+                      workers && !workers.requests ? setLegacyWork : undefined,
                   }
                 : undefined
             }
-            workersEnabled={!!workers && !coordinated}
             focused={focused}
             showDetails={showDetails}
             refreshing={query.isFetching}
             imagesSupported={destinations?.imagesSupported === true}
-            onBack={() => {
-              setThreadId(null);
-              setSelectedId(null);
-            }}
+            onBack={() => setSelectedId(null)}
             onRefresh={refreshInbox}
           />
-        ) : !compact && showMessages ? (
+        ) : !compact && (showMessages || board) ? (
           <section className="inbox-reader-pane" aria-label="Reading pane">
             <EmptyState
               size="compact"
               illustration="updates"
-              title="Select a message"
+              title={board ? "Select a conversation" : "Select a message"}
               description={
                 destinations?.threadsSupported
                   ? "Read the full thread and reply here."
@@ -963,6 +1176,48 @@ export function Inbox({
             />
           </section>
         ) : null}
+        {boardWorkers && panel === "agents" && (
+          <InboxAgentWorkload
+            state={boardWorkers}
+            messages={messages}
+            selectedMessageId={selectedId ?? undefined}
+            onSelect={readMessage}
+            onClose={() => setPanel("closed")}
+            onSelectedWork={() => setPanel("progress")}
+            refreshFailed={agents.isError}
+            onRefresh={refreshInbox}
+            actions={
+              <>
+                <LocalAgentSetup projects={projects} compact={false} />
+                <WorkerSetup state={boardWorkers} compact={false} />
+              </>
+            }
+          />
+        )}
+        {board && panel === "progress" && !showReader && !compact && (
+          <aside className="inbox-board-empty-panel" aria-label="Work progress">
+            <div className="inbox-board-panel-heading">
+              <strong>Work progress</strong>
+              <IconButton
+                icon={InboxCloseIcon}
+                size="sm"
+                variant="tertiary"
+                aria-label="Close progress"
+                onClick={() => setPanel("closed")}
+              />
+            </div>
+            <EmptyState
+              size="compact"
+              title="Select a conversation"
+              description="See assignments, checkpoints and decisions here."
+              actions={
+                <Button size="sm" onClick={() => setPanel("agents")}>
+                  Agent workload
+                </Button>
+              }
+            />
+          </aside>
+        )}
       </div>
       {composing && destinations && !accessLost && (
         <InboxComposer
@@ -971,7 +1226,6 @@ export function Inbox({
           onClose={() => setComposing(false)}
           onSent={() => {
             setComposing(false);
-            setRequests(false);
             if (filter !== "open") setFilter("all");
             notify({ title: "Message sent" });
           }}
@@ -982,7 +1236,7 @@ export function Inbox({
   return (
     <LocalAgents
       account={account}
-      enabled={!!workers && coordinated && workers.orchestrationVersion === 1}
+      enabled={!!workers && workers.orchestrationVersion === 1}
     >
       {content}
     </LocalAgents>

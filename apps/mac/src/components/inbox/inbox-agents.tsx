@@ -6,16 +6,13 @@ import { useSessionMessages } from "../sessions/use-session-messages.js";
 import { Button } from "../ui/button.js";
 import { Field } from "../ui/field.js";
 import { Icon } from "../ui/icon.js";
-import { Switch } from "../ui/switch.js";
 import {
   agentRows,
   assignmentStatus,
   deliveryNotice,
   assignmentLabel,
-  executionLimit,
-  operations,
+  assignmentChoices,
   providerNames,
-  resolveRoute,
   type Assignment,
   type Recipients,
 } from "./inbox-routing.js";
@@ -24,23 +21,12 @@ import type { Work, Workers } from "./inbox-work.js";
 import { inboxFailure, inboxRequest } from "./use-inbox.js";
 
 export function useAssignment(agents: Recipients) {
+  const choices = assignmentChoices(agents);
   const [selection, setSelection] = useState(
     agents.direct.length === 1 ? agents.direct[0].id : "",
   );
-  const [executorIds, setExecutors] = useState<string[]>([]);
-  const [operation, setOperation] = useState("");
-  const route = resolveRoute(agents, selection, executorIds, operation);
+  const selected = choices.find((choice) => choice.id === selection);
   const id = useId();
-  const missing = executorIds.some(
-    (executorId) =>
-      executorId !== "owner" &&
-      !agents.executors.some((item) => item.id === executorId),
-  );
-  function choose(value: string) {
-    setSelection(value);
-    setExecutors([]);
-    setOperation("");
-  }
   const fields = (busy: boolean) => (
     <>
       <Field id={id} label="Agent" disabled={busy}>
@@ -48,219 +34,46 @@ export function useAssignment(agents: Recipients) {
           id={id}
           className="th-field__input inbox-destination"
           disabled={busy}
-          value={route.workerId ? selection : ""}
-          onChange={(event) => choose(event.target.value)}
+          value={selected ? selection : ""}
+          onChange={(event) => setSelection(event.target.value)}
         >
           <option value="" disabled>
             Choose an agent
           </option>
-          {agents.direct.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name} ·{" "}
-              {item.mode === "scheduled" ? "Every 5 minutes" : "Instant"}
-            </option>
-          ))}
-          {agents.coordinators.map((item) => (
-            <option key={item.id} value={"coordinated/" + item.id}>
-              {item.name} · Coordinator
-              {item.mode === "bridge" &&
-                (item.online ? " · Mac online" : " · Mac offline")}
-            </option>
-          ))}
-          {agents.executors.map((item) => (
-            <option key={item.id} value={"local/" + item.id}>
-              {item.name} · {providerNames[item.provider]} ·{" "}
-              {item.kind === "cloud" && "Cloud · "}
-              {item.online ? "Online" : "Offline"}
-            </option>
-          ))}
+          {(["Agents", "Local agents", "Coordinators"] as const).map(
+            (group) => {
+              const items = choices.filter((choice) => choice.group === group);
+              return (
+                items.length > 0 && (
+                  <optgroup key={group} label={group}>
+                    {items.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                )
+              );
+            },
+          )}
         </select>
       </Field>
-      {selection && !route.workerId && (
+      {selection && !selected && (
         <p role="alert">
-          That agent is unavailable. Choose another verified agent.
+          That assignment is unavailable. Choose another agent.
         </p>
       )}
-      {route.coordinator?.mode === "bridge" && !route.coordinator.online && (
-        <p role="alert">
-          Open Thencee on the bridge Mac to start this request.
-        </p>
-      )}
-      {route.scoped && (
-        <>
-          <Field id={id + "-primary"} label="Delegate work to" disabled={busy}>
-            <select
-              id={id + "-primary"}
-              className="th-field__input inbox-destination"
-              disabled={busy}
-              value={route.primary?.id ?? ""}
-              onChange={(e) => {
-                setExecutors([e.target.value]);
-                setOperation("");
-              }}
-            >
-              <option disabled value="">
-                Choose a worker
-              </option>
-              {route.eligible.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name} · {item.kind === "cloud" ? "Cloud" : "Local"} ·{" "}
-                  {item.online ? "Online" : "Offline"}
-                </option>
-              ))}
-            </select>
-          </Field>
-          {!route.eligible.length && (
-            <p>
-              No approved workers here. Check project and destination access in
-              My Agents.
-            </p>
-          )}
-          {route.primary && (
-            <Field id={id + "-task"} label="Operation" disabled={busy}>
-              <select
-                id={id + "-task"}
-                className="th-field__input inbox-destination"
-                disabled={busy}
-                value={
-                  route.choices.some((value) => value === operation)
-                    ? operation
-                    : ""
-                }
-                onChange={(e) => {
-                  setExecutors(executorIds.slice(0, 1));
-                  setOperation(e.target.value);
-                }}
-              >
-                <option value="" disabled>
-                  Choose an operation
-                </option>
-                {route.choices.map((op) => (
-                  <option value={op} key={op}>
-                    {operations[op]}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          )}
-          {route.primary && !route.choices.length && (
-            <p>
-              Check the worker’s permissions. Implementation also needs
-              investigation, testing and corrections.
-            </p>
-          )}
-          {operation === "implement" && (
-            <>
-              <Field
-                id={id + "-review"}
-                label="Independent review"
-                disabled={busy}
-              >
-                <select
-                  id={id + "-review"}
-                  className="th-field__input inbox-destination"
-                  disabled={busy}
-                  value={
-                    agents.ownerReview && executorIds[1] === "owner"
-                      ? "owner"
-                      : (route.reviewers.find((r) => r.id === executorIds[1])
-                          ?.id ?? "")
-                  }
-                  onChange={(e) =>
-                    setExecutors([executorIds[0], e.target.value])
-                  }
-                >
-                  <option value="" disabled>
-                    Choose a reviewer
-                  </option>
-                  {agents.ownerReview && (
-                    <option value="owner">I’ll review the changes</option>
-                  )}
-                  {route.reviewers.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name} · {item.online ? "Online" : "Offline"}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <p>
-                {agents.ownerReview &&
-                  "Review the tested changes yourself or choose a second worker. "}
-                Automated review requires a different local provider with the
-                same revision. Local edits stay on the Mac.
-              </p>
-            </>
-          )}
-        </>
-      )}
-      {route.coordinator && !route.scoped && (
-        <>
-          <strong>Approved executors</strong>
-          {agents.executors.map((item) => (
-            <label className="request-permission" key={item.id}>
-              <Switch
-                disabled={
-                  busy ||
-                  (executorIds.length >= 16 && !executorIds.includes(item.id))
-                }
-                checked={executorIds.includes(item.id)}
-                onChange={() =>
-                  setExecutors((ids) =>
-                    ids.includes(item.id)
-                      ? ids.filter((value) => value !== item.id)
-                      : [...ids, item.id],
-                  )
-                }
-              />
-              {item.name} · {providerNames[item.provider]} ·{" "}
-              {item.kind === "cloud" && "Cloud · "}
-              {item.online ? "Online" : "Offline"} ·{" "}
-              {item.operations.map((op) => operations[op]).join(", ")}
-            </label>
-          ))}
-          {missing && (
-            <Button disabled={busy} onClick={() => setExecutors([])}>
-              An executor is unavailable. Reset selection
-            </Button>
-          )}
-          {agents.executors.length ? (
-            <p>
-              Choose one agent to investigate or test and a different agent to
-              review. For a single agent, select it directly.
-            </p>
-          ) : (
-            <p>
-              Open Local agents in Inbox and enable an agent for this project.
-            </p>
-          )}
-        </>
-      )}
-      {route.local && (
-        <Field id={id + "-operation"} label="Operation" disabled={busy}>
-          <select
-            id={id + "-operation"}
-            className="th-field__input inbox-destination"
-            disabled={busy}
-            value={operation}
-            onChange={(event) => setOperation(event.target.value)}
-          >
-            <option disabled value="">
-              Choose an operation
-            </option>
-            {route.local.operations.map((op) => (
-              <option key={op} value={op}>
-                {operations[op]}
-              </option>
-            ))}
-          </select>
-        </Field>
-      )}
-      {route.details && (
-        <p>{executionLimit + " Offline agents wait until they reconnect."}</p>
+      {!choices.length && (
+        <p>No approved agents can take this work. Check access in My Agents.</p>
       )}
     </>
   );
-  return { ...route, fields };
+  return {
+    workerId: selected?.route.workerId,
+    ready: selected?.route.ready ?? false,
+    details: selected?.route.details,
+    fields,
+  };
 }
 
 export function AgentApprovals({ work }: { work: Work }) {
@@ -323,7 +136,7 @@ function LocalSession({ id, name }: { id: string; name: string }) {
   );
 }
 
-function SessionLink({
+export function SessionLink({
   item,
   projectId,
 }: {
