@@ -61,6 +61,7 @@ void test("invalid lineage cannot hide sessions or join different projects and r
   const list = [
     resource("a", "b"),
     resource("b", "a"),
+    resource("cycle-child", "a"),
     resource("self", "self"),
     resource("orphan", "gone"),
     resource("foreign", "orphan", "other-project"),
@@ -87,4 +88,26 @@ void test("native lineage nests local forks and gives Orka-recorded lineage prec
     native: "parent",
   });
   assert.equal(sessionTree([native]).parents.size, 0);
+});
+
+void test("invalid ancestors do not flatten valid forks", () => {
+  const root = { ...resource("root", "foreign"), sourceId: "repo" };
+  const child = { ...resource("child", "root"), sourceId: "repo" };
+  const grandchild = {
+    ...resource("grandchild", "child"),
+    sourceId: "repo",
+  };
+
+  for (const foreign of [
+    { ...resource("foreign", "root", "other-project"), sourceId: "repo" },
+    { ...resource("foreign", "root"), sourceId: "other-repo" },
+  ]) {
+    const tree = sessionTree([grandchild, child, root, foreign]);
+    assert.deepEqual(Object.fromEntries(tree.parents), {
+      grandchild: "child",
+      child: "root",
+    });
+    assert.deepEqual(tree.children.get("root"), [child]);
+    assert.deepEqual(tree.children.get("child"), [grandchild]);
+  }
 });
