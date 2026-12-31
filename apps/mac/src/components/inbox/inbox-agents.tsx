@@ -6,6 +6,7 @@ import { useSessionMessages } from "../sessions/use-session-messages.js";
 import { Button } from "../ui/button.js";
 import { Field } from "../ui/field.js";
 import { Icon } from "../ui/icon.js";
+import { Modal } from "../ui/modal.js";
 import {
   agentRows,
   assignmentStatus,
@@ -139,9 +140,11 @@ function LocalSession({ id, name }: { id: string; name: string }) {
 export function SessionLink({
   item,
   projectId,
+  dialog = false,
 }: {
   item: Assignment;
   projectId: string;
+  dialog?: boolean;
 }) {
   const device = useLocalAgents();
   const scope = useWorkspaceScope();
@@ -169,27 +172,64 @@ export function SessionLink({
       }),
   });
   if (!device) return null;
+  const content = session.isError ? (
+    <p role="alert">
+      {inboxFailure(session.error, "conflict")
+        ? "Session is still being indexed."
+        : "Session unavailable. Check the device that ran this assignment."}{" "}
+      <Button onClick={() => void session.refetch()}>Try again</Button>
+    </p>
+  ) : session.data ? (
+    <LocalSession
+      key={session.data.resourceId}
+      id={session.data.resourceId}
+      name={item.name}
+    />
+  ) : (
+    <p role="status">Opening session…</p>
+  );
   return (
     <>
-      <Button aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? "Hide session" : "Open session"}
+      <Button
+        aria-expanded={open}
+        aria-haspopup={dialog ? "dialog" : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        {open && !dialog ? "Hide session" : "Open session"}
       </Button>
       {open &&
-        (session.isError ? (
-          <p role="alert">
-            {inboxFailure(session.error, "conflict")
-              ? "Session is still being indexed."
-              : "Session unavailable. Check the device that ran this assignment."}{" "}
-            <Button onClick={() => void session.refetch()}>Try again</Button>
-          </p>
-        ) : session.data ? (
-          <LocalSession
-            key={session.data.resourceId}
-            id={session.data.resourceId}
-            name={item.name}
-          />
+        (dialog ? (
+          <Modal
+            title={`${item.name} · session`}
+            onClose={() => setOpen(false)}
+            footer={
+              <Button variant="primary" onClick={() => setOpen(false)}>
+                Close
+              </Button>
+            }
+          >
+            <div className="request-panel">
+              <div className="request-record">
+                <small>Operation</small>
+                <p>{assignmentLabel(item.operation)}</p>
+                {item.sessionId && (
+                  <>
+                    <small>Session</small>
+                    <p>{item.sessionId}</p>
+                  </>
+                )}
+                {item.summary && (
+                  <>
+                    <small>Current work</small>
+                    <p>{item.summary}</p>
+                  </>
+                )}
+              </div>
+              {content}
+            </div>
+          </Modal>
         ) : (
-          <p role="status">Opening session…</p>
+          content
         ))}
     </>
   );

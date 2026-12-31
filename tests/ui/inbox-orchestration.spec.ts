@@ -680,7 +680,9 @@ test("assignment-specific local approval and read-only session never answer the 
     .getByRole("button", { name: "View session" })
     .click();
   await page.getByRole("button", { name: "Open session" }).click();
-  await expect(page.getByText("Observed a delayed save.")).toBeVisible();
+  await expect(
+    page.getByRole("dialog", { name: "Workspace · session" }),
+  ).toContainText("Observed a delayed save.");
   expect(await calls(page, "executorSession")).toEqual([
     { projectId: firstTeam, ...ref },
   ]);

@@ -603,7 +603,11 @@ function AgentView({
               {assignment.error || assignment.result || assignment.summary}
             </DetailFact>
             {assignment.sessionId && message.projectId && (
-              <SessionLink item={assignment} projectId={message.projectId} />
+              <SessionLink
+                item={assignment}
+                projectId={message.projectId}
+                dialog
+              />
             )}
           </div>
         </Section>
