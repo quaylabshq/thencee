@@ -5,6 +5,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 const INTERVAL: Duration = Duration::from_secs(12);
 const BUSY_RECHECK: Duration = Duration::from_secs(15);
+const LEGACY_CAPABILITY_RECHECK: Duration = Duration::from_secs(60);
 
 enum Next {
     Continue,
@@ -12,8 +13,8 @@ enum Next {
     Busy,
 }
 
-/// Only a contended claim needs a deadline. Its release notification may
-/// have committed just before another device queued this assignment.
+/// A contended claim may miss a release notification. A legacy service
+/// may also acquire general-work support while this device is idle.
 async fn wake(wakes: &mut watch::Receiver<bool>, retry: Option<Duration>) -> Result<bool> {
     if let Some(deadline) = retry {
         match tokio::time::timeout(deadline, wakes.changed()).await {
@@ -203,10 +204,18 @@ impl Worker {
                     backoff = 1;
                     if !matches!(next, Next::Continue) {
                         let wakes = signals.as_mut().ok_or(STALE)?;
-                        let mut deadline = matches!(next, Next::Busy).then_some(BUSY_RECHECK);
+                        let mut deadline = if matches!(next, Next::Busy) {
+                            Some(BUSY_RECHECK)
+                        } else if !general_work_v2 && !grant.cloud() {
+                            Some(LEGACY_CAPABILITY_RECHECK)
+                        } else {
+                            None
+                        };
                         while !wake(wakes, deadline.take()).await? {
                             self.show(json!({"state":"offline"}));
                         }
+                        // A wake may be the first signal from an upgraded service.
+                        authorized = false;
                     }
                 }
                 Err(err)
@@ -523,7 +532,7 @@ fn reply(runtime: &Runtime, preview: &Value, input: &Value) -> Result<()> {
 
 #[cfg(test)]
 #[tokio::test]
-async fn only_busy_claims_retry_without_a_wake() {
+async fn busy_or_legacy_capability_deadlines_retry_without_a_wake() {
     let (sender, mut signals) = watch::channel(true);
     let short = Duration::from_millis(15);
     assert!(tokio::time::timeout(short, wake(&mut signals, None))
