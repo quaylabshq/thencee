@@ -36,7 +36,6 @@ export function sourceMergeTarget(
       ? source.repository.id === target.repository.id
       : Boolean(
           source.remoteKey &&
-          // A repository renamed on GitHub keeps its old remote in this checkout.
           [
             target.remoteKey,
             target.verifiedRepositoryCheckout?.remoteKey,
