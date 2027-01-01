@@ -34,7 +34,7 @@ pub fn tools() -> Value {
         json!({"name":"get_connection_status","title":status["title"],"annotations":status,"description":"Check the nonsecret local Orka account and plugin link state, with reconnect instructions. This reads no project content and requires no approval.","inputSchema":{"type":"object","properties":{},"additionalProperties":false}}),
     ];
     for (name, description, extra, required) in [
-        ("list_local_resources", "Find local memories, skills, plans, or sessions, including categories with automatic sharing off. Returns metadata only; do not infer the current session from recency.", json!({"kind":{"type":"string","enum":["memory","skill","plan","session"]},"sourceId":{"type":"string","format":"uuid"},"nativeId":{"type":"string"},"query":{"type":"string","maxLength":200},"offset":{"type":"integer","minimum":0}}), vec!["kind"]),
+        ("list_local_resources", "Find local memories, skills, plans, or sessions, including categories with automatic sharing off. Returns metadata only; do not infer the current session from recency.", json!({"kind":{"type":"string","enum":["memory","skill","plan","session"]},"sourceId":{"type":"string","format":"uuid"},"nativeId":{"type":"string"},"query":{"type":"string","maxLength":200},"offset":{"type":"integer","minimum":0,"maximum":2147483647}}), vec!["kind"]),
         ("preview_share", "Freeze one selected local snapshot and inspect its title, files, size, note and token before an explicitly requested team share. Tell the user about any project-relative file paths disclosed in the preview note before calling share_selected. Compact snapshots contain the readable conversation and any opted-in tool details. A Pi preview with piScope includes the complete saved tree, including hidden tool records and reasoning. Future turns are excluded.", json!({"kind":{"type":"string","enum":["memory","skill","plan","session"]},"resourceId":{"type":"string","format":"uuid"}}), vec!["kind","resourceId"]),
         ("share_selected", "Publish the exact previewed snapshot only when the user explicitly asks to share or update it. If the Pi preview includes piScope, tell the user that team members with access will receive the complete tree and ask for consent unless the user explicitly authorized that scope. Automatic-sharing settings remain unchanged. Report the receipt status: published, queued, conflict, approval_required, or review_closed. For review_closed, report result.request.status (approved, rejected or stale).", json!({"previewToken":{"type":"string","format":"uuid"},"acknowledgedPiPreviewToken":{"type":"string","format":"uuid","description":"For a Pi session only, repeat this exact previewToken after the user authorizes sharing the complete frozen tree."}}), vec!["previewToken"]),
         ("list_local_skills", "Discover complete local, global agent, and cached shared skill packages on this machine. Shared cache may be stale; list_skills checks current shared access. Returns metadata and hashes, never publishes content.", json!({"sourceId":{"type":"string","format":"uuid"},"query":{"type":"string","maxLength":200},"offset":{"type":"integer","minimum":0,"maximum":2147483647}}), vec![]),
@@ -397,6 +397,24 @@ fn is_integer_number(value: &Value) -> bool {
         .is_some_and(|n| n.is_finite() && n.fract() == 0.0)
 }
 
+/// Handlers and the service read integers as `1`, so rewrite accepted forms such as `1.0` and `1e2`.
+fn normalize_integers(value: &mut Value) {
+    match value {
+        Value::Number(number) if number.is_f64() => {
+            let integer = number
+                .as_f64()
+                .filter(|n| n.fract() == 0.0)
+                .map(|n| n as i128);
+            if let Some(integer) = integer.and_then(|n| i64::try_from(n).ok()) {
+                *value = json!(integer);
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(normalize_integers),
+        Value::Object(fields) => fields.values_mut().for_each(normalize_integers),
+        _ => {}
+    }
+}
+
 fn json_eq(lhs: &Value, rhs: &Value) -> bool {
     match (lhs, rhs) {
         (Value::Number(_), Value::Number(_)) => {
@@ -559,6 +577,9 @@ pub(crate) async fn call_session(
         .find(|t| t["name"] == name)
         .ok_or("Unknown Orka tool")?;
     validate(&tool["inputSchema"], arguments)?;
+    let mut arguments = arguments.clone();
+    normalize_integers(&mut arguments);
+    let arguments = &arguments;
     if name == "get_connection_status" {
         return plugin_connection::session_status(id, secret)
             .and_then(|status| structured(name, status));
@@ -1077,8 +1098,28 @@ mod tests {
         let frac_revision: Value = serde_json::from_str("1.5").unwrap();
         let bad_frac = json!({"revision": frac_revision, "resourceId": resource});
         assert!(validate(&s, &base(bad_frac)).is_err());
-        let bad_exp_frac: Value = serde_json::from_str("1.5e1").unwrap();
+        let bad_exp_frac: Value = serde_json::from_str("1.25e1").unwrap();
         assert!(validate(&s, &base(bad_exp_frac)).is_err());
+    }
+
+    #[test]
+    fn normalizes_integral_numbers_at_any_depth() {
+        let mut input = json!({
+            "offset": 10.0,
+            "cursor": {"revision": 1e2},
+            "list": [-3.0, 1.5, 1e300],
+            "text": "1.0"
+        });
+        normalize_integers(&mut input);
+        assert_eq!(
+            input,
+            json!({
+                "offset": 10,
+                "cursor": {"revision": 100},
+                "list": [-3, 1.5, 1e300],
+                "text": "1.0"
+            })
+        );
     }
 
     #[test]

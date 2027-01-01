@@ -1185,6 +1185,26 @@ async fn connector_pi_shares_require_consent_for_the_frozen_preview_from_either_
     .unwrap();
     let item = &listed["structuredContent"]["items"][0];
     assert_eq!(item["provider"], "pi");
+    let next = crate::plugin_mcp::call_session(
+        &session,
+        &secret,
+        "list_local_resources",
+        &json!({"projectId":project,"kind":"session","nativeId":pi,"offset":1.0}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(next["structuredContent"]["items"], json!([]));
+    assert_eq!(
+        crate::plugin_mcp::call_session(
+            &session,
+            &secret,
+            "list_local_resources",
+            &json!({"projectId":project,"kind":"session","offset":1e300}),
+        )
+        .await
+        .unwrap_err(),
+        "Invalid offset"
+    );
     let arguments = json!({"projectId":project, "kind":"session", "resourceId":item["resourceId"]});
     let preview = crate::plugin_mcp::call_session(&session, &secret, "preview_share", &arguments)
         .await
