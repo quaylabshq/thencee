@@ -116,9 +116,7 @@ pub(super) fn native_codex_memory(root: &Path, path: &Path) -> bool {
         return false;
     };
     if !folders.iter().any(|folder| {
-        folder
-            .canonicalize()
-            .is_ok_and(|folder| path.parent() == Some(folder.as_path()))
+        paths::canonical(folder).is_ok_and(|folder| path.parent() == Some(folder.as_path()))
     }) {
         return false;
     }
@@ -132,9 +130,7 @@ pub(super) fn native_codex_memory(root: &Path, path: &Path) -> bool {
         .take(32)
         .find_map(|line| line.strip_prefix("cwd:"))
         .is_some_and(|cwd| {
-            Path::new(cwd.trim())
-                .canonicalize()
-                .is_ok_and(|cwd| cwd.starts_with(root))
+            paths::canonical(Path::new(cwd.trim())).is_ok_and(|cwd| cwd.starts_with(root))
         })
 }
 
