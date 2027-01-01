@@ -24,7 +24,6 @@ type CatalogEntry = {
   restoreFailed?: boolean;
   restoring?: Promise<void>;
   pending?: Promise<void>;
-  /** A refresh was requested while one was already running. */
   rerun?: boolean;
 };
 type Catalogs = Partial<Record<LocalKind, CatalogEntry>>;
