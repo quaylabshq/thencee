@@ -13,6 +13,7 @@ export type SkillFixtureOptions = {
   previous?: "cached" | "missing" | "equal";
   files?: string[];
   skillContent?: string;
+  fileContents?: Record<string, string>;
   previousContent?: string;
   inspectFailure?: "until-recovered" | "always" | "missing";
   offline?: boolean;
@@ -104,6 +105,7 @@ export async function skillFixture(
         "scripts/candidates.sh": sharedScript,
         "assets/platform-checks.csv": sharedCsv,
         "references/review-checklist.pdf": null,
+        ...options.fileContents,
       };
       const localFiles: Record<string, string> = {
         "SKILL.md": localSkill,

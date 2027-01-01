@@ -333,7 +333,7 @@ export function SkillDetail({
           <MarkdownModeControl view={view} state={file} forced={rawForced} />
         )
       }
-      toolbarForced={rawForced}
+      toolbarForced={rawForced || file.large}
       toolbarUnavailable={
         file.pending || !!view.inspectionError || !file.listed
       }

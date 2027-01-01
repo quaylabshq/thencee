@@ -4,11 +4,18 @@ import React, { lazy, Suspense, useMemo } from "react";
 import { Icon } from "../ui/icon.js";
 import {
   summarizeDiff,
+  previewDiff,
   type FileChange,
   type FileChangeStatus,
 } from "./diff-model.js";
 import { tokenizeMarkdown, type Token } from "./markdown-tokens.js";
 import { supportsPierreDiffs } from "./pierre-diffs-compat.js";
+import {
+  isLargeFile,
+  LargeFileNotice,
+  LargeFileText,
+  LargeFileComparison,
+} from "./large-file-preview.js";
 
 // Import only after the capability check: Pierre itself contains regex syntax
 // unsupported by older WebViews, so a guard inside its module would be too late.
@@ -139,7 +146,11 @@ export function FileDiffCard({
   const textPreview = !binary && kind.label !== "PDF";
   const context = kind.language === "markdown" ? 2 : 5;
   const supported = useMemo(() => supportsPierreDiffs(), []);
-  const diff = useMemo(() => summarizeDiff(before, after), [before, after]);
+  const diff = useMemo(() => {
+    if (!textPreview) return null;
+    const parts = previewDiff(before, after, context);
+    return parts ? summarizeDiff(before, after, parts) : null;
+  }, [textPreview, before, after, context]);
   const removed = status === "removed";
   return (
     <section
@@ -150,14 +161,14 @@ export function FileDiffCard({
         <div className="diff-card-file">
           <Icon icon={kind.icon} size="sm" variant="primary" />
           <h3 className="diff-card-path">{path}</h3>
-          {!removed && textPreview && diff.ranges && (
+          {!removed && textPreview && diff?.ranges && (
             <span className="diff-card-ranges">{diff.ranges}</span>
           )}
         </div>
         <div className="diff-card-counts">
           {removed ? (
             <span className="diff-card-removed">Removed</span>
-          ) : !textPreview ? (
+          ) : !diff ? (
             <span className="diff-card-summary-status">
               {comparisonUnavailable
                 ? "Review required"
@@ -192,7 +203,9 @@ export function FileDiffCard({
       )}
       {(!removed || showRemovedContent) && textPreview && before !== after && (
         <div className="diff-lines" role="group" aria-label="File changes">
-          {supported ? (
+          {!diff ? (
+            <LargeFileComparison before={before} after={after} />
+          ) : supported ? (
             <Suspense
               fallback={
                 <p className="diff-card-summary" role="status">
@@ -235,12 +248,13 @@ export function SourceCard({
 }: SourceCardProps) {
   const kind = fileKind(path);
   const previewContent = kind.label === "PDF" ? null : content;
+  const large = isLargeFile(previewContent);
   const lines = useMemo(
     () =>
-      previewContent !== null && kind.language === "markdown"
+      !large && previewContent !== null && kind.language === "markdown"
         ? tokenizeMarkdown(previewContent)
         : null,
-    [previewContent, kind.language],
+    [large, previewContent, kind.language],
   );
   if (variant === "plain" && previewContent !== null)
     return (
@@ -248,12 +262,17 @@ export function SourceCard({
         className="source-card source-card--plain"
         aria-label={`${path} source`}
       >
-        <pre className="source-plain">{previewContent}</pre>
+        {large && <LargeFileNotice />}
+        {large ? (
+          <LargeFileText content={previewContent} />
+        ) : (
+          <pre className="source-plain">{previewContent}</pre>
+        )}
       </section>
     );
   return (
     <section
-      className={`source-card${kind.language !== "markdown" ? " source-card--file" : ""}`}
+      className={`source-card${kind.language !== "markdown" ? " source-card--file" : ""}${large ? " source-card--plain" : ""}`}
       aria-label={`${path} source`}
     >
       <header className="source-card-header">
@@ -267,6 +286,7 @@ export function SourceCard({
           <span className="source-card-type">{kind.label}</span>
         )}
       </header>
+      {large && <LargeFileNotice />}
       {previewContent === null ? (
         <div className="source-card-unavailable" role="status">
           <Icon icon={FileIcon} size="sm" variant="primary" />
@@ -288,6 +308,8 @@ export function SourceCard({
             </div>
           ))}
         </div>
+      ) : large ? (
+        <LargeFileText content={previewContent} />
       ) : (
         <pre className="source-plain">{previewContent}</pre>
       )}

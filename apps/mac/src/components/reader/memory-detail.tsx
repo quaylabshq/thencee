@@ -172,6 +172,7 @@ export function MemoryDetail({
           <MarkdownModeControl view={view} state={file} />
         )
       }
+      toolbarForced={file.large}
       toolbarUnavailable={
         file.pending || !!view.inspectionError || !file.listed
       }

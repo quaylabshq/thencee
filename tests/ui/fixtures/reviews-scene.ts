@@ -27,6 +27,7 @@ export type Scene = {
     | "binary"
     | "longpath";
   memoryDecision?: { currentText: string; proposedText: string };
+  memoryPreview?: { before: string; after: string };
   refreshedMemoryDetail?: Record<string, unknown>;
   keepMemoryDeleted?: boolean;
   canPublish?: boolean;
@@ -459,10 +460,12 @@ export async function open(page: Page, scene: Scene = {}, viewport = wide) {
                       request,
                       files: {
                         "content.md":
+                          scene.memoryPreview?.after ??
                           "# Desktop interaction guidelines\n\nKeep control size stable on hover.\nUse the shared focus ring.\nPrefer menus over inline destructive buttons.\n",
                       },
                       before: {
                         "content.md":
+                          scene.memoryPreview?.before ??
                           "# Desktop interaction guidelines\n\nKeep control size stable on hover.\n",
                       },
                       audience: ["owner", "mira", "jon"],

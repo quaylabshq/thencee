@@ -1,3 +1,4 @@
+import { isLargeFile } from "./large-file-preview.js";
 import { useProductView } from "../platform/desktop-usage.js";
 import {
   useCallback,
@@ -262,6 +263,8 @@ export function useResourceView(
     setRawMarkdown,
     onTranscriptReady,
     canRenderMarkdown:
-      resource?.kind !== "session" && /\.(md|markdown|mdown)$/i.test(file),
+      resource?.kind !== "session" &&
+      /\.(md|markdown|mdown)$/i.test(file) &&
+      !isLargeFile(enabled ? inspection.data?.content : null),
   };
 }
