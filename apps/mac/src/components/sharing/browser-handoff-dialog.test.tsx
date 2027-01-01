@@ -1390,8 +1390,10 @@ test("revokes the new link in one click and retries after a failure", async () =
   });
   expect(screen.queryByLabelText("Handoff link")).toBeNull();
   expect(screen.queryByRole("button", { name: "Revoke" })).toBeNull();
-  expect(document.activeElement).toBe(
-    screen.getByRole("button", { name: "Done" }),
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Done" }),
+    ),
   );
 });
 
