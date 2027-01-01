@@ -48,6 +48,11 @@ jobs:
         run: node --test npm/test/upgrade.mjs
         env:
           THENCEE_TEST_BINARY: ${{ github.workspace }}/cli/target/debug/thencee${{ runner.os == 'Windows' && '.exe' || '' }}
+      # Here rather than in the launcher job, where a few seconds of tests
+      # would wait for a second macOS runner.
+      - name: Test the npm launcher on macOS
+        if: runner.os == 'macOS'
+        run: node --test "npm/test/*.mjs"
   musl:
     name: Static Linux build (${{ matrix.target }})
     runs-on: ${{ matrix.runner }}
@@ -87,7 +92,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, ubuntu-24.04, windows-2025]
+        runner: [ubuntu-24.04, windows-2025]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -335,8 +335,41 @@ jobs:
         with:
           key: ui-map-${{ github.sha }}
           path: artifacts/ui-map.json
+  mac-changes:
+    # macOS runners are scarce, so a pull request takes one only for files the
+    # macOS jobs build or test. Pushes to main and manual runs take them all.
+    name: Find macOS changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      desktop: ${{ steps.diff.outputs.desktop }}
+      recovery: ${{ steps.diff.outputs.recovery }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          filter: blob:none
+          persist-credentials: false
+      # The checkout is the pull request merged into its base, so the first
+      # parent is the base. A failed comparison counts as a change.
+      - name: Compare the pull request with its base
+        id: diff
+        run: |
+          changed() {
+            if git diff --quiet --no-renames HEAD^1 HEAD -- "$@"; then echo false; else echo true; fi
+          }
+          # New top-level paths count as desktop changes until they are listed here.
+          desktop=$(changed . ':!apps/mac/src' ':!cli/npm' ':!cli/src' ':!cli/tests' \
+            ':!docs' ':!packages' ':!server' ':!tests/design-system.baseline.json' ':!tests/ui')
+          recovery=$(changed .github/workflows/ci.yml apps/mac/recovery \
+            scripts/test-macos-recovery.sh tests/macos)
+          printf 'desktop=%s\nrecovery=%s\n' "$desktop" "$recovery" | tee -a "$GITHUB_OUTPUT"
   mac-recovery:
+    # The macOS desktop job runs these tests on ARM. This adds Intel.
     name: macOS recovery (${{ matrix.runner }})
+    needs: mac-changes
+    if: ${{ !cancelled() && needs.mac-changes.outputs.recovery != 'false' }}
     runs-on: ${{ matrix.runner }}
     strategy:
       matrix:
@@ -356,7 +389,11 @@ jobs:
     # Keep the required context on the runner that performs the checks. One
     # ARM allocation covers Rust and packaging, with no downstream gate left
     # waiting on a second queue or reporting failure after PR cancellation.
+    # GitHub counts a skipped job as passing, so this skips only when the
+    # comparison found no desktop changes, never because it failed.
     name: macOS desktop
+    needs: mac-changes
+    if: ${{ !cancelled() && needs.mac-changes.outputs.desktop != 'false' }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
