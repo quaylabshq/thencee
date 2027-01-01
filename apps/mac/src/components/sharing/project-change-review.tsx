@@ -20,6 +20,7 @@ export interface SuggestionDetail {
   manifest?: FileManifestEntry[];
   beforeManifest?: FileManifestEntry[];
   sourceUnavailable?: boolean;
+  sessionReviewIssue?: "empty" | "incomplete" | null;
 }
 
 export function ProjectChangeReview({
@@ -29,6 +30,7 @@ export function ProjectChangeReview({
   error,
   onClose,
   onRefresh,
+  onDismiss,
   onSubmit,
 }: {
   detail: SuggestionDetail;
@@ -37,12 +39,13 @@ export function ProjectChangeReview({
   error: string;
   onClose: () => void;
   onRefresh: () => Promise<void>;
+  onDismiss: () => Promise<void>;
   onSubmit: () => Promise<void>;
 }) {
   const { draft } = detail;
   const resource = draft.resource;
   const refusedAsConsumer = error === consumerNotice;
-  const readOnly = consumer || refusedAsConsumer;
+  const readOnly = consumer || refusedAsConsumer || detail.sessionReviewIssue;
   const canSubmit = draft.status === "local" && !detail.sourceUnavailable;
   const showReviewNote = canSubmit && !detail.canPublish;
   const reviewNoteId = useId();
@@ -71,9 +74,21 @@ export function ProjectChangeReview({
       closeDisabled={busy}
       footer={
         readOnly ? (
-          <Button ref={close} size="sm" disabled={busy} onClick={onClose}>
-            Close
-          </Button>
+          <>
+            {detail.sessionReviewIssue && !consumer && !refusedAsConsumer && (
+              <Button
+                size="sm"
+                variant="tertiary"
+                disabled={busy}
+                onClick={() => void onDismiss()}
+              >
+                Dismiss from Reviews
+              </Button>
+            )}
+            <Button ref={close} size="sm" disabled={busy} onClick={onClose}>
+              Close
+            </Button>
+          </>
         ) : (
           <>
             {showReviewNote && (
@@ -117,10 +132,18 @@ export function ProjectChangeReview({
           Scope: {resource.memory?.scope || "Project"} · Provider:{" "}
           {resource.memory?.provider ?? resource.source}
         </p>
-        <p>
-          Known source context: {resource.contextSources?.length ?? 0}{" "}
-          resources. Sharing keeps their audience restrictions.
-        </p>
+        {detail.sessionReviewIssue ? (
+          <p role="status">
+            {detail.sessionReviewIssue === "incomplete"
+              ? "This snapshot is missing earlier messages. Open the original session to review its full history."
+              : "This snapshot has no conversation messages to share. It stays on this Mac."}
+          </p>
+        ) : (
+          <p>
+            Known source context: {resource.contextSources?.length ?? 0}{" "}
+            resources. Sharing keeps their audience restrictions.
+          </p>
+        )}
         {(resource.memory?.supersedes?.length ?? 0) > 0 && (
           <p>Supersedes: {resource.memory!.supersedes.join(", ")}</p>
         )}
@@ -131,14 +154,16 @@ export function ProjectChangeReview({
             changes remain private on this Mac.
           </p>
         )}
-        <FileReview
-          files={resource.deleted ? {} : detail.files}
-          before={detail.before}
-          beforeManifest={detail.beforeManifest}
-          afterManifest={
-            resource.deleted ? [] : (detail.manifest ?? draft.resource.files)
-          }
-        />
+        {!detail.sessionReviewIssue && (
+          <FileReview
+            files={resource.deleted ? {} : detail.files}
+            before={detail.before}
+            beforeManifest={detail.beforeManifest}
+            afterManifest={
+              resource.deleted ? [] : (detail.manifest ?? draft.resource.files)
+            }
+          />
+        )}
         {detail.related?.length > 0 && (
           <section>
             <h3>Related shared knowledge</h3>

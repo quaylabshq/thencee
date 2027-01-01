@@ -831,3 +831,514 @@ fn previously_rebuilt_request_is_reconciled_before_its_first_retry() {
     assert!(cancelled_outbox_replacement(&f, &queued["id"]));
     assert_ne!(f.outbox()[0]["id"], queued["id"]);
 }
+
+fn bound_session(f: &Fixture, provider: &str) -> (Value, PathBuf) {
+    let (resource, mut binding, path) = cached_session(f, provider);
+    let dir = if provider == "codex" {
+        native::codex_home().unwrap().join("sessions")
+    } else {
+        native::claude_home().unwrap().join("projects/test")
+    };
+    fs::create_dir_all(&dir).unwrap();
+    let dest = dir.join(path.file_name().unwrap());
+    fs::rename(path, &dest).unwrap();
+    binding["paths"] = json!([dest]);
+    db::upsert(
+        &f.db,
+        "bindings",
+        resource["resourceId"].as_str().unwrap(),
+        f.project["id"].as_str().unwrap(),
+        &binding,
+    )
+    .unwrap();
+    (resource, dest)
+}
+
+#[test]
+fn session_draft_reset_skips_an_unchanged_selected_share() {
+    let f = Fixture::new();
+    let (mut resource, path) = bound_session(&f, "claude");
+    let project = &f.project["id"];
+    let id = uuid::Uuid::new_v4().to_string();
+    let resource_id = resource["resourceId"].as_str().unwrap().to_owned();
+    let binding = indexer::binding(&f.db, &resource_id).unwrap();
+    let native_hash = indexer::manifest_hash(&resource["files"]);
+    db::set(
+        &f.db,
+        &format!("selected-share:{id}"),
+        &json!({"projectId":project,"localResourceId":resource_id,"path":f.root,
+            "paths":binding["paths"],"nativeId":binding["nativeId"],"nativeManifest":native_hash}),
+    )
+    .unwrap();
+    let records = native::complete_records(&fs::read(path).unwrap()).unwrap();
+    crate::team_compact_session::prepare(&mut resource, &records, false, None).unwrap();
+    crate::selective_sharing::complete(
+        &f.db,
+        &json!({"id":id,"project":project,"value":{"id":id,"projectId":project,"resource":resource}}),
+        &json!({"status":"published","receipt":{"conflict":false,"event":{"resource":resource,"conflicts":[]}}}),
+    )
+    .unwrap();
+    let published = indexer::binding(&f.db, &resource_id).unwrap();
+    assert_eq!(published["base"]["files"], resource["files"]);
+    assert_eq!(
+        published["writeGuard"],
+        indexer::manifest_hash(&resource["files"])
+    );
+    crate::governance::reset(&f.db, project.as_str().unwrap(), &json!([])).unwrap();
+    assert!(db::rows(&f.db, "SELECT value FROM drafts", &[])
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
+fn session_draft_reset_compares_native_snapshots_and_keeps_edits() {
+    let f = Fixture::new();
+    let (unchanged, _) = bound_session(&f, "claude");
+    let (mut changed, path) = bound_session(&f, "claude");
+    let project = f.project["id"].as_str().unwrap();
+    let (mut acknowledged, previous) = bound_session(&f, "claude");
+    let previous = native::complete_records(&fs::read(previous).unwrap()).unwrap();
+    crate::team_compact_session::prepare(&mut acknowledged, &previous, false, None).unwrap();
+    sync::acknowledge_session(
+        &f.db,
+        project,
+        "/v2/sync/push",
+        &json!({"resource":acknowledged}),
+        &json!({"conflict":false,"event":{"resource":acknowledged}}),
+    )
+    .unwrap();
+    let mut records = native::complete_records(&fs::read(&path).unwrap()).unwrap();
+    crate::team_compact_session::prepare(&mut changed, &records, false, None).unwrap();
+    db::upsert(
+        &f.db,
+        "resources",
+        changed["resourceId"].as_str().unwrap(),
+        project,
+        &changed,
+    )
+    .unwrap();
+    records.push(json!({"type":"assistant","message":{"role":"assistant","content":format!("Saved edit {LEAKED}")}}));
+    let mut bytes = native::encode(&records);
+    bytes.extend_from_slice(b"{\"incomplete\":");
+    fs::write(&path, &bytes).unwrap();
+
+    crate::governance::reset(&f.db, project, &json!([])).unwrap();
+    let saved = db::rows(&f.db, "SELECT value FROM drafts", &[]).unwrap();
+    assert!(saved
+        .iter()
+        .all(|d| d["resource"]["resourceId"] != unchanged["resourceId"]));
+    assert_eq!(saved.len(), 1);
+    let snapshot = &saved[0]["resource"];
+    assert_eq!(snapshot["resourceId"], changed["resourceId"]);
+    assert_eq!(snapshot["files"][0]["path"], "session.jsonl");
+    assert!(!crate::team_compact_session::compact(snapshot));
+    assert_redacted(snapshot);
+    let text = native::transcript(&crate::history::resource_records(snapshot).unwrap());
+    assert!(text.contains("Saved edit"));
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[cfg(feature = "desktop")]
+#[test]
+fn session_draft_reset_resolves_linked_checkout_and_leaves_unreadable_history_in_place() {
+    let f = Fixture::new();
+    let linked = f.linked_worktree();
+    let (resource, path) = bound_session(&f, "codex");
+    let mut records = native::complete_records(&fs::read(&path).unwrap()).unwrap();
+    records[0]["payload"]["cwd"] = json!(linked);
+    let edited = native::encode(&records);
+    fs::write(&path, &edited).unwrap();
+    let (_, unreadable) = bound_session(&f, "codex");
+    fs::write(&unreadable, b"unreadable\n").unwrap();
+    crate::governance::reset(&f.db, f.project["id"].as_str().unwrap(), &json!([])).unwrap();
+    let saved = db::rows(&f.db, "SELECT value FROM drafts", &[]).unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0]["resource"]["resourceId"], resource["resourceId"]);
+    for table in ["bindings", "resources"] {
+        assert!(db::rows(&f.db, &format!("SELECT value FROM {table}"), &[])
+            .unwrap()
+            .is_empty());
+    }
+    assert_eq!(fs::read(path).unwrap(), edited);
+    assert_eq!(fs::read(unreadable).unwrap(), b"unreadable\n");
+}
+
+#[tokio::test]
+async fn session_draft_recovers_saved_compressed_history_without_reading_new_turns() {
+    let mut f = Fixture::new();
+    let origin = "https://example.invalid";
+    super::handoff_tests::signed_in(&mut f, origin);
+    crate::agent_sessions::remember_service(&f.db, origin, &json!({"teamCompactSessions":1}))
+        .unwrap();
+    let (mut r, _, path) = cached_session(&f, "codex");
+    let bytes = zstd::encode_all(fs::read(&path).unwrap().as_slice(), 1).unwrap();
+    fs::write(&path, &bytes).unwrap();
+    r["files"] = json!([packages::file(&path, "content.md").unwrap()]);
+    let id = crate::governance::capture(&f.db, &f.project, &r, &json!([path])).unwrap();
+    fs::remove_file(&path).unwrap();
+    let detail = crate::governance::governance_command(
+        "draft".into(),
+        json!({"projectId":f.project["id"],"id":id}),
+    )
+    .await
+    .unwrap();
+    assert!(detail["files"][orka_sync::compact_session::PATH]
+        .as_str()
+        .unwrap()
+        .contains("Complete cached conversation"));
+}
+
+#[tokio::test]
+async fn session_draft_review_repairs_a_rejected_snapshot_and_retries_the_reviewed_bytes() {
+    retry_session_review("pending").await;
+}
+
+#[tokio::test]
+async fn session_draft_retry_recognizes_a_decision_after_a_lost_response() {
+    retry_session_review("rejected").await;
+    retry_session_review("stale").await;
+}
+
+async fn retry_session_review(decision: &'static str) {
+    use crate::{
+        governance::governance_command,
+        test_http::{read_request, respond},
+    };
+    use tokio::io::BufReader;
+
+    let mut f = Fixture::new();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let account = super::handoff_tests::signed_in(&mut f, &origin);
+    let caps = json!({"teamCompactSessions":1});
+    crate::agent_sessions::remember_service(&f.db, &origin, &caps).unwrap();
+    let (mut resource, binding) = leaked_session(&f, "claude");
+    resource["owner"] = account["accountId"].clone();
+    resource["files"][0]["path"] = json!("content.md");
+    let project = f.project["id"].as_str().unwrap();
+    let id = crate::governance::capture(&f.db, &f.project, &resource, &binding["paths"]).unwrap();
+    let old_id = uuid::Uuid::new_v4().to_string();
+    let saved = || {
+        db::rows(&f.db, "SELECT value FROM drafts WHERE id=?", &[&id])
+            .unwrap()
+            .remove(0)
+    };
+    let mut old = saved();
+    old["requestId"] = json!(old_id);
+    old["submission"] = json!({"id":old_id,"baseRevision":7,"resource":resource});
+    db::upsert(&f.db, "drafts", &id, project, &old).unwrap();
+    let input = json!({"projectId":project,"id":id});
+    let preview = governance_command("draft".into(), input.clone())
+        .await
+        .unwrap();
+    let reviewed = &preview["draft"]["resource"];
+    assert!(crate::team_compact_session::compact(reviewed));
+    let transcript = &preview["files"][orka_sync::compact_session::PATH];
+    assert!(transcript.as_str().unwrap().contains("Use [REDACTED]"));
+    assert_eq!(preview["manifest"][0]["binary"], false);
+    assert!(!preview["files"].to_string().contains(LEAKED));
+    assert_eq!(saved(), old);
+    let mut submit = input.clone();
+    submit["reviewedRevision"] = preview["baseRevision"].clone();
+    submit["reviewedFiles"] = resource["files"].clone();
+    assert!(governance_command("submit-draft".into(), submit.clone())
+        .await
+        .unwrap_err()
+        .contains("changed"));
+    assert_eq!(saved(), old);
+    submit["reviewedFiles"] = reviewed["files"].clone();
+    fs::write(binding["paths"][0].as_str().unwrap(), "later turns").unwrap();
+
+    let expected = reviewed["files"][0].clone();
+    let server = tokio::spawn(async move {
+        let mut first = None;
+        for status in [503, 200] {
+            let mut io = BufReader::new(listener.accept().await.unwrap().0);
+            let (route, _) = read_request(&mut io).await;
+            assert_eq!(route, "GET /v2/projects/capabilities");
+            respond(io, 200, &caps).await;
+            let mut io = BufReader::new(listener.accept().await.unwrap().0);
+            let (route, stage) = read_request(&mut io).await;
+            assert_eq!(route, "POST /v2/cloud/team-session-blobs");
+            assert!(stage.get("toolDetailsConsent").is_none());
+            respond(
+                io,
+                200,
+                &json!({"sessionFormat":orka_sync::compact_session::FORMAT,"file":expected}),
+            )
+            .await;
+            let mut io = BufReader::new(listener.accept().await.unwrap().0);
+            let (route, body) = read_request(&mut io).await;
+            assert_eq!(route, "POST /v2/governance/action");
+            assert_eq!(body["action"], "submit");
+            let change = &body["input"]["change"];
+            assert_eq!(change["id"], stage["requestId"]);
+            assert_ne!(change["id"], old_id);
+            assert_eq!(change["baseRevision"], 7);
+            assert_eq!(change["resource"]["files"][0], expected);
+            assert!(crate::team_compact_session::compact(&change["resource"]));
+            assert_eq!(first.get_or_insert_with(|| change.clone()), change);
+            respond(
+                io,
+                status,
+                &json!({"id":change["id"],"status":decision,
+                "projectId":change["projectId"],"resourceId":change["resource"]["resourceId"],
+                "author":account["accountId"]}),
+            )
+            .await;
+        }
+        if decision != "pending" {
+            return;
+        }
+        let mut io = BufReader::new(listener.accept().await.unwrap().0);
+        let (route, body) = read_request(&mut io).await;
+        assert_eq!(route, "POST /v2/governance/action");
+        assert_eq!(body["action"], "request");
+        let change = first.unwrap();
+        assert_eq!(body["input"]["id"], change["id"]);
+        respond(
+            io,
+            200,
+            &json!({
+                "request":{"id":change["id"]},
+                "content":{"resource":change["resource"]},
+            }),
+        )
+        .await;
+    });
+    assert!(governance_command("submit-draft".into(), submit.clone())
+        .await
+        .unwrap_err()
+        .starts_with("503:"));
+    assert_eq!(saved()["status"], "local");
+    let retry = governance_command("draft".into(), input).await.unwrap();
+    assert_eq!(retry["files"], preview["files"]);
+    let result = governance_command("submit-draft".into(), submit).await;
+    if decision != "pending" {
+        server.await.unwrap();
+        assert!(result.unwrap_err().contains("closed"));
+        assert_eq!(saved()["status"], decision);
+        assert_eq!(saved()["request"]["status"], decision);
+        let reopened = governance_command("draft".into(), json!({"projectId":project,"id":id}))
+            .await
+            .unwrap();
+        assert_eq!(reopened["files"], preview["files"]);
+        assert_eq!(reopened["draft"]["resource"]["title"], reviewed["title"]);
+        assert!(!reopened["files"].to_string().contains(LEAKED));
+        assert_eq!(saved()["resource"]["files"], resource["files"]);
+        return;
+    }
+    let receipt = result.unwrap();
+    assert_eq!(receipt["status"], "pending");
+    assert_eq!(saved()["status"], "proposed");
+    assert_eq!(saved()["resource"]["files"], resource["files"]);
+    let request = governance_command(
+        "request".into(),
+        json!({"projectId":project,"id":receipt["id"]}),
+    )
+    .await
+    .unwrap();
+    server.await.unwrap();
+    assert_eq!(request["files"], preview["files"]);
+    assert_eq!(request["manifest"], preview["manifest"]);
+}
+
+#[tokio::test]
+async fn session_draft_requires_another_preview_when_the_service_switches_to_compact_transcripts() {
+    use crate::governance::governance_command;
+    let mut f = Fixture::new();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    super::handoff_tests::signed_in(&mut f, &origin);
+    let (resource, binding, _) = cached_session(&f, "claude");
+    let id = crate::governance::capture(&f.db, &f.project, &resource, &binding["paths"]).unwrap();
+    let input = json!({"projectId":f.project["id"],"id":id});
+    let before = governance_command("draft".into(), input.clone())
+        .await
+        .unwrap();
+    assert_eq!(before["draft"]["resource"]["files"], resource["files"]);
+    let server = tokio::spawn(crate::test_http::serve(
+        listener,
+        vec![(
+            "GET /v2/projects/capabilities",
+            Value::Null,
+            200,
+            json!({"teamCompactSessions":1}),
+        )],
+    ));
+    let mut submit = input.clone();
+    submit["reviewedRevision"] = before["baseRevision"].clone();
+    submit["reviewedFiles"] = resource["files"].clone();
+    let error = governance_command("submit-draft".into(), submit)
+        .await
+        .unwrap_err();
+    server.await.unwrap();
+    assert!(error.contains("review the session again"));
+    let after = governance_command("draft".into(), input).await.unwrap();
+    assert!(crate::team_compact_session::compact(
+        &after["draft"]["resource"]
+    ));
+    assert!(after["draft"]["submission"].is_null());
+}
+
+#[tokio::test]
+async fn session_draft_reconciles_frozen_requests_before_changing_the_format_or_revision() {
+    use crate::governance::governance_command;
+    for (upgrade, pending) in [(true, false), (true, true), (false, false)] {
+        let mut f = Fixture::new();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let account = super::handoff_tests::signed_in(&mut f, &origin);
+        let (r, b, _) = cached_session(&f, "claude");
+        let project = f.project["id"].as_str().unwrap();
+        let id = crate::governance::capture(&f.db, &f.project, &r, &b["paths"]).unwrap();
+        let input = json!({"id":id,"projectId":project});
+        let request_id = uuid::Uuid::new_v4().to_string();
+        let mut draft = governance_command("draft".into(), input.clone())
+            .await
+            .unwrap()["draft"]
+            .clone();
+        let mut change = json!({
+            "version":2,"id":request_id,"projectId":project,"deviceId":db::device(&f.db).unwrap(),
+            "baseRevision":if upgrade {7} else {6},
+            "resource":{"kind":"session","resourceId":r["resourceId"],"source":r["source"],"title":r["title"],
+                "logicalPath":r["logicalPath"],"deleted":false,"files":r["files"]}
+        });
+        change.sort_all_objects();
+        draft["requestId"] = json!(request_id);
+        draft["submission"] = change.clone();
+        db::upsert(&f.db, "drafts", &id, project, &draft).unwrap();
+        let result = if pending {
+            json!({"status":"approval_required","request":{"id":request_id,"author":account["accountId"],
+                "projectId":project,"resourceId":r["resourceId"],"status":"pending"}})
+        } else {
+            json!({"status":"cancelled"})
+        };
+        let server = tokio::spawn(crate::test_http::serve(
+            listener,
+            vec![
+                (
+                    "GET /v2/projects/capabilities",
+                    Value::Null,
+                    200,
+                    json!({"selectedSessionReconcile":1,"teamCompactSessions":u8::from(upgrade)}),
+                ),
+                (
+                    "POST /v2/sharing/selected/reconcile",
+                    json!({
+                        "projectId":project,"id":request_id,"resourceId":r["resourceId"],"deviceId":change["deviceId"],
+                        "changeHash":db::digest(change.to_string().as_bytes()),
+                        "reviewHash":db::digest(format!(r#"{{"change":{change},"projectId":"{project}"}}"#).as_bytes())
+                    }),
+                    200,
+                    result,
+                ),
+            ],
+        ));
+        let outcome = governance_command(
+            "submit-draft".into(),
+            json!({"id":id,"projectId":project,"reviewedFiles":r["files"],"reviewedRevision":7}),
+        )
+        .await;
+        server.await.unwrap();
+        let next = governance_command("draft".into(), input).await.unwrap();
+        if pending {
+            assert_eq!(outcome.unwrap()["id"], request_id);
+            assert_eq!(next["draft"]["status"], "proposed");
+            assert_eq!(next["draft"]["submission"], change);
+        } else {
+            assert!(outcome.unwrap_err().contains("Reopen"));
+            assert!(next["draft"]["submission"].is_null());
+            assert_eq!(
+                crate::team_compact_session::compact(&next["draft"]["resource"]),
+                upgrade
+            );
+            assert_eq!(next["baseRevision"], 7);
+        }
+    }
+}
+
+#[tokio::test]
+async fn session_draft_missing_parent_history_stays_private() {
+    let f = Fixture::new();
+    let (mut r, _, path) = cached_session(&f, "codex");
+    let mut records = native::complete_records(&fs::read(&path).unwrap()).unwrap();
+    records[0]["ordinal"] = json!(1);
+    records[1]["ordinal"] = json!(2);
+    records[0]["payload"]["history_mode"] = json!("paginated");
+    records[0]["payload"]["history_base"] = json!({"thread_id":uuid::Uuid::new_v4().to_string(),"end_ordinal_exclusive":1,"end_byte_offset":20});
+    fs::write(&path, native::encode(&records)).unwrap();
+    r["files"] = json!([packages::file(&path, "content.md").unwrap()]);
+    let id = crate::governance::capture(&f.db, &f.project, &r, &json!([path])).unwrap();
+    let input = json!({"projectId":f.project["id"],"id":id,"reviewedRevision":7,"reviewedFiles":r["files"]});
+    let detail = crate::governance::governance_command("draft".into(), input.clone())
+        .await
+        .unwrap();
+    assert_eq!(detail["sessionReviewIssue"], "incomplete");
+    assert_eq!(detail["files"], json!({}));
+    assert_eq!(detail["before"], json!({}));
+    assert_eq!(
+        crate::governance::governance_command("submit-draft".into(), input)
+            .await
+            .unwrap_err(),
+        crate::history::ANCESTOR_MISSING
+    );
+}
+
+#[tokio::test]
+async fn session_draft_with_only_setup_records_stays_private() {
+    let mut f = Fixture::new();
+    let origin = "https://example.invalid";
+    super::handoff_tests::signed_in(&mut f, origin);
+    crate::agent_sessions::remember_service(&f.db, origin, &json!({"teamCompactSessions":1}))
+        .unwrap();
+    let (mut resource, _, path) = cached_session(&f, "claude");
+    fs::write(
+        &path,
+        native::encode(&[json!({"type":"mode","mode":"default","token":LEAKED})]),
+    )
+    .unwrap();
+    resource["files"] = json!([packages::file(&path, "content.md").unwrap()]);
+    let id = crate::governance::capture(&f.db, &f.project, &resource, &json!([path])).unwrap();
+    let mut input = json!({"projectId":f.project["id"],"id":id});
+    let detail = crate::governance::governance_command("draft".into(), input.clone())
+        .await
+        .unwrap();
+    assert_eq!(detail["sessionReviewIssue"], "empty");
+    assert!(!detail.to_string().contains(LEAKED));
+    assert_eq!(detail["files"], json!({}));
+    input["reviewedRevision"] = detail["baseRevision"].clone();
+    input["reviewedFiles"] = detail["draft"]["resource"]["files"].clone();
+    let error = crate::governance::governance_command("submit-draft".into(), input)
+        .await
+        .unwrap_err();
+    assert_eq!(error, crate::private_cloud::NO_CONVERSATION);
+    let saved = &db::rows(&f.db, "SELECT value FROM drafts WHERE id=?", &[&id]).unwrap()[0];
+    assert!(saved["submission"].is_null());
+    assert_eq!(saved["resource"]["files"], resource["files"]);
+
+    // A previously interrupted native request must pass the same check.
+    let mut frozen = saved.clone();
+    resource["files"][0]["path"] = json!("session.jsonl");
+    frozen["resource"] = resource.clone();
+    frozen["requestId"] = json!(uuid::Uuid::new_v4().to_string());
+    frozen["submission"] = json!({"id":frozen["requestId"],"baseRevision":7,"resource":resource});
+    db::upsert(
+        &f.db,
+        "drafts",
+        &id,
+        f.project["id"].as_str().unwrap(),
+        &frozen,
+    )
+    .unwrap();
+    let input = json!({"projectId":f.project["id"],"id":id,"reviewedRevision":7,"reviewedFiles":resource["files"]});
+    let detail = crate::governance::governance_command("draft".into(), input.clone())
+        .await
+        .unwrap();
+    assert_eq!(detail["sessionReviewIssue"], "empty");
+    assert!(!detail.to_string().contains(LEAKED));
+    let error = crate::governance::governance_command("submit-draft".into(), input)
+        .await
+        .unwrap_err();
+    assert_eq!(error, crate::private_cloud::NO_CONVERSATION);
+}
