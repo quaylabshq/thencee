@@ -724,7 +724,10 @@ const states: Record<string, State> = {
       await page
         .getByRole("button", { name: /^Review the onboarding copy/ })
         .click();
-      return page.getByRole("region", { name: "Private agent work" });
+      await page
+        .getByRole("button", { name: /^(Work details|Review decision)$/ })
+        .click();
+      return page.getByRole("region", { name: "Work progress" });
     },
   },
   "inbox: empty": {

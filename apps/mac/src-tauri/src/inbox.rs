@@ -111,6 +111,31 @@ fn work_action(input: &Value) -> Result<Value> {
         "messageId": message_id(input, "messageId")?,
         "requestId": message_id(input, "requestId")?,
     });
+    let general_work = input.get("generalWorkVersion").is_some();
+    if general_work
+        && (input["generalWorkVersion"] != 2
+            || input["action"] != "start"
+            || !matches!(input["routing"].as_str(), Some("local" | "coordinated"))
+            || input["orchestrationVersion"] != 1
+            || message_id(&body, "messageId")?.is_nil()
+            || message_id(&body, "requestId")?.is_nil()
+            || message_id(input, "workerId")?.is_nil()
+            || [
+                "operation",
+                "executorIds",
+                "ownerReview",
+                "checklist",
+                "target",
+                "revision",
+                "deliverable",
+                "limits",
+                "hold",
+            ]
+            .iter()
+            .any(|key| input.get(key).is_some()))
+    {
+        return Err("400: General work requires one agent and instructions".into());
+    }
     let review = input["action"] == "reviewWork";
     let owner = input.get("ownerReview").is_some();
     if !review && (input.get("reviewId").is_some() || input.get("verdict").is_some()) {
@@ -138,7 +163,11 @@ fn work_action(input: &Value) -> Result<Value> {
             body["workerId"] = json!(message_id(input, "workerId")?);
             body["expectedRevision"] = input["expectedRevision"].clone();
             body["goal"] = input["goal"].clone();
-            if !input["routing"].is_null() && input["routing"] != "direct" {
+            if general_work {
+                body["routing"] = input["routing"].clone();
+                body["orchestrationVersion"] = json!(1);
+                body["generalWorkVersion"] = json!(2);
+            } else if !input["routing"].is_null() && input["routing"] != "direct" {
                 if input["orchestrationVersion"] != 1
                     || !matches!(input["routing"].as_str(), Some("local" | "coordinated"))
                 {
@@ -159,9 +188,14 @@ fn work_action(input: &Value) -> Result<Value> {
                 if let Some(operation) = input["operation"].as_str() {
                     if !matches!(
                         operation,
-                        "investigate" | "implement" | "test" | "review" | "correct"
+                        "investigate" | "implement" | "test" | "review" | "correct" | "task"
                     ) {
                         return Err("400: Invalid operation".into());
+                    }
+                    if operation == "task"
+                        && (input["routing"] != "local" || input["agentVersion"] != 1)
+                    {
+                        return Err("400: General work requires an approved local agent".into());
                     }
                     body["operation"] = json!(operation);
                 }
@@ -350,6 +384,11 @@ pub(crate) async fn run(
                 check_context(account_id, service_origin)?;
                 if !owner_review_supported(&state) {
                     return Err("404: Owner review unavailable".into());
+                }
+            } else if body["generalWorkVersion"] == 2 {
+                executor::check_general_work(account_id, service_origin).await?;
+                if input["agentVersion"] == 1 {
+                    body["agentVersion"] = json!(1);
                 }
             } else if input["agentVersion"] == 1 {
                 executor::check_registry(account_id, service_origin).await?;
@@ -655,6 +694,36 @@ fn private_work_only_accepts_message_actions() {
         input["action"] = json!(action);
         assert!(work_action(&input).is_err());
     }
+}
+
+#[cfg(test)]
+#[test]
+fn versioned_general_work_start_has_only_agent_and_instructions() {
+    let mut start = json!({"action":"start","requestId":Uuid::new_v4(),"messageId":Uuid::new_v4(),
+        "workerId":Uuid::new_v4(),"expectedRevision":2,"goal":"Review, change and test this",
+        "routing":"coordinated","orchestrationVersion":1,"generalWorkVersion":2});
+    assert_eq!(work_action(&start).unwrap(), start);
+    start["routing"] = json!("local");
+    assert_eq!(work_action(&start).unwrap(), start);
+    for (field, value) in [
+        ("workerId", json!(Uuid::nil())),
+        ("routing", json!("direct")),
+        ("orchestrationVersion", json!(2)),
+        ("generalWorkVersion", json!(1)),
+        ("operation", json!("test")),
+        ("executorIds", json!([])),
+        ("ownerReview", json!(true)),
+        ("checklist", json!(["test"])),
+        ("target", json!("project")),
+        ("limits", json!("only test")),
+    ] {
+        let mut invalid = start.clone();
+        invalid[field] = value;
+        assert!(work_action(&invalid).is_err(), "{field}");
+    }
+    let mut forged = start.clone();
+    forged["deviceKey"] = json!("unused");
+    assert_eq!(work_action(&forged).unwrap(), start);
 }
 
 #[cfg(test)]

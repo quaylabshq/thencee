@@ -294,6 +294,109 @@ fn inbox_tasks_use_existing_permissions_and_resume_after_a_normal_reply() {
 
 #[cfg(unix)]
 #[test]
+fn private_general_work_uses_approved_access_and_custom_instruction() {
+    let (_home, scope, project) = fixture();
+    let grant = scope.change(true, &selection(project, "claude")).unwrap();
+    let db = scope.db().unwrap();
+    let mut packet = claim(project, "task");
+    packet["steps"] = json!([]);
+    packet["approvedOperations"] = json!(["implement", "test"]);
+    packet["workerInstruction"] = json!("Use short sentences.");
+    let assignment: Assignment = serde_json::from_value(packet.clone()).unwrap();
+    assignment.validate(&grant, &db).unwrap();
+    assert!(assignment.access() == AssignmentAccess::EditAndTest);
+    assert!(assignment
+        .prompt()
+        .unwrap()
+        .ends_with("Use short sentences."));
+    packet["approvedOperations"] = json!(["review", "investigate"]);
+    let invalid: Assignment = serde_json::from_value(packet).unwrap();
+    assert!(invalid.validate(&grant, &db).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn versioned_general_work_uses_one_request_and_only_approved_capabilities() {
+    let (_home, scope, project) = fixture();
+    let grant = scope.change(true, &selection(project, "claude")).unwrap();
+    let db = scope.db().unwrap();
+    let mut packet = claim(project, "task");
+    packet["generalWorkVersion"] = json!(2);
+    packet["coordinated"] = json!(true);
+    packet.as_object_mut().unwrap().remove("steps");
+    packet["workerInstruction"] = json!("Use short sentences.");
+    for (approved, expected) in [
+        (json!(["review"]), AssignmentAccess::Read),
+        (json!(["implement"]), AssignmentAccess::Edit),
+        (json!(["test"]), AssignmentAccess::Test),
+        (json!(["correct", "test"]), AssignmentAccess::EditAndTest),
+    ] {
+        packet["approvedOperations"] = approved;
+        let work: Assignment = serde_json::from_value(packet.clone()).unwrap();
+        work.validate(&grant, &db).unwrap();
+        assert!(work.access() == expected);
+    }
+    let work: Assignment = serde_json::from_value(packet.clone()).unwrap();
+    let prompt = work.prompt().unwrap();
+    assert!(prompt.contains("A bounded change"));
+    assert!(prompt.ends_with("Use short sentences."));
+    for category in ["checklist", "steps", "verdict", "evidence", "operation"] {
+        assert!(!prompt.contains(category));
+    }
+    let finished = response(&work, "Reviewed, changed and tested the project.");
+    assert_eq!(
+        finished,
+        json!({"mode":"finished","summary":"Reviewed, changed and tested the project.",
+        "result":"Reviewed, changed and tested the project."})
+    );
+    assert_eq!(response(&work, "[REDACTED]")["mode"], "blocked");
+    assert!(
+        response(&work, &"界".repeat(5000))["result"]
+            .as_str()
+            .unwrap()
+            .chars()
+            .count()
+            <= 4000
+    );
+    assert_eq!(
+        answer(
+            &work,
+            &json!({"mode":"waiting","summary":"Paused","question":"Continue?"})
+        )["mode"],
+        "waiting"
+    );
+    assert_eq!(
+        answer(&work, &json!({"mode":"blocked","summary":"Need access"}))["mode"],
+        "blocked"
+    );
+    for (key, invalid) in [
+        ("generalWorkVersion", Value::Null),
+        ("generalWorkVersion", json!(1)),
+        ("operation", json!("review")),
+        ("approvedOperations", Value::Null),
+        ("approvedOperations", json!([])),
+        ("approvedOperations", json!(["investigate"])),
+        ("steps", json!([{"id":"injected","label":"Review"}])),
+        ("fence", json!(0)),
+        ("projectId", json!(Uuid::new_v4())),
+        ("sessionId", json!(Uuid::new_v4())),
+    ] {
+        let mut forged = packet.clone();
+        forged[key] = invalid;
+        let assignment: Assignment = serde_json::from_value(forged).unwrap();
+        assert!(assignment.validate(&grant, &db).is_err(), "{key}");
+    }
+    let id = Uuid::new_v4().to_string();
+    work.bind(&grant, &scope, &id).unwrap();
+    packet["sessionId"] = json!(id);
+    packet["answer"] = json!("Continue.");
+    let resumed: Assignment = serde_json::from_value(packet).unwrap();
+    resumed.validate(&grant, &db).unwrap();
+    assert!(resumed.prompt().unwrap().contains("Continue."));
+}
+
+#[cfg(unix)]
+#[test]
 fn inbox_threads_use_only_granted_access_and_the_bound_session() {
     let (_home, scope, project) = fixture();
     let grant = scope.change(true, &selection(project, "claude")).unwrap();
@@ -683,6 +786,114 @@ async fn installed_service() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires a disposable service, isolated test home and loopback inference"]
+async fn installed_general_service() {
+    let root = isolated_workspace();
+    let origin = std::env::var("TEST_API").unwrap();
+    assert!(origin.starts_with("http://127.0.0.1:"));
+    let uuid = |key: &str| Uuid::parse_str(&std::env::var(key).unwrap()).unwrap();
+    let expected = std::env::var("TEST_EXPECTED_ASSIGNMENTS")
+        .map(|value| value.parse::<usize>().unwrap())
+        .unwrap_or(2);
+    let (scope, project) =
+        guest_project(&root, &origin, uuid("TEST_ACCOUNT"), uuid("TEST_PROJECT"));
+    let scope = Arc::new(scope);
+    assert_eq!(scope.supported().await.unwrap()["generalWorkVersion"], 2);
+    for provider in ["codex", "claude"] {
+        let mut input = selection(project, provider);
+        input["name"] = json!(provider);
+        input["operations"] = json!(["investigate", "implement", "test", "correct", "review"]);
+        super::super::run(
+            "enableExecutor",
+            &scope.account,
+            &origin,
+            &input,
+            InboxClient::Desktop,
+        )
+        .await
+        .unwrap();
+    }
+    tokio::time::timeout(Duration::from_secs(225), async {
+        let parent = root.parent().unwrap();
+        while !parent.join("done").exists() {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            let view = scope.view().unwrap();
+            for row in view["executors"].as_array().unwrap() {
+                assert_ne!(row["state"], "blocked");
+                if row["state"] == "approval" {
+                    let approval = &row["approval"];
+                    assert!(approval["description"]
+                        .as_str()
+                        .unwrap()
+                        .contains("fixture.txt"));
+                    command(
+                        "executorApproval",
+                        &scope.account,
+                        &scope.origin,
+                        &json!({"executorId":row["id"],"approvalId":approval["id"],"allow":true}),
+                    )
+                    .await
+                    .unwrap();
+                }
+            }
+        }
+    })
+    .await
+    .unwrap();
+    disconnect();
+    let state = sync::api_at(
+        &scope.account,
+        &origin,
+        "GET",
+        &format!("{WORKERS_PATH}?agentVersion=1"),
+        None,
+    )
+    .await
+    .unwrap();
+    let requests = state["requests"].as_array().unwrap();
+    let assignments: Vec<_> = requests
+        .iter()
+        .filter(|work| work["projectId"] == json!(project))
+        .flat_map(|work| work["assignments"].as_array().into_iter().flatten())
+        .collect();
+    assert_eq!(assignments.len(), expected);
+    for assignment in &assignments {
+        assert_eq!(assignment["operation"], "task");
+        assert_eq!(assignment["status"], "finished");
+        assert!(assignment["result"]
+            .as_str()
+            .is_some_and(|value| !value.trim().is_empty()));
+    }
+    let db = scope.db().unwrap();
+    let entries = indexer::discover(
+        &db,
+        &crate::governance::project(&db, &project.to_string()).unwrap(),
+        "session",
+    )
+    .unwrap();
+    let bindings = db::rows(&db,
+        "SELECT json_object('id', substr(key, -36),'grant',value) FROM meta WHERE key GLOB 'inbox-assignment:*'",
+        &[]).unwrap();
+    assert_eq!(bindings.len(), expected);
+    for row in bindings {
+        let grant: Value = serde_json::from_str(row["grant"].as_str().unwrap()).unwrap();
+        let assignment = assignments
+            .iter()
+            .find(|item| item["id"] == row["id"])
+            .unwrap();
+        assert_eq!(assignment["sessionId"], grant["session"]);
+        let link = scope
+            .session(&json!({"projectId":project,"executorId":grant["executor"],
+            "assignmentId":row["id"],"sessionId":grant["session"]}))
+            .unwrap();
+        assert!(entries
+            .iter()
+            .any(|entry| entry["resource"]["resourceId"] == link["resourceId"]));
+    }
+    println!("{expected} completed generic assignments with native session links");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 #[ignore = "requires installed native providers, an isolated test home and loopback inference"]
 async fn installed_executor() {
     let root = isolated_workspace();
@@ -724,9 +935,9 @@ async fn installed_executor() {
             assert_eq!(
                 route,
                 if request["action"] == "pollExecutor" && provider == "codex" {
-                    "POST /v2/inbox-workers?inboxThread=2&parallelWorker=1&resumeWorker=1"
+                    "POST /v2/inbox-workers?inboxThread=2&parallelWorker=1&generalWork=1&resumeWorker=1"
                 } else if request["action"] == "pollExecutor" {
-                    "POST /v2/inbox-workers?inboxThread=2&parallelWorker=1"
+                    "POST /v2/inbox-workers?inboxThread=2&parallelWorker=1&generalWork=1"
                 } else {
                     "POST /v2/inbox-workers"
                 }
@@ -1010,7 +1221,7 @@ async fn only_local_polls_advertise_inbox_thread_support() {
                     streams.push(socket);
                     continue;
                 }
-                "POST /v2/inbox-workers?inboxThread=2&parallelWorker=1" => {
+                "POST /v2/inbox-workers?inboxThread=2&parallelWorker=1&generalWork=1" => {
                     assert_eq!(request["action"], "pollExecutor");
                     assert_eq!(request["executorId"], json!(executor));
                     respond(socket, 200, &json!({"status":"empty"})).await;

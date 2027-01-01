@@ -1741,6 +1741,11 @@ fn materialize_install(
         let Some(source) = crate::sources::for_resource(project, resource) else {
             return Ok(());
         };
+        if resource["deleted"] != true
+            && crate::sources::kept_source_has_skill(db, &source, resource)?
+        {
+            return Ok(());
+        }
         scoped = source;
         &scoped
     } else {
@@ -2911,18 +2916,19 @@ enum ProjectMode {
     RetryOnly,
 }
 
-struct PullApplyState {
+pub(crate) struct PullApplyState {
     blobs: db::BlobStore,
     bindings: HashMap<String, Value>,
     conflicts: HashSet<String>,
     errors: HashSet<String>,
     installations: HashSet<String>,
     codex_skill_refreshed: HashSet<String>,
+    skill_names: HashSet<(String, String)>,
     valid_sources: HashMap<Option<String>, bool>,
 }
 
 impl PullApplyState {
-    fn load(db: &rusqlite::Connection, project: &Value) -> Result<Self> {
+    pub(crate) fn load(db: &rusqlite::Connection, project: &Value) -> Result<Self> {
         let project_id = project["id"].as_str().ok_or("Missing project")?;
         let mut bindings = HashMap::new();
         {
@@ -2991,6 +2997,16 @@ impl PullApplyState {
                 codex_skill_refreshed.insert(row.map_err(|e| e.to_string())?);
             }
         }
+        let skill_names = db::rows(
+            db,
+            "SELECT json_array(json_extract(value,'$.sourceId'),json_extract(value,'$.logicalPath'))
+             FROM resources WHERE project=? AND json_extract(value,'$.kind')='skill'
+             AND COALESCE(json_extract(value,'$.deleted'),0)=0",
+            &[&project_id],
+        )?
+        .into_iter()
+        .filter_map(|row| Some((row[0].as_str()?.to_owned(), row[1].as_str()?.to_owned())))
+        .collect();
         let mut valid_sources = HashMap::new();
         for view in crate::sources::registered_views(project) {
             let key = view["sourceId"].as_str().map(str::to_owned);
@@ -3003,11 +3019,12 @@ impl PullApplyState {
             errors,
             installations,
             codex_skill_refreshed,
+            skill_names,
             valid_sources,
         })
     }
 
-    fn is_current(&self, project: &Value, resource: &Value) -> bool {
+    pub(crate) fn is_current(&self, project: &Value, resource: &Value) -> bool {
         let Some(id) = resource["resourceId"].as_str() else {
             return false;
         };
@@ -3037,7 +3054,24 @@ impl PullApplyState {
         let Some(source) = crate::sources::for_resource(project, resource) else {
             return true;
         };
-        let source_key = source["sourceId"].as_str().map(str::to_owned);
+        if kind == "skill"
+            && source["folderSourceId"].as_str().is_some_and(|target| {
+                resource["deleted"] != true
+                    && self.skill_names.contains(&(
+                        target.to_owned(),
+                        resource["logicalPath"]
+                            .as_str()
+                            .unwrap_or_default()
+                            .to_owned(),
+                    ))
+            })
+        {
+            return true;
+        }
+        let source_key = source["folderSourceId"]
+            .as_str()
+            .or(source["sourceId"].as_str())
+            .map(str::to_owned);
         if !self
             .valid_sources
             .get(&source_key)

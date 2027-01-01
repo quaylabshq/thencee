@@ -1,6 +1,7 @@
 import { WorkerApproval, WorkerModel } from "./worker-settings.js";
 import { useState } from "react";
 import { inboxRequest } from "../platform/inbox-command.js";
+import { agentPermissions } from "../platform/agent-operations.js";
 import { CircleCheckIcon, CloudIcon, LaptopIcon, PlusIcon } from "lucide-react";
 import { createRequestId } from "../../lib/request-id.js";
 import type { Project } from "../../types.js";
@@ -179,8 +180,12 @@ export function AgentWizard({
                   {environment(kind)} ·{" "}
                   {coordinator
                     ? "Coordinate only"
-                    : plans[kind].operations
-                        .map((op) => workLabels[op])
+                    : agentPermissions(
+                        plans[kind].operations,
+                        data.generalWorkVersion,
+                        workLabels,
+                      )
+                        .map(({ label }) => label)
                         .join(" · ")}
                 </strong>
                 <span>
@@ -290,8 +295,12 @@ export function AgentWizard({
                     ? "Coordinate only · " +
                       destinations.join(" and ") +
                       " agents"
-                    : plans[kind].operations
-                        .map((op) => workLabels[op])
+                    : agentPermissions(
+                        plans[kind].operations,
+                        data.generalWorkVersion,
+                        workLabels,
+                      )
+                        .map(({ label }) => label)
                         .join(" · ")}
                 </span>
               </CheckRow>

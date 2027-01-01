@@ -58,9 +58,14 @@ async function calls(page: Page, action: string) {
     action,
   );
 }
-async function open(page: Page) {
+async function open(page: Page, showDetails = true) {
   await page.getByRole("button", { name: "Inbox", exact: true }).click();
   await page.getByRole("button", { name: /^Try a teammate/ }).click();
+  await expect(page.getByRole("heading", { name: requestTitle })).toBeVisible();
+  if (showDetails)
+    await page
+      .getByRole("button", { name: /^(Work details|Review decision)$/ })
+      .click();
 }
 
 test("legacy pickup keeps its default worker and payload beside a coordinator", async ({
@@ -72,11 +77,15 @@ test("legacy pickup keeps its default worker and payload beside a coordinator", 
     assignableAgents: inboxAgents,
   });
   await open(page);
-  await page.getByRole("button", { name: "Assign to Review agent" }).click();
-  await expect(
-    page.getByRole("combobox", { name: "Agent", exact: true }),
-  ).toHaveValue(requestWork.workerId);
-  await page.getByRole("button", { name: "Send to agent" }).click();
+  await page.getByRole("button", { name: "Assign agent", exact: true }).click();
+  await page.getByRole("combobox", { name: "Agent", exact: true }).click();
+  await page
+    .getByRole("option", { name: requestWork.workerName, exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Assign", exact: true })
+    .click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const [request] = await calls(page, "work");
   expect(request.workerId).toBe(requestWork.workerId);
@@ -84,7 +93,7 @@ test("legacy pickup keeps its default worker and payload beside a coordinator", 
   expect(request).not.toHaveProperty("executorIds");
 });
 
-test("an open message offers an enabled coordinator directly in the agent menu", async ({
+test("an open message offers an enabled coordinator directly in the assignment selector", async ({
   page,
 }) => {
   const planner = {
@@ -98,22 +107,15 @@ test("an open message offers an enabled coordinator directly in the agent menu",
     assignableAgents: [planner, inboxAgents[1]],
     threadReplies: 1,
   });
-  await open(page);
-  const picker = page.getByRole("button", { name: "Assign to agent" });
+  await open(page, false);
+  const picker = page.getByRole("button", { name: "Assign", exact: true });
   await expect(picker).toBeVisible();
-  await expect(page.getByRole("button", { name: "Assign to me" })).toHaveCount(
-    0,
-  );
   await picker.click();
-  await expect(
-    page.getByRole("menuitem", { name: "Assign to me" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("menuitem", { name: /Messaging only/ }),
-  ).toBeVisible();
-  await page
-    .getByRole("menuitem", { name: planner.name + " · Orchestrator" })
-    .click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Instructions")).toBeVisible();
+  await dialog.getByRole("combobox", { name: "Agent" }).click();
+  await page.getByRole("option", { name: planner.name, exact: true }).click();
+  await dialog.getByRole("button", { name: "Assign", exact: true }).click();
   await expect.poll(async () => (await calls(page, "update")).length).toBe(1);
   expect(await calls(page, "update")).toMatchObject([
     { action: "assign", agentConnectionId: planner.id },
@@ -130,9 +132,8 @@ test("the combined picker still assigns an open thread to me", async ({
     assignableAgents: [{ ...inboxAgents[0], coordinator: true }],
     threadReplies: 1,
   });
-  await open(page);
-  await page.getByRole("button", { name: "Assign to agent" }).click();
-  await page.getByRole("menuitem", { name: "Assign to me" }).click();
+  await open(page, false);
+  await page.getByRole("button", { name: "Assign to me" }).click();
   await expect
     .poll(() => calls(page, "update"))
     .toMatchObject([{ action: "claim" }]);
@@ -180,15 +181,17 @@ test("a coordinator needs an approved independent reviewer in this project", asy
     firstRequest,
   });
   await open(page);
-  await page.getByRole("button", { name: "Start work" }).click();
+  await page.getByRole("button", { name: "Assign agent", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const picker = dialog.getByRole("combobox", { name: "Agent" });
+  await picker.click();
+  await expect(
+    page.getByRole("option", { name: /Other project|Revoked/ }),
+  ).toHaveCount(0);
   await page
-    .getByRole("combobox", { name: "Agent", exact: true })
-    .selectOption("coordinated/planner");
-  await expect(page.getByRole("switch")).toHaveCount(2);
-  await page.getByRole("switch", { name: /Workspace/ }).check();
-  const send = page.getByRole("button", { name: "Send to agent" });
-  await expect(send).toBeDisabled();
-  await page.getByRole("switch", { name: /Reviewer/ }).check();
+    .getByRole("option", { name: coordinator.name, exact: true })
+    .click();
+  const send = dialog.getByRole("button", { name: "Assign", exact: true });
   await send.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(await calls(page, "work")).toEqual([
@@ -200,34 +203,41 @@ test("a coordinator needs an approved independent reviewer in this project", asy
       orchestrationVersion: 1,
     }),
   ]);
-  await expect(page.getByText(/Coordinated by Planner/)).toBeVisible();
-  await page.getByRole("button", { name: /^Agents \d/ }).click();
+  await expect(
+    page
+      .getByRole("region", { name: "Agents", exact: true })
+      .getByText("Planner"),
+  ).toBeVisible();
+  await page
+    .getByRole("region", { name: "Agents", exact: true })
+    .getByRole("button", { name: "View all" })
+    .click();
   await expect(page.getByText("Planner · Coordinator")).toBeVisible();
 });
 
-test("one offline local agent can queue only an allowed operation", async ({
-  page,
-}) => {
+test("one offline local agent can queue general work", async ({ page }) => {
   await inboxFixture(page, {
     workers: {
       ...directory,
       workers: [],
       coordinators: [],
-      executors: [{ ...executor, online: false }],
+      executors: [{ ...executor, online: false, generalWork: true }],
+      agentVersion: 1,
+      generalWorkVersion: 1,
     },
     firstRequest,
   });
   await open(page);
-  await page.getByRole("button", { name: "Start work" }).click();
-  await page
-    .getByRole("combobox", { name: "Agent", exact: true })
-    .selectOption("local/author");
-  const send = page.getByRole("button", { name: "Send to agent" });
-  await expect(send).toBeDisabled();
-  await expect(page.getByRole("option", { name: "Review" })).toHaveCount(0);
-  await page
-    .getByRole("combobox", { name: "Operation", exact: true })
-    .selectOption("investigate");
+  await page.getByRole("button", { name: "Assign agent", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const picker = dialog.getByRole("combobox", { name: "Agent" });
+  await picker.click();
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page.getByRole("option", { name: executor.name, exact: true }).click();
+  await dialog
+    .getByLabel("Instructions")
+    .fill("Review, implement, and test the change.");
+  const send = dialog.getByRole("button", { name: "Assign", exact: true });
   await send.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(await calls(page, "work")).toEqual([
@@ -235,11 +245,62 @@ test("one offline local agent can queue only an allowed operation", async ({
       workerId: "author",
       executorIds: ["author"],
       routing: "local",
-      operation: "investigate",
+      operation: "task",
       orchestrationVersion: 1,
     }),
   ]);
 });
+
+for (const routing of ["local", "coordinated"] as const) {
+  test(
+    "version two work uses only an agent and instructions: " + routing,
+    async ({ page }) => {
+      const selection = routing === "local" ? executor : coordinator;
+      await inboxFixture(page, {
+        workers: {
+          ...directory,
+          workers: [],
+          coordinators: [coordinator],
+          executors: [
+            { ...executor, generalWork: true, generalWorkVersion: 2 },
+          ],
+          agentVersion: 1,
+          generalWorkVersion: 2,
+        },
+        firstRequest,
+      });
+      await open(page);
+      await page
+        .getByRole("button", { name: "Assign agent", exact: true })
+        .click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("combobox", { name: "Agent" }).click();
+      await expect(page.getByRole("option")).toHaveCount(2);
+      await page
+        .getByRole("option", { name: selection.name, exact: true })
+        .click();
+      await dialog
+        .getByLabel("Instructions")
+        .fill("Review, change, and test this.");
+      await dialog.getByRole("button", { name: "Assign", exact: true }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      const work = await calls(page, "work");
+      expect(work).toEqual([
+        expect.objectContaining({
+          routing,
+          workerId: selection.id,
+          goal: "Review, change, and test this.",
+          orchestrationVersion: 1,
+          generalWorkVersion: 2,
+        }),
+      ]);
+      expect(work[0]).not.toHaveProperty("operation");
+      expect(work[0]).not.toHaveProperty("executorIds");
+      expect(work[0]).not.toHaveProperty("ownerReview");
+      expect(work[0]).not.toHaveProperty("checklist");
+    },
+  );
+}
 
 test("older services never trigger device setup or offer coordinator routing", async ({
   page,
@@ -253,7 +314,10 @@ test("older services never trigger device setup or offer coordinator routing", a
     0,
   );
   await page.getByRole("button", { name: /^Try a teammate/ }).click();
-  await page.getByRole("button", { name: "Assign to Review agent" }).click();
+  await page
+    .getByRole("button", { name: /^(Work details|Review decision)$/ })
+    .click();
+  await page.getByRole("button", { name: "Assign agent", exact: true }).click();
   await expect(
     page.getByRole("option", { name: /Planner|Workspace|Reviewer/ }),
   ).toHaveCount(0);
@@ -270,11 +334,15 @@ test("file changes require explicit opt-in for the folder and confirmation to di
   await page.setViewportSize({ width: 810, height: 660 });
   await page.getByRole("button", { name: "Inbox", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "Manage agents" }),
-  ).toBeInViewport({ ratio: 1 });
-  await expect(
     page.getByRole("button", { name: "New message" }),
   ).toBeInViewport({ ratio: 1 });
+  await page
+    .getByRole("button", { name: "Agent workload", exact: true })
+    .first()
+    .click();
+  const manageAgents = page.getByRole("button", { name: "Manage agents" });
+  await manageAgents.scrollIntoViewIfNeeded();
+  await expect(manageAgents).toBeInViewport({ ratio: 1 });
   await page.getByRole("button", { name: "Local agents" }).click();
   await page.getByRole("button", { name: "Enable a local agent" }).click();
   await page.getByLabel("Project folder").selectOption({ index: 1 });
@@ -304,6 +372,36 @@ test("file changes require explicit opt-in for the folder and confirmation to di
   ]);
   expect(await calls(page, "disableExecutor")).toEqual([
     { executorId: "enabled" },
+  ]);
+});
+
+test("version two local grants describe folder capabilities", async ({
+  page,
+}) => {
+  await inboxFixture(page, {
+    workers: { ...directory, executors: [], generalWorkVersion: 2 },
+    firstRequest,
+  });
+  await page.getByRole("button", { name: "Inbox", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Agent workload", exact: true })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Local agents" }).click();
+  await page.getByRole("button", { name: "Enable a local agent" }).click();
+  await page.getByLabel("Project folder").selectOption({ index: 1 });
+  await page.getByLabel("Installed agent").selectOption("codex");
+  await page.getByLabel("Agent name").fill("Workspace");
+  await page.getByRole("switch", { name: "Edit project files" }).check();
+  await expect(
+    page.getByRole("switch", { name: "Run project checks" }),
+  ).not.toBeChecked();
+  await page.getByRole("button", { name: "Enable with file edits" }).click();
+  expect(await calls(page, "enableExecutor")).toEqual([
+    expect.objectContaining({
+      operations: ["implement", "correct"],
+      confirmed: true,
+    }),
   ]);
 });
 
@@ -423,18 +521,23 @@ test("Inbox opens the thread while the coordinator answers a worker", async ({
   await expect(
     page.getByRole("textbox", { name: "Write a reply" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Back to Inbox" }).click();
-  await page.getByRole("button", { name: /^Requests/ }).click();
   await expect(page.getByText("0 of 0")).toHaveCount(0);
-  await page.getByRole("button", { name: /^Try a teammate/ }).click();
+  await page
+    .getByRole("button", { name: /^(Work details|Review decision)$/ })
+    .click();
   await expect(
-    page.getByText("Waiting for coordinator", { exact: true }),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Progress/ })).toHaveCount(0);
+    page.getByRole("region", { name: "Work progress" }).getByRole("status"),
+  ).toHaveText("Waiting for coordinator");
+  await expect(
+    page.getByRole("progressbar", { name: "Completed checkpoints" }),
+  ).toHaveCount(0);
   await expect(
     page.getByText(/waiting for your decision|waiting for you/i),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: /^Agents \d/ }).click();
+  await page
+    .getByRole("region", { name: "Agents", exact: true })
+    .getByRole("button", { name: "View all" })
+    .click();
   await expect(page.getByRole("dialog")).toContainText(
     "Waiting for coordinator",
   );
@@ -448,8 +551,10 @@ for (const [label, reason] of [
     page,
   }) => {
     await threadFixture(page, "queued", true, reason);
-    await page.getByRole("button", { name: /^Requests/ }).click();
     await page.getByRole("button", { name: /^Try a teammate/ }).click();
+    await page
+      .getByRole("button", { name: /^(Work details|Review decision)$/ })
+      .click();
     const status = reason ?? "Waiting for Workspace to pick up the assignment.";
     await expect(page.getByText(status, { exact: true })).toBeVisible();
     if (process.env.ORKA_QUEUE_CAPTURE) {
@@ -464,12 +569,17 @@ test("a running MCP task needs no category, sequence or extra reviewer", async (
   page,
 }) => {
   await threadFixture(page, "writing");
-  await page.getByRole("button", { name: /^Requests/ }).click();
   await page.getByRole("button", { name: /^Try a teammate/ }).click();
-  const request = page.getByRole("region", { name: "Private agent work" });
+  await page
+    .getByRole("button", { name: /^(Work details|Review decision)$/ })
+    .click();
+  const request = page.getByRole("region", { name: "Work progress" });
   await expect(request.getByText("Scribe", { exact: true })).toBeVisible();
-  await expect(request.getByRole("status")).toHaveText("Working");
-  await page.getByRole("button", { name: /^Agents \d/ }).click();
+  await expect(request.getByRole("status")).toHaveText("In progress");
+  await page
+    .getByRole("region", { name: "Agents", exact: true })
+    .getByRole("button", { name: "View all" })
+    .click();
   const details = page.getByRole("dialog");
   await expect(details).toContainText("Scribe · Task · Working");
   await expect(details).toContainText("MCP");
@@ -479,23 +589,29 @@ test("request details remain available before a worker is chosen", async ({
   page,
 }) => {
   await threadFixture(page, "selecting");
-  await page.getByRole("button", { name: /^Requests/ }).click();
-  await expect(page.getByText("0 of 4")).toHaveCount(0);
   await page.getByRole("button", { name: /^Try a teammate/ }).click();
-  await expect(page.getByRole("button", { name: /^Progress/ })).toHaveCount(0);
-  await page.getByText("Checkpoints", { exact: true }).click();
-  await expect(page.getByText(requestWork.brief.steps[0].label)).toBeVisible();
-  await page.getByRole("button", { name: /^Agents \d/ }).click();
+  await page
+    .getByRole("button", { name: /^(Work details|Review decision)$/ })
+    .click();
+  await expect(page.getByRole("region", { name: "Checkpoints" })).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Checkpoints" })
+      .getByText(requestWork.brief.steps[0].label),
+  ).toBeVisible();
+  await page
+    .getByRole("region", { name: "Agents", exact: true })
+    .getByRole("button", { name: "View all" })
+    .click();
   const details = page.getByRole("dialog");
   await expect(details).toContainText("Planner · Coordinator");
   await expect(details).toContainText("Waiting for an assignment.");
 });
 
-test("a coordinator question opens the original thread from Requests", async ({
+test("a coordinator question opens the original thread from the board", async ({
   page,
 }) => {
   await threadFixture(page, "asking");
-  await page.getByRole("button", { name: /^Requests/ }).click();
   await page.getByRole("button", { name: /^Try a teammate/ }).click();
   await page.getByRole("textbox", { name: "Write a reply" }).fill("Use both.");
   await page.getByRole("button", { name: "Send reply" }).click();
@@ -533,10 +649,13 @@ test("an incoming private decision preserves the unsent thread reply", async ({
       .click();
   };
   await refresh(true);
+  await page
+    .getByRole("button", { name: /^(Work details|Review decision)$/ })
+    .click();
   await expect(
-    page.getByRole("button", { name: "Allow within limits" }),
+    page.getByRole("button", { name: "Review options" }),
   ).toBeVisible();
-  await expect(reply).toBeHidden();
+  await expect(reply).toHaveValue("Draft for the project");
   await refresh(false);
   await expect(reply).toHaveValue("Draft for the project");
   expect(await calls(page, "reply")).toEqual([]);
@@ -549,17 +668,25 @@ test("explicit owner decisions stay private on Inbox threads", async ({
   await threadFixture(page, "decision");
   await page.getByRole("button", { name: "All", exact: true }).click();
   await page.getByRole("button", { name: /^Try a teammate/ }).click();
+  await page
+    .getByRole("button", { name: /^(Work details|Review decision)$/ })
+    .click();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   await page.getByRole("button", { name: "Request brief" }).click();
-  await expect(page.getByRole("button", { name: "Cancel work" })).toBeVisible();
+  await expect(
+    page.getByRole("dialog").getByRole("button", { name: "Cancel work" }),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: "Edit brief" })).toHaveCount(0);
   await page.keyboard.press("Escape");
-  const allow = page.getByRole("button", { name: "Allow within limits" });
+  await page.getByRole("button", { name: "Progress", exact: true }).click();
+  await page.getByRole("button", { name: "Review options" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByText("Keep on hold", { exact: true }).first(),
+  ).toBeVisible();
+  const allow = dialog.getByRole("radio", { name: "Allow within limits" });
   await expect(allow).toBeEnabled();
-  await expect(allow).not.toHaveClass(/th-button--primary/);
-  await expect(page.getByRole("button", { name: "Keep on hold" })).toHaveClass(
-    /th-button--primary/,
-  );
-  await allow.click();
+  await allow.check();
   await page.getByRole("button", { name: "Send answer" }).click();
   await expect.poll(async () => (await calls(page, "work")).length).toBe(1);
   expect(await calls(page, "reply")).toEqual([]);
@@ -569,8 +696,10 @@ test("the owner can answer privately when the MCP orchestrator is absent from th
   page,
 }) => {
   await threadFixture(page, "freeDecision");
-  await page.getByRole("button", { name: /^Requests/ }).click();
   await page.getByRole("button", { name: /^Try a teammate/ }).click();
+  await page
+    .getByRole("button", { name: /^(Work details|Review decision)$/ })
+    .click();
   const answer = page.getByRole("button", { name: "Answer privately" });
   await expect(answer).toBeEnabled();
   await expect(
@@ -599,8 +728,10 @@ test("another person's claim does not allow a private answer", async ({
   page,
 }) => {
   await threadFixture(page, "freeDecision", false);
-  await page.getByRole("button", { name: /^Requests/ }).click();
   await page.getByRole("button", { name: /^Try a teammate/ }).click();
+  await page
+    .getByRole("button", { name: /^(Work details|Review decision)$/ })
+    .click();
   await expect(
     page.getByRole("button", { name: "Answer privately" }),
   ).toBeDisabled();
@@ -653,15 +784,22 @@ test("assignment-specific local approval and read-only session never answer the 
     },
   });
   await open(page);
+  await page.getByRole("button", { name: "Review permission" }).click();
   await expect(page.getByText("Workspace needs your approval")).toBeVisible();
   await page.getByRole("button", { name: "Allow once" }).click();
   await expect(page.getByText("Workspace needs your approval")).toHaveCount(0);
+  await page.keyboard.press("Escape");
   expect(await calls(page, "executorApproval")).toEqual([
     { executorId: "author", approvalId: "edit", allow: true },
   ]);
-  await page.getByRole("button", { name: /^Agents \d/ }).click();
+  await page
+    .getByRole("region", { name: "Agents", exact: true })
+    .getByRole("button", { name: "View session" })
+    .click();
   await page.getByRole("button", { name: "Open session" }).click();
-  await expect(page.getByText("Observed a delayed save.")).toBeVisible();
+  await expect(
+    page.getByRole("dialog", { name: "Workspace · session" }),
+  ).toContainText("Observed a delayed save.");
   expect(await calls(page, "executorSession")).toEqual([
     { projectId: firstTeam, ...ref },
   ]);
@@ -698,17 +836,22 @@ test("local work keeps decisions and notes but does not offer unsupported brief 
   await open(page);
   await page.getByRole("button", { name: "Agent view" }).click();
   await expect(page.getByText(/Read only · Scoped to/)).toHaveCount(0);
-  await page.getByRole("button", { name: "Your view" }).click();
+  await page.getByRole("button", { name: "Progress", exact: true }).click();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   await page.getByRole("button", { name: "Request brief" }).click();
-  await expect(page.getByRole("button", { name: "Cancel work" })).toBeVisible();
+  await expect(
+    page.getByRole("dialog").getByRole("button", { name: "Cancel work" }),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: "Edit brief" })).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Decisions 1" }).click();
+  await page.getByRole("button", { name: "Decisions", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Replace decision" }),
   ).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Allow within limits" }).click();
+  await page.getByRole("button", { name: "Progress", exact: true }).click();
+  await page.getByRole("button", { name: "Review options" }).click();
+  await page.getByRole("radio", { name: "Allow within limits" }).check();
   await expect(
     page.getByText("The agent has read-only access.", { exact: false }),
   ).toHaveCount(0);
@@ -737,13 +880,13 @@ test("retired cloud runners never appear as local workers", async ({
     firstRequest,
   });
   await open(page);
-  const start = page.getByRole("button", { name: "Start work" });
+  const start = page.getByRole("button", { name: "Assign agent", exact: true });
   if ((await start.isVisible()) && (await start.isEnabled()))
     await start.click();
-  await expect(page.locator('option[value="local/author"]')).toHaveCount(0);
+  await expect(page.locator('option[value^="local/author/"]')).toHaveCount(0);
   expect(await calls(page, "work")).toHaveLength(0);
 });
-for (const choice of ["implement", "investigate", "owner"]) {
+for (const choice of ["implement", "owner"]) {
   const operation = choice === "owner" ? "implement" : choice;
   test(
     "Registry coordination scopes " + choice + " to the selected worker",
@@ -757,31 +900,28 @@ for (const choice of ["implement", "investigate", "owner"]) {
           coordinators: [{ ...coordinator, destinations: ["local"] }],
           executors: [
             { ...executor, operations: [...executor.operations, "correct"] },
-            reviewer,
+            ...(choice === "owner" ? [] : [reviewer]),
             { ...reviewer, id: "cloud", kind: "cloud", name: "Cloud reviewer" },
           ],
         },
         firstRequest,
       });
       await open(page);
-      await page.getByRole("button", { name: "Start work" }).click();
       await page
-        .getByRole("combobox", { name: "Agent", exact: true })
-        .selectOption("coordinated/planner");
+        .getByRole("button", { name: "Assign agent", exact: true })
+        .click();
+      const dialog = page.getByRole("dialog");
       await expect(
-        page.getByRole("option", { name: /Cloud reviewer/ }),
+        dialog.getByRole("option", { name: /Cloud reviewer/ }),
       ).toHaveCount(0);
-      await page.getByLabel("Delegate work to").selectOption("author");
+      await dialog.getByRole("combobox", { name: "Agent" }).click();
+      await expect(
+        page.getByRole("option", { name: coordinator.name, exact: true }),
+      ).toHaveCount(1);
       await page
-        .getByLabel("Operation", { exact: true })
-        .selectOption(operation);
-      const send = page.getByRole("button", { name: "Send to agent" });
-      if (operation === "implement") {
-        await expect(send).toBeDisabled();
-        await page
-          .getByLabel("Independent review")
-          .selectOption(choice === "owner" ? "owner" : "peer");
-      }
+        .getByRole("option", { name: coordinator.name, exact: true })
+        .click();
+      const send = dialog.getByRole("button", { name: "Assign", exact: true });
       await send.click();
       await expect(page.getByRole("dialog")).toHaveCount(0);
       expect((await calls(page, "work"))[0]).toMatchObject({
@@ -821,14 +961,22 @@ for (const verdict of ["approved", "changes"]) {
           assignments: [
             {
               id: "write",
+              executorId: executor.id,
               name: executor.name,
+              provider: executor.provider,
+              stepIds: [],
+              version: 1,
               operation: "implement",
               status: "finished",
               evidence: "Updated folder ordering.",
             },
             {
               id: "test",
+              executorId: executor.id,
               name: executor.name,
+              provider: executor.provider,
+              stepIds: [],
+              version: 1,
               operation: "test",
               status: "finished",
               evidence: "Folder tests passed.",
@@ -839,6 +987,7 @@ for (const verdict of ["approved", "changes"]) {
       },
     });
     await open(page);
+    await page.getByRole("button", { name: "Review result" }).click();
     await expect(
       page.getByRole("region", { name: "Your review" }),
     ).toContainText(review.snapshot);
@@ -846,7 +995,9 @@ for (const verdict of ["approved", "changes"]) {
       page.getByRole("button", { name: "Allow within limits" }),
     ).toHaveCount(0);
     const approve = page.getByRole("button", { name: "Approve changes" });
-    const change = page.getByRole("button", { name: "Request changes" });
+    const change = page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Request changes" });
     await expect(approve).toBeDisabled();
     await expect(change).toBeDisabled();
     if (verdict === "approved") {
@@ -939,8 +1090,9 @@ for (const missing of [false, true]) {
       };
       await inboxFixture(page, { firstRequest, workers });
       await page.getByRole("button", { name: "Inbox", exact: true }).click();
-      await page.getByRole("button", { name: /^Requests/ }).click();
       await page.getByRole("button", { name: /^Private request/ }).click();
+      await page.getByRole("button", { name: "Review decision" }).click();
+      await page.getByRole("button", { name: "Review result" }).click();
       const region = page.getByRole("region", { name: "Your review" });
       await expect(region).toContainText("Updated folder ordering.");
       await expect(page.getByText(requestTitle)).toHaveCount(0);
@@ -1019,8 +1171,10 @@ async function interruptedRequest(
     workers: { ...directory, agentVersion: 1, work, requests: [work], failure },
   });
   await page.getByRole("button", { name: "Inbox", exact: true }).click();
-  if (canResume) await page.getByRole("button", { name: /^Requests/ }).click();
   await page.getByRole("button", { name: /^Try a teammate/ }).click();
+  await page
+    .getByRole("button", { name: /^(Work details|Review decision)$/ })
+    .click();
   await expect(page.getByRole("alert")).toBeVisible();
 }
 
@@ -1049,7 +1203,10 @@ test("a blocked continuation keeps the worker’s actual failure once", async ({
   await expect(
     page.getByRole("button", { name: /Retry work|Continue session/ }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: /^Agents \d/ }).click();
+  await page
+    .getByRole("region", { name: "Agents", exact: true })
+    .getByRole("button", { name: "View all" })
+    .click();
   await expect(page.getByRole("dialog").getByRole("alert")).toHaveText(reason);
 });
 
