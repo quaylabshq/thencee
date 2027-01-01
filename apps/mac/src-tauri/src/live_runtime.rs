@@ -5,12 +5,16 @@ mod app_server;
 mod approvals;
 mod catalog;
 pub(crate) mod images;
+pub(crate) mod inbox_recovery;
 pub(crate) mod peer;
 mod pipe;
+pub(crate) use pipe::command as private_command;
 mod preferences;
 mod questions;
 mod stream;
 pub(crate) mod tools;
+#[cfg(test)]
+mod worker_approval_tests;
 
 use crate::{db::Result, session_redaction::SessionRedactor};
 pub(crate) use app_server::{recorded_sandbox, ExternalQueue};
@@ -62,6 +66,14 @@ fn protocol(tool: &str) -> Result<Protocol> {
         "codex" => Ok(Protocol::Server),
         "claude" => Ok(Protocol::Stream),
         _ => Err("This agent does not support Canvas.".into()),
+    }
+}
+
+/// Only a one-way identity digest leaves the native account probe.
+pub(crate) fn subscription(tool: &str) -> Result<String> {
+    match protocol(tool)? {
+        Protocol::Server => app_server::subscription(),
+        Protocol::Stream => stream::subscription(None),
     }
 }
 
@@ -122,7 +134,75 @@ struct Pending {
     images: Images,
 }
 
+/// These preferences come from the local owner, never from a queued assignment.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct WorkerSettings {
+    pub run_without_approval_prompts: bool,
+    pub model: String,
+    pub effort: String,
+}
+
+impl WorkerSettings {
+    pub(crate) fn validate(&self, models: &[Value]) -> Result<()> {
+        let offered = models.iter().find(|m| m["id"] == self.model);
+        if self.model.is_empty() && self.effort.is_empty()
+            || !self.model.is_empty()
+                && offered.is_some_and(|m| {
+                    self.effort.is_empty()
+                        || m["efforts"]
+                            .as_array()
+                            .is_some_and(|efforts| efforts.iter().any(|e| e == &self.effort))
+                })
+        {
+            Ok(())
+        } else {
+            Err("Choose an available model and reasoning level for this worker.".into())
+        }
+    }
+}
+
+/// Read the same model catalog used by Canvas without starting a conversation.
+pub(crate) fn worker_models(provider: &str) -> Result<Vec<Value>> {
+    match protocol(provider)? {
+        Protocol::Server => app_server::worker_models(),
+        Protocol::Stream => stream::worker_models(),
+    }
+}
+
+/// Derived from the owner's approved operations for this device.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AssignmentAccess {
+    /// Only summarize existing session evidence. Never a project grant.
+    Conclude,
+    Read,
+    Edit,
+    Test,
+    EditAndTest,
+}
+
+impl AssignmentAccess {
+    // Both providers' prompt-free modes can run commands and modify files.
+    // Keep narrower grants on the provider's restricted path.
+    fn worker_settings(self, mut worker: WorkerSettings) -> WorkerSettings {
+        worker.run_without_approval_prompts &= self == Self::EditAndTest;
+        worker
+    }
+
+    pub(crate) fn edits(self) -> bool {
+        matches!(self, Self::Edit | Self::EditAndTest)
+    }
+
+    fn tests(self) -> bool {
+        matches!(self, Self::Test | Self::EditAndTest)
+    }
+}
+
 struct Session {
+    assignment: Option<AssignmentAccess>,
+    inbox_thread: bool,
+    worker: WorkerSettings,
+    subscription: Option<String>,
     protocol: Protocol,
     id: String,
     root: PathBuf,
@@ -157,6 +237,10 @@ struct Session {
 impl Session {
     fn new(protocol: Protocol, root: PathBuf, id: Option<&str>) -> Self {
         Self {
+            assignment: None,
+            inbox_thread: false,
+            worker: WorkerSettings::default(),
+            subscription: None,
             protocol,
             root,
             id: id.unwrap_or_default().into(),
@@ -299,6 +383,10 @@ impl Session {
         } else {
             "idle"
         };
+        if self.assignment.is_some() {
+            return json!({"state":state,"approval":self.approvals.front().map(approvals::Approval::preview),
+                "messages":[self.messages.last()],"error":self.error});
+        }
         let mut snapshot = json!({
             "state":state, "connection":self.joined.then_some("shared"), "turnId":self.turn, "messages":self.messages,
             "control":if self.protocol == Protocol::Server { "steer" } else { "redirect" },
@@ -318,6 +406,38 @@ impl Session {
 }
 
 impl Runtime {
+    pub(crate) fn assignment(
+        tool: &str,
+        native_id: Option<&str>,
+        root: &Path,
+        access: AssignmentAccess,
+        inbox_thread: bool,
+        subscription: Option<String>,
+        worker: WorkerSettings,
+    ) -> Result<Self> {
+        if let Some(id) = native_id {
+            if active(tool, id)? {
+                return Err("Session already has a writer.".into());
+            }
+        }
+        let mut session = Session::new(protocol(tool)?, workspace(root)?, native_id);
+        session.assignment = Some(access);
+        session.inbox_thread = inbox_thread;
+        if inbox_thread {
+            session.worker = access.worker_settings(worker);
+        }
+        session.subscription = subscription;
+        Self::connect(session, None, None)
+    }
+
+    pub(crate) fn close_assignment(&self) {
+        if let Ok(mut c) = self.connection.lock() {
+            if c.session.assignment.is_some() {
+                c.disconnect(OFFLINE);
+            }
+        }
+    }
+
     pub(crate) fn open(tool: &str, native_id: Option<&str>, cwd: &Path) -> Result<Self> {
         Self::open_with_mode(tool, native_id, cwd, None)
     }
@@ -650,7 +770,7 @@ impl Connection {
         self.drain()?;
         let result = match self.session.protocol {
             Protocol::Server => app_server::verify(self),
-            Protocol::Stream => stream::only_writer(self),
+            Protocol::Stream => stream::verify(self),
         };
         if let Err(error) = result {
             self.disconnect(MISMATCH);

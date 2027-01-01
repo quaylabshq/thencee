@@ -90,9 +90,52 @@ async function exercise(local, streaming) {
   continued.release();
 }
 
-const executable = await build();
+async function exerciseWorker(local, recoveryFolder) {
+  const steps = [0, 1, 1, 2, 2, 3, 4, 4, 5];
+  for (const [index, step] of steps.entries()) {
+    const req = await local.request(index);
+    const context = JSON.stringify(req.input);
+    assert(context.includes("probe-worker-" + step));
+    assert.equal(context.includes("probe-worker-0"), step < 4);
+    if ([1, 2, 4].includes(step)) {
+      assert.notEqual(req.model, local.requests[0].model);
+      assert.equal(req.effort, step === 2 ? "low" : "high");
+    } else {
+      assert.equal(req.model, local.requests[0].model);
+      assert.equal(req.effort, local.requests[0].effort);
+    }
+    if ([2, 4, 7].includes(index)) {
+      const count = [2, 4, 7].indexOf(index) + 1;
+      assert.equal(local.options.reads, count);
+      assert(context.includes("synthetic-read-" + count));
+    }
+    req.release();
+  }
+  if (recoveryFolder) {
+    const initial = await local.request(9);
+    assert(initial.tools.includes("exec_command"));
+    initial.release();
+    const held = await local.request(10);
+    assert(JSON.stringify(held.input).includes("synthetic-read-4"));
+    await writeFile(join(recoveryFolder, "received-result"), "");
+    await held.untilClosed();
+    const resumed = await local.request(11);
+    const context = JSON.stringify(resumed.input);
+    assert(context.includes("probe-conclude"));
+    assert(context.includes("synthetic-read-4"));
+    assert.equal(context.split("probe-recovery").length, 2);
+    assert.deepEqual(
+      resumed.tools.filter((name) => /shell|exec|stdin|patch/.test(name)),
+      [],
+    );
+    resumed.release();
+  }
+}
+
+const workers = process.argv[4] === "--workers";
+const executable = (workers && process.argv[5]) || (await build());
 for (const [tool, binary] of Object.entries(binaries)) {
-  for (const access of ["normal", "full"]) {
+  for (const access of workers ? ["worker"] : ["normal", "full"]) {
     void test(
       tool + " isolated adapter with " + access + " access",
       async () => {
@@ -131,7 +174,20 @@ for (const [tool, binary] of Object.entries(binaries)) {
             3: { readFile: file },
             4: { editFile: file, requestAccess: access === "normal" },
           };
-          if (access === "full") {
+          if (workers) {
+            local.options.readPath = "/pulls/631";
+            const command =
+              "/usr/bin/curl -fsS --max-time 3 " +
+              local.origin +
+              local.options.readPath;
+            local.options.steps = Object.fromEntries(
+              [1, 3, 5, 6, 8, 9].map((i) => [
+                i,
+                { command, requestAccess: i === 5 || i === 8 },
+              ]),
+            );
+          }
+          if (access !== "normal") {
             await writeFile(
               join(env.CLAUDE_CONFIG_DIR, "settings.json"),
               JSON.stringify({
@@ -162,16 +218,28 @@ command = "disabled-fixture-integration"
           child = spawn(
             executable,
             [
-              "live_runtime::tests::exercise_local_adapters",
+              workers
+                ? "live_runtime::worker_approval_tests::installed_worker_approval_modes"
+                : "live_runtime::tests::exercise_local_adapters",
               "--ignored",
               "--exact",
+              "--nocapture",
             ],
             { env, cwd, stdio: "inherit", timeout: 60000 },
           );
           const result = once(child, "close").then(([code]) => {
             assert.equal(code, 0, "Native adapter test failed");
           });
-          await Promise.all([result, exercise(local, tool === "claude")]);
+          await Promise.all([
+            result,
+            workers
+              ? exerciseWorker(local, tool === "codex" ? cwd : null)
+              : exercise(local, tool === "claude"),
+          ]);
+          if (workers) {
+            assert.equal(local.options.reads, tool === "codex" ? 4 : 3);
+            assert.equal(local.requests.length, tool === "codex" ? 12 : 9);
+          }
         } finally {
           if (child && child.exitCode === null && child.signalCode === null) {
             child.kill();

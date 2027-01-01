@@ -470,7 +470,7 @@ fn unversioned_instruction_files(root: &Path) -> Result<BTreeSet<PathBuf>> {
     Ok(files)
 }
 
-fn git_instruction_allowed(path: &Path) -> Result<Option<bool>> {
+pub(crate) fn git_instruction_allowed(path: &Path) -> Result<Option<bool>> {
     let parent = path
         .parent()
         .and_then(|parent| parent.ancestors().find(|directory| directory.is_dir()))
@@ -921,6 +921,39 @@ fn scanned_identity(
     Ok((id, origin))
 }
 
+// Agent homes outlive profile switches. A device-wide marker contains no
+// session data. Only the local owner's binding can admit it to the Library.
+pub(crate) fn inbox_marker(id: &str) -> Result<PathBuf> {
+    let id = Uuid::parse_str(id).map_err(|_| "Invalid native session")?;
+    Ok(db::base_root()?.join("inbox-private").join(id.to_string()))
+}
+
+pub(crate) fn inbox_session(tool: &str, id: &str) -> Result<bool> {
+    if !matches!(tool, "codex" | "claude") || Uuid::parse_str(id).is_err() {
+        return Ok(false);
+    }
+    inbox_marker(id)?.try_exists().map_err(|e| e.to_string())
+}
+
+pub(crate) fn session_eligible(
+    db: &rusqlite::Connection,
+    project: &Value,
+    tool: &str,
+    id: &str,
+) -> Result<bool> {
+    if !inbox_session(tool, id)? {
+        return Ok(true);
+    }
+    if project["catalogOnly"] != true {
+        return Ok(false);
+    }
+    let binding = db::get(db, &format!("inbox-session:{id}"))?;
+    Ok(binding["project"] == project["id"]
+        && binding["provider"] == tool
+        && binding["folder"]["identity"] == project["folderIdentity"]
+        && binding["owner"] == db::get(db, "user")?)
+}
+
 fn collect_with_session(
     db: &rusqlite::Connection,
     project: &Value,
@@ -1116,7 +1149,11 @@ fn collect_with_session(
                 .as_str()
                 .is_some_and(|m| m != "publish"))
         {
-            if existing["deleted"] == true
+            // A pull may have saved a newer instruction before we could write
+            // it. The installed base is still clean. Older releases could
+            // capture that exact file as a local edit and then block the update.
+            let clean_instruction = crate::governance::accepted_instruction_base(&b, &existing);
+            if (existing["deleted"] == true || clean_instruction)
                 && b["base"]["deleted"] != true
                 && b["base"]["revision"]
                     .as_u64()
@@ -1124,6 +1161,29 @@ fn collect_with_session(
                     .is_some_and(|(base, current)| base < current)
                 && manifest_hash(&json!(files)) == local_manifest_hash(kind, &b["base"]["files"])
             {
+                if clean_instruction && b["paths"] == json!(paths) {
+                    db.execute(
+                        "UPDATE drafts SET value=json_set(value,'$.status','dismissed',
+                             '$.dismissalReason','superseded','$.supersededByRevision',?)
+                         WHERE project=? AND json_extract(value,'$.resource.resourceId')=?
+                           AND json_extract(value,'$.status')='local'
+                           AND json_extract(value,'$.baseRevision')=?
+                           AND json_extract(value,'$.resource.files')=json(?)
+                           AND json_extract(value,'$.resource.sourceId') IS ?
+                           AND json_extract(value,'$.requestId') IS NULL
+                           AND json_extract(value,'$.submission') IS NULL
+                           AND json_extract(value,'$.sourceRemoval') IS NULL",
+                        params![
+                            existing["revision"].as_i64(),
+                            project_id,
+                            id,
+                            b["base"]["revision"].as_i64(),
+                            b["base"]["files"].to_string(),
+                            existing["sourceId"].as_str()
+                        ],
+                    )
+                    .map_err(|e| e.to_string())?;
+                }
                 return Ok(());
             }
             if !files.is_empty()
@@ -2177,6 +2237,9 @@ fn collect_oversized_session(
     let Ok((id, cwd, native_title)) = native::session_info(tool, &records) else {
         return Ok(false);
     };
+    if !session_eligible(db, project, tool, &id)? {
+        return Ok(true);
+    }
     let Some(checkout) = scope.for_session(tool, &id, &cwd)? else {
         // Attribution succeeded for a different source. Do not fall back to
         // a shorter prefix that may contain an unrelated tool record's cwd.
@@ -3216,6 +3279,9 @@ fn scan_source(
                             && cached.handoff_scope == handoff_scope
                             && cached.stamps_match(e.path(), stamp)
                         {
+                            if !session_eligible(db, project, tool, &cached.id)? {
+                                continue;
+                            }
                             if let Some(checkout) =
                                 session_scope.for_session(tool, &cached.id, &cached.cwd)?
                             {
@@ -3480,6 +3546,9 @@ fn scan_source(
                         continue;
                     }
                 };
+                if !session_eligible(db, project, tool, &id)? {
+                    continue;
+                }
                 let Some(checkout) = session_scope.for_session(tool, &id, &cwd)? else {
                     if let Some(cache) = &negative {
                         cache.remember(db, e.path())?;

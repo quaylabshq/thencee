@@ -203,6 +203,7 @@ export function InactiveProject({
               <Button
                 size="sm"
                 className="project-lifecycle-danger"
+                data-danger
                 aria-busy={removing}
                 disabled={busy || removing}
                 onClick={() => void removeProject()}

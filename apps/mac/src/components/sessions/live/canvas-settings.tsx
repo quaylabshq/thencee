@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { LockIcon, UsersIcon } from "lucide-react";
 import { PermissionSelect } from "../../access/permission-select.js";
 import { Button } from "../../ui/button.js";
@@ -71,6 +71,7 @@ export function CanvasSettings({
   const [details, setDetails] = useState(initialDetails);
   const [context, setContext] = useState(initialCatalog);
   const [confirming, confirm] = useState<"save" | "stop">();
+  const backButton = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, show] = useState("");
   const people = initialPeople.filter((p) => !removed.includes(p.userId));
@@ -85,6 +86,10 @@ export function CanvasSettings({
       (details !== initialDetails || context !== initialCatalog)) ||
     initialPeople.some((p) => (locked ? "view" : p.role) !== roles[p.userId]);
   const losing = (shared && !team) || removed.length > 0;
+
+  useLayoutEffect(() => {
+    if (confirming) backButton.current?.focus();
+  }, [confirming]);
 
   async function save() {
     setBusy(true);
@@ -123,11 +128,16 @@ export function CanvasSettings({
         error={error}
         footer={
           <>
-            <Button disabled={busy} onClick={() => confirm(undefined)}>
-              Cancel
+            <Button
+              ref={backButton}
+              disabled={busy}
+              onClick={() => confirm(undefined)}
+            >
+              Back
             </Button>
             <Button
               className="canvas-danger"
+              data-danger
               disabled={busy}
               onClick={() => void save()}
             >
@@ -181,9 +191,6 @@ export function CanvasSettings({
         owner ? (
           <>
             {note && <span className="canvas-settings-note">{note}</span>}
-            <Button disabled={busy} onClick={close}>
-              Cancel
-            </Button>
             <Button
               variant="primary"
               disabled={busy || !title.trim() || !changed || !!disabledReason}

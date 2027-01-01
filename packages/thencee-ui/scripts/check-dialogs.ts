@@ -63,7 +63,7 @@ function audit(page: Page) {
       if (bounds.height > 800 - 64)
         problems.push(`${name}: ${bounds.height}px tall`);
       for (const element of dialog.querySelectorAll(
-        "[data-one-line], .th-button__content, .th-dialog__status, .th-dl__term, .th-disclosure__summary, .th-choice__legend, .th-select__value",
+        "[data-one-line], .th-button__content, .th-dialog__progress, .th-dl__term, .th-disclosure__summary, .th-choice__legend, .th-select__value",
       )) {
         const tops = ends(element).map((rect) => rect.top);
         const lines = tops.filter(
@@ -82,7 +82,7 @@ function audit(page: Page) {
         if (box.left < bounds.left - 0.5 || box.right > bounds.right + 0.5)
           problems.push(`${name}: ${element.className} spills out sideways`);
       }
-      for (const error of dialog.querySelectorAll(".th-dialog__status-text"))
+      for (const error of dialog.querySelectorAll(".th-dialog__error"))
         if (error.scrollWidth > error.clientWidth && error.clientWidth > 1)
           problems.push(`${name}: “${error.textContent}” is cut`);
       for (const path of dialog.querySelectorAll(".th-path__tail > bdi")) {

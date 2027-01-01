@@ -531,7 +531,7 @@ test("keeps the Inbox list usable alongside the reading pane", async ({
     (pane) => getComputedStyle(pane).borderLeftColor,
   );
   expect(divider).not.toBe("rgba(0, 0, 0, 0)");
-  const art = reader.locator(".empty-state-art");
+  const art = reader.locator(".th-empty__art");
   await art.evaluate((image: HTMLImageElement) => image.decode());
   const pane = (await reader.boundingBox())!;
   const top = (await art.boundingBox())!.y;
@@ -880,6 +880,39 @@ test("identifies source agents without hiding the author or sender", async ({
   }
 });
 
+test("shows coordinator names on messages and replies with the provider as fallback", async ({
+  page,
+}) => {
+  await inboxFixture(page, { threadReplies: 2 });
+  await page.evaluate(() => {
+    const { items, replies } = (window as unknown as InboxFixture).inboxState;
+    const source = { sourceAgent: "grok", sourceAgentFromConnection: true };
+    Object.assign(items[0], source, {
+      sourceAgentName: "Release coordinator",
+      status: "claimed",
+      assignedAgentName: "Copy reviewer",
+    });
+    Object.assign(replies[0], source, { sourceAgentName: "Copy reviewer" });
+    Object.assign(replies[1], source);
+  });
+  await page.getByRole("button", { name: "Inbox", exact: true }).click();
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  const row = page.getByRole("button", { name: /Review the onboarding copy/ });
+  await row.click();
+  const reader = page.getByRole("region", { name: "Reading pane" });
+  const replies = reader.getByRole("list", { name: "Replies" });
+  await expect(replies.getByRole("listitem")).toHaveCount(2);
+  await expect(row.getByText("Sent by Release coordinator")).toBeVisible();
+  await expect(reader.locator(".inbox-post strong")).toHaveText(
+    "Release coordinator",
+  );
+  await expect(replies.locator("strong")).toHaveText([
+    "Grok Bot",
+    "Copy reviewer",
+  ]);
+  await expect(replies.getByText("Via Avery Patel")).toBeVisible();
+});
+
 test("assigns a specific agent and shows both parties in All and Assigned", async ({
   page,
 }) => {
@@ -958,6 +991,22 @@ test("assigns a specific agent and shows both parties in All and Assigned", asyn
   await row.click();
   await expect(picker).toBeVisible();
   await expect(row.getByText(`Assigned to ${agent.name}`)).toHaveCount(0);
+});
+
+test("identifies an orchestrator even without a worker directory", async ({
+  page,
+}) => {
+  const planner = { ...inboxAgents[0], name: "Planner", coordinator: true };
+  await inboxFixture(page, { assignableAgents: [planner, inboxAgents[1]] });
+  await page.getByRole("button", { name: "Inbox", exact: true }).click();
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await page
+    .getByRole("button", { name: /Review the onboarding copy/ })
+    .click();
+  await page.getByRole("button", { name: "Assign to agent" }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "Planner · Orchestrator", exact: true }),
+  ).toBeVisible();
 });
 
 test("refreshes the agent picker when a selected connection is revoked", async ({

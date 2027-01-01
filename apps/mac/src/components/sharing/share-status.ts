@@ -1,3 +1,4 @@
+import type { BadgeTone } from "../ui/badge.js";
 import type { AccessMode, ReviewRequest } from "@portable/protocol";
 import type { ProjectResource, SyncProgress } from "../../types.js";
 import { requestStatus } from "./review-presentation.js";
@@ -21,7 +22,6 @@ export const shareReviewOutcomes = {
   stale: { title: "Request is out of date", kind: "warning", icon: "refresh" },
 } as const;
 
-export type ShareTone = "neutral" | "info" | "warning" | "success" | "danger";
 export type ShareIcon =
   | "laptop"
   | "loader"
@@ -39,7 +39,7 @@ export type ShareAction =
 export interface ShareStatus {
   heading: string;
   pill: string;
-  tone: ShareTone;
+  tone: BadgeTone;
   icon: ShareIcon;
   action: ShareAction;
   actionLabel: string;
@@ -67,7 +67,7 @@ function shareLabel(facts: ShareFacts) {
 const status = (
   heading: string,
   pill: string,
-  tone: ShareTone,
+  tone: BadgeTone,
   icon: ShareIcon,
   action: ShareAction,
   actionLabel: string,

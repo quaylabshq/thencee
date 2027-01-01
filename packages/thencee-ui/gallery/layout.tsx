@@ -4,6 +4,7 @@ import { Info, NotebookText, Search } from "lucide-react";
 import type { ReactNode } from "react";
 import { longTitle, memories, ReleaseChecklist } from "./memory-content.js";
 import { addSection } from "./sections.js";
+import { Field } from "./field.js";
 
 const ownership: readonly (readonly [string, string, string])[] = [
   [
@@ -126,14 +127,12 @@ function MiniSidebar() {
 function MiniToolbar() {
   return (
     <div className="th-toolbar">
-      <label className="th-input">
-        <Search />
-        <input
-          className="th-input__control"
-          placeholder="Search memories"
-          aria-label="Search memories"
-        />
-      </label>
+      <Field
+        icon={<Search />}
+        small
+        placeholder="Search memories"
+        aria-label="Search memories"
+      />
     </div>
   );
 }

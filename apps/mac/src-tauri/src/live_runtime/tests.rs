@@ -812,6 +812,13 @@ fn invalid_or_ambiguous_questions_are_skipped_instead_of_hanging() {
     }
 }
 
+impl Runtime {
+    pub(crate) fn used_tools(&self) -> bool {
+        let connection = self.connection.lock().unwrap();
+        !connection.session.tools.rows().is_empty()
+    }
+}
+
 #[cfg(unix)]
 impl Runtime {
     // Feed provider events through a real process without starting a model.
@@ -837,5 +844,119 @@ impl Runtime {
             }))
             .unwrap();
         changes.changed().await.unwrap();
+    }
+}
+
+#[test]
+fn inbox_threads_share_only_the_final_response() {
+    let mut streaming = session(Protocol::Stream);
+    let mut server = session(Protocol::Server);
+    for s in [&mut streaming, &mut server] {
+        s.inbox_thread = true;
+        s.assignment = Some(AssignmentAccess::EditAndTest);
+    }
+    stream::event(
+        &mut streaming,
+        &json!({"type":"assistant","message":{
+        "content":[{"type":"text","text":"private progress"}]}}),
+    )
+    .unwrap();
+    stream::event(
+        &mut streaming,
+        &json!({"type":"result","parent_tool_use_id":"child",
+        "result":"private tool output"}),
+    )
+    .unwrap();
+    assert!(streaming.messages.is_empty() && streaming.turn.is_some());
+    stream::event(
+        &mut streaming,
+        &json!({"type":"result","subtype":"success",
+        "is_error":false,"result":"**Reply**"}),
+    )
+    .unwrap();
+    let message = |phase: &str, text: &str| {
+        json!({"method":"item/completed","params":{
+        "threadId":"example","turnId":"active","item":{"type":"agentMessage","phase":phase,"text":text}}})
+    };
+    app_server::event(&mut server, &message("commentary", "private progress")).unwrap();
+    assert!(server.messages.is_empty());
+    app_server::event(&mut server, &message("final_answer", "**Reply**")).unwrap();
+    app_server::event(
+        &mut server,
+        &json!({"method":"turn/completed","params":{
+        "threadId":"example","turn":{"id":"active","status":"completed"}}}),
+    )
+    .unwrap();
+    for s in [&streaming, &server] {
+        assert_eq!(s.snapshot()["messages"][0]["text"], "**Reply**");
+        assert_eq!(s.snapshot()["state"], "idle");
+        assert!(s.error.is_none());
+    }
+}
+
+#[test]
+fn inbox_thread_questions_skip_native_forms_but_permissions_still_require_the_owner() {
+    let mut server = session(Protocol::Server);
+    let mut streaming = session(Protocol::Stream);
+    for s in [&mut server, &mut streaming] {
+        s.assignment = Some(AssignmentAccess::EditAndTest);
+        s.inbox_thread = true;
+    }
+    let questions = json!([{"id":"format","question":"Which format?"}]);
+    let ask = json!({"id":1,"method":"item/tool/requestUserInput","params":{
+        "threadId":"example","turnId":"active","questions":questions}});
+    assert_eq!(
+        app_server::event(&mut server, &ask).unwrap().unwrap(),
+        json!({"id":1,"result":{"answers":{}}})
+    );
+    let ask = json!({"type":"control_request","request_id":"one","request":{
+        "subtype":"can_use_tool","tool_name":"AskUserQuestion","input":{"questions":questions}}});
+    let response = stream::event(&mut streaming, &ask).unwrap().unwrap();
+    assert_eq!(response["response"]["response"]["behavior"], "deny");
+    assert!(server.approvals.is_empty() && streaming.approvals.is_empty());
+    let command = json!({"id":2,"method":"item/commandExecution/requestApproval",
+        "params":{"threadId":"example","turnId":"active","command":"echo sample","cwd":"/tmp"}});
+    let edit = json!({"type":"control_request","request_id":"two","request":{
+        "subtype":"can_use_tool","tool_name":"Edit","input":{"file_path":"fixture.txt"}}});
+    assert!(app_server::event(&mut server, &command).unwrap().is_none());
+    assert!(stream::event(&mut streaming, &edit).unwrap().is_none());
+    let run = json!({"type":"control_request","request_id":"three","request":{
+        "subtype":"can_use_tool","tool_name":"Bash","input":{"command":"echo sample"}}});
+    assert!(stream::event(&mut streaming, &run).unwrap().is_none());
+    assert_eq!(server.approvals.len(), 1);
+    assert_eq!(streaming.approvals.len(), 2);
+    for (access, request) in [
+        (AssignmentAccess::Edit, run),
+        (AssignmentAccess::Test, edit),
+    ] {
+        let mut narrow = session(Protocol::Stream);
+        narrow.assignment = Some(access);
+        narrow.inbox_thread = true;
+        let deny = stream::event(&mut narrow, &request).unwrap().unwrap();
+        assert_eq!(deny["response"]["response"]["behavior"], "deny");
+        assert!(narrow.approvals.is_empty());
+    }
+}
+
+#[test]
+fn investigation_and_review_cannot_approve_writes_or_elevated_commands() {
+    let mut server = session(Protocol::Server);
+    server.assignment = Some(AssignmentAccess::Read);
+    let command = json!({"id":1,"method":"item/commandExecution/requestApproval",
+        "params":{"threadId":"example","turnId":"active","command":"echo sample",
+        "cwd":"/tmp","availableDecisions":["accept","cancel"]}});
+    assert_eq!(
+        app_server::event(&mut server, &command).unwrap().unwrap()["result"]["decision"],
+        "cancel"
+    );
+    assert!(server.approvals.is_empty());
+    let mut streaming = session(Protocol::Stream);
+    streaming.assignment = Some(AssignmentAccess::Read);
+    for name in ["Bash", "Edit", "Write", "Agent"] {
+        let request = json!({"type":"control_request","request_id":"abc","request":{
+            "subtype":"can_use_tool","input":{"file_path":"fixture.txt"},"tool_name":name}});
+        let deny = stream::event(&mut streaming, &request).unwrap().unwrap();
+        assert_eq!(deny["response"]["response"]["behavior"], "deny");
+        assert!(streaming.approvals.is_empty());
     }
 }

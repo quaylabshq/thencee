@@ -20,6 +20,7 @@ type Options = {
   promptError?: boolean;
   savePath?: string | null;
   resumeError?: boolean;
+  reviewedLaunchErrorOnce?: boolean;
   offline?: boolean;
   exportError?: boolean;
   manualResume?: boolean;
@@ -39,654 +40,712 @@ type Options = {
   changeEvidence?: boolean;
 };
 
+const contextCandidates = {
+  memories: [
+    {
+      id: "memory-a",
+      title: "Design decisions",
+      version: "design-v1",
+      preselected: true,
+    },
+    {
+      id: "memory-b",
+      title: "Architecture notes",
+      version: "architecture-v2",
+      preselected: false,
+    },
+  ],
+  skills: [
+    {
+      id: "skill-e",
+      title: "Review checklist",
+      version: "review-v3",
+      preselected: true,
+    },
+    {
+      id: "skill-unused",
+      title: "Deployment checklist",
+      version: "deploy-v4",
+      preselected: false,
+    },
+  ],
+  sessionRevision: 1,
+  sessionHash: "context-hash",
+};
+
+const reviewedContext = {
+  memories: [{ id: "memory-a", version: "design-v1" }],
+  skills: [{ id: "skill-e", version: "review-v3" }],
+  sessionRevision: contextCandidates.sessionRevision,
+  sessionHash: contextCandidates.sessionHash,
+};
+
 async function detailFixture(page: Page, options: Options = {}) {
-  await page.addInitScript((options: Options) => {
-    const user = options.memberCatalog
-      ? "11111111-1111-4111-8111-111111111111"
-      : "user";
-    const teammate = options.memberCatalog
-      ? "22222222-2222-4222-8222-222222222222"
-      : "mira";
-    const members = [
-      { id: user, role: "owner", name: "Saket Rao" },
-      { id: teammate, role: "member", name: "Mira Shah" },
-    ];
-    const resources = [
-      {
-        resourceId: "memory-a",
-        projectId: "one",
-        kind: "memory",
-        title: "Design decisions",
-      },
-      {
-        resourceId: "plan-codex",
-        projectId: "one",
-        kind: "plan",
-        title: "Codex implementation plan",
+  await page.addInitScript(
+    (options) => {
+      const user = options.memberCatalog
+        ? "11111111-1111-4111-8111-111111111111"
+        : "user";
+      const teammate = options.memberCatalog
+        ? "22222222-2222-4222-8222-222222222222"
+        : "mira";
+      const members = [
+        { id: user, role: "owner", name: "Saket Rao" },
+        { id: teammate, role: "member", name: "Mira Shah" },
+      ];
+      const resources = [
+        {
+          resourceId: "memory-a",
+          projectId: "one",
+          kind: "memory",
+          title: "Design decisions",
+        },
+        {
+          resourceId: "plan-codex",
+          projectId: "one",
+          kind: "plan",
+          title: "Codex implementation plan",
+          source: "codex",
+        },
+        {
+          resourceId: "plan-claude",
+          projectId: "one",
+          kind: "plan",
+          title: "Claude release plan",
+          source: "claude",
+        },
+        {
+          resourceId: "memory-b",
+          projectId: "one",
+          kind: "memory",
+          title: "Architecture notes",
+          source: "claude",
+          owner: "mira",
+          updatedBy: "mira",
+          updatedAt: "2026-10-01T09:00:00Z",
+        },
+        {
+          resourceId: "skill-e",
+          projectId: "one",
+          kind: "skill",
+          title: "Review checklist",
+          files: ["SKILL.md", "references/tokens.md"],
+        },
+        {
+          resourceId: "session-c",
+          projectId: "one",
+          kind: "session",
+          title: "Imported session",
+          files: options.sessionLineageFirst
+            ? [
+                "lineage/00000000-0000-4000-8000-000000000001/1.jsonl",
+                "session.jsonl",
+              ]
+            : undefined,
+        },
+        {
+          resourceId: "session-m",
+          projectId: "one",
+          kind: "session",
+          title: "Imported session",
+          source: "claude",
+          owner: "mira",
+          updatedBy: "mira",
+          updatedAt: "2026-10-02T09:00:00Z",
+        },
+        {
+          resourceId: "skill-b",
+          projectId: "two",
+          kind: "skill",
+          title: "Writing guide",
+        },
+      ].map((r) => ({
+        fork: undefined as
+          | {
+              parentId: string;
+              nativeId: string;
+              destination: string;
+              createdAt: string;
+            }
+          | undefined,
+        localForkId: undefined as string | undefined,
         source: "codex",
-      },
-      {
-        resourceId: "plan-claude",
-        projectId: "one",
-        kind: "plan",
-        title: "Claude release plan",
-        source: "claude",
-      },
-      {
-        resourceId: "memory-b",
-        projectId: "one",
-        kind: "memory",
-        title: "Architecture notes",
-        source: "claude",
-        owner: "mira",
-        updatedBy: "mira",
-        updatedAt: "2026-10-01T09:00:00Z",
-      },
-      {
-        resourceId: "skill-e",
-        projectId: "one",
-        kind: "skill",
-        title: "Review checklist",
-        files: ["SKILL.md", "references/tokens.md"],
-      },
-      {
-        resourceId: "session-c",
-        projectId: "one",
-        kind: "session",
-        title: "Imported session",
-        files: options.sessionLineageFirst
-          ? [
-              "lineage/00000000-0000-4000-8000-000000000001/1.jsonl",
-              "session.jsonl",
-            ]
-          : undefined,
-      },
-      {
-        resourceId: "session-m",
-        projectId: "one",
-        kind: "session",
-        title: "Imported session",
-        source: "claude",
-        owner: "mira",
-        updatedBy: "mira",
-        updatedAt: "2026-10-02T09:00:00Z",
-      },
-      {
-        resourceId: "skill-b",
-        projectId: "two",
-        kind: "skill",
-        title: "Writing guide",
-      },
-    ].map((r) => ({
-      fork: undefined as
-        | {
-            parentId: string;
-            nativeId: string;
-            destination: string;
-            createdAt: string;
-          }
-        | undefined,
-      localForkId: undefined as string | undefined,
-      source: "codex",
-      updatedAt: "2026-10-04T10:00:00Z",
-      deleted: false,
-      revision: 1,
-      ...r,
-      owner: r.owner === "mira" ? teammate : user,
-      updatedBy: r.updatedBy === "mira" ? teammate : user,
-      logicalPath: `codex/${r.resourceId}`,
-      files: (
-        (r as { files?: string[] }).files ?? [
-          r.kind === "skill"
-            ? "SKILL.md"
-            : r.kind === "session"
-              ? "session.jsonl"
-              : "content.md",
-        ]
-      ).map((path) => ({ path, hash: "hash", size: 10 })),
-    }));
-    const oversizedCatalog = options.oversizedSessions
-      ? [
-          {
-            ...resources.find(
-              (resource) => resource.resourceId === "session-c",
-            )!,
-            title: "Long maintenance session",
-            localChanges: true,
-            sharedRevision: 1,
-            oversizedLocalSession: { sizeBytes: 151_000_000 },
-            files: [],
-          },
-          {
-            ...resources.find(
-              (resource) => resource.resourceId === "session-c",
-            )!,
-            resourceId: "session-oversized",
-            logicalPath: "codex/session-oversized",
-            title: "Local release investigation",
-            revision: 0,
-            local: true,
-            oversizedLocalSession: { sizeBytes: 172_000_000 },
-            files: [],
-          },
-        ]
-      : [];
-    const titles: Record<string, string> = {
-      "session-c": options.sessionTitle ?? "Polish navigation",
-      "session-m": "Shared planning",
-    };
-    const addFork = (parentId: string) => {
-      const parent = resources.find((r) => r.resourceId === parentId)!;
-      const id = `fork-${resources.filter((r) => r.fork).length + 1}`;
-      const child = {
-        ...parent,
-        resourceId: id,
-        revision: 0,
-        localForkId: undefined,
-        fork: {
-          parentId,
-          nativeId: `native-${id}`,
-          destination: "desktop",
-          createdAt: "2026-11-02T00:00:00Z",
-        },
+        updatedAt: "2026-10-04T10:00:00Z",
+        deleted: false,
+        revision: 1,
+        ...r,
+        owner: r.owner === "mira" ? teammate : user,
+        updatedBy: r.updatedBy === "mira" ? teammate : user,
+        logicalPath: `codex/${r.resourceId}`,
+        files: (
+          (r as { files?: string[] }).files ?? [
+            r.kind === "skill"
+              ? "SKILL.md"
+              : r.kind === "session"
+                ? "session.jsonl"
+                : "content.md",
+          ]
+        ).map((path) => ({ path, hash: "hash", size: 10 })),
+      }));
+      const oversizedCatalog = options.oversizedSessions
+        ? [
+            {
+              ...resources.find(
+                (resource) => resource.resourceId === "session-c",
+              )!,
+              title: "Long maintenance session",
+              localChanges: true,
+              sharedRevision: 1,
+              oversizedLocalSession: { sizeBytes: 151_000_000 },
+              files: [],
+            },
+            {
+              ...resources.find(
+                (resource) => resource.resourceId === "session-c",
+              )!,
+              resourceId: "session-oversized",
+              logicalPath: "codex/session-oversized",
+              title: "Local release investigation",
+              revision: 0,
+              local: true,
+              oversizedLocalSession: { sizeBytes: 172_000_000 },
+              files: [],
+            },
+          ]
+        : [];
+      const titles: Record<string, string> = {
+        "session-c": options.sessionTitle ?? "Polish navigation",
+        "session-m": "Shared planning",
       };
-      titles[id] = `Fork ${resources.filter((r) => r.fork).length + 1}`;
-      resources.push(child);
-      parent.localForkId = id;
-      return child;
-    };
-    for (let n = 0; n < (options.forks ?? 0); n++) addFork("session-c");
-    if ((options.forks ?? 0) > 1) addFork("fork-1");
-    const calls: { name: string; args?: Record<string, unknown> }[] = [];
-    let snapshots = 0;
-    let copyRevision = 0;
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: {
-        writeText: async (text: string) => {
-          (window as any).copiedText = text;
+      const addFork = (parentId: string) => {
+        const parent = resources.find((r) => r.resourceId === parentId)!;
+        const id = `fork-${resources.filter((r) => r.fork).length + 1}`;
+        const child = {
+          ...parent,
+          resourceId: id,
+          revision: 0,
+          localForkId: undefined,
+          fork: {
+            parentId,
+            nativeId: `native-${id}`,
+            destination: "desktop",
+            createdAt: "2026-11-02T00:00:00Z",
+          },
+        };
+        titles[id] = `Fork ${resources.filter((r) => r.fork).length + 1}`;
+        resources.push(child);
+        parent.localForkId = id;
+        return child;
+      };
+      for (let n = 0; n < (options.forks ?? 0); n++) addFork("session-c");
+      if ((options.forks ?? 0) > 1) addFork("fork-1");
+      const calls: { name: string; args?: Record<string, unknown> }[] = [];
+      let snapshots = 0;
+      let copyRevision = 0;
+      let rejectReviewedLaunch = options.reviewedLaunchErrorOnce;
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (text: string) => {
+            (window as any).copiedText = text;
+          },
         },
-      },
-    });
-    Object.assign(window, {
-      invokeCalls: calls,
-      failedSkillReads: 0,
-      isTauri: true,
-      __TAURI_INTERNALS__: {
-        transformCallback: (callback: unknown) => {
-          (window as any).reviewDeepLink = callback;
-          return 1;
-        },
-        unregisterCallback: () => {},
-        invoke: async (name: string, args?: Record<string, unknown>) => {
-          calls.push({ name, args });
-          if (options.browserHandoffs && name === "auth_capabilities")
-            return {
-              browserHandoffs: 1,
-              auth: { browserOrigin: "https://dashboard.example" },
-            };
-          if (
-            name === "handoff_candidates" &&
-            (args?.sessionSnapshot as { localContentRevision?: string })
-              ?.localContentRevision
-          ) {
-            const { localContentRevision } = args!.sessionSnapshot as {
-              localContentRevision: string;
-            };
-            const session = oversizedCatalog.find(
-              (item) => item.resourceId === args?.sessionId,
-            )!;
-            return {
-              session: {
-                id: session.resourceId,
-                title: session.title,
-                source: session.source,
-                messageCount: 2,
-                toolCallCount: 0,
-              },
-              sessionSnapshot: {
-                localContentRevision,
-                conversationHash: `dialogue-${session.resourceId}`,
-                title: session.title,
-              },
-              memories: [],
-            };
-          }
-          if (
-            name === "handoff_candidates" &&
-            options.browserHandoffs === "live" &&
-            args?.sessionSnapshot
-          )
-            throw new Error(
-              "The session or a selected memory changed. Reopen the handoff to review it again.",
-            );
-          if (name === "handoff_candidates")
-            return {
-              session: {
-                id: "session-c",
-                title: "Incoming session",
-                source: "codex",
-                messageCount: 1,
-                toolCallCount: 0,
-              },
-              sessionSnapshot: {
-                conflictId: "conflict-1",
-                snapshotHash: "incoming-content",
-                title: "Incoming session",
-              },
-              memories: [],
-            };
-          if (name === "create_handoff")
-            throw new Error("Test stopped after recording the request.");
-          if (name === "local_resource_catalog" && options.oversizedSessions) {
-            if (options.compactCopy && args?.kind === "session" && args.refresh)
-              copyRevision++;
-            return {
-              resources:
-                args?.kind === "session" && args.projectId === "one"
-                  ? oversizedCatalog.map((resource) => ({
-                      ...resource,
-                      localTranscriptRevision: options.compactCopy
-                        ? String(copyRevision)
-                        : undefined,
-                    }))
-                  : [],
-              errors: [],
-            };
-          }
-          if (name === "snapshot") {
-            if (options.slowSnapshot && snapshots++ === 0)
-              await new Promise((resolve) => setTimeout(resolve, 300));
-            return {
-              user,
-              governance:
-                options.memberCatalog === "cached"
-                  ? [{ projectId: "one", catalog: { access: {}, members } }]
-                  : [],
-              config: { apiUrl: "https://test.local", syncMinutes: 15 },
-              projects: [
-                {
-                  id: "one",
-                  name: "Orka",
-                  path: options.disconnected ? null : "/test/orka",
-                  // The project's Owner always contributes.
-                  role: options.knowledgeRole ? "member" : "owner",
-                  knowledgeRole: options.knowledgeRole,
-                },
-                {
-                  id: "two",
-                  name: "Studio",
-                  path: "/test/studio",
-                  role: "owner",
-                },
-              ],
-              resources: resources.map((resource) => ({ ...resource })),
-              bindings: options.changeEvidence
-                ? [
-                    {
-                      projectId: "one",
-                      resourceId: "skill-e",
-                      installationState: "retained",
-                      availableRevision: 1,
-                      heldSkillEvidence: {
-                        score: 1,
-                        reason: "unverified_combination",
-                      },
-                    },
-                  ]
-                : [],
-              reviewRequests: options.changeEvidence
-                ? [
-                    {
-                      id: "held-memory",
-                      projectId: "one",
-                      resourceId: "memory-a",
-                      author: user,
-                      decisionKind: "memory_conflict",
-                      retained: true,
-                      evidenceScore: 0,
-                      evidenceReason: "no_verified_evidence",
-                    },
-                    {
-                      id: "other-member-hold",
-                      projectId: "one",
-                      resourceId: "memory-a",
-                      author: teammate,
-                      decisionKind: "memory_conflict",
-                      retained: true,
-                      evidenceScore: 1,
-                      evidenceReason: "corroborating_citation",
-                    },
-                  ]
-                : [],
-              conflicts:
-                options.browserHandoffs === "live"
-                  ? []
-                  : [
-                      {
-                        id: "conflict-1",
-                        resourceId: "session-c",
-                        author: teammate,
-                        deviceId: "other-device",
-                        candidate: {
-                          ...resources.find(
-                            (r) => r.resourceId === "session-c",
-                          ),
-                          deleted: Boolean(options.deletedCandidate),
-                        },
-                        revision: 1,
-                      },
-                    ],
-              activity: options.memberCatalog
-                ? [
-                    {
-                      id: "copy-notice",
-                      resourceId: "session-c",
-                      copyId: "session-m",
-                      author: teammate,
-                      notifyOwner: user,
-                    },
-                  ]
-                : [],
-              outbox: [],
-              errors: [],
-              sync: options.offline
-                ? { online: false, error: "Service unavailable" }
-                : { online: true },
-              daemon: { running: true },
-              devices: [],
-              deviceId: "device",
-              background: true,
-            };
-          }
-          if (name === "governance_command" && args?.action === "catalog") {
-            if (!options.memberCatalog) return {};
-            if (options.memberCatalog === "unavailable")
-              throw new Error("Offline");
-            const projectId = (args.input as { projectId: string }).projectId;
-            if (options.slowMemberCatalog && projectId === "one")
-              await new Promise<void>((resolve) => {
-                (window as any).finishMemberCatalog = resolve;
-              });
-            return {
-              requests: [],
-              members:
-                projectId === "one"
-                  ? members
-                  : [{ id: user, role: "owner", name: "Studio account" }],
-            };
-          }
-          if (name === "plugin:deep-link|get_current")
-            return options.deepLink ? [options.deepLink] : null;
-          if (name === "session_launch_options") {
-            if (
-              options.launchOptions === "error" &&
-              !(window as any).launchRecovered
-            )
-              throw new Error("App discovery unavailable");
-            if (
-              options.launchOptions === "slow" ||
-              (window as any).deferLaunchRecovery
-            )
-              await new Promise<void>((resolve) => {
-                (window as any).finishLaunchOptions = resolve;
-              });
-            const source =
-              resources.find((r) => r.resourceId === args?.id)?.source ??
-              "codex";
-            const selected = resources.find((r) => r.resourceId === args?.id);
-            if (options.noApps) return [];
-            const tools = [source, source === "codex" ? "claude" : "codex"];
-            // The native layer lists a saved terminal first.
-            const terminals = ["terminal", "warp", "iterm2"].sort(
-              (a, b) =>
-                Number(b === options.savedTerminal) -
-                Number(a === options.savedTerminal),
-            );
-            const destinations = options.cliOrigin
-              ? [...terminals, "desktop"]
-              : ["desktop", ...terminals];
-            const result = tools.flatMap((tool) =>
-              destinations.map((destination) => ({
-                tool,
-                destination,
-                label:
-                  destination === "desktop"
-                    ? tool === "claude"
-                      ? "Claude Desktop"
-                      : "Codex"
-                    : destination === "terminal"
-                      ? "Terminal"
-                      : destination === "warp"
-                        ? "Warp"
-                        : "iTerm2",
-                icon:
-                  options.appIcons?.[
-                    destination === "desktop" ? tool : destination
-                  ] ?? null,
-                available:
-                  !options.disconnected &&
-                  !(
-                    options.launchOptions === "missing-default" &&
-                    tool === source &&
-                    destination === "desktop"
-                  ),
-                reason: options.disconnected
-                  ? "Connect this session's repository on this Mac"
-                  : options.launchOptions === "missing-default" &&
-                      tool === source &&
-                      destination === "desktop"
-                    ? "Update the desktop resume integration"
-                    : null,
-                isDefault: false,
-                mode:
-                  tool === source
-                    ? selected?.fork || selected?.localForkId
-                      ? "resume"
-                      : "fork"
-                    : "handoff",
-                forkAvailable: !options.disconnected,
-              })),
-            );
-            const primary = result.find((option) => option.available);
-            if (primary) primary.isDefault = true;
-            return result;
-          }
-          if (name === "session_handoff_prompt") {
-            if (options.promptError) throw new Error("Missing session history");
-            return {
-              text: "Continue the task from this conversation.\n\n## You\n\nOriginal request\n\n## Assistant\n\nComplete answer",
-              revision: 1,
-            };
-          }
-          if (name === "resume_session") {
-            if (options.manualResume && args?.destination === "warp")
+      });
+      Object.assign(window, {
+        invokeCalls: calls,
+        failedSkillReads: 0,
+        isTauri: true,
+        __TAURI_INTERNALS__: {
+          transformCallback: (callback: unknown) => {
+            (window as any).reviewDeepLink = callback;
+            return 1;
+          },
+          unregisterCallback: () => {},
+          invoke: async (name: string, args?: Record<string, unknown>) => {
+            calls.push({ name, args });
+            if (options.browserHandoffs && name === "auth_capabilities")
               return {
-                opened: false,
-                manualCommand:
-                  "cd -- '/test/orka' && /usr/bin/env CODEX_HOME='/test/codex' '/test/bin/codex' resume 'exact-native-id'",
+                browserHandoffs: 1,
+                auth: { browserOrigin: "https://dashboard.example" },
               };
-            if (options.resumeError)
-              throw new Error("Could not launch destination");
-            const resource = resources.find((r) => r.resourceId === args?.id);
             if (
-              options.forks !== undefined &&
-              resource &&
-              args?.tool === resource.source
+              name === "handoff_candidates" &&
+              (args?.sessionSnapshot as { localContentRevision?: string })
+                ?.localContentRevision
             ) {
-              const child =
-                args?.fork || (!resource.fork && !resource.localForkId)
-                  ? addFork(resource.resourceId)
-                  : resource.fork
-                    ? resource
-                    : resources.find(
-                        (r) => r.resourceId === resource.localForkId,
-                      )!;
+              const { localContentRevision } = args!.sessionSnapshot as {
+                localContentRevision: string;
+              };
+              const session = oversizedCatalog.find(
+                (item) => item.resourceId === args?.sessionId,
+              )!;
               return {
-                opened: true,
-                nativeId: child.fork?.nativeId,
-                resourceId: child.resourceId,
-                instruction: "Session opening requested.",
+                session: {
+                  id: session.resourceId,
+                  title: session.title,
+                  source: session.source,
+                  messageCount: 2,
+                  toolCallCount: 0,
+                },
+                sessionSnapshot: {
+                  localContentRevision,
+                  conversationHash: `dialogue-${session.resourceId}`,
+                  title: session.title,
+                },
+                memories: [],
               };
             }
-            return {
-              opened: true,
-              instruction:
-                args?.tool !== resource?.source
-                  ? `Opened ${args?.tool === "claude" ? "Claude" : "Codex"}'s new-session composer.`
-                  : resource?.owner !== user
-                    ? "Opened native session. Your continuation will be saved as a copy."
-                    : "Opened native session.",
-            };
-          }
-          if (name === "plugin:dialog|save") return options.savePath ?? null;
-          if (name === "export_bundle" && options.exportError)
-            throw new Error("Destination is not writable");
-          if (name === "session_display_title")
-            return titles[String(args?.id)] ?? null;
-          if (name === "session_messages") {
-            if (options.holdIncomingConversation && args?.conflictId)
-              await new Promise<void>((resolve) => {
-                (
-                  window as unknown as { finishIncomingRead: () => void }
-                ).finishIncomingRead = resolve;
-              });
-            return {
-              sessionSnapshot: args?.conflictId
-                ? {
-                    conflictId: args.conflictId,
-                    snapshotHash: "incoming-content",
-                  }
-                : { snapshotHash: "conversation-version" },
-              messages: [
-                {
-                  index: 0,
-                  role: "user",
-                  text:
-                    options.sessionMessages?.[0] ??
-                    (args?.conflictId
-                      ? "Incoming conversation"
-                      : "Session conversation"),
-                },
-                {
-                  index: 1,
-                  role: "assistant",
-                  text: options.sessionMessages?.[1] ?? "Done.",
-                },
-              ],
-              total: 2,
-              offset: 0,
-            };
-          }
-          if (
-            name === "open_transcript" &&
-            args?.localOriginal === true &&
-            !args.conflictId &&
-            oversizedCatalog.some(
-              (resource) => resource.resourceId === args?.id,
+            if (
+              name === "handoff_candidates" &&
+              options.browserHandoffs === "live" &&
+              args?.sessionSnapshot
             )
-          ) {
-            if (options.oversizedReaderIssue)
-              throw options.oversizedReaderIssue;
-            if (options.compactCopy)
+              throw new Error(
+                "The session or a selected memory changed. Reopen the handoff to review it again.",
+              );
+            if (name === "handoff_candidates")
               return {
-                readerId: `copy-${copyRevision}`,
-                sessionSnapshot: null,
+                session: {
+                  id: "session-c",
+                  title: "Incoming session",
+                  source: "codex",
+                  messageCount: 1,
+                  toolCallCount: 0,
+                },
+                sessionSnapshot: {
+                  conflictId: "conflict-1",
+                  snapshotHash: "incoming-content",
+                  title: "Incoming session",
+                },
+                memories: [],
               };
-            return {
-              readerId: `oversized-transcript-${String(args?.id)}`,
-              sessionSnapshot: null,
-              localContentRevision: `original-${String(args?.id)}`,
-            };
-          }
-          if (name === "open_transcript")
-            return {
-              readerId:
-                "fixture-transcript-" + String(args?.conflictId ?? "current"),
-              sessionSnapshot: {
-                ...(args?.conflictId ? { conflictId: args.conflictId } : {}),
-                snapshotHash: args?.conflictId
-                  ? "incoming-snapshot"
-                  : "shared-snapshot",
-              },
-            };
-          if (name === "read_transcript" && options.compactCopy) {
-            const text = `Compact local copy. Tool activity is omitted.\n\n## assistant\n\nReply from ${String(args?.readerId)}\n`;
-            return { offset: 0, nextOffset: text.length, text, eof: true };
-          }
-          if (
-            name === "read_transcript" &&
-            String(args?.readerId).startsWith("oversized-transcript-")
-          ) {
-            const text =
-              "## User\n\nFirst turn from the original file on this Mac.\n\n" +
-              "## Assistant\n\n" +
-              "The native transcript reader loads bounded pages.\n".repeat(
-                960,
-              ) +
-              "Final turn from the original file.\n";
-            const max = Number(args?.maxBytes);
-            const offset = args?.before
-              ? Math.max(0, Number(args.offset) - max)
-              : typeof args?.offset === "number"
-                ? args.offset
-                : text.length - max;
-            const nextOffset = args?.before
-              ? Number(args.offset)
-              : Math.min(text.length, offset + max);
-            return {
-              offset,
-              nextOffset,
-              text: text.slice(offset, nextOffset),
-              eof: nextOffset === text.length,
-            };
-          }
-          if (
-            name === "read_transcript" &&
-            options.oversizedSessions &&
-            args?.readerId === "fixture-transcript-current"
-          ) {
-            const text =
-              "## User\n\nLast published version of this conversation.\n";
-            return { offset: 0, text, nextOffset: text.length, eof: true };
-          }
-          if (name === "read_transcript") {
-            const text = "# Preview\nSome content";
-            return { offset: 0, text, nextOffset: text.length, eof: true };
-          }
-          if (name === "close_transcript") return null;
-          if (name === "open_web_link" && options.sessionLinkError)
-            throw new Error("Cannot open your browser");
-          if (name === "set_session_terminal" && options.terminalSaveError)
-            throw new Error("Couldn’t save the terminal choice");
-          if (
-            name === "inspect_resource" &&
-            args?.file === "SKILL.md" &&
-            options.skillFailure
-          ) {
-            (window as any).failedSkillReads += 1;
-            if (options.skillFailure === "error")
-              throw new Error("skill unavailable");
-            return { content: null, previous: null, paths: [] };
-          }
-          if (name === "inspect_resource")
-            return {
-              content: String(args?.id).startsWith("plan-")
-                ? "# Plan steps\n\n- [x] Design\n- [ ] Implement\n\nVerify the release."
-                : args?.file === "SKILL.md"
-                  ? (options.skillContent ??
-                    "---\nname: Review checklist\ndescription: How we review.\n---\n# Preview\nSome content")
-                  : "# Preview\nSome content",
-              previous: "Old content",
-              conversation: "Session conversation",
-              paths: ["SKILL.md"],
-            };
-          if (name.startsWith("plugin:")) return null;
-          return {};
+            if (name === "create_handoff")
+              throw new Error("Test stopped after recording the request.");
+            if (
+              name === "local_resource_catalog" &&
+              options.oversizedSessions
+            ) {
+              if (
+                options.compactCopy &&
+                args?.kind === "session" &&
+                args.refresh
+              )
+                copyRevision++;
+              return {
+                resources:
+                  args?.kind === "session" && args.projectId === "one"
+                    ? oversizedCatalog.map((resource) => ({
+                        ...resource,
+                        localTranscriptRevision: options.compactCopy
+                          ? String(copyRevision)
+                          : undefined,
+                      }))
+                    : [],
+                errors: [],
+              };
+            }
+            if (name === "snapshot") {
+              if (options.slowSnapshot && snapshots++ === 0)
+                await new Promise((resolve) => setTimeout(resolve, 300));
+              return {
+                user,
+                governance:
+                  options.memberCatalog === "cached"
+                    ? [{ projectId: "one", catalog: { access: {}, members } }]
+                    : [],
+                config: { apiUrl: "https://test.local", syncMinutes: 15 },
+                projects: [
+                  {
+                    id: "one",
+                    name: "Orka",
+                    path: options.disconnected ? null : "/test/orka",
+                    // The project's Owner always contributes.
+                    role: options.knowledgeRole ? "member" : "owner",
+                    knowledgeRole: options.knowledgeRole,
+                  },
+                  {
+                    id: "two",
+                    name: "Studio",
+                    path: "/test/studio",
+                    role: "owner",
+                  },
+                ],
+                resources: resources.map((resource) => ({ ...resource })),
+                bindings: options.changeEvidence
+                  ? [
+                      {
+                        projectId: "one",
+                        resourceId: "skill-e",
+                        installationState: "retained",
+                        availableRevision: 1,
+                        heldSkillEvidence: {
+                          score: 1,
+                          reason: "unverified_combination",
+                        },
+                      },
+                    ]
+                  : [],
+                reviewRequests: options.changeEvidence
+                  ? [
+                      {
+                        id: "held-memory",
+                        projectId: "one",
+                        resourceId: "memory-a",
+                        author: user,
+                        decisionKind: "memory_conflict",
+                        retained: true,
+                        evidenceScore: 0,
+                        evidenceReason: "no_verified_evidence",
+                      },
+                      {
+                        id: "other-member-hold",
+                        projectId: "one",
+                        resourceId: "memory-a",
+                        author: teammate,
+                        decisionKind: "memory_conflict",
+                        retained: true,
+                        evidenceScore: 1,
+                        evidenceReason: "corroborating_citation",
+                      },
+                    ]
+                  : [],
+                conflicts:
+                  options.browserHandoffs === "live"
+                    ? []
+                    : [
+                        {
+                          id: "conflict-1",
+                          resourceId: "session-c",
+                          author: teammate,
+                          deviceId: "other-device",
+                          candidate: {
+                            ...resources.find(
+                              (r) => r.resourceId === "session-c",
+                            ),
+                            deleted: Boolean(options.deletedCandidate),
+                          },
+                          revision: 1,
+                        },
+                      ],
+                activity: options.memberCatalog
+                  ? [
+                      {
+                        id: "copy-notice",
+                        resourceId: "session-c",
+                        copyId: "session-m",
+                        author: teammate,
+                        notifyOwner: user,
+                      },
+                    ]
+                  : [],
+                outbox: [],
+                errors: [],
+                sync: options.offline
+                  ? { online: false, error: "Service unavailable" }
+                  : { online: true },
+                daemon: { running: true },
+                devices: [],
+                deviceId: "device",
+                background: true,
+              };
+            }
+            if (name === "governance_command" && args?.action === "catalog") {
+              if (!options.memberCatalog) return {};
+              if (options.memberCatalog === "unavailable")
+                throw new Error("Offline");
+              const projectId = (args.input as { projectId: string }).projectId;
+              if (options.slowMemberCatalog && projectId === "one")
+                await new Promise<void>((resolve) => {
+                  (window as any).finishMemberCatalog = resolve;
+                });
+              return {
+                requests: [],
+                members:
+                  projectId === "one"
+                    ? members
+                    : [{ id: user, role: "owner", name: "Studio account" }],
+              };
+            }
+            if (name === "plugin:deep-link|get_current")
+              return options.deepLink ? [options.deepLink] : null;
+            if (name === "session_launch_options") {
+              if (
+                options.launchOptions === "error" &&
+                !(window as any).launchRecovered
+              )
+                throw new Error("App discovery unavailable");
+              if (
+                options.launchOptions === "slow" ||
+                (window as any).deferLaunchRecovery
+              )
+                await new Promise<void>((resolve) => {
+                  (window as any).finishLaunchOptions = resolve;
+                });
+              const source =
+                resources.find((r) => r.resourceId === args?.id)?.source ??
+                "codex";
+              const selected = resources.find((r) => r.resourceId === args?.id);
+              if (options.noApps) return [];
+              const tools = [source, source === "codex" ? "claude" : "codex"];
+              // The native layer lists a saved terminal first.
+              const terminals = ["terminal", "warp", "iterm2"].sort(
+                (a, b) =>
+                  Number(b === options.savedTerminal) -
+                  Number(a === options.savedTerminal),
+              );
+              const destinations = options.cliOrigin
+                ? [...terminals, "desktop"]
+                : ["desktop", ...terminals];
+              const result = tools.flatMap((tool) =>
+                destinations.map((destination) => ({
+                  tool,
+                  destination,
+                  label:
+                    destination === "desktop"
+                      ? tool === "claude"
+                        ? "Claude Desktop"
+                        : "Codex"
+                      : destination === "terminal"
+                        ? "Terminal"
+                        : destination === "warp"
+                          ? "Warp"
+                          : "iTerm2",
+                  icon:
+                    options.appIcons?.[
+                      destination === "desktop" ? tool : destination
+                    ] ?? null,
+                  available:
+                    !options.disconnected &&
+                    !(
+                      options.launchOptions === "missing-default" &&
+                      tool === source &&
+                      destination === "desktop"
+                    ),
+                  reason: options.disconnected
+                    ? "Connect this session's repository on this Mac"
+                    : options.launchOptions === "missing-default" &&
+                        tool === source &&
+                        destination === "desktop"
+                      ? "Update the desktop resume integration"
+                      : null,
+                  isDefault: false,
+                  mode:
+                    tool === source
+                      ? selected?.fork || selected?.localForkId
+                        ? "resume"
+                        : "fork"
+                      : "handoff",
+                  forkAvailable: !options.disconnected,
+                })),
+              );
+              const primary = result.find((option) => option.available);
+              if (primary) primary.isDefault = true;
+              return result;
+            }
+            if (name === "session_handoff_context")
+              return options.contextCandidates;
+            if (name === "session_handoff_reviewed_prompt") {
+              if (options.promptError)
+                throw new Error("Missing session history");
+              return {
+                text: "Continue the task from this conversation.\n\n## You\n\nOriginal request\n\n## Assistant\n\nComplete answer",
+                revision: 1,
+              };
+            }
+            if (name === "resume_session") {
+              if (rejectReviewedLaunch && args?.contextSelection) {
+                rejectReviewedLaunch = false;
+                throw new Error("Could not launch destination");
+              }
+              if (options.manualResume && args?.destination === "warp")
+                return {
+                  opened: false,
+                  manualCommand:
+                    "cd -- '/test/orka' && /usr/bin/env CODEX_HOME='/test/codex' '/test/bin/codex' resume 'exact-native-id'",
+                };
+              if (options.resumeError)
+                throw new Error("Could not launch destination");
+              const resource = resources.find((r) => r.resourceId === args?.id);
+              if (
+                options.forks !== undefined &&
+                resource &&
+                args?.tool === resource.source
+              ) {
+                const child =
+                  args?.fork || (!resource.fork && !resource.localForkId)
+                    ? addFork(resource.resourceId)
+                    : resource.fork
+                      ? resource
+                      : resources.find(
+                          (r) => r.resourceId === resource.localForkId,
+                        )!;
+                return {
+                  opened: true,
+                  nativeId: child.fork?.nativeId,
+                  resourceId: child.resourceId,
+                  instruction: "Session opening requested.",
+                };
+              }
+              return {
+                opened: true,
+                instruction:
+                  args?.tool !== resource?.source
+                    ? `Opened ${args?.tool === "claude" ? "Claude" : "Codex"}'s new-session composer.`
+                    : resource?.owner !== user
+                      ? "Opened native session. Your continuation will be saved as a copy."
+                      : "Opened native session.",
+              };
+            }
+            if (name === "plugin:dialog|save") return options.savePath ?? null;
+            if (name === "export_bundle" && options.exportError)
+              throw new Error("Destination is not writable");
+            if (name === "session_display_title")
+              return titles[String(args?.id)] ?? null;
+            if (name === "session_messages") {
+              if (options.holdIncomingConversation && args?.conflictId)
+                await new Promise<void>((resolve) => {
+                  (
+                    window as unknown as { finishIncomingRead: () => void }
+                  ).finishIncomingRead = resolve;
+                });
+              return {
+                sessionSnapshot: args?.conflictId
+                  ? {
+                      conflictId: args.conflictId,
+                      snapshotHash: "incoming-content",
+                    }
+                  : { snapshotHash: "conversation-version" },
+                messages: [
+                  {
+                    index: 0,
+                    role: "user",
+                    text:
+                      options.sessionMessages?.[0] ??
+                      (args?.conflictId
+                        ? "Incoming conversation"
+                        : "Session conversation"),
+                  },
+                  {
+                    index: 1,
+                    role: "assistant",
+                    text: options.sessionMessages?.[1] ?? "Done.",
+                  },
+                ],
+                total: 2,
+                offset: 0,
+              };
+            }
+            if (
+              name === "open_transcript" &&
+              args?.localOriginal === true &&
+              !args.conflictId &&
+              oversizedCatalog.some(
+                (resource) => resource.resourceId === args?.id,
+              )
+            ) {
+              if (options.oversizedReaderIssue)
+                throw options.oversizedReaderIssue;
+              if (options.compactCopy)
+                return {
+                  readerId: `copy-${copyRevision}`,
+                  sessionSnapshot: null,
+                };
+              return {
+                readerId: `oversized-transcript-${String(args?.id)}`,
+                sessionSnapshot: null,
+                localContentRevision: `original-${String(args?.id)}`,
+              };
+            }
+            if (name === "open_transcript")
+              return {
+                readerId:
+                  "fixture-transcript-" + String(args?.conflictId ?? "current"),
+                sessionSnapshot: {
+                  ...(args?.conflictId ? { conflictId: args.conflictId } : {}),
+                  snapshotHash: args?.conflictId
+                    ? "incoming-snapshot"
+                    : "shared-snapshot",
+                },
+              };
+            if (name === "read_transcript" && options.compactCopy) {
+              const text = `Compact local copy. Tool activity is omitted.\n\n## assistant\n\nReply from ${String(args?.readerId)}\n`;
+              return { offset: 0, nextOffset: text.length, text, eof: true };
+            }
+            if (
+              name === "read_transcript" &&
+              String(args?.readerId).startsWith("oversized-transcript-")
+            ) {
+              const text =
+                "## User\n\nFirst turn from the original file on this Mac.\n\n" +
+                "## Assistant\n\n" +
+                "The native transcript reader loads bounded pages.\n".repeat(
+                  960,
+                ) +
+                "Final turn from the original file.\n";
+              const max = Number(args?.maxBytes);
+              const offset = args?.before
+                ? Math.max(0, Number(args.offset) - max)
+                : typeof args?.offset === "number"
+                  ? args.offset
+                  : text.length - max;
+              const nextOffset = args?.before
+                ? Number(args.offset)
+                : Math.min(text.length, offset + max);
+              return {
+                offset,
+                nextOffset,
+                text: text.slice(offset, nextOffset),
+                eof: nextOffset === text.length,
+              };
+            }
+            if (
+              name === "read_transcript" &&
+              options.oversizedSessions &&
+              args?.readerId === "fixture-transcript-current"
+            ) {
+              const text =
+                "## User\n\nLast published version of this conversation.\n";
+              return { offset: 0, text, nextOffset: text.length, eof: true };
+            }
+            if (name === "read_transcript") {
+              const text = "# Preview\nSome content";
+              return { offset: 0, text, nextOffset: text.length, eof: true };
+            }
+            if (name === "close_transcript") return null;
+            if (name === "open_web_link" && options.sessionLinkError)
+              throw new Error("Cannot open your browser");
+            if (name === "set_session_terminal" && options.terminalSaveError)
+              throw new Error("Couldn’t save the terminal choice");
+            if (
+              name === "inspect_resource" &&
+              args?.file === "SKILL.md" &&
+              options.skillFailure
+            ) {
+              (window as any).failedSkillReads += 1;
+              if (options.skillFailure === "error")
+                throw new Error("skill unavailable");
+              return { content: null, previous: null, paths: [] };
+            }
+            if (name === "inspect_resource")
+              return {
+                content: String(args?.id).startsWith("plan-")
+                  ? "# Plan steps\n\n- [x] Design\n- [ ] Implement\n\nVerify the release."
+                  : args?.file === "SKILL.md"
+                    ? (options.skillContent ??
+                      "---\nname: Review checklist\ndescription: How we review.\n---\n# Preview\nSome content")
+                    : "# Preview\nSome content",
+                previous: "Old content",
+                conversation: "Session conversation",
+                paths: ["SKILL.md"],
+              };
+            if (name.startsWith("plugin:")) return null;
+            return {};
+          },
         },
-      },
-    });
-  }, options);
+      });
+    },
+    { ...options, contextCandidates },
+  );
   await page.goto("/");
   await expect(
     page.getByRole("combobox", { name: "Select project", exact: true }),
@@ -908,6 +967,22 @@ const calls = (page: Page, name: string) =>
         .map((call: { args: unknown }) => call.args),
     name,
   );
+
+const contextReview = (page: Page, copy = false) =>
+  page.getByRole("dialog", {
+    name: copy ? "Copy session prompt" : "Review handoff context",
+    exact: true,
+  });
+
+async function confirmContext(page: Page, copy = false) {
+  const dialog = contextReview(page, copy);
+  await dialog
+    .getByRole("button", {
+      name: copy ? "Copy prompt" : "Continue",
+      exact: true,
+    })
+    .click();
+}
 
 const reviewedSession = (conflictId?: string) => ({
   id: "session-c",
@@ -2018,7 +2093,7 @@ for (const [width, height] of [
     ];
     await expect(
       page
-        .locator(".index-table .index-status-pill")
+        .locator(".index-table .th-badge")
         .filter({ hasText: "Local transcript" }),
     ).toHaveCount(2);
     for (const { id, title, shared } of cases) {
@@ -2091,14 +2166,10 @@ for (const [width, height] of [
       });
       await handoffLink.click();
       const dialog = page.getByRole("dialog", { name: "Share handoff link" });
-      await expect(
-        dialog.getByText("This handoff includes conversation text only."),
-      ).toBeVisible();
-      await expect(
-        dialog.getByRole("switch", { name: "Include tool calls" }),
-      ).toBeDisabled();
-      await dialog.getByRole("radio", { name: "Anyone with the link" }).check();
-      await dialog.getByRole("button", { name: "Create handoff link" }).click();
+      await expect(dialog.getByText("2 messages")).toBeVisible();
+      await expect(dialog.getByRole("switch")).toHaveCount(0);
+      await dialog.getByRole("button", { name: "Everyone" }).click();
+      await dialog.getByRole("button", { name: "Create link" }).click();
       await expect(dialog.getByRole("alert")).toContainText(
         "Test stopped after recording the request.",
       );
@@ -2117,7 +2188,7 @@ for (const [width, height] of [
           includeToolCalls: false,
         },
       });
-      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await dialog.getByRole("button", { name: "Close" }).click();
       await expect(handoffLink).toBeFocused();
       await openLibrary(page, "Sessions");
       await expect(row).toBeVisible();
@@ -2600,17 +2671,123 @@ test("cross-provider continuation is labeled as new context and routes to the ot
       "Starts a new conversation with this session’s context",
     );
     await handoff.click();
+    await confirmContext(page);
     await expect
       .poll(() => calls(page, "resume_session"))
       .toContainEqual({
         id: tool === "claude" ? "session-c" : "session-m",
         tool,
         destination: "desktop",
+        contextSelection: reviewedContext,
       });
     await page
       .getByRole("button", { name: "Back to Sessions", exact: true })
       .click();
   }
+});
+
+test("a handoff reviews relevant context and sends only the chosen attachment versions", async ({
+  page,
+}) => {
+  await detailFixture(page);
+  await openSession(page);
+  const openReview = async () => {
+    await page
+      .getByRole("button", { name: "Choose how to open session" })
+      .click();
+    await page
+      .getByRole("menuitem", { name: /^Continue in Claude Desktop/ })
+      .click();
+    return contextReview(page);
+  };
+  const dialog = await openReview();
+  const relevantMemory = dialog.getByRole("checkbox", {
+    name: "Design decisions",
+  });
+  const unrelatedMemory = dialog.getByRole("checkbox", {
+    name: "Architecture notes",
+  });
+  const relevantSkill = dialog.getByRole("checkbox", {
+    name: "Review checklist",
+  });
+  const unrelatedSkill = dialog.getByRole("checkbox", {
+    name: "Deployment checklist",
+  });
+  await expect(relevantMemory).toBeChecked();
+  await expect(relevantSkill).toBeChecked();
+  await expect(unrelatedMemory).not.toBeChecked();
+  await expect(unrelatedSkill).not.toBeChecked();
+  expect(await calls(page, "resume_session")).toEqual([]);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await calls(page, "resume_session")).toEqual([]);
+
+  await openReview();
+  await relevantMemory.uncheck();
+  await relevantSkill.uncheck();
+  await unrelatedSkill.check();
+  await confirmContext(page);
+  await expect
+    .poll(() => calls(page, "resume_session"))
+    .toEqual([
+      {
+        id: "session-c",
+        tool: "claude",
+        destination: "desktop",
+        contextSelection: {
+          ...reviewedContext,
+          memories: [],
+          skills: [{ id: "skill-unused", version: "deploy-v4" }],
+        },
+      },
+    ]);
+  await expect(dialog).toHaveCount(0);
+});
+
+test("a rejected reviewed handoff preserves the selection and retries only on confirmation", async ({
+  page,
+}) => {
+  await detailFixture(page, { reviewedLaunchErrorOnce: true });
+  await openSession(page);
+  await page
+    .getByRole("button", { name: "Choose how to open session" })
+    .click();
+  await page
+    .getByRole("menuitem", { name: /^Continue in Claude Desktop/ })
+    .click();
+  const dialog = contextReview(page);
+  const memory = dialog.getByRole("checkbox", { name: "Design decisions" });
+  const skill = dialog.getByRole("checkbox", { name: "Review checklist" });
+  const otherSkill = dialog.getByRole("checkbox", {
+    name: "Deployment checklist",
+  });
+  await memory.uncheck();
+  await skill.uncheck();
+  await otherSkill.check();
+  const selection = {
+    id: "session-c",
+    tool: "claude",
+    destination: "desktop",
+    contextSelection: {
+      ...reviewedContext,
+      memories: [],
+      skills: [{ id: "skill-unused", version: "deploy-v4" }],
+    },
+  };
+  await confirmContext(page);
+  await expect(
+    dialog
+      .getByRole("alert")
+      .filter({ hasText: "Could not launch destination" }),
+  ).toBeVisible();
+  await expect(memory).not.toBeChecked();
+  await expect(skill).not.toBeChecked();
+  await expect(otherSkill).toBeChecked();
+  await expect(dialog.getByRole("button", { name: "Continue" })).toBeEnabled();
+  expect(await calls(page, "resume_session")).toEqual([selection]);
+  await confirmContext(page);
+  await expect(dialog).toHaveCount(0);
+  expect(await calls(page, "resume_session")).toEqual([selection, selection]);
 });
 
 for (const savePath of [null, "/test/export/session.zip"]) {
@@ -2785,10 +2962,16 @@ test("cross-provider continuation shows the pending route", async ({
   await page
     .getByRole("menuitem", { name: /^Continue in Claude Desktop/ })
     .click();
+  await confirmContext(page);
   const pending = page
-    .getByRole("status")
+    .getByRole("status", { includeHidden: true })
     .filter({ hasText: "Context handoff pending" });
   await expect(pending).toContainText("Codex → Claude");
+  const dialog = contextReview(page);
+  await expect(dialog.getByRole("button", { name: "Continue" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  expect(await calls(page, "resume_session")).toHaveLength(1);
   for (const width of [1160, 900]) {
     await page.setViewportSize({ width, height: width === 900 ? 640 : 800 });
     await page.screenshot({
@@ -2797,6 +2980,7 @@ test("cross-provider continuation shows the pending route", async ({
   }
   await page.evaluate(() => (window as any).finishResume());
   await expect(pending).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
 });
 
 test("download confirms success only after the ZIP write finishes", async ({
@@ -3926,14 +4110,16 @@ test("cross-provider CLI continuation names immediate startup and uses the selec
     "Starts a new conversation in Warp with this session’s context",
   );
   await cli.click();
+  await confirmContext(page);
   expect((await calls(page, "resume_session")).at(-1)).toEqual({
     id: "session-c",
     tool: "claude",
     destination: "warp",
+    contextSelection: reviewedContext,
   });
 });
 
-test("copy session prompt works without apps or a connected folder and confirms inline", async ({
+test("copy session prompt works without apps or a connected folder and confirms copying", async ({
   page,
 }) => {
   await detailFixture(page, { noApps: true, disconnected: true });
@@ -3944,21 +4130,24 @@ test("copy session prompt works without apps or a connected folder and confirms 
   const copy = page.getByRole("menuitem", {
     name: /Copy session prompt/,
   });
-  const before = await copy.evaluate((element) => element.clientWidth);
   await copy.click();
-  await expect(copy).toHaveAttribute("data-copied", "true");
+  await expect(contextReview(page, true)).toBeVisible();
+  await expect
+    .poll(() => calls(page, "session_handoff_reviewed_prompt"))
+    .toEqual([]);
+  expect(
+    (await new AxeBuilder({ page }).include('[role="dialog"]').analyze())
+      .violations,
+  ).toEqual([]);
+  await confirmContext(page, true);
+  await expect(contextReview(page, true)).toHaveCount(0);
+  await expect(page.getByRole("status")).toHaveText("Session prompt copied");
   expect(await page.evaluate(() => (window as any).copiedText)).toContain(
     "Original request",
   );
   expect(await page.evaluate(() => (window as any).copiedText)).toContain(
     "Complete answer",
   );
-  await expect(page.getByRole("menu", { name: "Open session" })).toBeVisible();
-  expect(await copy.evaluate((element) => element.clientWidth)).toBe(before);
-  expect(
-    (await new AxeBuilder({ page }).include('[role="menu"]').analyze())
-      .violations,
-  ).toEqual([]);
   expect(await calls(page, "resume_session")).toEqual([]);
 });
 
@@ -3973,17 +4162,21 @@ test("each conflict reader menu copies the displayed session version", async ({
   });
   await page.getByRole("button", { name: "More resource actions" }).click();
   await copy.click();
+  await confirmContext(page, true);
+  await expect(contextReview(page, true)).toHaveCount(0);
   await expect
-    .poll(() => calls(page, "session_handoff_prompt"))
-    .toEqual([reviewedSession()]);
+    .poll(() => calls(page, "session_handoff_reviewed_prompt"))
+    .toEqual([{ ...reviewedSession(), contextSelection: reviewedContext }]);
 
   await page.getByRole("button", { name: "View incoming version" }).click();
   await page
     .getByRole("button", { name: "Choose how to open session" })
     .click();
   await copy.click();
+  await confirmContext(page, true);
+  await expect(contextReview(page, true)).toHaveCount(0);
   await expect
-    .poll(() => calls(page, "session_handoff_prompt"))
+    .poll(() => calls(page, "session_handoff_reviewed_prompt"))
     .toHaveLength(2);
   await page.keyboard.press("Escape");
 
@@ -3998,13 +4191,19 @@ test("each conflict reader menu copies the displayed session version", async ({
     .getByRole("button", { name: "Choose how to open session" })
     .click();
   await copy.click();
+  await confirmContext(page, true);
   await expect
-    .poll(() => calls(page, "session_handoff_prompt"))
+    .poll(() => calls(page, "session_handoff_reviewed_prompt"))
     .toEqual([
-      reviewedSession(),
-      reviewedSession("conflict-1"),
-      reviewedSession("conflict-1"),
+      { ...reviewedSession(), contextSelection: reviewedContext },
+      { ...reviewedSession("conflict-1"), contextSelection: reviewedContext },
+      { ...reviewedSession("conflict-1"), contextSelection: reviewedContext },
     ]);
+  expect(await calls(page, "session_handoff_context")).toEqual([
+    reviewedSession(),
+    reviewedSession("conflict-1"),
+    reviewedSession("conflict-1"),
+  ]);
 });
 
 test("changing the displayed conflict side cancels a pending clipboard write", async ({
@@ -4017,7 +4216,7 @@ test("changing the displayed conflict side cancels a pending clipboard write", a
     const original = w.__TAURI_INTERNALS__.invoke;
     w.__TAURI_INTERNALS__.invoke = async (name: string, args: unknown) => {
       const result = await original(name, args);
-      if (name === "session_handoff_prompt")
+      if (name === "session_handoff_reviewed_prompt")
         await new Promise<void>((resolve) => {
           w.finishPrompt = resolve;
         });
@@ -4030,15 +4229,20 @@ test("changing the displayed conflict side cancels a pending clipboard write", a
   await page
     .getByRole("menuitem", { name: "Copy session prompt", exact: true })
     .click();
+  await confirmContext(page, true);
   await expect
-    .poll(() => calls(page, "session_handoff_prompt"))
+    .poll(() => calls(page, "session_handoff_reviewed_prompt"))
     .toHaveLength(1);
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "View incoming version" }).click();
+  await expect(contextReview(page, true)).toBeVisible();
+  const incoming = page.getByRole("button", {
+    name: "View incoming version",
+    includeHidden: true,
+  });
+  // Simulate a conflict side change while the bridge reply is pending.
+  await incoming.evaluate((button) => (button as HTMLButtonElement).click());
+  await expect(incoming).toHaveAttribute("aria-pressed", "true");
   await page.evaluate(() => (window as any).finishPrompt());
-  await expect(
-    page.getByRole("button", { name: "View incoming version" }),
-  ).toHaveAttribute("aria-pressed", "true");
   expect(await page.evaluate(() => (window as any).copiedText)).toBeUndefined();
 });
 
@@ -4067,10 +4271,14 @@ for (const failure of ["history", "clipboard"] as const) {
       exact: true,
     });
     await copy.click();
-    await expect(copy).toHaveAttribute("data-copied", "false");
-    await expect(page.locator(".session-launcher-copy-error")).toContainText(
-      "Couldn’t copy session prompt",
+    await confirmContext(page, true);
+    const dialog = contextReview(page, true);
+    await expect(dialog.getByRole("alert")).toContainText(
+      failure === "history" ? "Missing session history" : "Clipboard denied",
     );
+    expect(
+      await page.evaluate(() => (window as any).copiedText),
+    ).toBeUndefined();
   });
 }
 
@@ -4083,7 +4291,7 @@ test("a late prompt cannot copy context after selecting another session", async 
     const original = w.__TAURI_INTERNALS__.invoke;
     w.__TAURI_INTERNALS__.invoke = async (name: string, args: unknown) => {
       const result = await original(name, args);
-      if (name === "session_handoff_prompt")
+      if (name === "session_handoff_reviewed_prompt")
         await new Promise<void>((resolve) => {
           w.finishPrompt = resolve;
         });
@@ -4097,21 +4305,22 @@ test("a late prompt cannot copy context after selecting another session", async 
   await page
     .getByRole("menuitem", { name: "Copy session prompt", exact: true })
     .click();
+  await confirmContext(page, true);
   await expect
-    .poll(() => calls(page, "session_handoff_prompt"))
+    .poll(() => calls(page, "session_handoff_reviewed_prompt"))
     .toHaveLength(1);
-  await page.keyboard.press("Escape");
-  await page
-    .getByRole("button", { name: "Back to Sessions", exact: true })
-    .click();
-  await openSession(page, "Shared planning");
-  await page.evaluate(() => (window as any).finishPrompt());
+  await page.evaluate(() =>
+    (window as any).reviewDeepLink({
+      payload: ["orka://project/one/session-m"],
+    }),
+  );
   await expect(
     page.getByRole("button", {
       name: "Fork and open in Claude Desktop",
       exact: true,
     }),
   ).toBeEnabled();
+  await page.evaluate(() => (window as any).finishPrompt());
   expect(await page.evaluate(() => (window as any).copiedText)).toBeUndefined();
 });
 
@@ -4160,12 +4369,12 @@ test("hands off the reviewed incoming version from the detail menu and session l
       .getByRole("menuitem", { name: "Share handoff link…", exact: true })
       .click();
     const dialog = page.getByRole("dialog", { name: "Share handoff link" });
-    await dialog.getByRole("radio", { name: "Anyone with the link" }).check();
-    await dialog.getByRole("button", { name: "Create handoff link" }).click();
+    await dialog.getByRole("button", { name: "Everyone" }).click();
+    await dialog.getByRole("button", { name: "Create link" }).click();
     await expect(dialog.getByRole("alert")).toContainText(
       "Test stopped after recording the request.",
     );
-    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await dialog.getByRole("button", { name: "Close" }).click();
   }
   const selection = expect.objectContaining({
     sessionId: "session-c",
@@ -4212,7 +4421,7 @@ test("a changed live conversation or full transcript must be reviewed before sha
       "Reopen the session to review it",
     );
     await expect(
-      dialog.getByRole("button", { name: "Create handoff link" }),
+      dialog.getByRole("button", { name: "Create link" }),
     ).toHaveCount(0);
     await dialog
       .getByRole("button", { name: "Close", exact: true })

@@ -414,7 +414,7 @@ const draftRow = (page: Page) =>
   rowButton(section(page, "On this Mac"), "Saved learning");
 
 const dialogActions = (dialog: Locator) =>
-  dialog.locator(".ui-modal-footer").getByRole("button");
+  dialog.locator(".th-dialog__footer").getByRole("button");
 
 for (const status of ["local", "stale"] as const)
   test(`a consumer reviews a ${status} edit that stays on this Mac`, async ({
@@ -609,7 +609,7 @@ for (const publisher of [true, false]) {
     });
     const reviewNote =
       "A publisher must approve this update before it’s shared.";
-    await expect(action).toHaveClass(/ui-button--primary/);
+    await expect(action).toHaveClass(/th-button--primary/);
     if (publisher) {
       await expect(dialog.getByText(reviewNote, { exact: true })).toHaveCount(
         0,
@@ -619,8 +619,8 @@ for (const publisher of [true, false]) {
       await expect(dialog.getByText(reviewNote, { exact: true })).toBeVisible();
     }
     await expect(
-      dialog.getByRole("button", { name: "Cancel", exact: true }),
-    ).toHaveClass(/ui-button--tertiary/);
+      dialog.getByRole("button", { name: "Close review changes", exact: true }),
+    ).toHaveClass(/th-button--ghost/);
     await action.click();
     await expect(dialog).toHaveCount(0);
     expect(await calls(page, "submit-draft")).toEqual([
@@ -781,7 +781,9 @@ test("a removed source keeps its saved preview readable and private", async ({
     dialog.getByRole("button", { name: "Publish update", exact: true }),
   ).toBeDisabled();
   expect(await calls(page, "submit-draft")).toEqual([]);
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog
+    .getByRole("button", { name: "Close review changes", exact: true })
+    .click();
   await expect(dialog).toHaveCount(0);
   expect(await calls(page, "dismiss")).toEqual([]);
 });
@@ -791,7 +793,7 @@ test("closing local review restores focus without dismissing or publishing priva
 }) => {
   await fixture(page, true, false, "draft-publisher");
   const trigger = draftRow(page);
-  for (const close of ["Cancel", "Close review changes", "Escape"]) {
+  for (const close of ["Close review changes", "Escape"]) {
     await trigger.click();
     const dialog = page.getByRole("dialog", {
       name: "Review changes",
@@ -859,7 +861,7 @@ test("an in-flight local publication keeps the review open and prevents duplicat
     .getByRole("button", { name: "Publish update", exact: true })
     .click();
   await expect(
-    dialog.getByRole("button", { name: "Cancel", exact: true }),
+    dialog.getByRole("button", { name: "Close review changes", exact: true }),
   ).toBeDisabled();
   await expect(
     dialog.getByRole("button", { name: "Publish update", exact: true }),
@@ -880,10 +882,25 @@ test("local edits stay reviewable when a shared update is waiting on the same it
   const rows = section(page, "On this Mac").getByRole("row", {
     name: /Sample skill/,
   });
-  await expect(rows).toHaveCount(2);
-  await expect(rows.first()).toContainText("Update blocked");
-  await expect(rows.last()).toContainText("Local edits");
-  await rows.last().getByRole("button", { name: "Sample skill" }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Update blocked");
+  await expect(
+    page.getByRole("button", { name: "Reviews", exact: true }),
+  ).toHaveAccessibleDescription("2 pending reviews");
+  await expect(
+    section(page, "To decide").getByRole("row", { name: /Sample skill/ }),
+  ).toHaveCount(1);
+  await rows.getByRole("button", { name: "Sample skill", exact: true }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Review local update" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await rows
+    .getByRole("button", { name: "Review options for Sample skill" })
+    .press("Enter");
+  await page
+    .getByRole("menuitem", { name: "Review local edits" })
+    .press("Enter");
   await expect(
     page.getByRole("dialog", { name: "Review changes", exact: true }),
   ).toBeVisible();
@@ -1312,7 +1329,7 @@ test("instruction previews load directly, recover from failures, and require a f
   await expect
     .poll(() => bar.evaluate((element) => element.getAnimations().length))
     .toBeGreaterThan(0);
-  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeEnabled();
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeEnabled();
   await page.evaluate(() => (window as any).finishInstallPreview());
   await expect(dialog.getByRole("alert")).toContainText(
     "Could not prepare the comparison",
@@ -1335,7 +1352,7 @@ test("instruction previews load directly, recover from failures, and require a f
     "Your local edits will be saved privately on this Mac before installation.",
   );
   const header = await dialog
-    .locator(".ui-modal-header")
+    .locator(".th-dialog__header")
     .evaluate((element) => {
       const heading = element.querySelector("h2")!;
       const close = element.querySelector("button")!;
@@ -1364,7 +1381,7 @@ test("instruction previews load directly, recover from failures, and require a f
     .click();
   await expect(install).toBeVisible();
   expect(await calls(page, "preview-install")).toHaveLength(3);
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(trigger).toBeFocused();
 });
 
@@ -1388,7 +1405,7 @@ test("legacy activation keeps the consequence visible and migration details avai
     exact: true,
   });
   await expect(button).toBeInViewport();
-  await expect(button).toHaveClass(/ui-button--primary/);
+  await expect(button).toHaveClass(/th-button--primary/);
   await expect(
     activation.getByText(/queued changes on this Mac keep their content/),
   ).not.toBeVisible();

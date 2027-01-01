@@ -203,9 +203,6 @@ export function InboxComposer({
       fullWidthError
       footer={
         <>
-          <Button size="sm" onClick={close} disabled={busy}>
-            Cancel
-          </Button>
           <Button
             size="sm"
             variant="primary"
@@ -226,7 +223,7 @@ export function InboxComposer({
         <Field id={destinationId} label="Destination" disabled={busy}>
           <select
             id={destinationId}
-            className="ui-field__input inbox-destination"
+            className="th-field__input inbox-destination"
             value={destination}
             required
             disabled={busy}

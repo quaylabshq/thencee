@@ -42,7 +42,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(
           {...props}
           ref={ref}
           id={inputId}
-          className="ui-field__input"
+          className="th-field__input"
           aria-describedby={description}
           aria-invalid={error ? true : invalid}
         />

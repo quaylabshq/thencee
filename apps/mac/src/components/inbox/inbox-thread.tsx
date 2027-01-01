@@ -1,4 +1,4 @@
-import { ArrowUpIcon, RotateCwIcon } from "lucide-react";
+import { ArrowUpIcon, LockIcon, RotateCwIcon, UsersIcon } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -57,8 +57,14 @@ function inboxAgent(source: string): { name: string; icon?: string } {
   }
 }
 
-export function inboxSenderName(account: string, sourceAgent?: string) {
-  return sourceAgent ? inboxAgent(sourceAgent).name : account;
+export function inboxSenderName(
+  account: string,
+  sourceAgent?: string,
+  sourceAgentName?: string,
+) {
+  return (
+    sourceAgentName || (sourceAgent ? inboxAgent(sourceAgent).name : account)
+  );
 }
 
 export function InboxSourceMark({
@@ -124,18 +130,20 @@ export function InboxSender({
   name,
   author,
   sourceAgent,
+  sourceAgentName,
   sourceAgentFromConnection,
 }: {
   name: string;
   author?: string | null;
   sourceAgent?: string;
+  sourceAgentName?: string;
   sourceAgentFromConnection?: boolean;
 }) {
-  if (sourceAgent) {
+  if (sourceAgent || sourceAgentName) {
     return (
       <>
         <strong>
-          <bdi>{inboxSenderName(name, sourceAgent)}</bdi>
+          <bdi>{inboxSenderName(name, sourceAgent, sourceAgentName)}</bdi>
         </strong>
         <span>
           {sourceAgentFromConnection ? "Via" : "Reported via"} <bdi>{name}</bdi>
@@ -167,12 +175,18 @@ export function InboxReplyComposer({
   account,
   messageId,
   imagesSupported,
+  compact,
+  project,
   disabled,
+  board = false,
 }: {
   account: InboxAccount;
   messageId: string;
   imagesSupported: boolean;
+  compact: boolean;
+  project: boolean;
   disabled: boolean;
+  board?: boolean;
 }) {
   const [draft, setDraft] = useState("");
   const [validation, setValidation] = useState<string>();
@@ -249,14 +263,30 @@ export function InboxReplyComposer({
         <form
           ref={form}
           className="inbox-reply-form"
+          data-board={board || undefined}
+          data-inline={
+            (!board &&
+              compact &&
+              !selection.files.length &&
+              !selection.error) ||
+            undefined
+          }
           onSubmit={(event) => void submit(event)}
         >
           <Textarea
             ref={input}
             aria-label="Write a reply"
-            placeholder="Write a reply…"
+            placeholder={
+              board
+                ? project
+                  ? "Message the team…"
+                  : "Reply privately…"
+                : compact && project
+                  ? "Reply to the project"
+                  : "Write a reply…"
+            }
             value={draft}
-            rows={2}
+            rows={compact && !board ? 1 : 2}
             size="sm"
             readOnly={locked}
             error={validation ?? sendError}
@@ -286,15 +316,22 @@ export function InboxReplyComposer({
             {imagesSupported && (
               <InboxImagePicker
                 selection={selection}
+                compact={compact}
                 disabled={locked}
                 onEdit={() => {
                   if (reply.isError) reply.reset();
                 }}
               />
             )}
+            {board && (
+              <span className="inbox-board-composer-scope">
+                <Icon icon={project ? UsersIcon : LockIcon} size="sm" />
+                {project ? "Team" : "Only me"}
+              </span>
+            )}
             <Button
               ref={send}
-              className="ui-icon-button"
+              className="th-button--icon"
               size="sm"
               variant="primary"
               type="submit"
@@ -318,15 +355,19 @@ export function InboxReplyComposer({
 
 export function InboxThread({
   account,
+  compact,
   replyCount,
   replies,
+  board = false,
 }: {
   account: InboxAccount;
+  compact: boolean;
   replyCount: number;
+  board?: boolean;
   replies: ReturnType<typeof useInboxReplies>;
 }) {
   const listId = useId();
-  const [showEarlier, setShowEarlier] = useState(false);
+  const [showEarlier, setShowEarlier] = useState(board);
   const older = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLOListElement>(null);
   const restoreOlderFocus = useRef(false);
@@ -357,15 +398,18 @@ export function InboxThread({
 
   return (
     <section className="inbox-thread" aria-label="Replies">
-      <div className="inbox-thread-summary">
-        <h3>
+      <div
+        className="inbox-thread-summary"
+        hidden={board && !replies.hasNextPage}
+      >
+        <h3 className={compact ? "sr-only" : undefined}>
           {count === 0 || incompleteCount
             ? "Replies"
             : count === 1
               ? "1 reply"
               : `${count} replies`}
         </h3>
-        {replies.data && (hiddenCount > 0 || replies.hasNextPage) && (
+        {!board && replies.data && (hiddenCount > 0 || replies.hasNextPage) && (
           <Button
             size="sm"
             variant="tertiary"
@@ -451,6 +495,7 @@ export function InboxThread({
                     <InboxSender
                       name={reply.authorName}
                       sourceAgent={reply.sourceAgent}
+                      sourceAgentName={reply.sourceAgentName}
                       sourceAgentFromConnection={
                         reply.sourceAgentFromConnection
                       }

@@ -20,6 +20,8 @@ import {
   X,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { Field, TextArea } from "./field.js";
+import { Switch } from "./switch.js";
 
 type ButtonState =
   "default" | "hover" | "focus" | "active" | "disabled" | "loading";
@@ -133,42 +135,33 @@ const overflowingNote =
 
 function TextField({ state }: { state: string }) {
   return (
-    <div className="th-field">
-      <label className="th-field__label" htmlFor={`title-${state}`}>
-        Title
-      </label>
-      <input
-        id={`title-${state}`}
-        className="th-input"
-        defaultValue={state === "default" ? "" : "Release checklist"}
-        placeholder="Name this memory"
-        disabled={state === "disabled"}
-        readOnly={state === "readonly"}
-        {...invalid(state)}
-        {...force(state)}
-      />
-      <span className="th-field__message">
-        {failed(state) ? "A memory with this title already exists." : ""}
-      </span>
-    </div>
+    <Field
+      label="Title"
+      message={failed(state) ? "A memory with this title already exists." : ""}
+      force={state}
+      defaultValue={state === "default" ? "" : "Release checklist"}
+      placeholder="Name this memory"
+      disabled={state === "disabled"}
+      readOnly={state === "readonly"}
+      {...invalid(state)}
+    />
   );
 }
 
 function SearchField({ state }: { state: string }) {
   return (
-    <div className="th-field">
-      <label className="th-input" {...force(state)}>
-        <Search />
-        <input
-          className="th-input__control"
-          placeholder="Search memories"
-          aria-label="Search memories"
-          defaultValue={state === "default" ? "" : "release"}
-          disabled={state === "disabled"}
-          readOnly={state === "readonly"}
-          {...invalid(state)}
-        />
-        {state !== "default" && (
+    <Field
+      icon={<Search />}
+      message={failed(state) ? "Search is unavailable offline." : ""}
+      force={state}
+      placeholder="Search memories"
+      aria-label="Search memories"
+      defaultValue={state === "default" ? "" : "release"}
+      disabled={state === "disabled"}
+      readOnly={state === "readonly"}
+      {...invalid(state)}
+      trailing={
+        state !== "default" && (
           <button
             type="button"
             className="th-button th-button--ghost th-button--icon"
@@ -177,35 +170,24 @@ function SearchField({ state }: { state: string }) {
           >
             <X />
           </button>
-        )}
-      </label>
-      <span className="th-field__message">
-        {failed(state) ? "Search is unavailable offline." : ""}
-      </span>
-    </div>
+        )
+      }
+    />
   );
 }
 
-function TextArea({ state }: { state: string }) {
+function NoteField({ state }: { state: string }) {
   return (
-    <div className="th-field">
-      <label className="th-field__label" htmlFor={`note-${state}`}>
-        Note
-      </label>
-      <textarea
-        id={`note-${state}`}
-        className="th-textarea"
-        placeholder="What should teammates know?"
-        defaultValue={state === "default" ? "" : overflowingNote}
-        disabled={state === "disabled"}
-        readOnly={state === "readonly"}
-        {...invalid(state)}
-        {...force(state)}
-      />
-      <span className="th-field__message">
-        {failed(state) ? "Keep notes under 2,000 characters." : ""}
-      </span>
-    </div>
+    <TextArea
+      label="Note"
+      message={failed(state) ? "Keep notes under 2,000 characters." : ""}
+      force={state}
+      placeholder="What should teammates know?"
+      defaultValue={state === "default" ? "" : overflowingNote}
+      disabled={state === "disabled"}
+      readOnly={state === "readonly"}
+      {...invalid(state)}
+    />
   );
 }
 
@@ -227,9 +209,14 @@ function SelectTrigger({ state }: { state: string }) {
         </span>
         <ChevronsUpDown />
       </button>
-      <span className="th-field__message">
-        {failed(state) ? "Choose a project to share with." : ""}
-      </span>
+      <div className="th-field__support">
+        {failed(state) && (
+          <p className="th-field__error">
+            <TriangleAlert aria-hidden="true" />
+            <span>Choose a project to share with.</span>
+          </p>
+        )}
+      </div>
     </div>
   );
 }
@@ -238,19 +225,13 @@ function SwitchField({ state }: { state: string }) {
   const checked = state === "focus" || state === "disabled";
   return (
     <div className="g-inline">
-      <button
-        type="button"
-        role="switch"
-        className="th-switch"
-        aria-checked={checked}
+      <Switch
         aria-label="Sync sessions"
-        data-state={checked ? "checked" : "unchecked"}
+        defaultChecked={checked}
         disabled={state === "disabled"}
         {...invalid(state)}
         {...force(state)}
-      >
-        <span className="th-switch__thumb" />
-      </button>
+      />
       <span>Sync sessions</span>
     </div>
   );
@@ -297,7 +278,7 @@ const inputRows: readonly (readonly [string, (state: string) => ReactNode])[] =
   [
     ["Text field", (state) => <TextField state={state} />],
     ["Search field", (state) => <SearchField state={state} />],
-    ["Textarea", (state) => <TextArea state={state} />],
+    ["Textarea", (state) => <NoteField state={state} />],
     ["Select", (state) => <SelectTrigger state={state} />],
     ["Switch", (state) => <SwitchField state={state} />],
     ["Segmented", (state) => <Segmented state={state} />],
@@ -322,13 +303,13 @@ function Specimen({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Dropdown menu: a rounded container around one-line pill items. */
+/** Dropdown menu: a rounded container around one-line rows. */
 export function MemoryMenu() {
   return (
     <div className="th-menu" role="menu" aria-label="Memory actions">
       <div className="th-menu__heading">Memory</div>
       <div className="th-menu__item" role="menuitem" tabIndex={-1}>
-        <Pencil />
+        <Pencil className="th-menu__icon" />
         <span className="th-menu__label">Rename…</span>
         <span className="th-menu__shortcut">⌘R</span>
       </div>
@@ -338,7 +319,7 @@ export function MemoryMenu() {
         tabIndex={-1}
         data-highlighted=""
       >
-        <Copy />
+        <Copy className="th-menu__icon" />
         <span className="th-menu__label">Copy link</span>
         <span className="th-menu__shortcut">⇧⌘C</span>
       </div>
@@ -349,16 +330,17 @@ export function MemoryMenu() {
         aria-disabled="true"
         data-disabled=""
       >
-        <Share />
+        <Share className="th-menu__icon" />
         <span className="th-menu__label">Share with team…</span>
       </div>
       <hr className="th-menu__separator" />
       <div
-        className="th-menu__item th-menu__item--danger"
+        className="th-menu__item"
+        data-danger=""
         role="menuitem"
         tabIndex={-1}
       >
-        <Trash2 />
+        <Trash2 className="th-menu__icon" />
         <span className="th-menu__label">Delete memory…</span>
       </div>
     </div>
@@ -399,14 +381,12 @@ export function RowsCard() {
           <span className="th-badge">Draft</span>
         </div>
       </div>
-      <label className="th-input">
-        <Search />
-        <input
-          className="th-input__control"
-          placeholder="Search memories"
-          aria-label="Search memories"
-        />
-      </label>
+      <Field
+        icon={<Search />}
+        small
+        placeholder="Search memories"
+        aria-label="Search memories"
+      />
     </div>
   );
 }
@@ -428,8 +408,7 @@ export function Specimens() {
 
       <h3 className="g-subtitle">Cards</h3>
       <p className="g-muted">
-        Open in light, the white sheet inside a 6% line. A lighter fill with no
-        line in dark.
+        Open in both themes: the sheet inside a thin line.
       </p>
       <div className="g-grid">
         <Specimen title="Card with a divider">
@@ -464,23 +443,21 @@ export function Specimens() {
         </Specimen>
 
         <Specimen title="Toast">
-          <div className="th-toast th-toast--success g-toast" role="status">
-            <CircleCheck />
-            <div>
-              <div className="th-toast__title">Shared with Thencee desktop</div>
-              <div className="th-toast__description">
-                Teammates see it the next time they sync.
-              </div>
-            </div>
-            <div className="th-toast__actions">
-              <button
-                type="button"
-                className="th-button th-button--ghost th-button--icon th-button--sm"
-                aria-label="Dismiss"
-              >
-                <X />
-              </button>
-            </div>
+          <div className="th-toast g-toast" role="status">
+            <span className="th-toast__icon">
+              <CircleCheck aria-hidden="true" />
+            </span>
+            <span className="th-toast__title">Shared with Thencee desktop</span>
+            <button
+              type="button"
+              className="th-button th-button--sm th-toast__action"
+            >
+              <span
+                className="th-toast__timer"
+                style={{ transform: "scaleX(0.4)" }}
+              />
+              <span className="th-toast__action-label">Dismiss</span>
+            </button>
           </div>
         </Specimen>
 
@@ -497,6 +474,15 @@ export function Specimens() {
                 <h4 id="dialog-title" className="th-dialog__title">
                   Delete memory?
                 </h4>
+                <button
+                  type="button"
+                  className="th-button th-button--ghost th-button--sm th-button--icon"
+                  aria-label="Close"
+                >
+                  <X />
+                </button>
+              </div>
+              <div className="th-dialog__body">
                 <div className="th-dialog__subject">
                   <NotebookText aria-hidden="true" />
                   <span className="th-dialog__subject-name">
@@ -509,15 +495,9 @@ export function Specimens() {
                 </p>
               </div>
               <div className="th-dialog__footer">
-                <p className="th-dialog__status" role="status" />
-                <div className="th-dialog__actions">
-                  <button type="button" className="th-button">
-                    <span className="th-button__content">Cancel</span>
-                  </button>
-                  <button type="button" className="th-button th-button--danger">
-                    <span className="th-button__content">Delete</span>
-                  </button>
-                </div>
+                <button type="button" className="th-button th-button--danger">
+                  <span className="th-button__content">Delete</span>
+                </button>
               </div>
             </div>
           </div>
@@ -590,7 +570,9 @@ export function Specimens() {
       <div className="g-grid">
         <Specimen title="Empty state">
           <div className="th-empty">
-            <WandSparkles />
+            <span className="th-empty__icon">
+              <WandSparkles aria-hidden="true" />
+            </span>
             <h4 className="th-empty__title">No skills yet</h4>
             <p className="th-empty__description">
               Skills you save from a session appear here for the whole team.
@@ -672,14 +654,13 @@ export function Specimens() {
             <div className="th-toolbar">
               <h4 className="th-toolbar__title">Sessions</h4>
               <span className="th-toolbar__spacer" />
-              <label className="th-input g-toolbar-search">
-                <Search />
-                <input
-                  className="th-input__control"
-                  placeholder="Search"
-                  aria-label="Search sessions"
-                />
-              </label>
+              <Field
+                icon={<Search />}
+                small
+                className="g-toolbar-search"
+                placeholder="Search"
+                aria-label="Search sessions"
+              />
               <span className="th-toolbar__divider" />
               <button
                 type="button"

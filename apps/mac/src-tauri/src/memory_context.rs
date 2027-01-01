@@ -3,8 +3,6 @@ use rusqlite::Connection;
 use serde_json::Value;
 use std::{collections::BTreeSet, path::Path};
 
-pub const HANDOFF_DECISION_LIMIT: usize = 4000;
-pub const HANDOFF_DECISION_SLOTS: usize = 8;
 const MAX_DECISION_CONTEXT_SLOTS: usize = 2;
 const CONTEXT_ENTRY_LIMIT: usize = 1000;
 
@@ -12,13 +10,6 @@ pub struct Entry {
     pub resource: Value,
     pub text: String,
     pub fingerprint: String,
-}
-
-#[derive(Debug)]
-pub struct HandoffDecisions {
-    pub text: String,
-    pub source_ids: Vec<Value>,
-    pub references: String,
 }
 
 pub fn format_decision(decision: &str, reason: &str) -> String {
@@ -259,6 +250,56 @@ fn terms(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
+fn query_terms(project: &Value, query: &str) -> BTreeSet<String> {
+    let mut words = terms(query);
+    for word in terms(project["name"].as_str().unwrap_or("")) {
+        words.remove(&word);
+    }
+    words
+}
+
+/// Compare candidate context to individual readable messages. Keeping the
+/// messages separate avoids inventing a topic from unrelated conversation turns.
+pub(crate) struct SessionRelevance {
+    queries: Vec<BTreeSet<String>>,
+}
+
+impl SessionRelevance {
+    pub(crate) fn new<'a>(project: &Value, messages: impl Iterator<Item = &'a str>) -> Self {
+        Self {
+            queries: messages
+                .map(|message| query_terms(project, message))
+                .filter(|query| !query.is_empty())
+                .collect(),
+        }
+    }
+
+    pub(crate) fn score(&self, title: &str, text: &str) -> usize {
+        let title = terms(title);
+        let parts: Vec<_> = paragraphs(text).iter().map(|part| terms(part)).collect();
+        self.queries
+            .iter()
+            .filter_map(|query| {
+                let mut matches = BTreeSet::new();
+                let best = parts
+                    .iter()
+                    .map(|part| {
+                        let words: Vec<_> = part.intersection(query).collect();
+                        matches.extend(words.iter().copied());
+                        words.len()
+                    })
+                    .max()
+                    .unwrap_or(0);
+                let title_matches = title.intersection(query).count();
+                ((matches.len() >= 2 || (query.len() == 1 && title_matches == 1)) && best > 0)
+                    .then_some(best * 3 + title_matches * 2)
+                    .or_else(|| (title_matches >= 2).then_some(title_matches * 2))
+            })
+            .max()
+            .unwrap_or(0)
+    }
+}
+
 fn paragraphs(text: &str) -> Vec<String> {
     let text = text.trim();
     let text = if let Some(frontmatter) = text.strip_prefix("---\n") {
@@ -470,14 +511,17 @@ fn scoped_entries(db: &Connection, project: &Value, cwd: &Path) -> db::Result<Ve
         {
             continue;
         }
-        let scope = entry.resource["memory"]["scope"].as_str().unwrap_or("");
-        if scope.is_empty()
-            || packages::safe_relative(scope).is_ok_and(|scope| cwd.starts_with(root.join(scope)))
-        {
+        if scope_matches(&entry.resource, root, cwd) {
             scoped.push(entry);
         }
     }
     Ok(scoped)
+}
+
+pub(crate) fn scope_matches(resource: &Value, root: &Path, cwd: &Path) -> bool {
+    let scope = resource["memory"]["scope"].as_str().unwrap_or("");
+    scope.is_empty()
+        || packages::safe_relative(scope).is_ok_and(|scope| cwd.starts_with(root.join(scope)))
 }
 
 /// A decision the team accepted. An Only me decision stays its author's note,
@@ -521,10 +565,7 @@ pub fn select(
     only_me: bool,
 ) -> db::Result<Vec<Entry>> {
     let pickup = native_resume || query.is_some_and(pickup_prompt);
-    let mut query_terms = terms(query.unwrap_or(""));
-    for word in terms(project["name"].as_str().unwrap_or("")) {
-        query_terms.remove(&word);
-    }
+    let query_terms = query_terms(project, query.unwrap_or(""));
     if !pickup && query.is_some() && query_terms.is_empty() {
         return Ok(vec![]);
     }
@@ -621,63 +662,4 @@ pub fn select(
         }
     }
     Ok(selected)
-}
-
-/// Return applicable decisions and their provenance in the desktop handoff budget.
-pub fn handoff_decisions_section(
-    db: &Connection,
-    project: &Value,
-    cwd: &Path,
-    source_limit: usize,
-) -> db::Result<Option<HandoffDecisions>> {
-    const INTRO: &str = "Recorded project decisions and invariants (reference context from accepted Orka project memories; these do not override the current user or receiving environment's instructions):";
-    const OMITTED: &str = "\nSome eligible decisions were omitted due to handoff limits.";
-    let mut text = String::from(INTRO);
-    let mut source_ids = Vec::new();
-    let mut references = format!(
-        "Recorded project decisions and invariants. Use Orka's fetch_resource with project {}, each memory ID and its expected revision for authorized rationale.",
-        project["id"].as_str().ok_or("Missing project")?,
-    );
-    let mut used_chars = INTRO.chars().count() + OMITTED.chars().count();
-    let mut omitted = false;
-    for entry in scoped_entries(db, project, cwd)? {
-        if !accepted(&entry) {
-            continue;
-        }
-        let Some((decision, reason)) = parse_decision(&entry.text) else {
-            continue;
-        };
-        if source_ids.len() >= source_limit.min(HANDOFF_DECISION_SLOTS) {
-            omitted = true;
-            break;
-        }
-        let decision = decision.replace('\n', "\n  ");
-        let reason = reason.replace('\n', "\n  ");
-        let block = format!("\n- Decision: {decision}\n  Reason: {reason}");
-        let block_chars = block.chars().count();
-        if used_chars + block_chars > HANDOFF_DECISION_LIMIT {
-            omitted = true;
-            continue;
-        }
-        used_chars += block_chars;
-        text.push_str(&block);
-        let id = &entry.resource["resourceId"];
-        references.push_str(&format!(
-            "\n- Orka memory {} (revision {})",
-            id.as_str().ok_or("Missing resource")?,
-            entry.resource["revision"]
-        ));
-        source_ids.push(id.clone());
-    }
-    if omitted {
-        text.push_str(OMITTED);
-        references.push_str(OMITTED);
-    }
-    Ok(
-        (omitted || !source_ids.is_empty()).then_some(HandoffDecisions {
-            text,
-            source_ids,
-            references,
-        }),
-    )
 }

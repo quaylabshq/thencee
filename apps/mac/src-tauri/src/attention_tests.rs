@@ -75,6 +75,237 @@ fn command(f: &Fixture, apply: Value) -> Result<Value, String> {
         ))
 }
 
+// The old service refused an automatic update. This Mac subsequently pulled
+// a newer revision, and a local draft can already contain those exact files.
+fn refused_skill(older: bool) -> (Fixture, Value, Value) {
+    let f = fixture();
+    let (mut shared, mut binding) = skill(&f);
+    let project = f.project["id"].as_str().unwrap();
+    shared["access"] = json!({"mode":"publish"});
+    let id = shared["resourceId"].as_str().unwrap();
+    let mut base = shared.clone();
+    base["revision"] = json!(2);
+    let files = |bytes: &[u8]| json!([{"path":"SKILL.md","hash":db::blob(bytes).unwrap(),"size":bytes.len(),"executable":false}]);
+    base["files"] = files(b"# Installed earlier\n");
+    db::upsert(&f.db, "resources", id, project, &base).unwrap();
+    binding["base"] = base;
+    binding["installationState"] = json!("locally_modified");
+    binding["reviewedRevision"] = json!(2);
+    binding["skillReviewFingerprint"] = json!("old-review");
+    db::upsert(&f.db, "bindings", id, project, &binding).unwrap();
+    let mut edit = shared.clone();
+    if older {
+        edit["files"] = files(b"# Refused edit\n");
+    }
+    let draft = governance::capture(&f.db, &f.project, &edit, &binding["paths"]).unwrap();
+    crate::context_sharing::queue(&f.db, &f.project, &draft).unwrap();
+    let queued = f.outbox().remove(0);
+    let error = if older {
+        crate::context_sharing::CONTEXT_CYCLE
+    } else {
+        crate::context_sharing::SELF_REFERENCE
+    };
+    f.db.execute("UPDATE outbox SET error=?", [error]).unwrap();
+    sync::record_result(&f.db, id, Err(sync::INCOMING_STAGED.into())).unwrap();
+    db::upsert(&f.db, "resources", id, project, &shared).unwrap();
+    if older {
+        let latest = governance::capture(&f.db, &f.project, &shared, &binding["paths"]).unwrap();
+        f.db.execute("UPDATE drafts SET value=json_set(value,'$.conflictReview',json('true'),'$.automaticSharing',json('false')) WHERE id=?", [latest]).unwrap();
+    }
+    (f, shared, queued)
+}
+
+#[test]
+fn recovered_skills_keep_exact_rejected_requests_and_do_not_requeue_on_scan() {
+    for older in [true, false] {
+        let (f, shared, queued) = refused_skill(older);
+        let id = shared["resourceId"].as_str().unwrap();
+        let history = || {
+            db::rows(
+                &f.db,
+                "SELECT value FROM drafts WHERE json_extract(value,'$.status')='retained'",
+                &[],
+            )
+            .unwrap()
+        };
+        attention::recover_skills(&f.db, &f.project).unwrap();
+        let binding = indexer::binding(&f.db, id).unwrap();
+        assert_eq!(binding["base"], shared);
+        assert_eq!(binding["installationState"], "current");
+        assert_eq!(binding["previous"]["revision"], 2);
+        assert_eq!(binding["reviewedRevision"], 3);
+        assert!(binding["skillReviewFingerprint"].is_null());
+        assert!(f.outbox().is_empty());
+        let retained = history();
+        assert_eq!(retained.len(), 1);
+        assert_eq!(retained[0]["retainedUpload"]["value"], queued);
+        if older {
+            assert_eq!(
+                db::blob_read(
+                    retained[0]["resource"]["files"][0]["hash"]
+                        .as_str()
+                        .unwrap()
+                )
+                .unwrap(),
+                b"# Refused edit\n"
+            );
+        }
+        assert!(db::rows(
+            &f.db,
+            "SELECT value FROM drafts WHERE json_extract(value,'$.status')='local'",
+            &[]
+        )
+        .unwrap()
+        .is_empty());
+        assert_eq!(
+            f.db.query_row("SELECT count(*) FROM errors WHERE source=?", [id], |r| r
+                .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+        attention::recover_skills(&f.db, &f.project).unwrap();
+        assert_eq!(indexer::binding(&f.db, id).unwrap(), binding);
+        sync::materialize(&f.db, &f.project, &shared).unwrap();
+        indexer::scan(&f.db, &f.project).unwrap();
+        assert_eq!(
+            indexer::binding(&f.db, id).unwrap()["installationState"],
+            "current"
+        );
+        assert_eq!(history(), retained);
+        assert!(f.outbox().is_empty());
+        if older {
+            // Explicitly restoring the earlier bytes may reuse the draft ID.
+            // It must not revive the failed request or overwrite its archive.
+            let draft =
+                governance::capture(&f.db, &f.project, &queued["resource"], &binding["paths"])
+                    .unwrap();
+            assert_eq!(queued["skillImport"], draft);
+            let reopened = saved_draft(&f, &json!(draft));
+            assert_eq!(reopened["status"], "local");
+            assert!(reopened["submission"].is_null());
+            assert_eq!(history(), retained);
+        }
+    }
+}
+
+#[test]
+fn recovered_skills_leave_unsettled_or_unverified_work_intact() {
+    for case in [
+        "missing",
+        "diverged",
+        "deleted",
+        "wrong-source",
+        "revoked",
+        "removed",
+        "hidden",
+        "read-only",
+        "sharing-off",
+        "consumer",
+        "in-flight",
+        "unknown-400",
+        "changed-request",
+        "mismatched-draft",
+        "unconfirmed-request",
+        "unapproved-script",
+        "pending-scripts",
+        "pending-review",
+        "no-history",
+        "rollback",
+    ] {
+        let (mut f, mut shared, queued) = refused_skill(true);
+        let project = f.project["id"].as_str().unwrap().to_owned();
+        let id = shared["resourceId"].as_str().unwrap().to_owned();
+        let mut binding = indexer::binding(&f.db, &id).unwrap();
+        let file = f.root.join(".claude/skills/example/SKILL.md");
+        match case {
+            "missing" => fs::remove_file(&file).unwrap(),
+            "diverged" => fs::write(&file, "Real local work").unwrap(),
+            "deleted" => shared["deleted"] = json!(true),
+            "wrong-source" => shared["sourceId"] = json!("elsewhere"),
+            "revoked" => {
+                f.db.execute(
+                    "UPDATE projects SET value=json_set(value,'$.revoked',json('true'))",
+                    [],
+                )
+                .unwrap();
+            }
+            "removed" => f.project["removedAt"] = json!("2026-01-01"),
+            "hidden" => shared["access"]["mode"] = json!("hidden"),
+            "read-only" => shared["access"]["mode"] = json!("read"),
+            "sharing-off" => f.project["sharing"] = json!({"skill":false}),
+            "consumer" => f.project["knowledgeRole"] = json!("consumer"),
+            "in-flight" => indexer::queue(
+                &f.db,
+                &project,
+                "/v2/sync/push",
+                &json!({"id":"pending","resource":shared}),
+            )
+            .unwrap(),
+            "unknown-400" => {
+                f.db.execute("UPDATE outbox SET error='400: Unknown'", [])
+                    .unwrap();
+            }
+            "changed-request" => {
+                f.db.execute(
+                    "UPDATE outbox SET value=json_set(value,'$.baseRevision',0)",
+                    [],
+                )
+                .unwrap();
+            }
+            "mismatched-draft" => {
+                f.db.execute("UPDATE drafts SET value=json_set(value,'$.resource.files',json('[]')) WHERE id=?",[queued["skillImport"].as_str()]).unwrap();
+            }
+            "unconfirmed-request" => {
+                f.db.execute(
+                    "UPDATE drafts SET value=json_set(value,'$.requestId','unknown') WHERE id<>?",
+                    [queued["skillImport"].as_str()],
+                )
+                .unwrap();
+            }
+            "unapproved-script" => {
+                for path in binding["paths"].as_array().unwrap() {
+                    let path = Path::new(path.as_str().unwrap());
+                    fs::write(path.join("tool.py"), "pass").unwrap();
+                    shared["files"] = json!(packages::directory(path).unwrap());
+                }
+            }
+            "pending-scripts" => binding["pendingSkillScripts"] = json!({"revision":3}),
+            "pending-review" => db::set(
+                &f.db,
+                &format!("requests:{project}"),
+                &json!([{"status":"pending","resourceId":id}]),
+            )
+            .unwrap(),
+            "no-history" => {
+                let hash = queued["resource"]["files"][0]["hash"].as_str().unwrap();
+                fs::remove_file(db::blob_path(hash).unwrap()).unwrap();
+            }
+            "rollback" => {
+                f.db.execute_batch(
+                    "CREATE TRIGGER interrupt_recovery BEFORE UPDATE ON bindings
+                 BEGIN SELECT RAISE(ABORT,'interrupted'); END;",
+                )
+                .unwrap()
+            }
+            _ => unreachable!(),
+        }
+        db::upsert(&f.db, "resources", &id, &project, &shared).unwrap();
+        if case != "rollback" {
+            db::upsert(&f.db, "bindings", &id, &project, &binding).unwrap();
+        }
+        let drafts = || db::rows(&f.db, "SELECT value FROM drafts ORDER BY rowid", &[]).unwrap();
+        let before = (f.outbox(), drafts(), fs::read(&file).ok());
+        let result = attention::recover_skills(&f.db, &f.project);
+        assert_eq!(result.is_err(), case == "rollback", "{case}: {result:?}");
+        assert_eq!(
+            (f.outbox(), drafts(), fs::read(&file).ok()),
+            before,
+            "{case}"
+        );
+        assert_eq!(indexer::binding(&f.db, &id).unwrap(), binding, "{case}");
+    }
+}
+
 #[test]
 fn attention_reconciliation_archives_old_snapshots_without_losing_bytes_or_history() {
     let f = fixture();

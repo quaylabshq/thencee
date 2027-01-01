@@ -15,7 +15,7 @@ use orka_sync::{
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     fs::{self, File, Metadata},
     io::{self, BufRead, BufReader, Read, Seek, SeekFrom},
     path::{Component, Path, PathBuf},
@@ -45,6 +45,7 @@ pub(super) struct Session {
 
 pub(super) struct Dialogue {
     pub(super) turns: Vec<Value>,
+    pub(super) used_skills: BTreeSet<String>,
     pub(super) redactions: usize,
     pub(super) omitted: usize,
     pub(super) revision: String,
@@ -632,6 +633,136 @@ fn eligible(source: &str, record: &Value) -> bool {
     }
 }
 
+// Keep only skill names from successful native tool calls and provider skill
+// envelopes. Tool contents never become part of the handoff dialogue.
+fn skill_name(path: &str) -> Option<String> {
+    let path = Path::new(path);
+    if path.file_name()? != "SKILL.md" {
+        return None;
+    }
+    Some(format!("path:{}", path.to_str()?))
+}
+
+fn skill_evidence(
+    record: &Value,
+    pending: &mut HashMap<String, String>,
+    used: &mut BTreeSet<String>,
+) {
+    if let Some(items) = record["message"]["content"].as_array() {
+        for item in items {
+            match item["type"].as_str() {
+                Some("tool_use") => {
+                    let skill = match item["name"].as_str() {
+                        Some("Skill") => item["input"]["skill"]
+                            .as_str()
+                            .map(|name| format!("name:{name}")),
+                        Some("Read") => item["input"]["file_path"].as_str().and_then(skill_name),
+                        _ => None,
+                    };
+                    if let (Some(key), Some(skill)) = (item["id"].as_str(), skill) {
+                        pending.insert(key.to_owned(), skill);
+                    }
+                }
+                Some("tool_result") => {
+                    if let Some(skill) = item["tool_use_id"]
+                        .as_str()
+                        .and_then(|key| pending.remove(key))
+                    {
+                        if item["is_error"].as_bool() != Some(true) {
+                            used.insert(skill);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let payload = &record["payload"];
+    if record["type"] == "response_item" {
+        match payload["type"].as_str() {
+            Some("function_call" | "custom_tool_call")
+                if matches!(
+                    payload["name"].as_str(),
+                    Some("exec_command" | "shell_command" | "shell" | "exec")
+                ) =>
+            {
+                let raw = payload["arguments"]
+                    .as_str()
+                    .or(payload["input"].as_str())
+                    .unwrap_or_default();
+                let parsed = serde_json::from_str::<Value>(raw).unwrap_or_default();
+                let command = parsed["cmd"]
+                    .as_str()
+                    .or(parsed["command"].as_str())
+                    .unwrap_or(raw);
+                // Accept literal reads of a skill entry. Keep evidence pending
+                // until the matching native result confirms the call.
+                let words: Vec<_> = command.split_whitespace().collect();
+                for pair in words.windows(2) {
+                    if !pair[0]
+                        .trim_start_matches(|c: char| !c.is_alphanumeric())
+                        .ends_with("cat")
+                    {
+                        continue;
+                    }
+                    let path = pair[1]
+                        .trim_matches(|c: char| matches!(c, '\"' | '\'' | ',' | ')' | '}' | ';'));
+                    if let (Some(id), Some(skill)) = (payload["call_id"].as_str(), skill_name(path))
+                    {
+                        pending.insert(id.to_owned(), skill);
+                    }
+                }
+            }
+            Some("function_call_output" | "custom_tool_call_output") => {
+                if let Some(skill) = payload["call_id"]
+                    .as_str()
+                    .and_then(|key| pending.remove(key))
+                {
+                    let output = payload["output"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_lowercase();
+                    let failed = ["exit code:", "exited with code", "exit_code\":"]
+                        .iter()
+                        .any(|mark| {
+                            output.split_once(mark).is_some_and(|(_, rest)| {
+                                rest.trim_start()
+                                    .starts_with(|c: char| c.is_ascii_digit() && c != '0')
+                            })
+                        });
+                    if !failed && !output.contains("script error:") {
+                        used.insert(skill);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    if record["type"] == "response_item"
+        && record["payload"]["type"] == "message"
+        && record["payload"]["role"] == "user"
+    {
+        for item in record["payload"]["content"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            if let Some(text) = item["text"]
+                .as_str()
+                .filter(|text| text.starts_with("<skill>"))
+            {
+                if let Some(name) = text
+                    .split_once("<path>")
+                    .and_then(|(_, tail)| tail.split_once("</path>"))
+                    .and_then(|(path, _)| skill_name(path.trim()))
+                {
+                    used.insert(name);
+                }
+            }
+        }
+    }
+}
+
 pub(super) fn read(root: &Path, session: &Session, boundary: Option<u64>) -> Result<Dialogue> {
     let (mut reader, initial) = open(&session.path)?;
     // The discovered size supplies the preview boundary. A later command
@@ -647,6 +778,8 @@ pub(super) fn read(root: &Path, session: &Session, boundary: Option<u64>) -> Res
     let mut complete_bytes = 0;
     let mut candidates = Candidates::default();
     let mut retained = 0;
+    let mut pending_skills = HashMap::new();
+    let mut used_skills = BTreeSet::new();
     let mut omitted = 0;
     loop {
         match next_line(&mut reader, &mut bytes, &mut offset, length, &|| Ok(()))
@@ -675,6 +808,7 @@ pub(super) fn read(root: &Path, session: &Session, boundary: Option<u64>) -> Res
         if !eligible(&session.source, &record) {
             continue;
         }
+        skill_evidence(&record, &mut pending_skills, &mut used_skills);
         without_hook_context(&mut record);
         let message =
             session_dialogue::message(&record, View::Dialogue).and_then(|(mut message, tier)| {
@@ -726,6 +860,7 @@ pub(super) fn read(root: &Path, session: &Session, boundary: Option<u64>) -> Res
     }
     Ok(Dialogue {
         turns,
+        used_skills,
         redactions,
         omitted,
         revision: orka_core::hex(&hash.finalize()),

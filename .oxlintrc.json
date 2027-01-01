@@ -669,7 +669,16 @@
             "connectors": ["root", "hooks", "lib", "platform", "ui"],
             "dev": ["root", "hooks", "lib", "platform", "ui"],
             "menu-bar": ["root", "hooks", "lib", "platform", "ui"],
-            "inbox": ["root", "hooks", "lib", "platform", "ui", "library"],
+            "inbox": [
+              "root",
+              "hooks",
+              "lib",
+              "platform",
+              "ui",
+              "library",
+              "projects",
+              "sessions"
+            ],
             "updates": ["root", "hooks", "lib", "platform", "ui"],
             "account": ["root", "hooks", "lib", "platform", "ui", "projects"],
             "access": [
@@ -847,8 +856,19 @@
               "workspace"
             ]
           },
-          {},
           {
+            "components/inbox/inbox-local.tsx": [
+              "components/settings/worker-settings.js"
+            ],
+            "components/settings/worker-settings.tsx": [
+              "components/sessions/live/model-picker.js",
+              "components/sessions/live/live-controls.css"
+            ]
+          },
+          {
+            "components/settings/worker-settings.tsx": [
+              "components/sessions/live/live-controls.js"
+            ],
             "types.ts": ["components/onboarding/model.js"]
           }
         ],
@@ -966,7 +986,7 @@
         "apps/mac/src/components/library/index-access.tsx",
         "apps/mac/src/components/library/index-menus.tsx",
         "apps/mac/src/components/ui/item-menu.tsx",
-        "apps/mac/src/components/access/permission-select.tsx",
+        "apps/mac/src/components/ui/permission-select.tsx",
         "apps/mac/src/components/workspace/project-navigation.tsx",
         "apps/mac/src/components/library/resource-actions.tsx",
         "apps/mac/src/components/connectors/plugin-authorization.tsx",

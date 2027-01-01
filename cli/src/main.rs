@@ -115,7 +115,18 @@ fn run(command: Command, json: bool) -> error::Result<Output> {
             project,
             out,
             native,
-        } => commands::open(target, project, out, native),
+            preview_context,
+            context_selection,
+            no_context,
+        } => commands::open(
+            target,
+            project,
+            out,
+            native,
+            preview_context,
+            context_selection,
+            no_context,
+        ),
     }
 }
 

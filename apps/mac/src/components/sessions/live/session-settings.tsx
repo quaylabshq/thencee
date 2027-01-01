@@ -103,9 +103,6 @@ export function EditSession({
       error={error}
       footer={
         <>
-          <Button disabled={busy} onClick={close}>
-            Cancel
-          </Button>
           <Button
             variant="primary"
             disabled={

@@ -277,7 +277,7 @@ pub(crate) async fn verify(
     verify_checkout(context, project, source, root, previous, false).await
 }
 
-pub(super) async fn verify_checkout(
+pub(crate) async fn verify_checkout(
     context: (&str, &str),
     project: &str,
     source: &Value,
@@ -418,6 +418,65 @@ pub(crate) async fn remember_new_source(
         sources::remember_verified_checkout(source, &root, &key, &git_identity)?;
     }
     Ok(())
+}
+
+/// Sources pinned before and after a GitHub rename have different saved keys.
+/// Verifying the old name against the linked repository records it as an
+/// alias, which lets the service recognize both sources when they merge.
+pub(crate) async fn confirm_renamed_source(
+    scope: (&str, &str),
+    project: &Value,
+    source_id: &str,
+    target_id: &str,
+) -> Result<()> {
+    let find = |id: &str| {
+        project["sources"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|source| source["id"] == id)
+    };
+    let (Some(source), Some(target)) = (find(source_id), find(target_id)) else {
+        return Err("Source folder not found".into());
+    };
+    let Some(pin) = source["remoteKey"].as_str() else {
+        return Ok(());
+    };
+    if source["repository"]["id"].is_string()
+        || !target["repository"]["id"].is_string()
+        || target["remoteKey"] == pin
+    {
+        return Ok(());
+    }
+    let Some(name) = [target, source]
+        .into_iter()
+        .filter_map(|source| source["path"].as_str())
+        .filter_map(|path| github_source_remotes(Path::new(path)).ok())
+        .flatten()
+        .find(|name| remote_key(name).as_deref() == Some(pin))
+    else {
+        // The service may already know this name. It makes the final check.
+        return Ok(());
+    };
+    let context = Context {
+        user: scope.0.to_owned(),
+        service: scope.1.to_owned(),
+    };
+    let reply = check_repository(
+        &context,
+        "verify-source",
+        json!({"projectId":project["id"],"sourceId":target_id,"remote":name}),
+        Instant::now() + 2 * CHECK_TIMEOUT,
+    )
+    .await?;
+    match (reply["state"].as_str(), reply["reason"].as_str()) {
+        (Some("verified"), _) => Ok(()),
+        (Some("unavailable"), Some("github-sign-in")) => Err(SIGN_IN.into()),
+        (Some("unavailable"), _) => Err(
+            "Couldn’t confirm the renamed repository on GitHub. Check access, then retry.".into(),
+        ),
+        _ => Err("These sources belong to different GitHub repositories.".into()),
+    }
 }
 
 fn original_remote(source: &Value, root: &Path) -> Option<String> {

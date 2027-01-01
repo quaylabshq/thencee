@@ -307,7 +307,9 @@ for (const size of [
     await expect(
       dialog.getByRole("combobox", { name: "Memories sharing", exact: true }),
     ).toContainText("Share automatically");
-    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await dialog
+      .getByRole("button", { name: "Close create project", exact: true })
+      .click();
     expect(
       (await calls(page)).some((call) => call.command === "cloud_action"),
     ).toBe(false);
@@ -324,7 +326,9 @@ test("cancel creates nothing and reopening resets choices", async ({
     dialog.getByRole("combobox", { name: "Skills sharing", exact: true }),
     false,
   );
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog
+    .getByRole("button", { name: "Close create project", exact: true })
+    .click();
   expect((await calls(page)).some((c) => c.command === "cloud_action")).toBe(
     false,
   );
@@ -390,7 +394,9 @@ test("manual-only sharing explains both explicit sharing routes without enabling
   await expect(dialog.getByText(/^Automatic sharing is off/)).toHaveText(
     "Automatic sharing is off. Only snapshots you explicitly share from Thencee or through the plugin will be sent.",
   );
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog
+    .getByRole("button", { name: "Close create project", exact: true })
+    .click();
   expect(
     (await calls(page)).filter((call) => call.command === "cloud_action"),
   ).toEqual([]);

@@ -343,7 +343,7 @@ test("archiving asks first, names what restoring won’t bring back, and Cancel 
   await expect(confirm).toContainText(
     "Pending invites and public links are removed for good.",
   );
-  await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
+  await confirm.getByRole("button", { name: "Close", exact: true }).click();
   await expect(confirm).toHaveCount(0);
   await expect(picker).toBeFocused();
   await picker.click();
@@ -456,7 +456,7 @@ test("delete confirms the clicked owner project by name and returns focus to the
   await expect(field).toBeFocused();
   await field.fill("Orka");
   await expect(confirm).toBeDisabled();
-  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(picker).toBeFocused();
   expect(

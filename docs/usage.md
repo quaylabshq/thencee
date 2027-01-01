@@ -178,16 +178,16 @@ Same-tool resume uses native history. A cross-tool handoff exports a Markdown tr
 
 Use **Share handoff link** from a session’s menu to give someone a browser link. It works for Claude Code, Codex, Pi, OpenCode and Antigravity sessions; OpenCode and Antigravity links need an updated service and don’t include tool calls.
 
-Review the included message count at the top. Only the conversation is selected initially. You can add a note, include supported tool calls, or attach up to 50 memories and 50 skills. The summary updates as you choose. The handoff prompt lists the selected skills, and **Download ZIP** includes their redacted `SKILL.md` and supporting text files under `skills/`.
+The message count is at the top. Only the conversation is included at first. You can include supported tool calls or attach up to 50 memories and 50 skills. The handoff prompt lists the selected skills, and **Download ZIP** includes their redacted `SKILL.md` and supporting text files under `skills/`.
 
 A session can keep running while you create a handoff, fork it, or share it with the team. The action captures complete records at one point in time. Handoff links and Team shares include the reviewed snapshot. Later turns stay outside that copy.
 
-Choose who can view and download the copy before selecting **Create handoff link**.
+Choose who has **Access** before selecting **Create link**.
 
-- On eligible projects, choose **Project members** to require sign-in and current membership in the named project. If your access changes, the dialog blocks creation until you review the audience.
-- Choose **Anyone with the link** to create an unlisted link that anyone can open without signing in. Copy it before closing the dialog.
+- On eligible projects, **Team** is selected. It requires sign-in and current membership in the project. If your access changes, the dialog blocks creation until you choose again.
+- **Everyone** creates an unlisted link that anyone can open without signing in. Save it before closing the dialog. Thencee can’t show it again.
 
-Links expire in seven days. You can revoke them sooner in **Settings → Handoff links**.
+The new link is copied to your clipboard. Links expire in seven days. To end one sooner, choose **Revoke** in the same dialog or in **Settings → Handoff links**.
 
 Project/resource links require project membership after sign-in. Invites are owner-issued, single-use, and expire after 24 hours. ZIP bundles contain a manifest, hashed file blobs, and an exported transcript for sessions. Import verifies paths, hashes, sizes, and modes before queuing changes.
 
@@ -257,7 +257,12 @@ warnings disappear. Teammates and other devices can keep syncing. Choose
 **Reconnect** under **Disconnected on this Mac** to resume with the saved
 folders and queued changes. Reconnect any moved folders before writing to them.
 
-The menu bar counts an unavailable folder once, even if it blocks many items.
+The Sync panel and menu bar count a repository mismatch once per folder,
+even when many items use it. When a repository moves, sync checks the
+repository ID against the saved connection. A verified match restores sync
+for that checkout automatically. If the ID differs or cannot be verified,
+open **Settings → Folders** to check the connection. Other connected folders
+continue syncing. A repository mismatch alone does not schedule a retry.
 A missing folder, a skill name collision, or session history that is missing or
 over the size limit stays visible for review. The next regular scan checks
 again. These issues alone do not keep a failed job in the retry queue.
@@ -289,9 +294,9 @@ Older local draft snapshots move to history only when the accepted revision and
 the current local files establish that the installed version is current, with no
 pending operation or conflict requiring those drafts. Their content is retained
 for inspection. Differing files, queued changes, incomplete installations, and
-unresolved session branches stay preserved for review. A matching existing
-instruction file can establish its installation baseline without being rewritten;
-an incoming instruction change still requires local review.
+unresolved session branches stay preserved for review. **Reviews → On this Mac**
+shows one entry per item, even when both a local draft and a shared update
+are available.
 
 ### Queued memory edits
 
@@ -319,8 +324,10 @@ memory and skill sharing publishes discovered changes for owners and publishers,
 or submits them for approval for suggesters. Read-only content remains local.
 **Only when asked** pauses automatic uploads for the category. Local items stay
 readable, and authorized incoming content continues to sync. Shared skills and
-clean updates install globally once for all folders. Conflicting edits stay available for resolution, and shared
-instructions still require local installation review.
+clean updates install globally once for all folders. Sync installs accepted
+instructions such as `AGENTS.md` and `CLAUDE.md` when the destination is safe
+and the file is new or unchanged. A local edit or deletion stays available
+for review while other items sync.
 
 Plans can be shared without full sessions. The scanner reads relevant history
 locally to find plans. Selecting **Share automatically** for Sessions shares
@@ -347,8 +354,8 @@ Memory uses three-way line diffs: additions and uncontested deletions apply dire
 
 Legacy projects retain three-way line merging for plans and skill files. Governed
 instructions, skills and plans reject stale publication bases. Authorized shared
-skills install and update automatically. Changed instructions require explicit
-local installation review. Snapshots and tombstones remain available for history
+skills install and update automatically. New or changed skill scripts still
+require approval. Snapshots and tombstones remain available for history
 and retries. Orka leaves Git commits to you.
 
 File errors are isolated to the affected item. Unreadable or unsafe skills, stale bindings, missing or corrupt cached uploads, failed downloads, and invalid memory entries remain visible for retry while independent work continues. An unavailable or replaced project folder pauses that project's filesystem work without stopping other projects. Download metadata is saved before blobs are fetched, so missing blobs retry after a restart even when the feed cursor has advanced. Verified source or downloaded bytes repair corrupt cache entries. Queued edits, local files, installation recovery records, and existing path and permission checks are preserved.

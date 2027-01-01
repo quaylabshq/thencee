@@ -198,6 +198,26 @@ test("shared sessions appear once above private sessions and keep host controls"
   await expect(mine).not.toHaveAccessibleName(/Shared by/);
 });
 
+test("pressing Enter twice on Save keeps the canvas shared", async ({
+  page,
+}) => {
+  await openLive(page, "shared");
+  const mine = page.getByRole("button", { name: /Review the migration/ });
+  await mine.click();
+  await page.getByRole("button", { name: "Canvas settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Canvas settings" });
+  await settings.getByRole("button", { name: "Only me" }).click();
+  await settings.getByRole("button", { name: "Save" }).press("Enter");
+  const confirm = page.getByRole("dialog", { name: "Stop sharing?" });
+  await expect(
+    confirm.getByRole("button", { name: "Back", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(settings).toBeVisible();
+  await settings.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(mine).toHaveAccessibleName(/Shared by you/);
+});
+
 test("a teammate's session names its owner and is sorted ahead of this Mac", async ({
   page,
 }) => {

@@ -14,3 +14,8 @@ code {
   font-family: var(--font-mono);
   font-size: calc(1em * var(--font-mono-scale));
 }
+
+/* One line weight for every Lucide icon. */
+:where(svg.lucide) {
+  stroke-width: var(--icon-stroke);
+}

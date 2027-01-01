@@ -81,7 +81,7 @@ pub(super) fn server_models(available: &Value) -> Vec<Value> {
         let efforts = list(&m["supportedReasoningEfforts"])
             .filter_map(|e|label(&e["reasoningEffort"])).collect::<Vec<_>>();
         let default = label(&m["defaultReasoningEffort"]).filter(|e| efforts.contains(e));
-        Some(json!({"id":id,"name":label(&m["displayName"]).unwrap_or(id),"efforts":efforts,"defaultEffort":default}))
+        Some(json!({"id":id,"name":label(&m["displayName"]).unwrap_or(id),"efforts":efforts,"defaultEffort":default,"isDefault":m["isDefault"] == true}))
     }).collect()
 }
 
@@ -131,11 +131,14 @@ pub(super) fn read_settings(c: &mut Connection, initial: bool) {
         let preferred = initial
             .then(|| label(&settings["effective"]["model"]))
             .flatten();
-        c.session
-            .resolve_model(&settings["applied"]["model"], preferred);
-        if let Some(effort) = label(&settings["applied"]["effort"]) {
-            c.session.effort = effort.into();
-        }
+        apply_settings(&mut c.session, &settings, preferred);
+    }
+}
+
+pub(super) fn apply_settings(session: &mut Session, settings: &Value, preferred: Option<&str>) {
+    session.resolve_model(&settings["applied"]["model"], preferred);
+    if let Some(effort) = label(&settings["applied"]["effort"]) {
+        session.effort = effort.into();
     }
 }
 

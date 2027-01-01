@@ -7,6 +7,7 @@ import {
   inboxAgents,
   inboxChart,
   inboxFixture,
+  waitingForAnswer,
   type InboxFixture,
 } from "./fixtures/inbox.js";
 import { listsIndexFixture, type ListsScene } from "./fixtures/lists-index.js";
@@ -66,7 +67,7 @@ const recording = process.env.ORKA_DESIGN_BASELINE === "write";
 const collection = async (page: Page, label: string, scene: ListsScene) => {
   await listsIndexFixture(page, scene);
   await openLibrary(page, label);
-  return page.locator(".empty-state");
+  return page.locator(".th-empty");
 };
 const skills = (page: Page, scene: SkillsScene = {}) =>
   skillsIndexFixture(page, scene);
@@ -603,8 +604,8 @@ const states: Record<string, State> = {
         .getByRole("menuitem", { name: "Share handoff link…", exact: true })
         .click();
       const dialog = page.getByRole("dialog", { name: "Share handoff link" });
-      await dialog.getByRole("radio", { name: "Anyone with the link" }).check();
-      await dialog.getByRole("button", { name: "Create handoff link" }).click();
+      await dialog.getByRole("button", { name: "Everyone" }).click();
+      await dialog.getByRole("button", { name: "Create link" }).click();
       await expect(dialog.getByRole("alert")).toContainText(
         "Update the service and try again.",
       );
@@ -715,12 +716,26 @@ const states: Record<string, State> = {
       return error;
     },
   },
+  "inbox: private agent question": {
+    kind: "inline",
+    open: async (page) => {
+      await inboxFixture(page, { workers: waitingForAnswer });
+      await page.getByRole("button", { name: "Inbox", exact: true }).click();
+      await page
+        .getByRole("button", { name: /^Review the onboarding copy/ })
+        .click();
+      await page
+        .getByRole("button", { name: /^(Work details|Review decision)$/ })
+        .click();
+      return page.getByRole("region", { name: "Work progress" });
+    },
+  },
   "inbox: empty": {
     kind: "empty",
     open: async (page) => {
       await inboxFixture(page, { scene: "empty" });
       await page.getByRole("button", { name: "Inbox", exact: true }).click();
-      return page.locator(".inbox-content .empty-state");
+      return page.locator(".inbox-content .th-empty");
     },
   },
   "inbox: no message selected": {
@@ -730,7 +745,7 @@ const states: Record<string, State> = {
       await page.getByRole("button", { name: "Inbox", exact: true }).click();
       return page
         .getByRole("region", { name: "Reading pane" })
-        .locator(".empty-state");
+        .locator(".th-empty");
     },
   },
   "inbox: failed load": {
@@ -1502,7 +1517,7 @@ const states: Record<string, State> = {
     kind: "empty",
     open: async (page) => {
       await skills(page, { count: 0 });
-      return page.locator(".empty-state");
+      return page.locator(".th-empty");
     },
   },
   "share with team: preview": {
@@ -1803,16 +1818,13 @@ async function openBrowserHandoff(
     .click();
   const dialog = page.getByRole("dialog", { name: "Share handoff link" });
   await expect(
-    dialog.getByRole("radio", { name: "Anyone with the link" }),
-  ).not.toBeChecked();
-  await expect(
-    dialog.getByRole("button", { name: "Create handoff link" }),
-  ).toBeDisabled();
+    dialog.getByRole("button", { name: "Everyone" }),
+  ).toHaveAttribute("aria-pressed", "false");
   return dialog;
 }
 
 const restrictHandoff = (dialog: Locator) =>
-  dialog.getByRole("radio", { name: "Project members" });
+  dialog.getByRole("button", { name: "Team" });
 const projectHandoffState: State = {
   kind: "dialog",
   trapFocus: true,
@@ -1820,13 +1832,10 @@ const projectHandoffState: State = {
   open: async (page) => {
     const dialog = await openBrowserHandoff(page, true);
     const restriction = restrictHandoff(dialog);
-    await restriction.focus();
-    await page.keyboard.press("Space");
-    await expect(restriction).toBeChecked();
+    await expect(restriction).toHaveAttribute("aria-pressed", "true");
     await expect(
-      dialog.getByRole("button", { name: "Create handoff link" }),
+      dialog.getByRole("button", { name: "Create link" }),
     ).toBeEnabled();
-    await expect(dialog.getByText("Sign in to Library")).toBeInViewport();
     return dialog;
   },
 };
@@ -1844,9 +1853,9 @@ const consumerHandoffState: State = {
   open: async (page) => {
     const dialog = await openBrowserHandoff(page, true, "consumer");
     await expect(restrictHandoff(dialog)).toBeDisabled();
-    await dialog.getByRole("radio", { name: "Anyone with the link" }).check();
+    await dialog.getByRole("button", { name: "Everyone" }).click();
     await expect(
-      dialog.getByRole("button", { name: "Create handoff link" }),
+      dialog.getByRole("button", { name: "Create link" }),
     ).toBeEnabled();
     return dialog;
   },
@@ -1874,12 +1883,17 @@ const refusedHandoffState: State = {
         return invoke(command, args);
       };
     }, consumerHandoffRefusal);
-    await dialog.getByRole("button", { name: "Create handoff link" }).click();
-    await expect(dialog.getByRole("alert")).toHaveText(consumerHandoffRefusal);
+    await dialog.getByRole("button", { name: "Create link" }).click();
+    await expect(dialog.getByRole("alert")).toContainText(
+      consumerHandoffRefusal,
+    );
     await expect(restrictHandoff(dialog)).toBeDisabled();
-    await expect(restrictHandoff(dialog)).toBeChecked();
+    await expect(restrictHandoff(dialog)).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     await expect(
-      dialog.getByRole("button", { name: "Create handoff link" }),
+      dialog.getByRole("button", { name: "Create link" }),
     ).toBeDisabled();
     return dialog;
   },
@@ -2129,7 +2143,7 @@ const referencedStates: [string, (page: Page) => Promise<Locator>, State][] = [
           await bar.evaluate((element) => element.getAnimations()),
         ).toEqual([]);
         await expect(
-          dialog.getByRole("button", { name: "Cancel" }),
+          dialog.getByRole("button", { name: "Close" }),
         ).toBeEnabled();
         return dialog;
       },

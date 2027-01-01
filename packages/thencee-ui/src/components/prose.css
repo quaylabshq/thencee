@@ -95,7 +95,7 @@
   border-radius: var(--radius-sm);
   color: var(--fg-accent);
   text-decoration: underline;
-  text-decoration-color: var(--border-default);
+  text-decoration-color: var(--border-strong);
   text-underline-offset: var(--space-half);
   transition-property: text-decoration-color, opacity;
   transition-duration: var(--duration-fast);
@@ -111,7 +111,7 @@
 }
 
 .th-prose a:is(:focus-visible, [data-force~="focus"]) {
-  outline: var(--focus-width) solid var(--border-focus);
+  outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
 
@@ -134,9 +134,9 @@
 }
 
 .th-prose :is(blockquote, table) {
-  border: 1px solid var(--border-card);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-block);
-  background: var(--bg-card);
+  background: var(--bg-content);
 }
 
 .th-prose pre {
@@ -215,7 +215,7 @@
 }
 
 .th-prose :is(pre, table):is(:focus-visible, [data-force~="focus"]) {
-  outline: var(--focus-width) solid var(--border-focus);
+  outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
 

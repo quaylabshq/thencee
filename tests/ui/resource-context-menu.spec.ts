@@ -417,7 +417,7 @@ test("every shared session action has an icon in both menu entry points", async 
     "Copy local path",
     "Remove from history…",
   ]);
-  await expect(ownedMenu.locator("svg.item-menu-icon")).toHaveCount(
+  await expect(ownedMenu.locator("svg.th-menu__icon")).toHaveCount(
     actions.length,
   );
   await page.keyboard.press("Escape");
@@ -431,7 +431,7 @@ test("every shared session action has an icon in both menu entry points", async 
   expect(await overflowMenu.getByRole("menuitem").allTextContents()).toEqual(
     actions,
   );
-  await expect(overflowMenu.locator("svg.item-menu-icon")).toHaveCount(
+  await expect(overflowMenu.locator("svg.th-menu__icon")).toHaveCount(
     actions.length,
   );
   await page.keyboard.press("Escape");
@@ -651,6 +651,86 @@ test("local and teammate sessions expose useful actions without mutation of anot
   ).toHaveCount(0);
 });
 
+test("a session row copies the reviewed context after optional attachments are deselected", async ({
+  page,
+}) => {
+  await menuFixture(page);
+  await page.evaluate(() => {
+    const host = window as unknown as MenuWindow;
+    const original = host.__TAURI_INTERNALS__.invoke;
+    host.__TAURI_INTERNALS__.invoke = async (command, args = {}) => {
+      if (command === "session_handoff_context") {
+        host.library.calls.push({ command, args });
+        return {
+          memories: [
+            {
+              id: "memory-local",
+              title: "Relevant notes",
+              version: "notes-v1",
+              preselected: true,
+            },
+          ],
+          skills: [
+            {
+              id: "skill-review",
+              title: "Review checklist",
+              version: "review-v2",
+              preselected: true,
+            },
+          ],
+          sessionRevision: 0,
+          sessionHash: "row-context",
+        };
+      }
+      return original(command, args);
+    };
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          document.documentElement.dataset.copiedPrompt = text;
+        },
+      },
+    });
+  });
+  await collection(page, "Sessions");
+  await resourceMenu(page, "Private session notes", "Copy session prompt");
+  const dialog = page.getByRole("dialog", {
+    name: "Copy session prompt",
+    exact: true,
+  });
+  const memory = dialog.getByRole("checkbox", { name: "Relevant notes" });
+  const skill = dialog.getByRole("checkbox", { name: "Review checklist" });
+  await expect(memory).toBeChecked();
+  await expect(skill).toBeChecked();
+  await memory.uncheck();
+  await dialog
+    .getByRole("button", { name: "Copy prompt", exact: true })
+    .click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-copied-prompt",
+    "Continue this fixture conversation",
+  );
+  expect(
+    await page.evaluate(() =>
+      (window as unknown as MenuWindow).library.calls
+        .filter(({ command }) => command === "session_handoff_reviewed_prompt")
+        .map(({ args }) => args),
+    ),
+  ).toEqual([
+    {
+      id: "session-local",
+      contextSelection: {
+        memories: [],
+        skills: [{ id: "skill-review", version: "review-v2" }],
+        sessionRevision: 0,
+        sessionHash: "row-context",
+      },
+    },
+  ]);
+});
+
 for (const [label, kind, rest] of [
   [
     "Sessions",
@@ -813,7 +893,7 @@ test("an uncertain public-link change can be checked before another attempt", as
 const shareDialog = (page: Page, name = "Share with team") =>
   page.getByRole("dialog", { name, exact: true });
 const statusPill = (dialog: ReturnType<typeof shareDialog>) =>
-  dialog.locator(".share-dialog-pill");
+  dialog.locator(".th-badge");
 
 async function runningSessionFixture(page: Page) {
   await menuFixture(page, { emptyLocal: true });
@@ -1232,7 +1312,7 @@ for (const viewport of [
           [
             el,
             ...[
-              ".ui-modal-header",
+              ".th-dialog__header",
               ".share-dialog-preview",
               ".share-dialog-facts",
               ".share-dialog-action",
@@ -2152,6 +2232,10 @@ test("Antigravity manual launch is a new conversation", async ({ page }) => {
   await launcher
     .getByRole("button", { name: "Start in Antigravity", exact: true })
     .click();
+  await page
+    .getByRole("dialog", { name: "Review handoff context" })
+    .getByRole("button", { name: "Continue", exact: true })
+    .click();
   const manual = page.getByRole("dialog", {
     name: "Start Antigravity in Warp",
   });
@@ -2165,7 +2249,17 @@ test("Antigravity manual launch is a new conversation", async ({ page }) => {
     ),
   );
   expect(calls.map((call) => call.args)).toEqual([
-    { id: "session-agy", tool: "antigravity", destination: "warp" },
+    {
+      id: "session-agy",
+      tool: "antigravity",
+      destination: "warp",
+      contextSelection: {
+        memories: [],
+        skills: [],
+        sessionRevision: 0,
+        sessionHash: "fixture-context",
+      },
+    },
   ]);
   await manual.getByRole("button", { name: "Close start command" }).click();
   await expect(manual).toBeHidden();

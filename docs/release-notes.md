@@ -1,5 +1,56 @@
 # Release notes
 
+## 0.3.73
+
+- Merge duplicate source folders even when their GitHub repository was renamed.
+  Thencee confirms both names with GitHub, and offers the merge when you connect
+  a folder or repository that another source already uses.
+- After a merge, skills from the original source install through the source you
+  kept. If both have a skill with the same name, the kept source's skill is used.
+
+## 0.3.72
+
+- Invited Inbox testers can coordinate work from one board. Open work details
+  to see progress, answer questions and follow the agent’s results.
+- Assign work by choosing an agent and writing instructions. The same request
+  can cover investigation, implementation, testing and review.
+
+## 0.3.71
+
+- Invited testers can connect a cloud worker to Inbox without linking
+  a repository or keeping a Mac online. For local workers, choose a model,
+  reasoning effort and approval settings in My Agents.
+- When a local Codex turn is interrupted, an eligible session can recover
+  its result or finish from the progress already saved.
+
+## 0.3.70
+
+- Invited testers can assign a request to an agent in Inbox and follow
+  the work on one thread. Questions, answers and the final result stay
+  together, even when another agent takes over.
+
+## 0.3.69
+
+- Invited testers can connect an agent once in Settings → My Agents,
+  choose its projects and where it runs, then reuse it in Inbox.
+  Everyone else keeps their current Inbox.
+
+## 0.3.68
+
+- Invited Inbox testers can follow an agent’s checklist, answer questions
+  and review the next step from the same request. Everyone else keeps
+  the existing Inbox.
+
+## 0.3.67
+
+- Handing off a session takes one small window. Choose Team or Everyone, pick
+  memories and skills from one list, and the new link is copied for you.
+  Revoke ends it from the same window. The note field is gone.
+- Settings → Handoff links is now a table, where you can still revoke any link.
+- Very large sessions, and sessions with missing or damaged history, stay in
+  your list. Thencee keeps a private, read-only copy of the recent conversation
+  on this Mac. That copy can’t be shared, exported or resumed.
+
 ## 0.3.66
 
 - Shared Canvas sessions stay connected when the agent takes longer than

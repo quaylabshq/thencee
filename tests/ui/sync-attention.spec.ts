@@ -137,7 +137,7 @@ test("Needs you covers every project with one row per resource and one action ea
   const waiting = dialog.locator(".sync-next-row");
   await expect(waiting).toHaveCount(1);
   await expect(waiting).toContainText("Proposed team guide");
-  await expect(waiting.locator(".sync-pill")).toHaveText("Waiting on team");
+  await expect(waiting.locator(".th-badge")).toHaveText("Waiting on team");
   await page.keyboard.press("Escape");
   await page.getByRole("combobox", { name: /Select project/ }).click();
   await page.getByRole("option", { name: "Docs", exact: true }).click();
@@ -172,12 +172,50 @@ test("a held Only me skill says why in its Up next row", async ({ page }) => {
       "This Only me skill has scripts, so Thencee doesn’t install it on this Mac.",
     ),
   ).toBeVisible();
-  await expect(held.locator(".sync-pill")).toHaveText("Not installed");
+  await expect(held.locator(".th-badge")).toHaveText("Not installed");
   await expect(held.locator("[title]:not(.sync-next-name)")).toHaveCount(0);
   const accessibility = await new AxeBuilder({ page })
     .include(".sync-menu")
     .analyze();
   expect(accessibility.violations).toEqual([]);
+});
+
+test("a mismatched repository opens the affected project’s Folders settings", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 640 });
+  await page.evaluate(() => {
+    const f = window.attentionFixture;
+    f.state = {
+      ...f.state,
+      projects: f.state.projects.map((project) =>
+        project.id !== "two"
+          ? project
+          : {
+              ...project,
+              sources: [
+                {
+                  id: "docs-site",
+                  name: "Docs website",
+                  path: "/synthetic/docs",
+                  folderState: "repository-conflict",
+                },
+              ],
+            },
+      ),
+    };
+  });
+  const dialog = await openPanel(page);
+  const row = dialog
+    .getByRole("list", { name: "Docs" })
+    .getByRole("listitem")
+    .filter({ hasText: "Git repository mismatch" });
+  await expect(row).toHaveCount(1);
+  await row.getByRole("button", { name: "Check folder Docs website" }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Source folders" }),
+  ).toContainText("Docs website");
 });
 
 test("a project with a missing folder opens all five prioritized notifications together", async ({

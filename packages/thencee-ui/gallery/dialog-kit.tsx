@@ -1,8 +1,7 @@
 // Markup helpers for the Dialogs section. Each renders package classes only, so a frame proves the package
 // alone can build the dialog.
-import { Check, ChevronDown, CircleAlert, LoaderCircle, X } from "lucide-react";
+import { Check, ChevronDown, LoaderCircle, X } from "lucide-react";
 import {
-  type ComponentProps,
   type ComponentType,
   type ReactNode,
   useEffect,
@@ -10,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Switch } from "./switch.js";
 
 export type Mode =
   "default" | "error" | "loading" | "long" | "done" | "options";
@@ -86,36 +86,6 @@ export function Fact({
   );
 }
 
-/** A labeled text input, with an icon slot and a message when it needs them. */
-export function Field({
-  label,
-  icon: Glyph,
-  message,
-  ...input
-}: { label: string; icon?: Icon; message?: string } & ComponentProps<"input">) {
-  const id = useId();
-  return (
-    <div className="th-field">
-      <label className="th-field__label" htmlFor={id}>
-        {label}
-      </label>
-      {Glyph ? (
-        <span className="th-input">
-          <Glyph aria-hidden="true" />
-          <input id={id} className="th-input__control" {...input} />
-        </span>
-      ) : (
-        <input id={id} className="th-input" {...input} />
-      )}
-      {message && (
-        <span className="th-field__message" data-one-line>
-          {message}
-        </span>
-      )}
-    </div>
-  );
-}
-
 /** The whole dialog. The mode picks the status: nothing, the error, or what is in progress. */
 export function Dialog({
   mode,
@@ -155,64 +125,54 @@ export function Dialog({
       aria-busy={busy || undefined}
     >
       <div className="th-dialog__header">
-        <div className="th-dialog__titlebar">
-          <h4 id={id} className="th-dialog__title" title={title} data-one-line>
-            {title}
-          </h4>
-          <button
-            type="button"
-            className="th-button th-button--ghost th-button--sm th-button--icon th-dialog__close"
-            aria-label="Cancel"
-            disabled={busy}
-          >
-            <X aria-hidden="true" />
-          </button>
-        </div>
+        <h4 id={id} className="th-dialog__title" title={title} data-one-line>
+          {title}
+        </h4>
+        <button
+          type="button"
+          className="th-button th-button--ghost th-button--sm th-button--icon"
+          aria-label="Close"
+          disabled={busy}
+        >
+          <X aria-hidden="true" />
+        </button>
       </div>
       {(subject || description || children) && (
         <div className="th-dialog__body">
-          {(subject || description) && (
-            <div className="th-dialog__intro">
-              {subject && (
-                <div className="th-dialog__subject" data-one-line>
-                  {Glyph && <Glyph aria-hidden="true" />}
-                  <span className="th-dialog__subject-name" title={subject}>
-                    {subject}
-                  </span>
-                  {meta && (
-                    <span className="th-dialog__subject-meta" title={meta}>
-                      {meta}
-                    </span>
-                  )}
-                </div>
-              )}
-              {description && (
-                <p className="th-dialog__description">{description}</p>
+          {subject && (
+            <div className="th-dialog__subject" data-one-line>
+              {Glyph && <Glyph aria-hidden="true" />}
+              <span className="th-dialog__subject-name" title={subject}>
+                {subject}
+              </span>
+              {meta && (
+                <span className="th-dialog__subject-meta" title={meta}>
+                  {meta}
+                </span>
               )}
             </div>
+          )}
+          {description && (
+            <p className="th-dialog__description">{description}</p>
           )}
           {children}
         </div>
       )}
       <div className="th-dialog__footer">
-        {mode === "error" ? (
-          <p key="error" className="th-dialog__status" role="alert">
-            <CircleAlert aria-hidden="true" />
-            <span className="th-dialog__status-text" title={error}>
-              {error}
-            </span>
-          </p>
-        ) : (
-          <p className="th-dialog__status" role="status">
-            {busy && <span className="th-dialog__status-text">{progress}</span>}
+        {mode === "error" && (
+          <p className="th-dialog__error" role="alert" title={error}>
+            {error}
           </p>
         )}
-        <div className="th-dialog__actions">
-          {secondary && <Button disabled={busy}>{secondary}</Button>}
-          <Button variant="primary" busy={busy}>
-            {primary}
-          </Button>
-        </div>
+        {busy && (
+          <p className="th-dialog__progress" role="status">
+            {progress}
+          </p>
+        )}
+        {secondary && <Button disabled={busy}>{secondary}</Button>}
+        <Button variant="primary" busy={busy}>
+          {primary}
+        </Button>
       </div>
     </div>
   );
@@ -271,16 +231,7 @@ export function Setting({
         </span>
         {hint && <span className="th-choice__hint">{hint}</span>}
       </span>
-      <button
-        type="button"
-        role="switch"
-        className="th-switch"
-        aria-checked={on ? "true" : "false"}
-        aria-label={title}
-        disabled={disabled}
-      >
-        <span className="th-switch__thumb" />
-      </button>
+      <Switch aria-label={title} defaultChecked={on} disabled={disabled} />
     </label>
   );
 }

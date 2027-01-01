@@ -67,6 +67,11 @@ impl Session {
         allow: Value,
         deny: Value,
     ) -> Option<Value> {
+        // Inbox threads ask through the final reply. Native
+        // questionnaires can contain private fields and must stay local.
+        if self.inbox_thread {
+            return Some(deny);
+        }
         let Some(items) = questions::parse(self.protocol, input) else {
             return Some(deny);
         };
@@ -129,6 +134,18 @@ pub(super) fn server(s: &mut Session, method: &str, id: &Value, p: &Value) -> Op
     } else {
         "cancel"
     });
+    // A review or investigation cannot be escalated out of its sandbox.
+    if matches!(
+        s.assignment,
+        Some(super::AssignmentAccess::Read | super::AssignmentAccess::Conclude)
+    ) && matches!(
+        method,
+        "item/commandExecution/requestApproval" | "item/fileChange/requestApproval"
+    ) || s.assignment == Some(super::AssignmentAccess::Test)
+        && method == "item/fileChange/requestApproval"
+    {
+        return Some(denied);
+    }
     let description = match method {
         "item/commandExecution/requestApproval"
             if p["command"].is_string() && available("accept") =>
@@ -186,6 +203,17 @@ pub(super) fn stream(s: &mut Session, id: &Value, p: &Value) -> Option<Value> {
         || matches!(name, "EnterPlanMode" | "ExitPlanMode" | "Config")
     {
         return Some(deny);
+    }
+    if let Some(access) = s.assignment {
+        let permitted = match name {
+            "Read" | "Glob" | "Grep" | "AskUserQuestion" => true,
+            "Write" | "Edit" => access.edits(),
+            "Bash" => access.tests(),
+            _ => false,
+        };
+        if !permitted {
+            return Some(deny);
+        }
     }
     if name == "AskUserQuestion" {
         let input = &p["input"];

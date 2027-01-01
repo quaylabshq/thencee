@@ -231,7 +231,7 @@
       "count": 1
     },
     "react/jsx-key": {
-      "count": 7
+      "count": 6
     }
   },
   "apps/mac/src/components/sharing/share-dialog.tsx": {
@@ -321,6 +321,11 @@
   },
   "apps/mac/src/onboarding-preview.ts": {
     "unicorn/require-module-specifiers": {
+      "count": 1
+    }
+  },
+  "packages/thencee-ui/gallery/switch.tsx": {
+    "jsx-a11y/role-has-required-aria-props": {
       "count": 1
     }
   },

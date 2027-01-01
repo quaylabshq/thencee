@@ -264,6 +264,7 @@ function AgentsScreen({
     <AgentsStep
       offerMcpSetup={variant === "treatment"}
       states={agents.states}
+      notes={agents.notes}
       busy={agents.busy}
       sync={syncState(flow.draft)}
       backDisabled={Boolean(flow.draft.joinedProjectId)}
@@ -272,7 +273,10 @@ function AgentsScreen({
       onContinue={() => {
         const connected = Object.entries(agents.states).filter(
           ([, state]) =>
-            state === "connected" || state === "copied" || state === "prompted",
+            state === "connected" ||
+            state === "installed" ||
+            state === "copied" ||
+            state === "prompted",
         );
         onboardingEvents.choice("agent_count", countBucket(connected.length));
         for (const [id] of connected)

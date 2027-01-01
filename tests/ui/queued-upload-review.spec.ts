@@ -77,9 +77,9 @@ test("a consumer reviews a queued upload but can’t queue it again", async ({
   await expect(review).toContainText(
     "This snapshot won’t be sent. Ask the project’s Owner or an Admin to make you a contributor, then open this review again and queue it.",
   );
-  const actions = review.locator(".ui-modal-footer").getByRole("button");
+  const actions = review.locator(".th-dialog__footer").getByRole("button");
   await expect(actions).toHaveText(["Close"]);
-  await expect(actions).toHaveClass(/ui-button--secondary/);
+  await expect(actions).not.toHaveClass(/th-button--(primary|ghost)/);
   await actions.click();
   await expect(review).toHaveCount(0);
   expect(
@@ -113,7 +113,7 @@ test("a consumer’s plan review loads when tried again after the service failed
   await expect(review).toContainText("Queued milestone");
   await expect(review).toContainText("This snapshot won’t be sent.");
   await expect(
-    review.locator(".ui-modal-footer").getByRole("button"),
+    review.locator(".th-dialog__footer").getByRole("button"),
   ).toHaveText(["Close"]);
 });
 
@@ -136,14 +136,15 @@ test("a consumer can still keep a queued memory as a private draft", async ({
     .getByRole("button", { name: "Review Release notes", exact: true })
     .click();
   const review = page.getByRole("dialog", { name: "Review queued upload" });
-  const actions = review.locator(".ui-modal-footer").getByRole("button");
-  // An action beside it makes the dismiss Cancel, as for everyone else.
-  const cancel = review.getByRole("button", { name: "Cancel", exact: true });
+  const actions = review.locator(".th-dialog__footer").getByRole("button");
+  const close = review.getByRole("button", {
+    name: "Close queued upload review",
+    exact: true,
+  });
   await expect(review.getByRole("alert")).toHaveText(
     "A sync or project operation is in progress. Wait for it to finish and try again.",
   );
-  await expect(actions).toHaveText(["Review latest version", "Cancel"]);
-  await expect(cancel).toHaveClass(/ui-button--tertiary/);
+  await expect(actions).toHaveText(["Review latest version"]);
   await page.evaluate(() => {
     window.attentionFixture.failUploadPreview = false;
   });
@@ -151,13 +152,12 @@ test("a consumer can still keep a queued memory as a private draft", async ({
     .getByRole("button", { name: "Review latest version", exact: true })
     .click();
   await expect(review).toContainText("rollback steps");
-  // The retry unmounts, so focus waits on the dismiss, which stays.
-  await expect(cancel).toBeFocused();
+  // The retry unmounts, so focus waits on the close button, which stays.
+  await expect(close).toBeFocused();
   await expect(review).toContainText(
     "You’re a consumer in this project. You can read and post in the Inbox, but not publish.",
   );
-  await expect(actions).toHaveText(["Cancel", "Keep as private draft"]);
-  await expect(cancel).toHaveClass(/ui-button--tertiary/);
+  await expect(actions).toHaveText(["Keep as private draft"]);
   await review
     .getByRole("button", { name: "Keep as private draft", exact: true })
     .click();
@@ -196,7 +196,9 @@ test("cancel preserves the failed upload and restores a usable focus target", as
   await loadFixture(page);
   const review = await openReview(page);
   await expect(review).toContainText("Queued milestone");
-  await review.getByRole("button", { name: "Cancel", exact: true }).click();
+  await review
+    .getByRole("button", { name: "Close queued upload review", exact: true })
+    .click();
   await expect(review).toHaveCount(0);
   await expect(page.locator('button[data-resource-id="plan"]')).toBeFocused();
   const state = await page.evaluate(() => ({
@@ -272,9 +274,14 @@ test("offline preview can be retried without sending or losing the queued snapsh
     .click();
   await expect(review).toContainText("Queued milestone");
   await expect(
-    review.getByRole("button", { name: "Cancel", exact: true }),
+    review.getByRole("button", {
+      name: "Close queued upload review",
+      exact: true,
+    }),
   ).toBeFocused();
-  await review.getByRole("button", { name: "Cancel", exact: true }).click();
+  await review
+    .getByRole("button", { name: "Close queued upload review", exact: true })
+    .click();
   expect(
     await page.evaluate(() =>
       window.attentionFixture.calls.some(
@@ -300,7 +307,9 @@ test("the Plan item menu exposes the same reviewed-upload action", async ({
     exact: true,
   });
   await expect(review).toContainText("Queued milestone");
-  await review.getByRole("button", { name: "Cancel", exact: true }).click();
+  await review
+    .getByRole("button", { name: "Close queued upload review", exact: true })
+    .click();
 });
 
 for (const unavailable of ["deleted", "missing"] as const)
@@ -318,7 +327,9 @@ for (const unavailable of ["deleted", "missing"] as const)
         exact: true,
       }),
     ).toBeDisabled();
-    await review.getByRole("button", { name: "Cancel", exact: true }).click();
+    await review
+      .getByRole("button", { name: "Close queued upload review", exact: true })
+      .click();
     await expect(page.locator(".workspace-header .sync-status")).toBeFocused();
     const upload = await page.evaluate(
       () => window.attentionFixture.state.outbox[0],

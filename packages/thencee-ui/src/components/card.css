@@ -5,9 +5,9 @@
   box-sizing: border-box;
   min-width: 0;
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border-card);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-block);
-  background: var(--bg-card);
+  background: var(--bg-content);
   color: var(--fg-default);
 }
 

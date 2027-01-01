@@ -27,11 +27,11 @@
 
 .live-markdown.markdown-content
   :is(p, ul, ol, blockquote, .markdown-table, .markdown-code-block) {
-  margin-block: 12px;
+  margin-block: var(--space-3);
 }
 
 .live-markdown.markdown-content :is(li, blockquote) > :is(ul, ol, p) {
-  margin-block: 4px;
+  margin-block: var(--space-1);
 }
 
 .live-markdown.markdown-content > :first-child {
@@ -43,15 +43,15 @@
 }
 
 .live-markdown.markdown-content :not(pre) > code {
-  background: var(--state-hover);
-  border-color: var(--state-hover);
-  padding-inline: 5px;
+  background: var(--bg-tint);
+  border-color: var(--bg-tint);
+  padding-inline: var(--space-1);
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
 
 .live-markdown .markdown-table {
-  border-color: var(--border-card);
+  border-color: var(--border-subtle);
 }
 
 .live-markdown .markdown-code-block {
@@ -129,20 +129,23 @@
 }
 
 .live-image-status {
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: var(--body-sm-font-size);
   overflow-wrap: anywhere;
 }
 
-.live-image-status .ui-button {
+.live-image-status .th-button {
   margin-inline-start: var(--space-2);
 }
 
-.live-image-button.ui-button {
+.live-image-button.th-button {
   display: block;
-  min-width: var(--control-height);
+  min-width: var(--control-md);
+  height: auto;
+  min-height: var(--control-md);
   max-width: 100%;
   padding: 0;
+  border: 0;
   border-radius: var(--radius-md);
   cursor: zoom-in;
 }
@@ -152,13 +155,13 @@
   max-height: 50vh;
   width: auto;
   height: auto;
-  border: 1px solid var(--border-card);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   object-fit: contain;
 }
 
 .live-image-button:hover .live-image {
-  border-color: var(--border-focus);
+  border-color: var(--border-strong);
 }
 
 .live-equation {

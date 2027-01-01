@@ -15,6 +15,7 @@ import {
   useOnboardingStep,
 } from "../platform/onboarding-events.js";
 import type { IconGlyph } from "../ui/icons.js";
+import { Switch } from "../ui/switch.js";
 import {
   OnboardingButton,
   OnboardingFooter,
@@ -305,14 +306,11 @@ function Types({
                 })}
               </div>
             )}
-            <button
-              type="button"
-              role="switch"
-              className="ob-toggle"
-              aria-checked={on}
+            <Switch
+              checked={on}
               aria-label={`Share ${label.toLowerCase()}${suffix}`}
               disabled={disabled}
-              onClick={() => {
+              onChange={() => {
                 onboardingEvents.control(
                   "sharing",
                   "type_toggle",
@@ -320,9 +318,7 @@ function Types({
                 );
                 onShare(kind, { on: !on });
               }}
-            >
-              <i />
-            </button>
+            />
           </li>
         );
       })}

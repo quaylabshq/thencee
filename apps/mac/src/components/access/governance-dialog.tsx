@@ -158,7 +158,6 @@ export function GovernanceDialog({
       }}
       onKeyDownCapture={handleReviewTab}
       size="wide"
-      closeLabel="Cancel"
       closeDisabled={busy}
       subject={{ name: displayText(selected?.title ?? "Shared item") }}
       error={error || undefined}

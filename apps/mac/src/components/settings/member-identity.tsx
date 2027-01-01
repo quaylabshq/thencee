@@ -1,4 +1,5 @@
 import type { ProjectMember } from "../../types.js";
+import { Badge } from "../ui/badge.js";
 
 function memberEmail(
   member: ProjectMember,
@@ -52,7 +53,9 @@ export function MemberIdentity({
         <div className="settings-identity-name">
           <strong title={name}>{name}</strong>
           {member.id === user && (
-            <span className="settings-device-label">You</span>
+            <Badge variant="sm" tone="info">
+              You
+            </Badge>
           )}
         </div>
         {secondary && <p title={secondary}>{secondary}</p>}

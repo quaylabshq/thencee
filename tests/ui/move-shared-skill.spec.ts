@@ -47,7 +47,7 @@ test("move to global shows both locations, guards the Git change and disappears 
   await expect(working).toBeDisabled();
   expect(await review.boundingBox()).toEqual(frame);
   expect(await working.boundingBox()).toEqual(button);
-  await expect(review.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  await expect(review.getByRole("button", { name: "Close" })).toBeDisabled();
   await page.keyboard.press("Escape");
   await expect(review).toBeVisible();
   await page.evaluate(() =>
@@ -120,7 +120,7 @@ test("long move paths remain readable in the compact review after retry", async 
       items.every((item) => item.scrollWidth <= item.clientWidth),
     ),
   ).toBe(true);
-  await review.getByRole("button", { name: "Cancel" }).click();
+  await review.getByRole("button", { name: "Close" }).click();
   await expect(row).toBeFocused();
 });
 

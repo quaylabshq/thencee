@@ -1357,9 +1357,6 @@ export function Conversation({
             error={error}
             footer={
               <>
-                <Button onClick={closePanel} disabled={busy}>
-                  Cancel
-                </Button>
                 {panel === "approve" && (
                   <Button
                     disabled={busy}
@@ -1375,6 +1372,7 @@ export function Conversation({
                 )}
                 <Button
                   variant="primary"
+                  data-danger={panel !== "approve" || undefined}
                   disabled={busy}
                   onClick={() =>
                     void run(panel, {

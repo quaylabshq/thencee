@@ -27,6 +27,7 @@ import { IconButton } from "../ui/icon-button.js";
 import { Modal } from "../ui/modal.js";
 import { Textarea } from "../ui/textarea.js";
 import { CopyLinkButton } from "../ui/copy-link-button.js";
+import { SessionContextReview } from "./session-context-review.js";
 import { ActionPopover } from "../library/resource-actions.js";
 import { PermissionSelect } from "../access/permission-select.js";
 import {
@@ -107,10 +108,16 @@ export function SessionLauncher({
     error?: string;
   } | null>(null);
   const [refresh, setRefresh] = useState(0);
-  const [copyFailure, setCopyFailure] = useState<{
+  const [review, setReview] = useState<{
     key: string;
-    message: string;
+    target?: SessionLaunchOption;
+    fork?: boolean;
   } | null>(null);
+  const requestLaunch = (option: SessionLaunchOption, fork = false) => {
+    if (option.mode === "handoff" || (fork && option.forkHandoff))
+      setReview({ key, target: option, fork });
+    else void actions.resume(option, fork);
+  };
   const [terminalChoice, setTerminalChoice] = useState<{
     key: string;
     destination: SessionDestination;
@@ -257,7 +264,7 @@ export function SessionLauncher({
           disabled={busy || !option.available || staleResume(option)}
           title={hint}
           aria-describedby={hint ? hintId(name) : undefined}
-          onClick={() => void actions.resume(option)}
+          onClick={() => requestLaunch(option)}
         >
           <AppIcon option={option} tool={option.tool} />
           <span className="session-launcher-option-text">
@@ -333,7 +340,7 @@ export function SessionLauncher({
           disabled={
             busy || !tool || !primary?.available || staleResume(primary)
           }
-          onClick={() => primary && void actions.resume(primary)}
+          onClick={() => primary && requestLaunch(primary)}
         >
           {tool && <AppIcon option={primary} tool={primary?.tool ?? tool} />}{" "}
           {actionLabel}
@@ -454,7 +461,7 @@ export function SessionLauncher({
                         }
                         title={hint}
                         aria-describedby={hintId(name)}
-                        onClick={() => void actions.resume(forkOption, true)}
+                        onClick={() => requestLaunch(forkOption, true)}
                       >
                         <AppIcon option={forkOption} tool={forkOption.tool} />
                         <span className="session-launcher-option-text">
@@ -478,20 +485,15 @@ export function SessionLauncher({
               <div role="separator" className="session-launcher-separator" />
             )}
             {sessionSelection !== null && (
-              <CopyLinkButton
-                value={JSON.stringify([key, sessionSelection])}
-                label="Copy session prompt"
-                usageEvent="session_prompt_copied"
-                errorTitle="Couldn’t copy session prompt"
-                loadValue={actions.sessionPrompt}
-                icon={CopyIcon}
+              <Button
                 variant="tertiary"
+                size="sm"
                 role="menuitem"
                 disabled={busy || resumeStale}
-                onError={(message) =>
-                  setCopyFailure(message ? { key, message } : null)
-                }
-              />
+                onClick={() => setReview({ key })}
+              >
+                <Icon icon={CopyIcon} /> Copy session prompt
+              </Button>
             )}
             {sessionSelection !== null && (
               <Button
@@ -516,14 +518,6 @@ export function SessionLauncher({
               </Button>
             )}
           </div>
-          {copyFailure?.key === key && (
-            <p
-              role="alert"
-              className="session-launcher-status session-launcher-copy-error"
-            >
-              {copyFailure.message}
-            </p>
-          )}
           {hosts.length > 1 && host && (
             <div className="session-launcher-host" data-keep-open>
               <span>Terminal</span>
@@ -547,6 +541,24 @@ export function SessionLauncher({
           )}
         </ActionPopover>
       </div>
+      {review?.key === key && (
+        <SessionContextReview
+          actions={actions}
+          copy={!review.target}
+          onClose={() => setReview(null)}
+          onConfirm={async (selection) => {
+            if (review.target) {
+              await actions.resume(review.target, review.fork, selection);
+            } else {
+              await navigator.clipboard.writeText(
+                await actions.sessionPrompt(selection),
+              );
+              productAction()("session_prompt_copied");
+              actions.notifyPromptCopied();
+            }
+          }}
+        />
+      )}
       {actions.manualCommand && (
         <Modal
           title={

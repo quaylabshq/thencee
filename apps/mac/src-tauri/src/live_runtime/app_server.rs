@@ -248,6 +248,45 @@ fn read_account(c: &mut Connection) -> Result<Value> {
     Ok(account)
 }
 
+fn subscription_identity(reply: &Value) -> Result<String> {
+    if account_mode(reply) != "Subscription" {
+        return Err(MISMATCH.into());
+    }
+    let account = &reply["account"];
+    let known = |s: &&str| !s.trim().is_empty();
+    let person = reply["userId"]
+        .as_str()
+        .filter(known)
+        .or_else(|| account["email"].as_str().filter(known))
+        .ok_or(MISMATCH)?;
+    let workspace = reply["workspaceRouting"]["chatgptAccountId"]
+        .as_str()
+        .filter(known)
+        .or_else(|| account["workspaceName"].as_str().filter(known));
+    Ok(crate::db::digest(
+        json!(["codex", person, workspace]).to_string().as_bytes(),
+    ))
+}
+
+fn probe() -> Result<Connection> {
+    let home = native::codex_home()?;
+    let root = crate::db::home()?;
+    let pipe = private_pipe(&root, &home)?;
+    let session = Session::new(Protocol::Server, root, None);
+    handshake(session, pipe, &home)
+}
+
+pub(super) fn worker_models() -> Result<Vec<Value>> {
+    let catalog = rpc(&mut probe()?, "model/list", json!({"limit":100}))?;
+    Ok(super::preferences::server_models(&catalog))
+}
+
+pub(super) fn subscription() -> Result<String> {
+    // No model list, thread or token refresh is needed to verify the runner.
+    let mut connection = probe()?;
+    subscription_identity(&read_account(&mut connection)?)
+}
+
 fn bind_settings(session: &mut Session, result: &Value, account: &Value) -> Result<()> {
     session.model = result["model"].as_str().unwrap_or_default().into();
     session.effort = result["reasoningEffort"]
@@ -313,6 +352,39 @@ fn private_pipe(root: &Path, home: &Path) -> Result<Pipe> {
     Pipe::start(&mut cmd)
 }
 
+fn worker_model(c: &mut Connection, config: &Value, params: &mut Value) -> Result<()> {
+    // Native resume restores the last model and effort. Explicitly selecting
+    // today's model also resets an earlier effort override to its default.
+    let resume = !c.session.id.is_empty();
+    let configured = super::preferences::label(&config["model"]);
+    if c.session.model_request.is_some()
+        && (!c.session.worker.model.is_empty() || resume && configured.is_none())
+    {
+        c.until(|s, _| s.model_request.is_none())?;
+    }
+    let worker = &c.session.worker;
+    worker.validate(&c.session.models)?;
+    if !worker.model.is_empty() {
+        params["model"] = json!(worker.model);
+    } else if resume {
+        let default = configured
+            .or_else(|| {
+                c.session
+                    .models
+                    .iter()
+                    .find(|m| m["isDefault"] == true)?
+                    .get("id")?
+                    .as_str()
+            })
+            .ok_or(MISMATCH)?;
+        params["model"] = json!(default);
+    }
+    if !worker.effort.is_empty() {
+        params["config"]["model_reasoning_effort"] = json!(worker.effort);
+    }
+    Ok(())
+}
+
 pub(super) fn open(
     session: Session,
     parent: Option<(&str, Option<&Access>)>,
@@ -324,11 +396,66 @@ pub(super) fn open(
     let effective = rpc(&mut c, "config/read", json!({"cwd":cwd}))?;
     let servers = checked_servers(&c.session, &effective)?;
     let account = read_account(&mut c)?;
+    if let Some(expected) = &c.session.subscription {
+        if subscription_identity(&account)? != *expected {
+            return Err(MISMATCH.into());
+        }
+    }
     // Resume restores the original one-off policy. For a continuation pin
     // the reviewed sandbox and defer all model work until explicit input.
     let mut params = json!({"cwd":cwd, "config":{"mcp_servers":servers}});
     let mut source_provider = None;
-    let method = if let Some((original, reviewed)) = parent {
+    let method = if let Some(access) = c.session.assignment {
+        if c.session.inbox_thread {
+            worker_model(&mut c, &effective["config"], &mut params)?;
+        }
+        // Pin both settings on every start and resume, including a return
+        // to restricted access after an earlier full-access turn.
+        params["runtimeWorkspaceRoots"] = json!([cwd]);
+        if c.session.worker.run_without_approval_prompts {
+            params["sandbox"] = json!("danger-full-access");
+            params["approvalPolicy"] = json!("never");
+        } else {
+            params["sandbox"] = json!(if access.edits() {
+                "workspace-write"
+            } else {
+                "read-only"
+            });
+            params["config"]["sandbox_workspace_write"] =
+                json!({"network_access":false,"writable_roots":[]});
+            params["approvalPolicy"] = json!("on-request");
+        }
+        if access == super::AssignmentAccess::Conclude {
+            if c.session.id.is_empty() || !c.session.inbox_thread {
+                return Err(MISMATCH.into());
+            }
+            // Even a read-only sandbox can execute commands. A recovered
+            // worker can only answer from the transcript it already has.
+            for feature in ["shell_tool", "unified_exec"] {
+                params["config"]["features"][feature] = json!(false);
+            }
+        }
+        params["config"]["web_search"] = json!("disabled");
+        params["useSearchMcp"] = json!(false);
+        // Thread settings can re-enable the built-in apps server even
+        // with the process flags disabled. Pin them again on resume.
+        for feature in DISABLED
+            .iter()
+            .copied()
+            .chain(["multi_agent", "multi_agent_v2", "goals"])
+        {
+            params["config"]["features"][feature] = json!(false);
+        }
+        params["approvalsReviewer"] = json!("user");
+        if c.session.id.is_empty() {
+            "thread/start"
+        } else {
+            params["threadId"] = json!(c.session.id);
+            params["excludeTurns"] = json!(true);
+            params["deferGoalContinuation"] = json!(true);
+            "thread/resume"
+        }
+    } else if let Some((original, reviewed)) = parent {
         let source = rpc(
             &mut c,
             "thread/read",
@@ -373,6 +500,23 @@ pub(super) fn open(
         "thread/resume"
     };
     let result = rpc(&mut c, method, params)?;
+    if let Some(access) = c.session.assignment {
+        let expected = if c.session.worker.run_without_approval_prompts {
+            "Full access · Never ask"
+        } else if access.edits() {
+            "Default · Ask when needed"
+        } else {
+            "Read only · Ask when needed"
+        };
+        let worker = &c.session.worker;
+        if !within_review(&result, expected)
+            || !worker.model.is_empty() && result["model"] != worker.model
+            || !worker.effort.is_empty() && result["reasoningEffort"] != worker.effort
+            || c.session.subscription.is_some() && result["modelProvider"] != "openai"
+        {
+            return Err(MISMATCH.into());
+        }
+    }
     let thread = &result["thread"];
     let id = thread["id"].as_str().ok_or(MISMATCH)?;
     if let Some((original, reviewed)) = parent {
@@ -424,6 +568,11 @@ pub(super) fn verify(c: &mut Connection) -> Result<()> {
     let account = read_account(c)?;
     if auth_fingerprint(&account) != c.session.auth {
         return Err(MISMATCH.into());
+    }
+    if let Some(expected) = &c.session.subscription {
+        if subscription_identity(&account)? != *expected {
+            return Err(MISMATCH.into());
+        }
     }
     Ok(())
 }
@@ -666,6 +815,8 @@ pub(super) fn event(s: &mut Session, v: &Value) -> Result<Option<Value>> {
                         s.record_input(id.ok_or(MISMATCH)?, &item["content"])?;
                     }
                 }
+                Some("plan") if s.inbox_thread => (),
+                Some("agentMessage") if s.inbox_thread && item["phase"] == "commentary" => (),
                 Some("agentMessage" | "plan") => {
                     s.assistant(item["text"].as_str().unwrap_or_default())
                 }
@@ -673,7 +824,8 @@ pub(super) fn event(s: &mut Session, v: &Value) -> Result<Option<Value>> {
             }
         }
         "turn/completed" if s.turn.as_deref() == p["turn"]["id"].as_str() => {
-            s.complete(p["turn"]["status"] == "failed");
+            let status = &p["turn"]["status"];
+            s.complete(status == "failed" || s.inbox_thread && status != "completed");
         }
         "serverRequest/resolved" => s.withdraw(&p["requestId"]),
         "mcpServer/startupStatus/updated" if s.integrations => (),
@@ -684,4 +836,21 @@ pub(super) fn event(s: &mut Session, v: &Value) -> Result<Option<Value>> {
         _ => (),
     }
     Ok(None)
+}
+
+#[test]
+fn runner_identity_distinguishes_workspace_and_account_without_binding_plan() {
+    let mut state = json!({"account":{"type":"chatgpt","email":"member@example.invalid","planType":"pro"},
+        "userId":"first", "workspaceRouting":{"chatgptAccountId":"one"}});
+    let identity = subscription_identity(&state).unwrap();
+    state["account"]["planType"] = json!("plus");
+    assert_eq!(subscription_identity(&state).unwrap(), identity);
+    state["workspaceRouting"]["chatgptAccountId"] = json!("two");
+    assert_ne!(subscription_identity(&state).unwrap(), identity);
+    state["workspaceRouting"]["chatgptAccountId"] = json!("one");
+    state["userId"] = json!("second");
+    assert_ne!(subscription_identity(&state).unwrap(), identity);
+    state["account"]["type"] = json!("apiKey");
+    assert!(subscription_identity(&state).is_err());
+    assert!(subscription_identity(&json!({"account":{"type":"chatgpt"}})).is_err());
 }

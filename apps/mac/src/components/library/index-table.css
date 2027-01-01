@@ -2,9 +2,9 @@
   --index-cell-padding: 16px;
   width: 100%;
   table-layout: fixed;
-  border: 1px solid var(--border-card);
-  background: var(--bg-card);
-  border-radius: var(--radius-surface);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-content);
+  border-radius: var(--radius-block);
   border-collapse: separate;
   border-spacing: 0;
   text-align: left;
@@ -60,7 +60,7 @@
   font-size: 12px;
   font-weight: var(--font-weight-regular);
   line-height: 20px;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
 }
 
 .index-table thead th {
@@ -69,7 +69,7 @@
   top: var(--index-head-bottom, 0px);
   height: 36px;
   overflow: visible;
-  background: var(--bg-card);
+  background: var(--bg-content);
   color: var(--text-tertiary);
 }
 
@@ -77,24 +77,24 @@
   content: "";
   position: absolute;
   inset: -1px 0 0;
-  border-top: 1px solid var(--border-card);
+  border-top: 1px solid var(--border-subtle);
   pointer-events: none;
 }
 
 .index-table thead th:first-child::before {
   left: -1px;
-  border-left: 1px solid var(--border-card);
-  border-top-left-radius: var(--radius-surface);
-  box-shadow: calc(-1 * var(--radius-surface)) calc(-1 * var(--radius-surface))
-    0 var(--surface-secondary);
+  border-left: 1px solid var(--border-subtle);
+  border-top-left-radius: var(--radius-block);
+  box-shadow: calc(-1 * var(--radius-block)) calc(-1 * var(--radius-block)) 0
+    var(--bg-content);
 }
 
 .index-table thead th:last-child::before {
   right: -1px;
-  border-right: 1px solid var(--border-card);
-  border-top-right-radius: var(--radius-surface);
-  box-shadow: var(--radius-surface) calc(-1 * var(--radius-surface)) 0
-    var(--surface-secondary);
+  border-right: 1px solid var(--border-subtle);
+  border-top-right-radius: var(--radius-block);
+  box-shadow: var(--radius-block) calc(-1 * var(--radius-block)) 0
+    var(--bg-content);
 }
 
 .index-table tbody :is(tr, button) {
@@ -113,7 +113,7 @@
 
 .index-table tbody tr:hover > *,
 .index-table tbody tr:focus-within > * {
-  background: var(--state-hover);
+  background: var(--bg-tint);
 }
 
 .index-table tbody .index-table-spacer {
@@ -128,18 +128,18 @@
 }
 
 .index-table tbody tr:last-child > :first-child {
-  border-bottom-left-radius: calc(var(--radius-surface) - 1px);
+  border-bottom-left-radius: calc(var(--radius-block) - 1px);
 }
 
 .index-table tbody tr:last-child > :last-child {
-  border-bottom-right-radius: calc(var(--radius-surface) - 1px);
+  border-bottom-right-radius: calc(var(--radius-block) - 1px);
 }
 
 .index-table-heading {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1);
 }
 
 .index-table-heading > svg {
@@ -159,7 +159,7 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .index-table-leading {
@@ -170,11 +170,11 @@
 .index-table-open {
   @apply truncate;
   min-width: 0;
-  margin: -2px 0;
-  padding: 2px 0;
+  margin: calc(var(--space-half) * -1) 0;
+  padding: var(--space-half) 0;
   border: 0;
   background: transparent;
-  color: var(--text-primary);
+  color: var(--fg-default);
   font-size: 14px;
   font-weight: var(--font-weight-medium);
   line-height: 20px;
@@ -189,7 +189,7 @@
 }
 
 .index-table-open:focus-visible {
-  outline-offset: 2px;
+  outline-offset: var(--focus-offset);
 }
 
 .index-table-name-detail {
@@ -197,13 +197,13 @@
   min-width: 0;
   max-width: 50%;
   flex-shrink: 0;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   font-size: var(--body-xs-font-size);
 }
 
 .index-table-fork {
   flex-shrink: 0;
-  margin-left: -2px;
+  margin-left: calc(var(--space-half) * -1);
   color: var(--fg-info);
 }
 
@@ -211,8 +211,8 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 6px;
-  color: var(--text-secondary);
+  gap: var(--space-1);
+  color: var(--fg-muted);
 }
 
 .index-table-repository-label > svg {
@@ -237,7 +237,7 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1);
 }
 
 .index-table-avatar {
@@ -250,8 +250,8 @@
   justify-content: center;
   overflow: hidden;
   border-radius: var(--radius-full);
-  background: var(--surface-tertiary);
-  color: var(--text-secondary);
+  background: var(--bg-tint);
+  color: var(--fg-muted);
   font-size: 10px;
   font-weight: var(--font-weight-medium);
   line-height: 1;
@@ -270,53 +270,18 @@
   min-width: 0;
 }
 
-.index-status-pill {
-  display: inline-flex;
-  max-width: 100%;
-  height: 22px;
-  align-items: center;
-  gap: 5px;
-  padding-inline: 8px;
-  border-radius: var(--radius-full);
-  background: var(--surface-tertiary);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: var(--font-weight-medium);
-  line-height: 20px;
-  white-space: nowrap;
-}
-
-.index-status-pill > svg {
-  flex-shrink: 0;
-}
-
-.index-status-pill[data-tone="red"] {
-  background: var(--bg-danger-subtle);
-  color: var(--fg-danger);
-}
-
-.index-status-pill[data-tone="amber"] {
-  background: var(--bg-warning-subtle);
-  color: var(--fg-warning);
-}
-
-.index-status-pill[data-tone="blue"] {
-  background: var(--bg-info-subtle);
-  color: var(--fg-info);
-}
-
 .index-table-actions {
-  padding-inline: 0 2px !important;
+  padding-inline: 0 var(--space-half) !important;
   text-align: right;
 }
 
-.index-table-actions .ui-icon-button {
+.index-table-actions .th-button--icon {
   color: var(--text-tertiary);
 }
 
-.index-table tbody tr:hover .index-table-actions .ui-icon-button,
-.index-table-actions .ui-icon-button[data-state="open"] {
-  color: var(--text-primary);
+.index-table tbody tr:hover .index-table-actions .th-button--icon,
+.index-table-actions .th-button--icon[data-state="open"] {
+  color: var(--fg-default);
 }
 
 .index-table-peek {
@@ -355,14 +320,14 @@
 .index-table-peek-loading {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-block: 4px;
+  gap: var(--space-2);
+  padding-block: var(--space-1);
 }
 
 .index-table-peek-loading > span {
   display: block;
   height: 8px;
-  border-radius: var(--radius-detail);
+  border-radius: var(--radius-sm);
   background: var(--bg-tint);
 }
 

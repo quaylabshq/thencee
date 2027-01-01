@@ -466,8 +466,9 @@ pub fn plans_destination(root: &Path, resource: &Value) -> Result<PathBuf> {
 }
 
 // The destinations sync::materialize_install picks for a first install of a
-// current item, with no local binding or edits. packages::install leaves out
-// a skill's operating-system metadata.
+// current item, with no local binding, Git restrictions, holds or edits,
+// and explicit approval for the scenario's skill scripts. packages::install
+// leaves out a skill's operating-system metadata.
 fn materialize(project: &Value, resource: &Value) -> Result<Vec<(PathBuf, Value)>> {
     if !matches(project, resource) {
         return Ok(vec![]);
@@ -480,11 +481,6 @@ fn materialize(project: &Value, resource: &Value) -> Result<Vec<(PathBuf, Value)
     }
     if resource["access"]["mode"] == "hidden" {
         return Err("Resource access denied; local files preserved".into());
-    }
-    // A governed instruction file or skill waits for review (skills install
-    // automatically through automatic_skill_binding when no local copy exists).
-    if project["governed"] == true && protected(resource) && kind != "skill" {
-        return Ok(vec![]);
     }
     if resource["deleted"] == true || kind == "session" {
         return Ok(vec![]);
@@ -517,6 +513,23 @@ fn materialize(project: &Value, resource: &Value) -> Result<Vec<(PathBuf, Value)
         return Ok(vec![(path, files[0].clone())]);
     }
     let (_, path) = project_memory(project, resource)?;
+    // sync::clean_instruction on an empty checkout.
+    if project["governed"] == true && protected(resource) {
+        let relative = path.strip_prefix(&root).map_err(|e| e.to_string())?;
+        if resource["source"] != "shared"
+            || resource["projectId"] != project["id"]
+            || resource["revision"].as_u64().unwrap_or_default() == 0
+            || resource["local"] == true
+            || !matches!(files.as_slice(), [file] if file["path"] == "content.md" && file["executable"] == false)
+            || !discoverable(relative)
+            || !matches!(
+                relative.file_name().and_then(|s| s.to_str()),
+                Some("AGENTS.md" | "AGENTS.override.md" | "CLAUDE.md")
+            )
+        {
+            return Ok(vec![]);
+        }
+    }
     Ok(vec![(path, files[0].clone())])
 }
 

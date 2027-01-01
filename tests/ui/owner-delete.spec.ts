@@ -185,7 +185,7 @@ test("a refused delete keeps its message in the open dialog", async ({
     "Sync queued changes before deleting this project.",
   );
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toHaveCount(0);
 });
 

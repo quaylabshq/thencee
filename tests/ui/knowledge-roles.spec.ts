@@ -105,7 +105,7 @@ for (const [size, viewport] of [
     ).toBeVisible();
     // Review roles is the one primary action while it's offered.
     await expect(button(settings, "Review roles")).toHaveClass(
-      /ui-button--primary/,
+      /th-button--primary/,
     );
     await expect(button(settings, "Save changes")).toHaveCount(0);
     await expect(
@@ -619,7 +619,7 @@ test("an unconverted legacy project offers only the roles review", async ({
   });
   await button(settings, "Permissions").click();
   await expect(button(settings, "Review roles")).toHaveClass(
-    /ui-button--primary/,
+    /th-button--primary/,
   );
   await expect(button(settings, "Review access changes")).toHaveCount(0);
   await expect(
@@ -699,7 +699,7 @@ test("the review says why Confirm roles waits while offline", async ({
   await dialog.getByRole("checkbox").check();
   const confirm = button(dialog, "Confirm roles");
   const offline = dialog
-    .locator(".ui-modal-footer")
+    .locator(".th-dialog__footer")
     .getByRole("status")
     .filter({ hasText: "You’re offline. Reconnect to confirm roles." });
   await expect(confirm).toBeEnabled();

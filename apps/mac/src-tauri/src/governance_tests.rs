@@ -790,7 +790,7 @@ fn governed_skill_clean_deletions_apply_automatically() {
 }
 
 #[test]
-fn governed_skill_auto_install_rejects_symlinked_parents_and_preserves_instruction_review() {
+fn governed_skill_auto_install_rejects_symlinked_parents_and_syncs_clean_instructions() {
     let f = governed_fixture();
     let skill = shared(&f, "skill", "automatic", "Shared skill\n");
     persist(&f, &skill);
@@ -811,11 +811,14 @@ fn governed_skill_auto_install_rejects_symlinked_parents_and_preserves_instructi
     instructions["source"] = json!("shared");
     persist(&f, &instructions);
     sync::materialize(&f.db, &f.project, &instructions).unwrap();
-    assert!(!f.root.join("AGENTS.md").exists());
+    assert_eq!(
+        fs::read_to_string(f.root.join("AGENTS.md")).unwrap(),
+        "Shared instructions\n"
+    );
     assert_eq!(
         indexer::binding(&f.db, instructions["resourceId"].as_str().unwrap()).unwrap()
             ["installationState"],
-        "review_pending"
+        "current"
     );
 }
 
@@ -2308,5 +2311,156 @@ fn a_clean_checkout_cannot_hide_a_tracked_link_or_executable_from_migration() {
         assert!(git(&f.root, &["status", "--porcelain"]).is_empty());
         assert!(skill_move::review(&f.root, &global, "review", &files).is_err());
         assert!(skill.join("SKILL.md").is_file());
+    }
+}
+
+#[test]
+fn accepted_instructions_recover_existing_reviews_and_keep_conflicting_edits() {
+    let mut f = governed_fixture();
+    f.project["sharing"] = json!({"memory":true});
+    let path = f.root.join("nested/CLAUDE.md");
+    let mut remote = shared(&f, "memory", "instructions/nested/CLAUDE.md", "first");
+    remote["source"] = json!("shared");
+    let id = remote["resourceId"].as_str().unwrap().to_string();
+    let project = f.project["id"].as_str().unwrap();
+    db::upsert(&f.db, "projects", project, "", &f.project).unwrap();
+    db::upsert(
+        &f.db,
+        "bindings",
+        &id,
+        project,
+        &json!({"installationState":"review_pending","availableRevision":1}),
+    )
+    .unwrap();
+    for (revision, text) in [(1, "first"), (2, "second"), (3, "third")] {
+        if revision == 3 {
+            // Identical files adopted by an older client had no managed flag.
+            let mut binding = indexer::binding(&f.db, &id).unwrap();
+            binding.as_object_mut().unwrap().remove("managed");
+            db::upsert(&f.db, "bindings", &id, project, &binding).unwrap();
+        }
+        remote["revision"] = json!(revision);
+        remote["files"] =
+            shared(&f, "memory", "instructions/nested/CLAUDE.md", text)["files"].clone();
+        persist(&f, &remote);
+        if revision == 3 {
+            let baseline = indexer::binding(&f.db, &id).unwrap()["base"].clone();
+            governance::capture(&f.db, &f.project, &baseline, &json!([path])).unwrap();
+        }
+        indexer::scan(&f.db, &f.project).unwrap();
+        let latest = governance::latest_draft(&f.db, project, &id).unwrap();
+        if revision == 3 {
+            assert_eq!(latest.unwrap()["status"], "dismissed");
+        } else {
+            assert!(latest.is_none());
+        }
+        assert!(f.outbox().is_empty());
+        sync::materialize(&f.db, &f.project, &remote).unwrap();
+        sync::materialize(&f.db, &f.project, &remote).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), text);
+        assert_eq!(
+            indexer::binding(&f.db, &id).unwrap()["reviewedRevision"],
+            revision
+        );
+    }
+    fs::write(&path, "private edit").unwrap();
+    remote["revision"] = json!(4);
+    remote["files"] =
+        shared(&f, "memory", "instructions/nested/CLAUDE.md", "fourth")["files"].clone();
+    persist(&f, &remote);
+    sync::materialize(&f.db, &f.project, &remote).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "private edit");
+    assert_eq!(
+        indexer::binding(&f.db, &id).unwrap()["installationState"],
+        "update_available"
+    );
+}
+
+#[test]
+fn instruction_sync_refuses_arbitrary_destinations_symlinks_and_active_uploads() {
+    let f = governed_fixture();
+    let outside = f._home.path().join("external");
+    fs::create_dir_all(&outside).unwrap();
+    std::os::unix::fs::symlink(&outside, f.root.join("link")).unwrap();
+    for name in [
+        "link/AGENTS.md",
+        ".git/CLAUDE.md",
+        "settings.json",
+        "queued/AGENTS.md",
+    ] {
+        let mut r = shared(
+            &f,
+            "memory",
+            &format!("instructions/{name}"),
+            "instructions",
+        );
+        r["source"] = json!("shared");
+        persist(&f, &r);
+        if name.starts_with("queued/") {
+            indexer::queue(
+                &f.db,
+                f.project["id"].as_str().unwrap(),
+                "/v2/sync/push",
+                &json!({"id":"q","resource":r}),
+            )
+            .unwrap();
+        }
+        let result = sync::materialize(&f.db, &f.project, &r);
+        if name.starts_with("link/") {
+            assert!(result.unwrap_err().contains("symlink"));
+        } else {
+            result.unwrap();
+        }
+        assert!(!f.root.join(name).exists());
+    }
+    assert!(!outside.join("AGENTS.md").exists());
+    assert_eq!(f.outbox().len(), 1);
+}
+
+#[test]
+fn identical_installed_scripts_settle_without_approving_or_installing_new_code() {
+    let f = governed_fixture();
+    let mut r = shared(&f, "skill", "verified", "Read me");
+    let id = r["resourceId"].as_str().unwrap().to_string();
+    let paths = [".agents", ".claude"].map(|folder| f.root.join(folder).join("skills/verified"));
+    for path in &paths {
+        fs::create_dir_all(path).unwrap();
+        fs::write(path.join("SKILL.md"), "Read me").unwrap();
+        fs::write(path.join("check.sh"), "old").unwrap();
+    }
+    r["files"] = json!(packages::directory(&paths[0]).unwrap());
+    persist(&f, &r);
+    db::upsert(
+        &f.db,
+        "bindings",
+        &id,
+        f.project["id"].as_str().unwrap(),
+        &json!({
+            "base":r,"managed":true,"installationState":"update_available","paths":paths,
+            "reviewedRevision":1,"pendingSkillScripts":{"revision":1}
+        }),
+    )
+    .unwrap();
+    sync::materialize(&f.db, &f.project, &r).unwrap();
+    let settled = indexer::binding(&f.db, &id).unwrap();
+    assert!(settled["pendingSkillScripts"].is_null());
+    assert!(settled["approvedSkillScripts"].is_null());
+    assert_eq!(settled["installationState"], "current");
+    r["revision"] = json!(2);
+    let script = r["files"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|file| file["path"] == "check.sh")
+        .unwrap();
+    script["hash"] = json!(db::blob(b"new").unwrap());
+    persist(&f, &r);
+    sync::materialize(&f.db, &f.project, &r).unwrap();
+    assert_eq!(
+        indexer::binding(&f.db, &id).unwrap()["pendingSkillScripts"]["revision"],
+        2
+    );
+    for path in paths {
+        assert_eq!(fs::read_to_string(path.join("check.sh")).unwrap(), "old");
     }
 }

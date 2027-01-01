@@ -34,6 +34,8 @@ import {
   type SettingsSection,
 } from "./settings-navigation.js";
 import { SettingsGeneral, SettingsFolder } from "./settings-sections.js";
+import { useAgentRegistry } from "./agent-registry.js";
+import { SettingsAgents } from "./settings-agents.js";
 import { SettingsFrame } from "./settings-frame.js";
 import { isProjectSection } from "./settings-navigation.js";
 import { SettingsDanger } from "./settings-danger.js";
@@ -63,7 +65,7 @@ export interface SettingsNavigationHandle {
     action: () => void,
     onGuardCloseAutoFocus?: (accepted: boolean) => void,
   ) => void;
-  requestSection: (section: SettingsSection) => void;
+  requestSection: (section: SettingsSection, projectId?: string) => void;
 }
 type SharingEdit = {
   kind: keyof ProjectSharing;
@@ -104,6 +106,7 @@ export const SettingsModal = forwardRef<
     onSharingSaved: (projectId: string, sharing: ProjectSharing) => void;
     onSyncActivity: (projectId: string) => void;
     onViewInactiveProject: (projectId: string) => void;
+    onOpenInbox?: () => void;
     onClose: () => void;
   }
 >(function SettingsModal(
@@ -119,6 +122,7 @@ export const SettingsModal = forwardRef<
     onSharingSaved,
     onSyncActivity,
     onViewInactiveProject,
+    onOpenInbox,
     onClose,
   },
   ref,
@@ -129,6 +133,7 @@ export const SettingsModal = forwardRef<
   const [section, setSection] = useState<SettingsSection>(
     normalized(initialSection),
   );
+  const registry = useAgentRegistry(state, section === "agents");
   const availableProject = state.projects.find((item) => item.id === projectId);
   const lastProject = useRef(availableProject);
   if (availableProject) lastProject.current = availableProject;
@@ -386,8 +391,9 @@ export const SettingsModal = forwardRef<
   };
   useImperativeHandle(ref, () => ({
     requestExit: requestNavigation,
-    requestSection: (next) => {
-      if (normalized(next) !== section) request({ section: next, projectId });
+    requestSection: (next, target = projectId) => {
+      if (normalized(next) !== section || target !== projectId)
+        request({ section: next, projectId: target });
       else if (next !== section) setFocusTarget({ section: next });
     },
   }));
@@ -778,6 +784,7 @@ export const SettingsModal = forwardRef<
         onClose={() => request("close")}
         navigation={
           <SettingsNavigation
+            agentsEnabled={!!registry.data}
             projects={state.projects}
             projectId={projectId}
             section={section}
@@ -790,7 +797,7 @@ export const SettingsModal = forwardRef<
         <DesktopUsageScreen screen="settings_viewed" />
         <DesktopUsageScreen
           screen={
-            section === "handoffs"
+            section === "handoffs" || section === "agents"
               ? undefined
               : `settings_section_viewed:${section}`
           }
@@ -1176,6 +1183,25 @@ export const SettingsModal = forwardRef<
                     />
                   </>
                 )}
+                {section === "agents" &&
+                  (registry.data ? (
+                    <SettingsAgents
+                      key={JSON.stringify(registry.account)}
+                      directory={registry}
+                      inbox={onOpenInbox}
+                      data={registry.data}
+                      projects={state.projects}
+                    />
+                  ) : (
+                    <p role="status">
+                      {registry.loading
+                        ? "Checking access…"
+                        : "This section is unavailable."}{" "}
+                      <Button onClick={() => void registry.refresh()}>
+                        Retry
+                      </Button>
+                    </p>
+                  ))}
                 {section === "devices" && (
                   <SettingsDeviceScreen state={state} />
                 )}
@@ -1393,16 +1419,19 @@ export const SettingsModal = forwardRef<
           }}
           footer={
             <>
-              <Button
-                size="sm"
-                disabled={busy || folderBusy}
-                onClick={() => setConfirmation(null)}
-              >
-                {disconnecting ? "Cancel" : "Stay"}
-              </Button>
+              {!disconnecting && (
+                <Button
+                  size="sm"
+                  disabled={busy || folderBusy}
+                  onClick={() => setConfirmation(null)}
+                >
+                  Stay
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="primary"
+                data-danger={Boolean(disconnecting) || undefined}
                 aria-busy={saving || folderBusy}
                 disabled={
                   busy ||
@@ -1440,7 +1469,7 @@ export const SettingsModal = forwardRef<
                   : confirmation.action === "reset-source-remote"
                     ? "Clear the saved Git repository on all Macs? Disconnect any unwanted checkouts first. The next validated folder that syncs or connects can set the repository again. Local files and GitHub links are kept."
                     : confirmation.action === "merge-source"
-                      ? `History from ${project?.sources?.find((source) => source.id === confirmation.sourceId)?.name ?? "the original source"} will appear under ${project?.sources?.find((source) => source.id === confirmation.targetSourceId)?.name ?? "the destination source"}. Existing access stays the same. New work uses the destination source.`
+                      ? `History from ${project?.sources?.find((source) => source.id === confirmation.sourceId)?.name ?? "the original source"} will appear under ${project?.sources?.find((source) => source.id === confirmation.targetSourceId)?.name ?? "the destination source"}. Its skills can install on Macs connected to that source. Existing access stays the same. New work uses the destination source.`
                       : "Projects and queued changes are kept. Sign in to this account again to resume sync. Assistants that connect through Hosted MCP are signed out too, so restart any that are open. Settings → Connections lists any you need to sign out yourself."}
             </p>
           )}

@@ -676,6 +676,24 @@ export async function resourceLibraryFixture(
                   },
                 ]
               : { options: [], default: null };
+          if (command === "session_handoff_context")
+            return {
+              memories: [],
+              skills: [],
+              sessionRevision:
+                [...shared, ...local("session")].find(
+                  (session) => session.resourceId === args.id,
+                )?.revision ?? 0,
+              sessionHash: "fixture-context",
+            };
+          if (command === "session_handoff_reviewed_prompt")
+            return {
+              text: "Continue this fixture conversation",
+              revision:
+                [...shared, ...local("session")].find(
+                  (session) => session.resourceId === args.id,
+                )?.revision ?? 0,
+            };
           if (command === "resume_session" && args.id === "session-pi")
             return {
               opened: true,

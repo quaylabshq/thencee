@@ -72,7 +72,7 @@
 }
 
 :is(button, a[href]).th-facts__item:is(:focus-visible, [data-force~="focus"]) {
-  outline: var(--focus-width) solid var(--border-focus);
+  outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
 

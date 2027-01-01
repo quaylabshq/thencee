@@ -187,6 +187,31 @@ pub fn protected(resource: &Value) -> bool {
                 .as_str()
                 .is_some_and(|p| p.starts_with("instructions/")))
 }
+
+/// The installer records managed files. Earlier releases also adopted exact
+/// matches by recording a reviewed revision and file guards without "managed".
+pub(crate) fn accepted_instruction_base(binding: &Value, resource: &Value) -> bool {
+    let base = &binding["base"];
+    resource["kind"] == "memory"
+        && resource["source"] == "shared"
+        && protected(resource)
+        && base["revision"]
+            .as_u64()
+            .is_some_and(|revision| revision > 0)
+        && base["deleted"] != true
+        && (binding["managed"] == true || binding["reviewedRevision"] == base["revision"])
+        && [
+            "projectId",
+            "sourceId",
+            "resourceId",
+            "kind",
+            "source",
+            "logicalPath",
+        ]
+        .iter()
+        .all(|field| base[*field] == resource[*field])
+}
+
 pub fn resource(db: &Connection, id: &str) -> Result<Value> {
     db::rows(db, "SELECT value FROM resources WHERE id=?", &[&id])?
         .into_iter()

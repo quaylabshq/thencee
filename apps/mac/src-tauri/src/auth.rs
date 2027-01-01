@@ -68,6 +68,27 @@ fn credential(name: &str) -> Result<keyring::Entry> {
         keyring::Entry::new(&crate::profiles::credential_service()?, name).map_err(keychain_error)
     }
 }
+/// Keep the executor's device proof out of the sync database and IPC.
+/// A missing key for an existing registration never creates a replacement.
+pub(crate) fn executor_key(profile: &str, create: bool) -> Result<uuid::Uuid> {
+    let entry = credential(&format!("inbox-device-{profile}"))?;
+    match entry.get_password() {
+        Ok(value) => uuid::Uuid::parse_str(&value).map_err(|_| "Invalid Inbox registration".into()),
+        Err(keyring::Error::NoEntry) if create => {
+            let key = uuid::Uuid::new_v4();
+            entry
+                .set_password(&key.to_string())
+                .map_err(keychain_error)?;
+            Ok(key)
+        }
+        Err(error) => Err(keychain_error(error)),
+    }
+}
+
+pub(crate) fn bridge_credential(profile: &str, environment: uuid::Uuid) -> Result<keyring::Entry> {
+    credential(&format!("inbox-bridge-{profile}-{environment}"))
+}
+
 fn entry() -> Result<keyring::Entry> {
     credential("supabase-session")
 }

@@ -79,7 +79,7 @@ async function open(element: React.ReactElement, target = "Item") {
   const entries = Array.from(menu.children, (child) =>
     child.getAttribute("role") === "separator"
       ? "|"
-      : `${child.querySelector(":scope > .item-menu-icon")?.localName ?? "-"} ${child.textContent}`,
+      : `${child.querySelector(":scope > .th-menu__icon")?.localName ?? "-"} ${child.textContent}`,
   );
   return { menu, entries };
 }

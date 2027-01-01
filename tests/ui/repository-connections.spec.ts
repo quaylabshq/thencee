@@ -26,6 +26,7 @@ const calls = (page: Page) => page.evaluate(() => window.repositoryCalls);
 async function choose(page: Page, control: Locator, value: string) {
   await control.click();
   const labels: Record<string, string> = {
+    "4242": "fixtures/private-repo · Private",
     "8484": "fixtures/web-app · Private",
     "9999": "fixtures/another-app · Private",
     "17": "fixtures",
@@ -151,7 +152,7 @@ for (const width of [1160, 900])
       (await calls(page)).filter((call) => call.action === "clone"),
     ).toHaveLength(0);
     const heading = await picker(page)
-      .locator(".ui-modal-header h2")
+      .locator(".th-dialog__header h2")
       .boundingBox();
     const close = await picker(page)
       .getByRole("button", { name: "Close repository connection" })
@@ -643,6 +644,32 @@ test("existing local folders can be linked without cloning again", async ({
   expect(operations.some((call) => call.action === "clone")).toBe(false);
 });
 
+test("linking a renamed duplicate offers to merge it", async ({ page }) => {
+  await fixture(page, { unbound: true, renamedDuplicate: true });
+  await panel(page)
+    .getByRole("button", { name: "Options for private-repo" })
+    .click();
+  await page.getByRole("menuitem", { name: "Link GitHub repository" }).click();
+  await choose(
+    page,
+    picker(page).getByRole("combobox", { name: "Repository", exact: true }),
+    "4242",
+  );
+  await expect(picker(page).getByRole("status")).toHaveText(
+    "private-repo and kept-repo are the same repository. Merge them to keep their history together.",
+  );
+  await expect(picker(page).getByText("Clone to", { exact: true })).toHaveCount(
+    0,
+  );
+  await picker(page).getByRole("button", { name: "Merge source…" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Merge source folders?" }),
+  ).toContainText("History from private-repo will appear under kept-repo.");
+  expect((await calls(page)).some((call) => call.action === "bind")).toBe(
+    false,
+  );
+});
+
 test("account controls and unlinking are tucked into explicit menus", async ({
   page,
 }) => {
@@ -771,7 +798,7 @@ test("GitHub authorization is shown only when needed and can be canceled", async
       name: "I’ve authorized GitHub",
       exact: true,
     }),
-  ).toHaveClass(/ui-button--primary/);
+  ).toHaveClass(/th-button--primary/);
   const surface = await picker(page).evaluate(
     (element) => getComputedStyle(element).backgroundColor,
   );

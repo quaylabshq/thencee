@@ -52,6 +52,7 @@ import { Modal } from "../ui/modal.js";
 import { Button } from "../ui/button.js";
 import { Icon } from "../ui/icon.js";
 import { SessionLauncher } from "../sessions/session-launcher.js";
+import { SessionContextReview } from "../sessions/session-context-review.js";
 import { SessionMessagesQuery } from "../sessions/use-session-messages.js";
 import {
   resourceInspection,
@@ -721,6 +722,7 @@ function ResourceMenuTarget({
   const project = context.state.projects.find(
     (item) => item.id === resource.projectId,
   );
+  const [reviewPrompt, setReviewPrompt] = useState(false);
   const actions = useResourceActions({
     act: context.act,
     resource,
@@ -821,12 +823,7 @@ function ResourceMenuTarget({
         icon: CopyIcon,
         label: "Copy session prompt",
         disabled: context.busy,
-        onSelect: () =>
-          copy(
-            actions.sessionPrompt,
-            "Session prompt copied",
-            "session_prompt_copied",
-          ),
+        onSelect: () => setReviewPrompt(true),
       });
     if (!oversized && shared && !resource.localChanges && !isConsumer(project))
       items.push({
@@ -1074,7 +1071,29 @@ function ResourceMenuTarget({
       disabled: context.busy,
       onSelect: () => context.request("delete", resource),
     });
-  return children(primary);
+  return (
+    <>
+      {children(primary)}
+      {reviewPrompt && (
+        <SessionContextReview
+          key={resource.resourceId + ":" + resource.revision}
+          actions={actions}
+          copy
+          onClose={() => setReviewPrompt(false)}
+          onConfirm={async (selection) => {
+            const text = await actions.sessionPrompt(selection);
+            if (!context.isCurrent(resource))
+              throw new Error(
+                "This session changed. Reopen it to review its context.",
+              );
+            await navigator.clipboard.writeText(text);
+            productAction()("session_prompt_copied");
+            context.onNotice("Session prompt copied");
+          }}
+        />
+      )}
+    </>
+  );
 }
 
 const flatten = (actions: ItemMenuAction[]) =>
@@ -1500,15 +1519,8 @@ function ResourceCommandDialog({
           )}
           <Button
             size="sm"
-            variant="tertiary"
-            disabled={busy}
-            onClick={onClose}
-          >
-            Cancel
-          </Button>
-          <Button
-            size="sm"
             variant={moving ? "primary" : "secondary"}
+            data-danger={!moving || undefined}
             className={
               moving
                 ? "resource-command-confirm"

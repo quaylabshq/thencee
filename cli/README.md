@@ -29,16 +29,17 @@ thencee needs Git 2.7 or later.
 
 The standard package includes local handoffs from 0.2.0. Run `thencee help handoff` and check for `handoff preview`. If the binary is missing or only prints general help, substitute the verified npm package for `thencee`, for example `npx thencee@0.2.0` once released. Getting a package from npm can require network access. An installed copy can review and export offline, even with desktop sync running.
 
-From the Git checkout, find a session by branch, update time and size. Preview accepts a full ID or a unique title. Include one Markdown memory only if you want its contents in the handoff. Tools and skills are excluded.
+From the Git checkout, find a session by branch, update time and size. Preview accepts a full ID or a unique title. Preview suggests relevant memories and skills based on the selected session. Review the titles and remove any with `--exclude-context <comma-separated IDs>` or use `--no-context`. Use `--memory` to supply one explicit Markdown memory. Tool records are excluded.
 
 ```sh
 thencee sessions list --json
 thencee handoff preview --session "Fix the search field" --json
+thencee handoff preview --session <id> --exclude-context <memory-or-skill-id>
 thencee handoff preview --session <id> --memory notes.md
 thencee handoff export --review <review-id> --out ../review.md
 ```
 
-Preview returns metadata and a 30-minute review ID. It stores the selection and fingerprints under `~/.thencee/handoff-reviews/`. The export writes a new file. Keep that file outside version control. Inspect it for personal details and secrets the redactor missed. The review includes the complete transcript records available at preview time. Later messages stay outside the review. If a reviewed record or the selected memory changes, preview again.
+Preview returns metadata and a 30-minute review ID. It stores the selection and fingerprints under `~/.thencee/handoff-reviews/`. The export writes a new file. Keep that file outside version control. Inspect it for personal details and secrets the redactor missed. The review includes the complete transcript records available at preview time. Later messages stay outside the review. If a reviewed record or selected memory or skill changes, preview again.
 
 For a browser link, check `thencee handoff status --json`. The service must offer CLI browser handoffs. Sign in to the intended account with Read browser handoff links, Create browser handoffs and Save changes from the thencee CLI, then preview again. Choose an approved project where you can contribute, or enable Only me access for an unlisted link. Choose exactly one audience.
 
@@ -141,6 +142,8 @@ A pass of background sync that the pinned copy runs stops before its next checko
 
 `open` takes a browser handoff link, `https://app.thencee.com/handoff/<token>`, or the ID of a team session that `list_sessions` gave your assistant. An unlisted link needs no sign-in, since its token is the access, and gets the handoff's prompt from the link's origin, which `open` names on stderr; browser handoffs exist only on Orka Cloud. A link with a user name or password is refused. A link to a project's handoff, which names it by ID, needs a Dashboard sign-in, so open it in your browser. A session needs a sign-in whose connection includes sessions, and the session's project: `--project`, or else the linked checkout's. Its handoff is the session handoff Hosted MCP makes, but its Markdown names no assistant, and it comes with a starter prompt to send along, which prints last; servers from before the route say they don't offer it yet. In a linked checkout `open` saves the file in `.thencee/handoffs/` under a safe version of the server's name, followed by the session's ID and its revision, or for a link the start of its token's SHA-256, which doesn't show the token. The server's part is cut to keep the whole name within 64 characters, so the path stays short enough for Windows programs that allow 260 characters. It never replaces a file there: it writes a temporary file in the folder and renames it only if nothing has its name by then, so a file that is there, or one that appears meanwhile, stays as it is. Where the file system can't rename that way, as with exFAT drives on macOS, `open` saves nothing there, says why, and suggests `--out`. A session revision's file that is already there counts as saved, even if you've edited it, since its name says what it holds; for a link, only the same text does. A link's Markdown holds the link itself, which anyone can use while the handoff lasts, so keep the file to yourself: `open` warns when Git doesn't ignore the file it saved, as with `--out` in a checkout. `--out <file>` saves it to that file instead, replacing it; otherwise `open` prints the Markdown. With `--json` it gives the `path` and whether the file was `alreadySaved`, or the `markdown` when it saved nothing, the `starterPrompt`, and for a link its `origin`.
 
+To review context for a Team Markdown handoff, run `thencee open <session-id> --preview-context --json`. Remove any unwanted entries from the returned `context.resources` and pass the remaining `context` object as JSON with `--context-selection`. The session and selected resource revisions are checked at preparation. Use `--no-context` to omit all extra context. On a compatible service, a direct Markdown open includes relevant suggestions by default.
+
 On a machine without Orka, run `thencee open <session-id> --native codex` or `thencee open <session-id> --native claude` from the Git checkout where you want to continue. Use the linked checkout’s project or pass `--project <id>`. A sign-in with conversation access can copy the readable turns of a Team session into a new local session. The command prints how to resume it. Tool calls, tool output, and attached file paths are excluded. On servers without native copies, use `thencee open <session-id>` for Markdown.
 
 Custom `CODEX_HOME` and `CLAUDE_CONFIG_DIR` folders must be absolute. Keep the same setting when you run the resume command. On macOS and Linux the session folder must belong to you and only you can have write permission. On Windows the configured folder must be within your user profile. Native copies reject symlinks and reparse points in the storage folders.
@@ -190,13 +193,17 @@ In each checkout's own Git folder, `.git/thencee/state.json`, or `.git/worktrees
 | Shared item       | Destination                                                                                                                                                                                                                                        |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Memory            | `.thencee/memory/`, with an index in `.thencee/memory/index.md`. Governed projects keep each memory in `.thencee/memory/resources/<id>/content.md`.                                                                                                |
-| Instruction files | Their place in the checkout, such as `AGENTS.md` or `docs/CLAUDE.md`. Governed projects stage them as `<file>.incoming` for you to review, whatever your role, as Orka for Mac holds them for review.                                              |
+| Instruction files | Their place in the checkout, such as `AGENTS.md` or `docs/CLAUDE.md`. Conflicting changes go beside them as `<file>.incoming`.                                                                                                                     |
 | Skills            | `~/.agents/skills/<name>/` by default, shared by all checkouts.                                                                                                                                                                                    |
 | Plans             | Codex and Claude plans in `.codex/plans/` or `.claude/plans/` (or Claude's `plansDirectory` setting). Pi, OpenCode and Antigravity plans, and any other path, in `.thencee/plans/`. Plans from an assistant thencee doesn't know yet are left out. |
 
 A skill never includes operating-system metadata: Finder's `.DS_Store` and `Icon\r`, the `._` files that macOS adds beside files on drives without extended attributes, anything in `__MACOSX/`, `.Spotlight-V100/`, `.Trashes/` or `.fseventsd/`, and Windows's and Linux's `Thumbs.db`, `ehthumbs.db`, `desktop.ini` and `.directory`. A pull doesn't write it, also from a version that an older app shared with it, a share doesn't send it, and a change to it is no change to the skill.
 
-Projects created on a current Orka service are governed; some older projects aren't.
+Projects created on a current Orka service are governed. Some older projects aren't.
+
+In governed projects, a pull installs accepted instruction files at empty destinations and updates files it wrote that still match its record. Local edits and deletions, Git-tracked or ignored paths, and files the project holds for review keep the incoming version separate. The same applies if thencee can't verify the linked checkout and its primary remote. Run `thencee link` in the intended checkout to renew its link. If thencee can't safely stage a copy, the pull reports why.
+
+The lightweight CLI still requires approval for each skill script version. An identical script on disk alone doesn't establish approval.
 
 `open` saves handoffs in `.thencee/handoffs/`, which pulls leave alone. They stay until you delete them.
 

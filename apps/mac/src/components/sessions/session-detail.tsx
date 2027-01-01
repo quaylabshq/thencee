@@ -32,6 +32,7 @@ import { SkillActionTooltip } from "../skills/skill-action-tooltip.js";
 import { useToasts } from "../ui/toasts.js";
 import type { ResourceView } from "../reader/use-resource-view.js";
 import type { ResourceActionHandlers } from "../library/use-resource-actions.js";
+import { Badge } from "../ui/badge.js";
 
 export interface SessionDetailProps {
   scope: string;
@@ -188,7 +189,7 @@ export function SessionDetail({
           <div className="detail-status-row">
             {status}
             {resource.fork && (
-              <span className="detail-status detail-status--neutral">
+              <Badge>
                 Forked
                 {resource.owner === user && (
                   <span className="sr-only">
@@ -196,7 +197,7 @@ export function SessionDetail({
                     create another.
                   </span>
                 )}
-              </span>
+              </Badge>
             )}
           </div>
         ),

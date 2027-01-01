@@ -12,6 +12,8 @@ import {
 import { contrast } from "../src/color.js";
 import { ChevronsUpDown, Ellipsis, Search, TriangleAlert } from "lucide-react";
 import { DividedCard, RowsCard } from "./specimens.js";
+import { Switch } from "./switch.js";
+import { Field } from "./field.js";
 
 const themeLabel = { light: "Light", dark: "Dark" } as const;
 
@@ -49,17 +51,15 @@ function Edges({ mode }: { mode: "standard" | "more" }) {
   return (
     <div className="g-theme g-edges" data-contrast={mode}>
       <span className="g-specimen__title">
-        {mode === "more" ? "More contrast" : "Standard"}
+        {mode === "more" ? "With Increase contrast on in macOS" : "Standard"}
       </span>
       <div className="g-inline">
-        <label className="th-input">
-          <Search />
-          <input
-            className="th-input__control"
-            placeholder="Search memories"
-            aria-label="Search memories"
-          />
-        </label>
+        <Field
+          icon={<Search />}
+          small
+          placeholder="Search memories"
+          aria-label="Search memories"
+        />
         <button type="button" className="th-select g-edges__select">
           <span className="th-select__value">Thencee desktop</span>
           <ChevronsUpDown />
@@ -89,16 +89,7 @@ function Edges({ mode }: { mode: "standard" | "more" }) {
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          role="switch"
-          className="th-switch"
-          aria-checked="false"
-          aria-label="Sync sessions"
-          data-state="unchecked"
-        >
-          <span className="th-switch__thumb" />
-        </button>
+        <Switch aria-label="Sync sessions" />
         <span className="th-badge">Draft</span>
       </div>
       <div className="th-banner-slot">
@@ -136,9 +127,8 @@ export function Surfaces() {
 
       <h3 className="g-subtitle">Cards</h3>
       <p className="g-muted">
-        In light a card is open: no fill, the white sheet inside a 6% line. In
-        dark it keeps the lighter fill and draws no line. Neither theme wraps
-        cards in a gray area.
+        A card is open in both themes: no fill of its own, the sheet inside a
+        thin line. Never wrap cards in a gray area.
       </p>
       <div className="g-columns">
         {themes.map((theme) => (
@@ -150,7 +140,7 @@ export function Surfaces() {
         ))}
       </div>
 
-      <h3 className="g-subtitle">More contrast</h3>
+      <h3 className="g-subtitle">When macOS has Increase contrast on</h3>
       <p className="g-muted">
         When the person turns on Increase contrast, prefers-contrast: more draws
         the edges that tone carries by default, and focus becomes a solid 2px

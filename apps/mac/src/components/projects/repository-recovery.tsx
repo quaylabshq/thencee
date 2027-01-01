@@ -36,6 +36,7 @@ export function RepositoryRecovery({
   owner,
   controller,
   storageKey,
+  merge,
   onClose,
   onConnected,
   initialPath,
@@ -45,6 +46,7 @@ export function RepositoryRecovery({
   owner: boolean;
   controller: RepositoryController;
   storageKey?: string;
+  merge?: { targetId: string; onMerge: () => void };
   onClose: () => void;
   onConnected: () => void;
   initialPath?: string;
@@ -64,6 +66,9 @@ export function RepositoryRecovery({
   const [requested, setRequested] = useState(false);
   const matching = verification?.matchingSource;
   const alreadyConnected = verification?.alreadyConnected;
+  const canMerge = Boolean(
+    alreadyConnected && merge?.targetId === alreadyConnected.id,
+  );
   const folderPath = alreadyConnected?.path ?? path;
   const found =
     verification?.repository?.fullName ?? verification?.checkoutRemote;
@@ -202,6 +207,7 @@ export function RepositoryRecovery({
   };
 
   function action(): [string, () => void] {
+    if (canMerge) return ["Merge source…", merge!.onMerge];
     if (alreadyConnected || (requested && needsOwner)) return ["Done", dismiss];
     if (signIn)
       return [
@@ -228,6 +234,8 @@ export function RepositoryRecovery({
   }
 
   function folderStatus() {
+    if (canMerge)
+      return `${source.name} and ${alreadyConnected!.name} are the same repository. Merge them to use this folder for both.`;
     if (alreadyConnected)
       return `Already connected as ${alreadyConnected.name}.`;
     if (matching)

@@ -1,52 +1,98 @@
-/* Switch. Radix sets data-state="checked" or "unchecked" on the root and the thumb. */
+/* Switch. A native checkbox with role="switch" lies over the drawn track, so labels, forms and the keyboard work without script. Script may set the thumb's transform while it is dragged. */
 
 .th-switch {
   position: relative;
+  display: inline-block;
   flex: none;
-  box-sizing: border-box;
-  width: calc(var(--space-8) + var(--space-half));
-  height: var(--space-5);
+  width: var(--space-10);
+  height: var(--space-6);
+}
+
+.th-switch__input[type="checkbox"] {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
   padding: 0;
-  border: 1px solid var(--border-edge);
+  appearance: none;
+  border: 0;
+  opacity: 0;
+  cursor: default;
+  touch-action: none;
+}
+
+.th-switch__track {
+  position: absolute;
+  inset: 0;
   border-radius: var(--radius-full);
   background: var(--bg-tint-strong);
-  cursor: default;
-  transition-property: background-color, border-color, opacity;
-  transition-duration: var(--duration-fast);
-  transition-timing-function: var(--ease-out);
+  box-shadow: inset 0 0 0 1px var(--border-edge);
+  pointer-events: none;
+  transition: background-color var(--duration-fast) var(--ease-out);
 }
 
 .th-switch__thumb {
   position: absolute;
-  top: 1px;
-  left: 1px;
-  width: var(--space-4);
-  height: var(--space-4);
+  top: var(--space-half);
+  left: var(--space-half);
+  width: var(--space-5);
+  height: var(--space-5);
   border-radius: var(--radius-full);
-  background: var(--switch-thumb);
-  box-shadow: var(--shadow-sm);
-  transition: transform var(--duration-base) var(--ease-out);
+  background: var(--fg-default);
+  transition: background-color var(--duration-fast) var(--ease-out);
 }
 
-.th-switch:is([data-state="checked"], [aria-checked="true"]) {
-  border-color: transparent;
-  background: var(--bg-accent);
+/* On takes the primary button's colors, like the chosen segment. */
+.th-switch__input:checked + .th-switch__track {
+  background: var(--bg-inverse);
 }
 
-.th-switch:is([data-state="checked"], [aria-checked="true"]) .th-switch__thumb {
-  transform: translateX(calc(var(--space-3) + var(--space-half)));
+.th-switch__input:checked + .th-switch__track .th-switch__thumb {
+  background: var(--fg-inverse);
+  transform: translateX(var(--space-4));
 }
 
-.th-switch:is(:focus-visible, [data-force~="focus"]) {
+.th-switch__input:is(:focus-visible, [data-force~="focus"])
+  + .th-switch__track {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
 
-.th-switch[aria-invalid="true"] {
-  border-color: var(--border-danger);
+.th-switch__input:focus-visible + .th-switch__track,
+.th-switch__input:focus-visible + .th-switch__track .th-switch__thumb {
+  transition: none;
 }
 
-.th-switch:is(:disabled, [data-disabled]) {
+.th-switch__input[aria-invalid="true"] + .th-switch__track {
+  box-shadow: inset 0 0 0 1px var(--bg-danger);
+}
+
+.th-switch__input:disabled + .th-switch__track {
   opacity: var(--opacity-disabled);
-  pointer-events: none;
+}
+
+/* A disabled switch, and any switch under reduced motion, shows its saved place at once. */
+.th-switch__input:disabled + .th-switch__track .th-switch__thumb {
+  transform: none !important;
+}
+
+.th-switch__input:disabled:checked + .th-switch__track .th-switch__thumb {
+  transform: translateX(var(--space-4)) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .th-switch__track,
+  .th-switch__thumb {
+    transition: none;
+  }
+
+  .th-switch__thumb {
+    transform: none !important;
+  }
+
+  .th-switch__input:checked + .th-switch__track .th-switch__thumb {
+    transform: translateX(var(--space-4)) !important;
+  }
 }

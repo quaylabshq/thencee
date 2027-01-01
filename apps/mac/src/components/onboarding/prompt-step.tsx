@@ -93,7 +93,7 @@ function Status({ state, set }: { state: PromptState; set: PromptSet }) {
     );
   return (
     <span className="ob-state ob-state--syncing" role="status">
-      <LoaderIcon {...icon} className="ob-spin" />
+      <LoaderIcon {...icon} className="th-spinner" />
       Waiting for your agent
     </span>
   );

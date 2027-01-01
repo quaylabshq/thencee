@@ -8,6 +8,10 @@ export interface ActionPopoverProps {
   label: string;
   align?: "start" | "end";
   className?: string;
+  contentProps?: Pick<
+    React.ComponentProps<typeof Popover.Content>,
+    "collisionPadding" | "sideOffset"
+  > & { "data-menu"?: string };
   onOpenChange?: (open: boolean) => void;
   open?: boolean;
   onCloseAutoFocus?: (event: Event) => void;
@@ -19,6 +23,7 @@ export function ActionPopover({
   label,
   align = "end",
   className = "",
+  contentProps,
   onOpenChange,
   open: controlled,
   onCloseAutoFocus,
@@ -44,6 +49,7 @@ export function ActionPopover({
           collisionPadding={controlled === undefined ? undefined : 14}
           onCloseAutoFocus={onCloseAutoFocus}
           sideOffset={6}
+          {...contentProps}
           align={align}
           aria-label={label}
           onClick={(event) => {
