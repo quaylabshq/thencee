@@ -27,6 +27,7 @@ const MULTIPART: &str = "The CLI can’t verify the complete history of this mul
 const CHANGED: &str = "The session changed. Preview it again before creating a handoff.";
 const INVALID: &str =
     "The session contains inconsistent or unreadable records. Choose another session.";
+const LEFT_CHECKOUT: &str = "This session also worked in a folder outside this checkout, so it can’t be handed off. Choose another session.";
 const TOO_LARGE: &str = "The conversation is too large for a handoff.";
 const LIST_WINDOW: u64 = 256 * 1024;
 
@@ -434,6 +435,18 @@ impl Header {
             cwd.as_str()
                 .is_some_and(|p| matches_checkout(root, Path::new(p), self.matched))
         };
+        let identified = self.matched;
+        let cwd_error = |cwd: &Value| {
+            let left = cwd
+                .as_str()
+                .map(Path::new)
+                .is_some_and(|p| p.is_absolute() && !p.starts_with(root));
+            if identified && left {
+                LEFT_CHECKOUT
+            } else {
+                INVALID
+            }
+        };
         if source == "codex" {
             let payload = &record["payload"];
             if !payload.is_object()
@@ -441,7 +454,7 @@ impl Header {
                     && !payload["cwd"].is_null()
                     && !matches_root(&payload["cwd"]))
             {
-                return Err(INVALID.into());
+                return Err(cwd_error(&payload["cwd"]).into());
             }
             if !self.matched {
                 if kind != "session_meta"
@@ -479,12 +492,16 @@ impl Header {
             }
         } else {
             if (!record["sessionId"].is_null() && record["sessionId"] != id)
-                || (!record["cwd"].is_null() && !matches_root(&record["cwd"]))
                 || kind == "session"
                 || record["isSidechain"] == true
-                || (kind == "relocated" && !matches_root(&record["relocatedCwd"]))
             {
                 return Err(INVALID.into());
+            }
+            if !record["cwd"].is_null() && !matches_root(&record["cwd"]) {
+                return Err(cwd_error(&record["cwd"]).into());
+            }
+            if kind == "relocated" && !matches_root(&record["relocatedCwd"]) {
+                return Err(cwd_error(&record["relocatedCwd"]).into());
             }
             if matches!(kind, "user" | "assistant") {
                 let message = &record["message"];
@@ -1042,6 +1059,50 @@ mod tests {
         )
         .unwrap();
         assert!(f.read().err().unwrap().message.contains("16 MiB"));
+    }
+
+    #[test]
+    fn sessions_that_left_the_checkout_are_refused_with_their_own_message() {
+        // Listing reads only the ends of a large transcript, so it misses these.
+        let f = Fixture::new();
+        let outside = f.home.join("another");
+        let request = f.user("Review me");
+        let padding = json!({"type":"progress","data":"x".repeat(300 * 1024)});
+        let mut visit = f.user("Look over there");
+        visit["cwd"] = json!(outside);
+        let mut foreign = visit.clone();
+        foreign["sessionId"] = json!(Uuid::new_v4().to_string());
+        let mut traversal = f.user("Parent traversal");
+        traversal["cwd"] = json!(f.root.join("../another"));
+        for (record, expected) in [
+            (visit, LEFT_CHECKOUT),
+            (
+                json!({"type":"relocated","relocatedCwd":outside}),
+                LEFT_CHECKOUT,
+            ),
+            (foreign, INVALID),
+            (traversal, INVALID),
+            (json!({"type":"progress","cwd":1}), INVALID),
+        ] {
+            fs::write(
+                &f.path,
+                format!("{request}\n{padding}\n{record}\n{padding}\n{request}\n"),
+            )
+            .unwrap();
+            assert_eq!(f.read().err().unwrap().message, expected, "{record}");
+        }
+
+        let f = Fixture::new();
+        let path = f.rollout("sessions", "", 0);
+        let mut text = fs::read_to_string(&path).unwrap();
+        for record in [
+            json!({"type":"event_msg","ordinal":2,"payload":{"type":"x","data":"x".repeat(300 * 1024)}}),
+            json!({"type":"turn_context","ordinal":3,"payload":{"cwd":f.home.join("another")}}),
+        ] {
+            text.push_str(&format!("{record}\n"));
+        }
+        fs::write(&path, text).unwrap();
+        assert_eq!(f.read().err().unwrap().message, LEFT_CHECKOUT);
     }
 
     #[cfg(unix)]
