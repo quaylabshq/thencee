@@ -435,13 +435,13 @@ impl Header {
             cwd.as_str()
                 .is_some_and(|p| matches_checkout(root, Path::new(p), self.matched))
         };
-        let identified = self.matched;
+        // Folder names can differ only in case on macOS and Windows.
         let cwd_error = |cwd: &Value| {
-            let left = cwd
-                .as_str()
-                .map(Path::new)
-                .is_some_and(|p| p.is_absolute() && !p.starts_with(root));
-            if identified && left {
+            let folded = root.to_string_lossy().to_lowercase();
+            let left = cwd.as_str().is_some_and(|p| {
+                Path::new(p).is_absolute() && !Path::new(&p.to_lowercase()).starts_with(&folded)
+            });
+            if left {
                 LEFT_CHECKOUT
             } else {
                 INVALID
@@ -1082,6 +1082,10 @@ mod tests {
             ),
             (foreign, INVALID),
             (traversal, INVALID),
+            (
+                json!({"type":"progress","cwd":f.home.join("REPO")}),
+                INVALID,
+            ),
             (json!({"type":"progress","cwd":1}), INVALID),
         ] {
             fs::write(
