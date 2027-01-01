@@ -962,12 +962,19 @@ pub async fn project_command(action: String, input: Value) -> Result<Value> {
                 .ok_or("Choose a source to keep")?;
             uuid::Uuid::parse_str(source_id).map_err(|_| "Invalid source to merge")?;
             uuid::Uuid::parse_str(target_id).map_err(|_| "Invalid source to keep")?;
+            let config = db::get(&db, "config")?;
+            let service = config["apiUrl"].as_str().ok_or("Configure the service")?;
+            crate::repositories::recovery::confirm_renamed_source(
+                (&owner, service),
+                &project,
+                source_id,
+                target_id,
+            )
+            .await?;
             let source = project["sources"]
                 .as_array_mut()
                 .and_then(|items| items.iter_mut().find(|source| source["id"] == source_id))
                 .ok_or("Source folder not found")?;
-            let config = db::get(&db, "config")?;
-            let service = config["apiUrl"].as_str().ok_or("Configure the service")?;
             let receipt = sync::api_at(
                 &owner,
                 service,

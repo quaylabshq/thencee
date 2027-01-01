@@ -1472,3 +1472,61 @@ fn removing_a_source_releases_only_its_reference_to_the_global_skill() {
     crate::projects::remove_local(&f.db, project_id).unwrap();
     assert!(!crate::shared_skills::used_elsewhere(&f.db, &owners[0], &path).unwrap());
 }
+
+#[test]
+fn merged_source_skills_install_through_the_kept_source() {
+    let f = Fixture::new();
+    let mut project = multi_source(&f);
+    let project_id = project["id"].as_str().unwrap().to_owned();
+    let legacy = project["sources"][0]["id"].clone();
+    let kept = project["sources"][1]["id"].clone();
+    project["sources"][0]["path"] = Value::Null;
+    project["sources"][0]["folderIdentity"] = Value::Null;
+    let add = |source: &Value, kind: &str, name: &str, content: &[u8]| {
+        let id = Uuid::new_v4().to_string();
+        let file = if kind == "skill" {
+            "SKILL.md"
+        } else {
+            "content.md"
+        };
+        let resource = json!({"resourceId":id,"projectId":project_id,"sourceId":source,"kind":kind,"source":"shared","logicalPath":name,"title":name,"revision":1,"deleted":false,"files":[{"path":file,"hash":db::blob(content).unwrap(),"size":content.len(),"executable":false}]});
+        db::upsert(&f.db, "resources", &id, &project_id, &resource).unwrap();
+        resource
+    };
+    let skill = add(&legacy, "skill", "legacy-only", b"legacy");
+    let clash = add(&legacy, "skill", "common", b"old");
+    let current = add(&kept, "skill", "common", b"new");
+    let memory = add(&legacy, "memory", "instructions/AGENTS.md", b"old notes");
+    let global = db::home().unwrap().join(".agents/skills");
+
+    // An unmerged source without a folder still installs nothing.
+    sync::materialize(&f.db, &project, &skill).unwrap();
+    assert!(!global.join("legacy-only").exists());
+
+    project["sources"][0]["mergedIntoSourceId"] = kept.clone();
+    db::upsert(&f.db, "projects", &project_id, &project_id, &project).unwrap();
+    for resource in [&skill, &clash, &current, &memory] {
+        sync::materialize(&f.db, &project, resource).unwrap();
+    }
+    assert_eq!(
+        fs::read(global.join("legacy-only/SKILL.md")).unwrap(),
+        b"legacy"
+    );
+    assert_eq!(fs::read(global.join("common/SKILL.md")).unwrap(), b"new");
+    let backend = Path::new(project["sources"][1]["path"].as_str().unwrap());
+    assert!(!backend.join("AGENTS.md").exists());
+    let binding = indexer::binding(&f.db, skill["resourceId"].as_str().unwrap()).unwrap();
+    assert_eq!(binding["base"]["sourceId"], legacy);
+    assert_eq!(binding["globalSkillSourceId"], legacy);
+
+    let current_state = sync::PullApplyState::load(&f.db, &project).unwrap();
+    for resource in [&skill, &clash, &current] {
+        assert!(current_state.is_current(&project, resource));
+    }
+
+    let mut removed = skill.clone();
+    removed["deleted"] = json!(true);
+    removed["revision"] = json!(2);
+    sync::materialize(&f.db, &project, &removed).unwrap();
+    assert!(!global.join("legacy-only").exists());
+}

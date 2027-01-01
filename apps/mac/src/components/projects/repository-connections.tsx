@@ -157,6 +157,23 @@ export function RepositoryConnections({
     (status?.connected &&
       !reconnectSource &&
       sources.some((source) => !access[source.id]));
+  const mergeTarget =
+    dialog?.kind === "recover" || dialog?.kind === "connect"
+      ? dialog.source &&
+        onMergeSource &&
+        sourceMergeTarget(activeSources(project.sources), dialog.source)
+      : undefined;
+  const mergeSource =
+    onMergeSource && mergeTarget && dialog && "source" in dialog
+      ? {
+          targetId: mergeTarget.id,
+          onMerge: () => {
+            const sourceId = dialog.source!.id;
+            close();
+            onMergeSource(sourceId, mergeTarget.id);
+          },
+        }
+      : undefined;
   const dialogUi =
     dialog?.kind === "recover" ? (
       <RepositoryRecovery
@@ -169,6 +186,7 @@ export function RepositoryConnections({
         owner={project.role === "owner"}
         controller={controller}
         storageKey={recoveryKey(dialog.source.id)}
+        merge={mergeSource}
         onClose={close}
         onConnected={() => {
           close();
@@ -196,6 +214,7 @@ export function RepositoryConnections({
             : undefined
         }
         controller={controller}
+        merge={mergeSource}
         onClose={close}
         onUseExistingFolder={recovery ? recover : undefined}
         onLocalFolder={
