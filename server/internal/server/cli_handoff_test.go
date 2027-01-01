@@ -324,8 +324,11 @@ func testCLIHandoff(t *testing.T, f *cliFixture) {
 		t.Fatalf("thencee's starter prompt names an assistant: %s", prompt)
 	}
 	source := object(array(handoff["sources"])[0])
-	if len(handoff) != 4 || source["truncated"] != true || !strings.Contains(text(handoff["markdown"]), "Latest step.\n</orka_source>") {
-		t.Fatalf("the handoff should hold only the four fields and the end of a long session: %v", handoff)
+	// A request that doesn't mention context also gets suggestions, and this
+	// project has none to offer.
+	suggestions, suggested := handoff["contextSuggestions"]
+	if len(handoff) != 5 || !suggested || len(array(suggestions)) != 0 || source["truncated"] != true || !strings.Contains(text(handoff["markdown"]), "Latest step.\n</orka_source>") {
+		t.Fatalf("the handoff should hold only its four fields, empty context suggestions and the end of a long session: %v", handoff)
 	}
 
 	// A session stored as the provider's files opens without its tool calls
