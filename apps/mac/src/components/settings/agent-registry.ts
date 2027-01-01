@@ -130,6 +130,7 @@ interface Connection {
 export interface Registry {
   experimental: true;
   agentVersion: 1;
+  generalWorkVersion?: number;
   agents: Agent[];
   bridgeVersion?: number;
   inboxRegistrationVersion?: number;

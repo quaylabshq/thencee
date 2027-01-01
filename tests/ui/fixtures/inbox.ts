@@ -45,6 +45,7 @@ export interface InboxFixture {
       coordinationVersion?: number;
       orchestrationVersion?: number;
       agentVersion?: number;
+      generalWorkVersion?: number;
       ownerReviewVersion?: number;
       coordinators?: {
         id: string;
@@ -65,6 +66,8 @@ export interface InboxFixture {
         projectId: string;
         provider: string;
         operations: string[];
+        generalWork?: boolean;
+        generalWorkVersion?: number;
         status: string;
         online: boolean;
       }[];

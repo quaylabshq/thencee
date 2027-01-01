@@ -4,7 +4,11 @@ import {
 } from "./worker-settings.js";
 import { createRequestId } from "../../lib/request-id.js";
 import type { Project } from "../../types.js";
-import type { Operation } from "../platform/agent-operations.js";
+import {
+  agentPermissions,
+  toggleAgentPermission,
+  type Operation,
+} from "../platform/agent-operations.js";
 import { agentFolders, homeRelativePath } from "../projects/project-sources.js";
 import type { Kind, Probe, Provider, Registry } from "./agent-registry.js";
 import { Choice } from "./agent-setup.js";
@@ -12,7 +16,6 @@ import {
   Pick,
   EnvironmentIcon,
   environmentTitle,
-  toggle,
 } from "./agent-setup-parts.js";
 
 export type Scope = { projectId: string; executorId: string; folder: string };
@@ -164,16 +167,34 @@ export function AccessChoices({
       )}
       {!coordinator && (
         <>
-          <p className="agent-rule">Allowed work</p>
-          {(Object.keys(workLabels) as Operation[]).map((op) => (
-            <Pick
-              key={op}
-              text={workLabels[op]}
-              checked={plan.operations.includes(op)}
-              change={() => update({ operations: toggle(plan.operations, op) })}
-              disabled={!plan.probe?.operations.includes(op)}
-            />
-          ))}
+          <p className="agent-rule">
+            {data.generalWorkVersion === 2 ? "Permissions" : "Allowed work"}
+          </p>
+          {agentPermissions(
+            Object.keys(workLabels) as Operation[],
+            data.generalWorkVersion,
+            workLabels,
+          ).map(({ label, operations }) => {
+            const supported = operations.filter((op) =>
+              plan.probe?.operations.includes(op),
+            );
+            return (
+              <Pick
+                key={label}
+                text={label}
+                checked={plan.operations.some((op) => supported.includes(op))}
+                change={() =>
+                  update({
+                    operations: toggleAgentPermission(
+                      plan.operations,
+                      supported,
+                    ),
+                  })
+                }
+                disabled={!supported.length}
+              />
+            );
+          })}
         </>
       )}
     </section>
