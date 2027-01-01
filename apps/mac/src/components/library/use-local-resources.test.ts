@@ -53,48 +53,62 @@ test("a list whose refresh failed stays unsettled so its count is left out", asy
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((res) => {
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((res, rej) => {
     resolve = res;
+    reject = rej;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
-test("refresh called while a load is in flight runs one follow-up fetch", async () => {
-  const first = deferred<{ resources: ProjectResource[]; errors: string[] }>();
-  const second = deferred<{ resources: ProjectResource[]; errors: string[] }>();
-  const updated = {
-    resourceId: "session-2",
-    kind: "session",
-  } as ProjectResource;
-  let refreshes = 0;
+test.each(["succeeds", "fails"])(
+  "refresh during a load that %s runs one follow-up fetch",
+  async (outcome) => {
+    const first = deferred<{
+      resources: ProjectResource[];
+      errors: string[];
+    }>();
+    const second = deferred<{
+      resources: ProjectResource[];
+      errors: string[];
+    }>();
+    const updated = {
+      resourceId: "session-2",
+      kind: "session",
+    } as ProjectResource;
+    let refreshes = 0;
 
-  vi.mocked(invoke).mockImplementation(async (_command, args) => {
-    if (!(args as { refresh: boolean }).refresh) {
-      return { resources: [], errors: [] };
-    }
-    refreshes += 1;
-    return refreshes === 1 ? first.promise : second.promise;
-  });
+    vi.mocked(invoke).mockImplementation(async (_command, args) => {
+      if (!(args as { refresh: boolean }).refresh) {
+        return { resources: [], errors: [] };
+      }
+      refreshes += 1;
+      return refreshes === 1 ? first.promise : second.promise;
+    });
 
-  const { result } = render();
-  await waitFor(() => expect(refreshes).toBe(1));
+    const { result } = render();
+    await waitFor(() => expect(refreshes).toBe(1));
 
-  act(() => {
-    result.current.refresh();
-    result.current.refresh();
-  });
+    act(() => {
+      result.current.refresh();
+      result.current.refresh();
+    });
 
-  await act(async () => {
-    first.resolve({ resources: [], errors: [] });
-  });
+    await act(async () => {
+      if (outcome === "fails") first.reject(new Error("Folder gone"));
+      else first.resolve({ resources: [], errors: [] });
+    });
 
-  await waitFor(() => expect(refreshes).toBe(2));
+    await waitFor(() => expect(refreshes).toBe(2));
+    expect(result.current.loading).toBe(true);
 
-  await act(async () => {
-    second.resolve({ resources: [updated], errors: [] });
-  });
+    await act(async () => {
+      second.resolve({ resources: [updated], errors: [] });
+    });
 
-  await waitFor(() => expect(result.current.loading).toBe(false));
-  expect(refreshes).toBe(2);
-  expect(result.current.resources).toEqual([updated]);
-});
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(refreshes).toBe(2);
+    expect(result.current.resources).toEqual([updated]);
+    expect(result.current.errors).toEqual([]);
+  },
+);
