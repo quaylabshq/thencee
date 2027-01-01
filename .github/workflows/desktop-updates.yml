@@ -1,5 +1,5 @@
 name: Publish macOS update policy
-run-name: macOS update · ${{ inputs.operation }} ${{ inputs.version }}${{ inputs.publication_attempt && format(' · {0}', inputs.publication_attempt) || '' }}
+run-name: macOS update · ${{ inputs.operation || (github.event_name == 'schedule' && 'renew') || 'release' }} ${{ inputs.version }}${{ inputs.publication_attempt && format(' · {0}', inputs.publication_attempt) || '' }}
 on:
   release:
     types: [published]
@@ -54,18 +54,12 @@ jobs:
           fi
           gh workflow run desktop-updates.yml --repo "$GITHUB_REPOSITORY" --ref main \
             -f operation=stage -f "version=${tag#v}"
-  publish:
-    if: github.event_name != 'release' && github.ref == 'refs/heads/main'
-    runs-on: ${{ (inputs.operation == 'stage' || inputs.operation == 'promote') && inputs.intel_runner && 'macos-15-intel' || 'macos-15' }}
+  verify-artifact:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.operation == 'stage' || inputs.operation == 'promote')
+    runs-on: ${{ inputs.intel_runner && 'macos-15-intel' || 'macos-15' }}
     environment: macos-update-publishing
-    env:
-      ORKA_ROLLOUT_API: ${{ vars.ORKA_CLOUD_URL == 'https://api.thencee.com' && 'https://api.thencee.com' || 'https://api.tryorka.ai' }}
     permissions:
-      contents: write
-      id-token: write
-    concurrency:
-      group: desktop-update-policy
-      queue: max
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -74,7 +68,6 @@ jobs:
         with:
           node-version-file: .node-version
       - name: Verify published artifact and prepare policy input
-        if: inputs.operation == 'stage' || inputs.operation == 'promote'
         env:
           GH_TOKEN: ${{ github.token }}
           ORKA_OPERATION: ${{ inputs.operation }}
@@ -130,6 +123,43 @@ jobs:
             dataEpoch: Number(process.env.ORKA_EPOCH)
           }));
           NODE
+      - name: Upload verified release metadata
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-desktop-release
+          path: ${{ runner.temp }}/desktop-release/release.json
+          if-no-files-found: error
+          overwrite: true
+  publish:
+    needs: verify-artifact
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      ((needs.verify-artifact.result == 'success' && (inputs.operation == 'stage' || inputs.operation == 'promote')) ||
+      (needs.verify-artifact.result == 'skipped' && (github.event_name == 'schedule' || inputs.operation == 'renew' || inputs.operation == 'withdraw')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: macos-update-publishing
+    env:
+      ORKA_ROLLOUT_API: ${{ vars.ORKA_CLOUD_URL == 'https://api.thencee.com' && 'https://api.thencee.com' || 'https://api.tryorka.ai' }}
+    permissions:
+      contents: write
+      id-token: write
+    concurrency:
+      group: desktop-update-policy
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - name: Download verified release metadata
+        if: inputs.operation == 'stage' || inputs.operation == 'promote'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-desktop-release
+          path: ${{ runner.temp }}/desktop-release
       - name: Sign and publish the release policy
         env:
           GH_TOKEN: ${{ github.token }}
@@ -139,52 +169,7 @@ jobs:
           ORKA_MINIMUM_VERSION: ${{ inputs.minimum_version }}
           ORKA_UPDATE_PUBLIC_KEY: ${{ vars.ORKA_UPDATE_PUBLIC_KEY }}
           ORKA_UPDATE_SIGNING_KEY: ${{ secrets.ORKA_UPDATE_SIGNING_KEY }}
-        run: |
-          set -euo pipefail
-          branch=desktop-updates
-          endpoint="repos/$GITHUB_REPOSITORY/contents/macos.json"
-          work=$(mktemp -d)
-          trap 'rm -rf "$work"' EXIT
-          if [[ "$ORKA_OPERATION" == promote ]]; then
-            curl --fail --silent --show-error --max-time 15 --max-filesize 24576 \
-              "$ORKA_ROLLOUT_API/v2/desktop-updates?approved=1" --output "$work/approval.json"
-          fi
-          branch_exists=true
-          if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --silent; then
-            branch_exists=false
-            if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then exit 0; fi
-            [[ "$ORKA_OPERATION" == stage || "$ORKA_OPERATION" == promote ]]
-          fi
-          previous=()
-          if [[ "$branch_exists" == true ]] && gh api "$endpoint?ref=$branch" > "$work/previous.json"; then
-            jq -r .content "$work/previous.json" | base64 -D > "$work/policy.json"
-            previous=(-f "sha=$(jq -er .sha "$work/previous.json")")
-          else
-            # An interrupted first publish can leave an empty branch. Never reset
-            # sequence or withdrawals if the branch has ever carried a policy.
-            if [[ "$branch_exists" == true ]]; then
-              [[ "$ORKA_OPERATION" == stage || "$ORKA_OPERATION" == promote ]]
-              published=$(gh api "repos/$GITHUB_REPOSITORY/commits?sha=$branch&path=macos.json&per_page=1" --jq length)
-              [[ "$published" == 0 ]]
-            fi
-            : > "$work/policy.json"
-          fi
-          if [[ "$ORKA_OPERATION" == stage ]]; then
-            node scripts/desktop-update-policy.mjs stage "$work/policy.json" \
-              "$RUNNER_TEMP/desktop-release/Orka-update-manifest.json" "$RUNNER_TEMP/desktop-release/release.json"
-            exit 0
-          fi
-          node scripts/desktop-update-policy.mjs "$ORKA_OPERATION" "$work/policy.json" "$work/next.json" \
-            "$RUNNER_TEMP/desktop-release/release.json" "$work/approval.json"
-          if cmp -s "$work/policy.json" "$work/next.json"; then
-            echo 'The signed feed is already current.'
-            exit 0
-          fi
-          if [[ "$branch_exists" == false ]]; then
-            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$branch" -f sha="$GITHUB_SHA" --silent
-          fi
-          gh api --method PUT "$endpoint" -f branch="$branch" -f message="Publish desktop update policy ($ORKA_OPERATION)" \
-            -f content="$(base64 -i "$work/next.json" | tr -d '\n')" ${previous[@]+"${previous[@]}"} --silent
+        run: bash scripts/publish-desktop-update-policy.sh
       - name: Upload signed manifest for the Dashboard
         if: inputs.operation == 'stage'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
