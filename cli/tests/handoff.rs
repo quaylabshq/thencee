@@ -144,6 +144,52 @@ fn suggests_session_context_and_exports_only_reviewed_attachments() {
 }
 
 #[test]
+fn suggests_context_from_single_user_messages_only() {
+    let (home, repo) = checkout();
+    let native =
+        orka_sync::native_session::claude_directory(&home.path.join(".claude"), &repo.root);
+    let mut log = fs::OpenOptions::new()
+        .append(true)
+        .open(native.join(format!("{KEY}.jsonl")))
+        .unwrap();
+    for (role, text) in [
+        ("user", "Show the invoice page"),
+        ("user", "Pick a currency symbol"),
+        ("user", "Add a feedback type"),
+        ("assistant", "Every invoice now shows its currency."),
+    ] {
+        let record = json!({"type":role,"sessionId":KEY,"cwd":repo.root,"message":{"role":role,"content":text}});
+        writeln!(log, "{record}").unwrap();
+    }
+    drop(log);
+    let folder = native.join("memory");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join("billing.md"),
+        "---\nname: billing\nmetadata:\n  type: feedback\n---\n\nInvoice exports round every currency.",
+    )
+    .unwrap();
+    fs::write(
+        folder.join("search-field.md"),
+        "Search field uses a debounced query.",
+    )
+    .unwrap();
+    let output = home.run(
+        &repo.root,
+        &["handoff", "preview", "--session", KEY, "--json"],
+    );
+    let data = output.json();
+    assert_eq!(output.code, 0, "{data}");
+    let titles: Vec<_> = data["context"]["memories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, ["search-field.md"], "{data}");
+}
+
+#[test]
 fn local_review_and_private_export_do_not_sign_in_link_or_send() {
     let (home, repo) = checkout();
     home.install_desktop();
