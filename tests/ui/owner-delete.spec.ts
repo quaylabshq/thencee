@@ -1,8 +1,12 @@
 import { mkdir } from "node:fs/promises";
 import { test, expect } from "./support/test.js";
-import { settingsFixture, settingsCalls } from "./fixtures/settings.js";
+import {
+  openSettings,
+  settingsFixture,
+  settingsCalls,
+} from "./fixtures/settings.js";
 
-test("Settings lists active and disabled projects and can add a project back to this Mac", async ({
+test("Settings lists active and disconnected projects and can reconnect on this Mac", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 900, height: 640 });
@@ -15,15 +19,11 @@ test("Settings lists active and disabled projects and can add a project back to 
         role: "member",
       },
     ],
+    section: "Projects",
   });
-  const projects = settings.getByRole("button", {
-    name: "Projects",
-    exact: true,
-  });
-  await projects.click();
   const active = settings.getByRole("region", { name: "Active projects" });
   const disabled = settings.getByRole("region", {
-    name: "Disabled on this Mac",
+    name: "Disconnected on this Mac",
   });
   await expect(active.getByRole("listitem")).toHaveCount(2);
   await expect(disabled.getByText("Notes", { exact: true })).toBeVisible();
@@ -31,26 +31,30 @@ test("Settings lists active and disabled projects and can add a project back to 
     name: "Select project",
     exact: true,
   });
+  await page.keyboard.press("Escape");
   await picker.click();
   await expect(
     page.getByRole("option", { name: "Notes", exact: true }),
   ).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(picker).toBeFocused();
+  await openSettings(page, "Projects");
 
   await disabled
-    .getByRole("button", { name: "Add to this Mac", exact: true })
+    .getByRole("button", { name: "Reconnect", exact: true })
     .press("Enter");
   await expect(disabled).toHaveCount(0);
   await expect(active.getByText("Notes", { exact: true })).toBeVisible();
   await expect(
     settings.getByRole("heading", { name: "Projects", exact: true }),
   ).toBeFocused();
+  await page.keyboard.press("Escape");
   await picker.click();
   await expect(
     page.getByRole("option", { name: "Notes", exact: true }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
+  await openSettings(page, "Projects");
   await active
     .getByRole("listitem")
     .filter({ hasText: "Notes" })
@@ -62,11 +66,20 @@ test("Settings lists active and disabled projects and can add a project back to 
   await expect(
     settings.getByRole("button", { name: "Leave project", exact: true }),
   ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
   await expect(picker).toContainText("Orka");
   expect(
     (await settingsCalls(page)).find((call) => call.args.action === "show")
       ?.args,
-  ).toEqual({ action: "show", input: { projectId: "hidden" } });
+  ).toEqual({
+    action: "show",
+    input: {
+      projectId: "hidden",
+      accountId: "owner",
+      serviceOrigin: "https://test.orka",
+    },
+  });
 });
 
 test("owner sees the danger zone and confirms project deletion by name", async ({
@@ -88,7 +101,7 @@ test("owner sees the danger zone and confirms project deletion by name", async (
     name: "Danger zone",
     exact: true,
   });
-  await settings.getByRole("button", { name: "Projects", exact: true }).click();
+  await openSettings(page, "Projects");
   const recent = settings.getByRole("region", {
     name: "Recently deleted",
     exact: true,
@@ -103,7 +116,7 @@ test("owner sees the danger zone and confirms project deletion by name", async (
     animations: "disabled",
   });
 
-  await settings.getByRole("button", { name: "General", exact: true }).click();
+  await openSettings(page, "General");
   await expect(
     danger.getByRole("button", { name: "Archive project", exact: true }),
   ).toBeVisible();
@@ -172,7 +185,7 @@ test("a refused delete keeps its message in the open dialog", async ({
     "Sync queued changes before deleting this project.",
   );
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toHaveCount(0);
 });
 
@@ -181,6 +194,10 @@ test("owner can archive and restore through the account Projects section", async
 }) => {
   const settings = await settingsFixture(page);
   await settings
+    .getByRole("button", { name: "Archive project", exact: true })
+    .click();
+  await page
+    .getByRole("dialog", { name: "Archive project?" })
     .getByRole("button", { name: "Archive project", exact: true })
     .click();
   await expect(
@@ -193,7 +210,7 @@ test("owner can archive and restore through the account Projects section", async
   await expect(
     settings.getByRole("heading", { name: "Projects", exact: true }),
   ).toBeFocused();
-  await settings.getByRole("button", { name: "General", exact: true }).click();
+  await openSettings(page, "General");
   await expect(
     settings.getByRole("button", { name: "Archive project", exact: true }),
   ).toBeVisible();
@@ -224,12 +241,15 @@ test("account recovery remains reachable without active projects", async ({
     name: "Select project",
     exact: true,
   });
+  await page.keyboard.press("Escape");
   await expect(picker).toBeDisabled();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   await projects.click();
   const recent = settings.getByRole("region", { name: "Recently deleted" });
   await expect(recent).toContainText("Owned project");
   await recent.getByRole("button", { name: "Restore", exact: true }).click();
   await expect(recent).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await expect(picker).toBeEnabled();
 });
 
@@ -249,8 +269,8 @@ test("account recovery is independent of selected project role and fits long nam
         lifecycleRevision: 2,
       },
     ],
+    section: "Projects",
   });
-  await settings.getByRole("button", { name: "Projects", exact: true }).click();
   const recent = settings.getByRole("region", { name: "Recently deleted" });
   const details = recent.getByRole("button", { name: "Details", exact: true });
   const restore = recent.getByRole("button", { name: "Restore", exact: true });
@@ -265,8 +285,8 @@ test("account recovery is independent of selected project role and fits long nam
     expect(box!.x + box!.width).toBeLessThanOrEqual(bounds!.x + bounds!.width);
   }
   const deadline = await recent.getByText(/Restorable until/).boundingBox();
-  expect(deadline!.y + deadline!.height).toBeLessThanOrEqual(
-    (await restore.boundingBox())!.y,
+  expect(deadline!.x + deadline!.width).toBeLessThanOrEqual(
+    (await restore.boundingBox())!.x,
   );
 });
 
@@ -307,8 +327,8 @@ test("permanent deletion wraps the maximum-length name and returns focus to Proj
         lifecycleRevision: 2,
       },
     ],
+    section: "Projects",
   });
-  await settings.getByRole("button", { name: "Projects", exact: true }).click();
   const recent = settings.getByRole("region", { name: "Recently deleted" });
   await recent.getByRole("button", { name: "Delete now", exact: true }).click();
   const dialog = page.getByRole("dialog", {
@@ -375,10 +395,8 @@ for (const kind of ["archived", "deleted"] as const) {
       noProjects: true,
       restoreError: message,
       ...recovery,
+      section: "Projects",
     });
-    await settings
-      .getByRole("button", { name: "Projects", exact: true })
-      .click();
     const recoveryList = settings.getByRole("region", {
       name: kind === "deleted" ? "Recently deleted" : "Archived projects",
     });
@@ -414,7 +432,7 @@ test("deletion support retry remains visible in project settings", async ({
     .filter({ hasText: "Could not check project deletion support." });
   await expect(feedback).toHaveCSS("background-color", "rgb(18, 18, 18)");
   const retry = feedback.getByRole("button", { name: "Retry", exact: true });
-  await expect(retry).toHaveCSS("background-color", "rgb(28, 28, 28)");
+  await expect(retry).toHaveCSS("background-color", "color(srgb 1 1 1 / 0.06)");
   await page.evaluate(() => {
     (window as any).settingsControls.failDeletionCapabilities = false;
   });
@@ -436,8 +454,8 @@ test("deletion support failure and retry remain visible above a long recovery li
       deletedAt: "2026-11-19T00:00:00Z",
       purgeAfter: "2026-11-26T00:00:00Z",
     })),
+    section: "Projects",
   });
-  await settings.getByRole("button", { name: "Projects", exact: true }).click();
   const retry = settings.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeInViewport();
   const deleting = settings

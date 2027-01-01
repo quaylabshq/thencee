@@ -38,7 +38,7 @@ export function SyncPill({
       role={quiet ? undefined : "status"}
     >
       {state === "syncing" ? (
-        <LoaderIcon {...props} className="ob-spin" />
+        <LoaderIcon {...props} className="th-spinner" />
       ) : state === "synced" ? (
         <img
           src={onboardingArt("check-12.svg")}

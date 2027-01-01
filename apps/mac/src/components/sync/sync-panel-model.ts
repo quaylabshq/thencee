@@ -6,7 +6,11 @@ import type {
 } from "../../types.js";
 import { isConsumer } from "../access/knowledge-roles.js";
 import { projectLabel } from "../workspace/project-navigation.js";
-import { homeRelativePath } from "../projects/project-sources.js";
+import {
+  activeSources,
+  homeRelativePath,
+  repositoryLabel,
+} from "../projects/project-sources.js";
 import { recoveryEpisodes, type RecoveryEpisode } from "./session-recovery.js";
 import {
   isOnlyMeSkillIssue,
@@ -17,6 +21,7 @@ import {
 } from "./sync-attention.js";
 import {
   isFolderError,
+  isRepositoryMismatch,
   isTerminalUploadError,
   localOnlyReason,
   writeError,
@@ -75,6 +80,7 @@ export type SyncPanelAction =
   | { kind: "retryUploads"; projectId: string }
   | { kind: "rescanProject"; projectId: string }
   | { kind: "reconnect"; projectId: string; sourceId?: string; path?: string }
+  | { kind: "sourceFolders"; projectId: string; sourceId?: string }
   | { kind: "open"; projectId: string; resourceId: string }
   | { kind: "review"; projectId: string; item: AttentionItem }
   | { kind: "reviewUpload"; uploadId: string }
@@ -88,6 +94,7 @@ const navigations = new Set<SyncPanelAction["kind"]>([
   "review",
   "reviewUpload",
   "requests",
+  "sourceFolders",
 ]);
 export const leavesPanel = (action: SyncPanelAction) =>
   navigations.has(action.kind);
@@ -217,7 +224,7 @@ const nowViews: {
   connecting: () => ({
     icon: "clock",
     heading: "Connecting…",
-    detail: "Sync starts once Orka reaches your account",
+    detail: "Sync starts once Thencee reaches your account",
     action: null,
   }),
   neverSynced: () => ({
@@ -257,6 +264,7 @@ interface Subjects {
     path: string;
     sourceId?: string;
   };
+  repositoryConflict: { projectId: string; sourceId?: string; heading: string };
   uploadFailed: { projectId: string; item: AttentionItem; error: string };
   uploadRejected: { projectId: string; item: AttentionItem; error: string };
   tooLarge: { projectId: string; item: AttentionItem };
@@ -345,6 +353,15 @@ const rowKinds: {
       projectId,
       sourceId,
       path,
+    }),
+  },
+  repositoryConflict: {
+    label: "Check folder",
+    copy: ({ heading }) => [heading, "Git repository mismatch"],
+    action: ({ projectId, sourceId }) => ({
+      kind: "sourceFolders",
+      projectId,
+      sourceId,
     }),
   },
   uploadFailed: {
@@ -471,7 +488,7 @@ export interface UpNextRow {
   key: string;
   name: string;
   pill: string;
-  tone: "amber" | "blue" | "neutral";
+  tone: "warning" | "info" | "neutral";
   title?: string;
   note?: string;
   cancel?: string;
@@ -519,7 +536,7 @@ function itemRow(
   item: AttentionItem,
   { memberName, state }: SyncPanelInput,
   retrying: boolean,
-  missingFolders: NeedsYouRow[],
+  folders: NeedsYouRow[],
 ): NeedsYouRow | null {
   const projectId = project.id;
   const key = `${projectId}:${item.key}`;
@@ -572,7 +589,10 @@ function itemRow(
           state.sync.reason === "offline" &&
           state.sync.error === upload.error)));
   const failed = item.uploads.find(
-    (upload) => upload.error && !scheduledRetry(upload),
+    (upload) =>
+      upload.error &&
+      !isRepositoryMismatch(upload.error) &&
+      !scheduledRetry(upload),
   );
   if (failed?.error) {
     if (isTerminalUploadError(failed.error))
@@ -587,6 +607,7 @@ function itemRow(
   }
 
   const issues = item.errors.filter((issue) => {
+    if (isRepositoryMismatch(issue.error)) return false;
     if (
       retrying &&
       item.uploads.some(
@@ -594,13 +615,14 @@ function itemRow(
       )
     )
       return false;
-    if (!missingFolders.length || !isFolderError(issue.error)) return true;
-    const sourceId =
-      scanTarget(projectId, issue.source)?.sourceId ?? item.sourceId;
-    return !missingFolders.some(
+    if (!folders.length || !isFolderError(issue.error)) return true;
+    const sourceId = folderSourceId(projectId, issue.source, item);
+    return !folders.some(
       ({ action }) =>
-        action?.kind === "reconnect" &&
-        (!sourceId || action.sourceId === sourceId),
+        (action?.kind === "reconnect" || action?.kind === "sourceFolders") &&
+        (!sourceId ||
+          action.sourceId === sourceId ||
+          (!action.sourceId && sourceId === "default")),
     );
   });
   const [onlyMe] = issues;
@@ -649,21 +671,74 @@ function itemRow(
   });
 }
 
-function folderRows(project: Project): NeedsYouRow[] {
-  const sources = (project.sources ?? []).filter((s) => !s.removedAt);
-  const missing = project.sources
-    ? sources.filter((s) => s.path && s.folderState === "reconnect")
-    : project.path && project.folderState === "reconnect"
-      ? [{ id: undefined, name: "", path: project.path }]
-      : [];
-  return missing.map((source) =>
-    row(`${project.id}:folder:${source.id ?? ""}`, "folder", {
-      projectId: project.id,
-      heading: sources.length > 1 ? source.name : "Project folder",
-      path: source.path!,
-      sourceId: source.id,
-    }),
+function folderSourceId(
+  projectId: string,
+  source: string,
+  item: AttentionItem,
+) {
+  if (!source.startsWith(projectId + ":")) return item.sourceId;
+  const key = source.slice(projectId.length + 1);
+  return (
+    scanTarget(projectId, source)?.sourceId ??
+    /^(?:source|memory-index):([^:]+)$/.exec(key)?.[1] ??
+    /^([^:]+):memory-index:/.exec(key)?.[1] ??
+    item.sourceId
   );
+}
+
+function folderRows(project: Project, items: AttentionItem[]): NeedsYouRow[] {
+  const sources = activeSources(project.sources);
+  const folders = project.sources
+    ? sources
+    : [
+        {
+          id: undefined,
+          name: "",
+          path: project.path,
+          folderState: project.folderState,
+        },
+      ];
+  const byId = new Map(folders.map((source) => [source.id, source]));
+  const conflicts = new Set<string | undefined>();
+  const rows: NeedsYouRow[] = [];
+  for (const source of folders) {
+    if (source.folderState === "repository-conflict") conflicts.add(source.id);
+    if (source.path && source.folderState === "reconnect")
+      rows.push(
+        row(`${project.id}:folder:${source.id ?? ""}`, "folder", {
+          projectId: project.id,
+          heading: sources.length > 1 ? source.name : "Project folder",
+          path: source.path,
+          sourceId: source.id,
+        }),
+      );
+  }
+
+  const mismatch = (id?: string) => {
+    const source = folders.length === 1 ? folders[0] : byId.get(id);
+    if (source?.folderState !== "reconnect") conflicts.add(source?.id);
+  };
+  for (const item of items) {
+    for (const issue of item.errors)
+      if (isRepositoryMismatch(issue.error))
+        mismatch(folderSourceId(project.id, issue.source, item));
+    if (item.uploads.some((upload) => isRepositoryMismatch(upload.error)))
+      mismatch(item.sourceId);
+  }
+  if (conflicts.size > 1) conflicts.delete(undefined);
+  for (const sourceId of conflicts) {
+    const path = byId.get(sourceId)?.path ?? project.path;
+    rows.push(
+      row(`${project.id}:repository:${sourceId ?? ""}`, "repositoryConflict", {
+        projectId: project.id,
+        sourceId,
+        heading:
+          repositoryLabel(sources, sourceId) ??
+          (path ? homeRelativePath(path) : "Project folder"),
+      }),
+    );
+  }
+  return rows;
 }
 
 function setupRows(state: Snapshot): NeedsYouRow[] {
@@ -681,7 +756,7 @@ function setupRows(state: Snapshot): NeedsYouRow[] {
 }
 
 function resolveNow(
-  { state, queue, now }: SyncPanelInput,
+  { state, queue, now }: Pick<SyncPanelInput, "state" | "queue" | "now">,
   projectName: (id: string) => string,
 ): NowState {
   const sync = state.sync;
@@ -695,7 +770,7 @@ function resolveNow(
   if (sync?.online === false && sync.reason !== "offline")
     return {
       kind: "accountError",
-      error: sync.error || "Orka couldn’t reach your account",
+      error: sync.error || "Thencee couldn’t reach your account",
       nextTry: Number.isFinite(nextRetry) && nextRetry > now ? nextRetry : null,
     };
   if (sync?.online === false) return { kind: "offline" };
@@ -840,6 +915,19 @@ function resolveChip(now: NowState, needsYou: number): ChipState {
   };
 }
 
+export function resolveSyncChip(
+  input: Pick<SyncPanelInput, "state" | "queue" | "now">,
+  needsYou: number,
+): ChipState {
+  const now = resolveNow(input, (id) => {
+    const project = input.state.projects.find(
+      (candidate) => candidate.id === id,
+    );
+    return project ? projectLabel(project) : "Project";
+  });
+  return resolveChip(now, needsYou);
+}
+
 function projectRecovery(
   state: Pick<Snapshot, "user" | "resources" | "outbox">,
   projectId: string,
@@ -912,6 +1000,7 @@ export function indexSyncPanelAttention(
   return workspaceAttention(state).map(
     ({ project, items, resources, outbox, waitingRequests }) => ({
       project,
+      folders: folderRows(project, items),
       waitingRequests,
       ...projectRecovery(
         { user: state.user, resources, outbox },
@@ -1002,8 +1091,8 @@ export function resolveSyncPanel(
       .map((entry) => entry.projectId),
   );
   const live = new Map<string, LiveRow>();
-  const projectGroups = attention.flatMap(({ project, items, episodes }) => {
-    const folders = folderRows(project);
+  const projectGroups = attention.flatMap((group) => {
+    const { project, items, episodes, folders } = group;
     for (const { sessions } of episodes)
       for (const { id } of sessions)
         live.set(`${project.id}:${id}`, {
@@ -1053,12 +1142,14 @@ export function resolveSyncPanel(
       row("refresh-error", "refreshError", { error: input.refreshError }),
     );
   if (!signedOut) workspace.push(...setupRows(state));
+  const hasFolderIssue = ({ rows }: NeedsYouGroup) =>
+    rows[0].kind === "folder" || rows[0].kind === "repositoryConflict";
   const needsYou: NeedsYouGroup[] = [
-    ...projectGroups.filter(({ rows }) => rows[0].kind === "folder"),
+    ...projectGroups.filter(hasFolderIssue),
     ...(workspace.length
       ? [{ projectId: null, label: null, rows: workspace }]
       : []),
-    ...projectGroups.filter(({ rows }) => rows[0].kind !== "folder"),
+    ...projectGroups.filter((group) => !hasFolderIssue(group)),
   ];
   const needsYouCount = needsYou.reduce((n, g) => n + g.rows.length, 0);
 
@@ -1079,8 +1170,8 @@ export function resolveSyncPanel(
             pill: skill.installed ? "Earlier version" : "Not installed",
             tone: "neutral" as const,
             note: skill.installed
-              ? "The new version of this Only me skill has scripts, so Orka keeps the earlier version on this Mac."
-              : "This Only me skill has scripts, so Orka doesn’t install it on this Mac.",
+              ? "The new version of this Only me skill has scripts, so Thencee keeps the earlier version on this Mac."
+              : "This Only me skill has scripts, so Thencee doesn’t install it on this Mac.",
           },
         ]
       : [];
@@ -1102,9 +1193,9 @@ export function resolveSyncPanel(
               entry.cancelRequested || nowState.kind === "offline"
                 ? ("neutral" as const)
                 : entry.state === "waiting"
-                  ? ("amber" as const)
+                  ? ("warning" as const)
                   : entry.state === "scheduled"
-                    ? ("blue" as const)
+                    ? ("info" as const)
                     : ("neutral" as const),
             title: queueScheduleTitle(entry),
             cancel: entry.cancelRequested ? undefined : entry.projectId,

@@ -6,6 +6,8 @@ import {
   type ClassRule,
   type ProjectRules,
 } from "@portable/protocol";
+import { openLibrary } from "./support/library.js";
+import { openSettings } from "./fixtures/settings.js";
 
 const savedProjectRules: ProjectRules = {
   instructions: { mode: "suggest", create: "suggest", canShare: false },
@@ -32,7 +34,7 @@ async function fixture(
 ) {
   await page.addInitScript(
     ({ rules, governed, removed, mode, review, defaultRoles }) => {
-      const legacyHistory = mode === "legacy-history";
+      const unsupportedRequestClass = mode === "unsupported-request-class";
       const roleBased = mode === "role-policy-skills";
       const isMember = mode === "member" || mode === "restricted" || roleBased;
       const instructions = mode === "instructions";
@@ -105,14 +107,14 @@ async function fixture(
         canReview: mode !== "request-viewer",
         unread: true,
       };
-      const historicalRequests = legacyHistory
+      const unsupportedRequests = unsupportedRequestClass
         ? [
             {
               ...request,
-              id: "historical-request",
+              id: "unsupported-request",
               type: "access",
-              requestedClass: "env",
-              title: "Historical access request",
+              requestedClass: "unsupported",
+              title: "Unsupported access request",
             },
           ]
         : [];
@@ -148,20 +150,7 @@ async function fixture(
             ...(mode === "names" ? { name: "Mira Shah" } : {}),
           },
         ],
-        memberRules:
-          mode === "mixed" || mode === "partial"
-            ? [
-                {
-                  userId: "member",
-                  class: "instructions",
-                  rule: {
-                    mode: "read",
-                    create: "hidden",
-                    canShare: false,
-                  } as ClassRule,
-                },
-              ]
-            : ([] as { userId: string; class: string; rule: ClassRule }[]),
+        memberRules: [] as { userId: string; class: string; rule: ClassRule }[],
         resourceRules: [
           {
             resourceId: "skill",
@@ -171,7 +160,7 @@ async function fixture(
         ],
         resourceCount: 1,
         requests: [
-          ...historicalRequests,
+          ...unsupportedRequests,
           ...(mode === "many"
             ? Array.from({ length: 12 }, (_, index) => ({
                 ...request,
@@ -250,7 +239,7 @@ async function fixture(
                 deviceId: "fixture",
                 background: true,
                 drafts: mode.startsWith("draft-") ? [localDraft] : [],
-                reviewRequests: [...historicalRequests, request],
+                reviewRequests: [...unsupportedRequests, request],
               };
             if (command === "sync_progress")
               return { user: "owner", progress: null };
@@ -261,73 +250,6 @@ async function fixture(
             if (command.startsWith("plugin:")) return null;
             if (command === "governance_command")
               switch (args.action) {
-                case "logs":
-                  if (mode === "paginated-logs")
-                    return {
-                      items: [
-                        args.input?.before
-                          ? {
-                              id: "older-log",
-                              at: "2026-10-18T00:00:00Z",
-                              action: "member.joined",
-                              actorName: "Mira Shah",
-                            }
-                          : {
-                              id: "latest-log",
-                              at: "2026-10-19T00:00:00Z",
-                              action: "request.approved",
-                              actorName: "Saket Rao",
-                              subjectName: "Mira Shah",
-                            },
-                        ...(!args.input?.before
-                          ? [
-                              {
-                                id: "revoked-invite-log",
-                                at: "2026-10-19T00:00:00Z",
-                                action: "invite.revoked",
-                                actorName: "Saket Rao",
-                              },
-                              {
-                                id: "future-log",
-                                at: "2026-10-19T00:00:00Z",
-                                action: "project.future_action",
-                                actorName: "Mira Shah",
-                              },
-                            ]
-                          : []),
-                      ],
-                      next: args.input?.before ? null : "older-logs",
-                    };
-                  return {
-                    items:
-                      legacyHistory && !args.input?.before
-                        ? [
-                            {
-                              id: "env-log",
-                              at: "2026-10-19T00:00:00Z",
-                              action: "env.replaced",
-                              actorName: "Owner",
-                            },
-                            {
-                              id: "env-policy-log",
-                              at: "2026-10-19T00:00:00Z",
-                              action: "permissions.updated",
-                              category: "env",
-                              actorName: "Owner",
-                            },
-                          ]
-                        : [
-                            {
-                              id: "1",
-                              at: "2026-10-19T00:00:00Z",
-                              action: "request.approved",
-                              actorName: "Saket Rao",
-                              subjectName: "Mira Shah",
-                            },
-                          ],
-                    next:
-                      legacyHistory && !args.input?.before ? "next-page" : null,
-                  };
                 case "catalog":
                   if (roleBased)
                     await new Promise<void>((resolve, reject) => {
@@ -340,8 +262,6 @@ async function fixture(
                     await new Promise<void>((resolve) => {
                       ((window as any).finishMemberLoads ??= []).push(resolve);
                     });
-                  if ((window as any).failCatalog)
-                    throw new Error("503: Network unavailable");
                   if (args.input?.projectId === "second")
                     return {
                       ...catalog,
@@ -355,43 +275,6 @@ async function fixture(
                       ],
                     };
                   return catalog;
-                case "policy": {
-                  const input = args.input!;
-                  if (input.expectedPolicyRevision !== catalog.policyRevision)
-                    throw new Error(
-                      "Permissions changed; refresh and review again",
-                    );
-                  if (mode === "partial" && input.class === "memory")
-                    throw new Error("Permissions changed during save");
-                  if (input.userId) {
-                    const existing = catalog.memberRules.find(
-                      (item) =>
-                        item.class === input.class &&
-                        item.userId === input.userId,
-                    );
-                    if (existing) existing.rule = input.rule as ClassRule;
-                    else
-                      catalog.memberRules.push({
-                        userId: String(input.userId),
-                        class: String(input.class),
-                        rule: input.rule as ClassRule,
-                      });
-                  } else
-                    catalog.policy[input.class as keyof ProjectRules] =
-                      input.rule as ClassRule;
-                  catalog.policyRevision++;
-                  return { policyRevision: catalog.policyRevision };
-                }
-                case "inherit":
-                  catalog.memberRules = catalog.memberRules.filter(
-                    (item) =>
-                      !(
-                        item.userId === args.input!.userId &&
-                        item.class === args.input!.class
-                      ),
-                  );
-                  catalog.policyRevision++;
-                  return { policyRevision: catalog.policyRevision };
                 case "request-access":
                   return { status: "pending" };
                 case "draft":
@@ -510,18 +393,10 @@ async function fixture(
     },
   );
   await page.goto("/");
-  if (mode === "role-policy-skills") return;
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Members", exact: true }).click();
-  await page
-    .getByRole("button", {
-      name: /Review pending requests|View requests and history/,
-    })
-    .click();
+  if (mode === "role-policy-skills" || !governed) return;
+  await page.getByRole("button", { name: "Reviews", exact: true }).click();
 }
 
-const management = (page: Page) =>
-  page.getByRole("region", { name: "Manage", exact: true });
 const requestPage = (page: Page) =>
   page.getByRole("region", { name: "Review details", exact: true });
 const requestInfo = (page: Page) =>
@@ -534,18 +409,12 @@ const section = (
 ) => reviews(page).getByRole("region", { name: new RegExp(`^${title} \\d+$`) });
 const rowButton = (scope: Locator, title: string) =>
   scope.getByRole("button", { name: title, exact: true });
-const toMembers = async (page: Page) => {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page
-    .getByRole("region", { name: "Settings", exact: true })
-    .getByRole("button", { name: "Members", exact: true })
-    .click();
-};
+const toMembers = (page: Page) => openSettings(page, "Team");
 const draftRow = (page: Page) =>
   rowButton(section(page, "On this Mac"), "Saved learning");
 
 const dialogActions = (dialog: Locator) =>
-  dialog.locator(".ui-modal-footer").getByRole("button");
+  dialog.locator(".th-dialog__footer").getByRole("button");
 
 for (const status of ["local", "stale"] as const)
   test(`a consumer reviews a ${status} edit that stays on this Mac`, async ({
@@ -578,7 +447,7 @@ test("a suggestion refused because the role changed says why", async ({
     (window as any).consumerRefusal = true;
   });
   await dialog
-    .getByRole("button", { name: "Send for approval", exact: true })
+    .getByRole("button", { name: "Request review", exact: true })
     .click();
   await expect(dialog.getByRole("alert")).toHaveText(
     "You’re a consumer in this project. You can read and post in the Inbox, but not publish.",
@@ -590,58 +459,16 @@ test("a suggestion refused because the role changed says why", async ({
   ).toBeFocused();
 });
 
-test("Settings Members opens activity logs, paginates, and returns to Members", async ({
-  page,
-}) => {
-  await fixture(page, true, false, "paginated-logs");
-  await toMembers(page);
-  const settings = page.getByRole("region", { name: "Settings", exact: true });
-  await settings
-    .getByRole("button", { name: "View logs", exact: true })
-    .click();
-  const logs = page.getByRole("region", { name: "Activity logs", exact: true });
-  await expect(logs).toContainText("Saket Rao approved Mira Shah's request");
-  await expect
-    .soft(logs.getByText("Saket Rao revoked a member invite", { exact: true }))
-    .toBeVisible();
-  await expect
-    .soft(logs.getByText("Mira Shah updated the project", { exact: true }))
-    .toBeVisible();
-  await logs
-    .getByRole("button", { name: "View more logs", exact: true })
-    .click();
-  await expect(logs).toContainText("Mira Shah joined the project");
-  await expect(logs).toContainText("Saket Rao approved Mira Shah's request");
-  await expect(
-    logs.getByRole("button", { name: "View more logs", exact: true }),
-  ).toHaveCount(0);
-  expect(await calls(page, "logs")).toEqual([
-    { projectId: "project", limit: 25 },
-    { projectId: "project", limit: 25, before: "older-logs" },
-  ]);
-  await management(page)
-    .getByRole("button", { name: "Back to Members", exact: true })
-    .click();
-  await expect(
-    settings.getByRole("heading", { name: "Members", exact: true }),
-  ).toBeVisible();
-});
-
-test("revisiting Reviews, Members and activity logs shows the last content while it refreshes", async ({
+test("revisiting Reviews and Members shows the last content while it refreshes", async ({
   page,
 }) => {
   await fixture(page);
   const toDecide = rowButton(section(page, "To decide"), "Sample skill");
   await expect(toDecide).toBeVisible();
   await toMembers(page);
-  const settings = page.getByRole("region", { name: "Settings", exact: true });
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   const members = settings.getByRole("list").getByRole("listitem");
   await expect(members).toHaveCount(2);
-  await settings
-    .getByRole("button", { name: "View logs", exact: true })
-    .click();
-  const logs = page.getByRole("region", { name: "Activity logs", exact: true });
-  await expect(logs).toContainText("Saket Rao approved Mira Shah's request");
 
   await page.evaluate(() => {
     (window as unknown as { holdCatalog: boolean }).holdCatalog = true;
@@ -649,6 +476,10 @@ test("revisiting Reviews, Members and activity logs shows the last content while
   const reads = (await calls(page, "catalog")).length;
   const loading = (scope: Locator) =>
     scope.getByRole("status").filter({ hasText: /^Loading/ });
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(reviews(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Reviews", exact: true }).click();
   await expect(toDecide).toBeVisible();
   await expect
@@ -658,86 +489,16 @@ test("revisiting Reviews, Members and activity logs shows the last content while
   await toMembers(page);
   await expect(members).toHaveCount(2);
   await expect(loading(settings)).toHaveCount(0);
-  await settings
-    .getByRole("button", { name: "View logs", exact: true })
-    .click();
-  await expect(logs).toContainText("Saket Rao approved Mira Shah's request");
-  await expect(loading(management(page))).toHaveCount(0);
 });
 
-test("a failed catalog read shows where it failed and not again on a revisit", async ({
+test("requests for unsupported categories stay out of Reviews", async ({
   page,
 }) => {
-  await fixture(page);
-  const toDecide = rowButton(section(page, "To decide"), "Sample skill");
-  await expect(toDecide).toBeVisible();
-  await toMembers(page);
-  const settings = page.getByRole("region", { name: "Settings", exact: true });
-  const members = settings.getByRole("list").getByRole("listitem");
-  await expect(members).toHaveCount(2);
-  const flag = (flags: Record<string, boolean>) =>
-    page.evaluate((flags) => Object.assign(window, flags), flags);
-  await flag({ failCatalog: true });
-  await settings
-    .getByRole("button", { name: "View logs", exact: true })
-    .click();
-  const manage = management(page);
-  const alert = manage.getByRole("alert");
-  await expect(alert).toHaveText(
-    "Could not load members and permissions. Error: 503: Network unavailable",
-  );
-  const refresh = manage.getByRole("button", { name: "Refresh", exact: true });
-  await flag({ failCatalog: false });
-  await refresh.click();
-  await expect(alert).toHaveCount(0);
-  const logs = page.getByRole("region", { name: "Activity logs", exact: true });
-  await expect(logs).toContainText("Saket Rao approved Mira Shah's request");
-  await flag({ failCatalog: true });
-  await refresh.click();
-  await expect(alert).toHaveText("Error: 503: Network unavailable");
-  await expect(refresh).toBeEnabled();
-
-  await flag({ failCatalog: false, holdCatalog: true });
-  const reads = (await calls(page, "catalog")).length;
-  await manage
-    .getByRole("button", { name: "Back to Members", exact: true })
-    .click();
-  await expect(members).toHaveCount(2);
-  await expect
-    .poll(async () => (await calls(page, "catalog")).length)
-    .toBeGreaterThan(reads);
-  await expect(settings.getByRole("alert")).toHaveCount(0);
-  await settings
-    .getByRole("button", { name: "View logs", exact: true })
-    .click();
-  await expect(logs).toContainText("Saket Rao approved Mira Shah's request");
-  await expect(alert).toHaveCount(0);
-  await page.getByRole("button", { name: "Reviews", exact: true }).click();
-  await expect(toDecide).toBeVisible();
-  await expect(reviews(page).getByRole("alert")).toHaveCount(0);
-});
-
-test("historical encrypted sharing entries stay hidden in reviews and activity", async ({
-  page,
-}) => {
-  await fixture(page, true, false, "legacy-history");
+  await fixture(page, true, false, "unsupported-request-class");
   const pending = section(page, "To decide");
   await expect(pending).toHaveAccessibleName("To decide 1");
   await expect(rowButton(pending, "Sample skill")).toBeVisible();
-  await expect(rowButton(pending, "Historical access request")).toHaveCount(0);
-
-  await toMembers(page);
-  await page.getByRole("button", { name: "View logs", exact: true }).click();
-  const logs = page.getByRole("region", { name: "Activity logs", exact: true });
-  const more = logs.getByRole("button", {
-    name: "View more logs",
-    exact: true,
-  });
-  await expect(more).toBeVisible();
-  await expect(logs.getByRole("article")).toHaveCount(0);
-  await more.click();
-  await expect(logs).toContainText("Saket Rao approved Mira Shah's request");
-  await expect(logs.getByRole("article")).toHaveCount(1);
+  await expect(rowButton(pending, "Unsupported access request")).toHaveCount(0);
 });
 
 test("Reviews stays reachable from Settings and lists every request without paging", async ({
@@ -762,8 +523,8 @@ test("Reviews stays reachable from Settings and lists every request without pagi
   await toMembers(page);
   await expect(
     page
-      .getByRole("region", { name: "Settings", exact: true })
-      .getByRole("heading", { name: "Members", exact: true }),
+      .getByRole("dialog", { name: "Settings", exact: true })
+      .getByRole("heading", { name: "Team", exact: true }),
   ).toBeVisible();
 });
 
@@ -784,18 +545,12 @@ test("switching projects keeps Reviews open and returns to Settings Members", as
     await expect(
       rowButton(section(page, "To decide"), requestTitle),
     ).toBeVisible();
-    await expect(
-      screen.getByRole("button", {
-        name: "Default member permissions",
-        exact: true,
-      }),
-    ).toHaveCount(0);
   }
   await toMembers(page);
   await expect(
     page
-      .getByRole("region", { name: "Settings", exact: true })
-      .getByRole("heading", { name: "Members", exact: true }),
+      .getByRole("dialog", { name: "Settings", exact: true })
+      .getByRole("heading", { name: "Team", exact: true }),
   ).toBeVisible();
 });
 
@@ -848,21 +603,26 @@ for (const publisher of [true, false]) {
     await expect(
       dialog.getByRole("heading", { name: "content.md", exact: true }),
     ).toBeVisible();
+    const action = dialog.getByRole("button", {
+      name: publisher ? "Publish update" : "Request review",
+      exact: true,
+    });
+    const reviewNote =
+      "A publisher must approve this update before it’s shared.";
+    await expect(action).toHaveClass(/th-button--primary/);
+    if (publisher) {
+      await expect(dialog.getByText(reviewNote, { exact: true })).toHaveCount(
+        0,
+      );
+    } else {
+      await expect(action).toHaveAccessibleDescription(reviewNote);
+      await expect(dialog.getByText(reviewNote, { exact: true })).toBeVisible();
+    }
     await expect(
-      dialog.getByRole("button", {
-        name: publisher ? "Publish update" : "Send for approval",
-        exact: true,
-      }),
-    ).toHaveClass(/ui-button--primary/);
-    await expect(
-      dialog.getByRole("button", { name: "Cancel", exact: true }),
-    ).toHaveClass(/ui-button--tertiary/);
-    await dialog
-      .getByRole("button", {
-        name: publisher ? "Publish update" : "Send for approval",
-        exact: true,
-      })
-      .click();
+      dialog.getByRole("button", { name: "Close review changes", exact: true }),
+    ).toHaveClass(/th-button--ghost/);
+    await action.click();
+    await expect(dialog).toHaveCount(0);
     expect(await calls(page, "submit-draft")).toEqual([
       {
         projectId: "project",
@@ -1021,7 +781,9 @@ test("a removed source keeps its saved preview readable and private", async ({
     dialog.getByRole("button", { name: "Publish update", exact: true }),
   ).toBeDisabled();
   expect(await calls(page, "submit-draft")).toEqual([]);
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog
+    .getByRole("button", { name: "Close review changes", exact: true })
+    .click();
   await expect(dialog).toHaveCount(0);
   expect(await calls(page, "dismiss")).toEqual([]);
 });
@@ -1031,7 +793,7 @@ test("closing local review restores focus without dismissing or publishing priva
 }) => {
   await fixture(page, true, false, "draft-publisher");
   const trigger = draftRow(page);
-  for (const close of ["Cancel", "Close review changes", "Escape"]) {
+  for (const close of ["Close review changes", "Escape"]) {
     await trigger.click();
     const dialog = page.getByRole("dialog", {
       name: "Review changes",
@@ -1099,7 +861,7 @@ test("an in-flight local publication keeps the review open and prevents duplicat
     .getByRole("button", { name: "Publish update", exact: true })
     .click();
   await expect(
-    dialog.getByRole("button", { name: "Cancel", exact: true }),
+    dialog.getByRole("button", { name: "Close review changes", exact: true }),
   ).toBeDisabled();
   await expect(
     dialog.getByRole("button", { name: "Publish update", exact: true }),
@@ -1120,10 +882,25 @@ test("local edits stay reviewable when a shared update is waiting on the same it
   const rows = section(page, "On this Mac").getByRole("row", {
     name: /Sample skill/,
   });
-  await expect(rows).toHaveCount(2);
-  await expect(rows.first()).toContainText("Update blocked");
-  await expect(rows.last()).toContainText("Local edits");
-  await rows.last().getByRole("button", { name: "Sample skill" }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Update blocked");
+  await expect(
+    page.getByRole("button", { name: "Reviews", exact: true }),
+  ).toHaveAccessibleDescription("2 pending reviews");
+  await expect(
+    section(page, "To decide").getByRole("row", { name: /Sample skill/ }),
+  ).toHaveCount(1);
+  await rows.getByRole("button", { name: "Sample skill", exact: true }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Review local update" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await rows
+    .getByRole("button", { name: "Review options for Sample skill" })
+    .press("Enter");
+  await page
+    .getByRole("menuitem", { name: "Review local edits" })
+    .press("Enter");
   await expect(
     page.getByRole("dialog", { name: "Review changes", exact: true }),
   ).toBeVisible();
@@ -1202,7 +979,7 @@ test("Skills waits for confirmed role access without moving cards on workspace p
 }) => {
   await page.clock.install();
   await fixture(page, true, false, "role-policy-skills");
-  await page.getByRole("button", { name: /^Skills\b/ }).click();
+  await openLibrary(page, "Skills");
 
   const notice = page.getByText(
     "The project Owner manages access for your role.",
@@ -1268,7 +1045,7 @@ test("access requests start from resource pages and do not appear in management"
       exact: true,
     }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Plans 0", exact: true }).click();
+  await openLibrary(page, "Plans");
   await page.getByRole("button", { name: "Ask to edit", exact: true }).click();
   const dialog = page.getByRole("dialog", {
     name: "Request access",
@@ -1382,7 +1159,7 @@ test("a member with no shared access can request a collection from its empty pag
   page,
 }) => {
   await fixture(page, true, false, "restricted");
-  await page.getByRole("button", { name: "Memories 0", exact: true }).click();
+  await openLibrary(page, "Memories");
   await expect(
     page.getByRole("heading", {
       name: "Shared memories are restricted",
@@ -1543,11 +1320,21 @@ test("instruction previews load directly, recover from failures, and require a f
     name: "Review local update",
     exact: true,
   });
-  await expect(dialog.getByRole("status")).toHaveText("Loading update…");
+  const status = dialog.getByRole("status");
+  await expect(status).toHaveText("Loading update…");
+  await expect(status).toHaveClass("sr-only");
+  const loading = dialog.locator(".loading-region");
+  const bar = loading.locator("[skullet-rect]").first();
+  await expect(bar).toBeVisible();
+  await expect
+    .poll(() => bar.evaluate((element) => element.getAnimations().length))
+    .toBeGreaterThan(0);
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeEnabled();
   await page.evaluate(() => (window as any).finishInstallPreview());
   await expect(dialog.getByRole("alert")).toContainText(
     "Could not prepare the comparison",
   );
+  await expect(loading).toHaveCount(0);
   await page.evaluate(() => {
     (window as any).holdInstallPreview = false;
     (window as any).installPreviewFailure = false;
@@ -1565,7 +1352,7 @@ test("instruction previews load directly, recover from failures, and require a f
     "Your local edits will be saved privately on this Mac before installation.",
   );
   const header = await dialog
-    .locator(".ui-modal-header")
+    .locator(".th-dialog__header")
     .evaluate((element) => {
       const heading = element.querySelector("h2")!;
       const close = element.querySelector("button")!;
@@ -1576,7 +1363,7 @@ test("instruction previews load directly, recover from failures, and require a f
         offset: Math.abs(h.y + h.height / 2 - c.y - c.height / 2),
       };
     });
-  expect(header.fontSize).toBe("16px");
+  expect(header.fontSize).toBe("15px");
   expect(header.offset).toBeLessThanOrEqual(1);
   await page.evaluate(() => {
     (window as any).governanceStale = true;
@@ -1594,7 +1381,7 @@ test("instruction previews load directly, recover from failures, and require a f
     .click();
   await expect(install).toBeVisible();
   expect(await calls(page, "preview-install")).toHaveLength(3);
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(trigger).toBeFocused();
 });
 
@@ -1603,10 +1390,13 @@ test("legacy activation keeps the consequence visible and migration details avai
 }) => {
   await page.setViewportSize({ width: 900, height: 640 });
   await fixture(page, false);
-  const activation = reviews(page).getByRole("region", {
-    name: "Enable project permissions",
-    exact: true,
-  });
+  await openSettings(page, "Permissions");
+  const activation = page
+    .getByRole("dialog", { name: "Settings", exact: true })
+    .getByRole("region", {
+      name: "Enable project permissions",
+      exact: true,
+    });
   await expect(activation).toContainText(
     "Shared memory and skill changes will need approval unless you allow editing.",
   );
@@ -1615,7 +1405,7 @@ test("legacy activation keeps the consequence visible and migration details avai
     exact: true,
   });
   await expect(button).toBeInViewport();
-  await expect(button).toHaveClass(/ui-button--primary/);
+  await expect(button).toHaveClass(/th-button--primary/);
   await expect(
     activation.getByText(/queued changes on this Mac keep their content/),
   ).not.toBeVisible();
@@ -1634,10 +1424,7 @@ test("legacy activation keeps the consequence visible and migration details avai
     {
       projectId: "project",
       expectedPolicyRevision: 0,
-      rules: {
-        ...defaultProjectRules,
-        env: { mode: "read", create: "suggest", canShare: false },
-      },
+      rules: defaultProjectRules,
     },
   ]);
   await expect(activation).toHaveCount(0);

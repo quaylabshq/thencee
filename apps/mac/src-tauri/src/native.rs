@@ -327,15 +327,19 @@ pub(crate) fn handoff_session_memories(
     Ok(memories)
 }
 
+pub(crate) fn unpublished_native_session(resource: &Value) -> bool {
+    resource["nativeSession"] == true && resource["revision"].as_u64().unwrap_or(0) == 0
+}
+
 pub fn record_handoff(
     db: &rusqlite::Connection,
     project: &Value,
     resource: &Value,
     path: &Path,
     decision_sources: &[Value],
-) -> Result<()> {
+) -> Result<Vec<Value>> {
     if project["governed"] != true {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let project_id = project["id"].as_str().ok_or("Missing project")?;
     let id = resource["resourceId"].as_str().ok_or("Missing source")?;
@@ -343,12 +347,9 @@ pub fn record_handoff(
         .as_array()
         .cloned()
         .unwrap_or_default();
-    // A private Antigravity original has no server resource for a recipient to
-    // access. Its inherited and decision sources still constrain the handoff.
-    let private_antigravity = resource["source"] == "antigravity"
-        && resource["nativeSession"] == true
-        && resource["revision"].as_u64().unwrap_or(0) == 0;
-    let parent = (!private_antigravity).then_some(&resource["resourceId"]);
+    // An unpublished original has a local identity. Its inherited and
+    // decision sources still constrain any continuation shared with the team.
+    let parent = (!unpublished_native_session(resource)).then_some(&resource["resourceId"]);
     for source in parent.into_iter().chain(decision_sources) {
         if !sources.contains(source) {
             sources.push(source.clone());
@@ -366,16 +367,17 @@ pub fn record_handoff(
         .as_array()
         .cloned()
         .unwrap_or_default();
-    for id in sources {
-        if !pending.contains(&id) {
-            pending.push(id);
+    for id in &sources {
+        if !pending.contains(id) {
+            pending.push(id.clone());
         }
     }
     db::set(
         db,
         &format!("pendingHandoffSources:{project_id}"),
         &json!(pending),
-    )
+    )?;
+    Ok(sources)
 }
 pub fn bind_handoff(
     db: &rusqlite::Connection,
@@ -408,7 +410,14 @@ pub fn bind_handoff(
         if !records.iter().any(|v| mentions(v, path)) {
             continue;
         }
-        for source in handoff["sources"].as_array().cloned().unwrap_or_default() {
+        let mut sources = handoff["sources"].as_array().cloned().unwrap_or_default();
+        crate::session_forks::include_handoff_parent(
+            db,
+            project,
+            &handoff["resource"]["resourceId"],
+            &mut sources,
+        )?;
+        for source in sources {
             if !known.contains(&source) {
                 known.push(source.clone());
             }
@@ -465,12 +474,7 @@ pub fn codex_thread_name(id: &str) -> Option<String> {
         .cloned()
 }
 
-/// Redacted once the line is plain text, since escaped Markdown can hide a secret
-/// from recognition, and before clipping, which can cut one short of it.
-fn redacted_title(text: &str, line: fn(&str) -> Option<String>) -> Option<String> {
-    let line = crate::session_redaction::SessionRedactor::text(&line(text)?);
-    crate::session_presentation::title_line(&line)
-}
+use orka_sync::session_titles::redacted_title;
 
 /// A native session name prepared like any other uploaded session title.
 fn native_title(name: &str) -> Option<String> {
@@ -783,7 +787,7 @@ pub fn transcript(records: &[Value]) -> String {
 /// its Stop.
 const TURN_LEASE: chrono::Duration = chrono::Duration::minutes(30);
 
-fn active_record(db: &rusqlite::Connection, id: &str) -> bool {
+pub(crate) fn active_record(db: &rusqlite::Connection, id: &str) -> bool {
     if let Ok(rows) = db::rows(db, "SELECT value FROM active WHERE native_id=?", &[&id]) {
         if let Some(v) = rows.first() {
             // OpenCode's hooks run under a background service that every
@@ -1369,7 +1373,7 @@ fn hook_project(
         (crate::projects::CAPTURE_ONLY, true),
     ] {
         let views = crate::worktrees::source_views(db, predicate)?;
-        let resolver = crate::worktrees::Resolver::new(&views, &home);
+        let resolver = crate::worktrees::Resolver::for_account(db, &views, &home)?;
         if let Some(route) = resolver.resolve(Path::new(cwd)) {
             if worktree_only && (route.observed.is_none() || capture_only) {
                 return Ok(None);

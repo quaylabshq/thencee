@@ -8,7 +8,13 @@ export interface ActionPopoverProps {
   label: string;
   align?: "start" | "end";
   className?: string;
+  contentProps?: Pick<
+    React.ComponentProps<typeof Popover.Content>,
+    "collisionPadding" | "sideOffset"
+  > & { "data-menu"?: string };
   onOpenChange?: (open: boolean) => void;
+  open?: boolean;
+  onCloseAutoFocus?: (event: Event) => void;
   children: React.ReactNode;
 }
 
@@ -17,13 +23,16 @@ export function ActionPopover({
   label,
   align = "end",
   className = "",
+  contentProps,
   onOpenChange,
+  open: controlled,
+  onCloseAutoFocus,
   children,
 }: ActionPopoverProps) {
   const [open, setOpen] = useState(false);
   return (
     <Popover.Root
-      open={open}
+      open={controlled ?? open}
       onOpenChange={(value) => {
         setOpen(value);
         onOpenChange?.(value);
@@ -32,12 +41,20 @@ export function ActionPopover({
       <Popover.Trigger asChild>{trigger}</Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
-          className={`resource-actions-popover ${className}`.trim()}
+          className={
+            controlled === undefined
+              ? `resource-actions-popover ${className}`.trim()
+              : className
+          }
+          collisionPadding={controlled === undefined ? undefined : 14}
+          onCloseAutoFocus={onCloseAutoFocus}
           sideOffset={6}
+          {...contentProps}
           align={align}
           aria-label={label}
           onClick={(event) => {
             if (
+              controlled === undefined &&
               !(event.target as HTMLElement).closest("[data-keep-open]") &&
               (event.target as HTMLElement).closest("button:not(:disabled)")
             )

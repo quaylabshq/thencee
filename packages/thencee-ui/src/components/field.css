@@ -1,0 +1,223 @@
+/* Field: label, control and support line. The control is a filled well with no outline: hover and focus
+   lighten the fill, and an error is said by its message alone. The edge shows only under more contrast.
+   When a hint or an error can appear, .th-field__support holds its line so the form never moves. */
+.th-field {
+  --field-height: var(--control-lg);
+  --field-padding-y: var(--space-2);
+  --field-padding-x: var(--space-3);
+  --field-gap: var(--space-3);
+  min-width: 0;
+  width: 100%;
+}
+
+.th-field--sm {
+  --field-height: var(--control-md);
+  --field-padding-y: var(--space-1);
+  --field-gap: var(--space-2);
+}
+
+.th-field .th-field__label {
+  display: block;
+  margin: 0 0 var(--space-2);
+  color: var(--fg-muted);
+  font: var(--text-label);
+  letter-spacing: var(--text-label-tracking);
+}
+
+.th-field__control {
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--field-gap);
+  min-height: var(--field-height);
+  padding: var(--field-padding-y) var(--field-padding-x);
+  border: 0;
+  border-radius: var(--radius-field);
+  background: var(--bg-tint);
+  color: var(--fg-muted);
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.th-field:not([data-disabled]):not([data-readonly])
+  .th-field__control:is(:hover, [data-force~="hover"]) {
+  background: var(--bg-tint-strong);
+}
+
+.th-field:not([data-disabled])
+  .th-field__control:is(:focus-within, [data-force~="focus"]) {
+  outline: none;
+  background: var(--bg-tint-strong);
+}
+
+.th-field .th-field__input {
+  appearance: none;
+  display: block;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  color: var(--fg-default);
+  font: var(--text-body);
+  letter-spacing: var(--text-body-tracking);
+}
+
+.th-field .th-field__input:focus-visible {
+  outline: none;
+}
+
+.th-field__input::placeholder {
+  color: var(--fg-muted);
+  opacity: 1;
+}
+
+.th-field__input::selection {
+  background: var(--bg-tint-strong);
+  color: var(--fg-default);
+}
+
+.th-field__input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  display: none;
+}
+
+.th-field[data-readonly] .th-field__control {
+  background: var(--bg-content);
+}
+
+.th-field[data-disabled] {
+  opacity: var(--opacity-disabled);
+}
+
+.th-field[data-disabled] .th-field__control,
+.th-field[data-disabled] .th-field__input {
+  cursor: not-allowed;
+}
+
+/* A leading icon takes a square slot as wide as the field is tall, closed by a short divider. */
+.th-field__control > .th-field__icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 var(--field-height);
+  align-self: stretch;
+  width: var(--field-height);
+  height: auto;
+  margin-block: calc(var(--field-padding-y) * -1);
+  margin-left: calc(var(--field-padding-x) * -1);
+}
+
+:where(.th-field__icon > svg[width="24"]) {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.th-field__icon::after {
+  content: "";
+  position: absolute;
+  top: 20%;
+  right: 0;
+  width: 1px;
+  height: 60%;
+  background: var(--border-subtle);
+}
+
+.th-field__control--trailing {
+  padding-right: var(--field-height);
+}
+
+/* A trailing button, such as clear on search, sits inset on three sides with a concentric corner. */
+.th-field__trailing {
+  position: absolute;
+  right: var(--space-1);
+  top: var(--space-1);
+}
+
+.th-field__trailing > .th-button {
+  height: calc(var(--field-height) - var(--space-1) * 2);
+  border-radius: var(--radius-field-inset);
+}
+
+.th-field__control--multiline {
+  align-items: flex-start;
+}
+
+/* A text area scrolls and never resizes. Its scrollbar shows on hover and focus and keeps its gutter. */
+.th-field .th-field__textarea {
+  min-height: 1lh;
+  resize: none;
+  margin-right: calc(var(--space-1) - var(--field-padding-x));
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  scrollbar-gutter: stable;
+}
+
+.th-field__control:hover .th-field__textarea,
+.th-field__control:focus-within .th-field__textarea {
+  scrollbar-color: var(--bg-tint-strong) transparent;
+}
+
+.th-field__support {
+  margin-top: var(--space-2);
+  min-height: var(--layout-field-message);
+}
+
+.th-field .th-field__hint,
+.th-field .th-field__error {
+  margin: 0;
+  font: var(--text-small);
+  letter-spacing: var(--text-small-tracking);
+}
+
+.th-field .th-field__hint {
+  color: var(--fg-muted);
+}
+
+.th-field__error > svg {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.th-field .th-field__error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--fg-danger);
+}
+
+.th-field__error:empty {
+  display: none;
+}
+
+[data-contrast="more"] .th-field__control {
+  box-shadow: inset 0 0 0 1px var(--border-edge);
+}
+
+[data-contrast="more"]
+  .th-field__control:is(:focus-within, [data-force~="focus"]) {
+  box-shadow: var(--focus-row);
+}
+
+@media (prefers-contrast: more) {
+  .th-field__control {
+    box-shadow: inset 0 0 0 1px var(--border-edge);
+  }
+
+  .th-field__control:is(:focus-within, [data-force~="focus"]) {
+    box-shadow: var(--focus-row);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .th-field__control {
+    transition: none;
+  }
+}

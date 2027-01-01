@@ -32,7 +32,7 @@ export function useFieldIds(
   };
 }
 
-const sizes = { lg: "ui-field--lg", md: "ui-field--md", sm: "ui-field--sm" };
+const sizes = { lg: "th-field--lg", md: "th-field--md", sm: "th-field--sm" };
 export function Field({
   id,
   label,
@@ -56,26 +56,32 @@ export function Field({
 }) {
   return (
     <div
-      className={`ui-field ${sizes[size]} ${className}`}
+      className={`th-field ${sizes[size]} ${className}`}
       data-disabled={disabled || undefined}
       data-readonly={readOnly || undefined}
       data-invalid={!!error || undefined}
     >
       {label && (
-        <label className="ui-field__label" htmlFor={id}>
+        <label className="th-field__label" htmlFor={id}>
           {label}
         </label>
       )}
       <div
-        className={`ui-field__control${multiline ? " ui-field__control--multiline" : ""}${trailing ? " ui-field__control--trailing" : ""}`}
+        className={`th-field__control${multiline ? " th-field__control--multiline" : ""}${trailing ? " th-field__control--trailing" : ""}`}
       >
-        {icon && <Icon icon={icon} size={size} />}
+        {icon && (
+          <Icon
+            icon={icon}
+            size={size === "lg" ? "md" : size}
+            className="th-field__icon"
+          />
+        )}
         {children}
-        {trailing && <span className="ui-field__trailing">{trailing}</span>}
+        {trailing && <span className="th-field__trailing">{trailing}</span>}
       </div>
       {(hint !== undefined || error !== undefined) && (
-        <div className="ui-field__support">
-          <p id={`${id}-error`} className="ui-field__error" role="alert">
+        <div className="th-field__support">
+          <p id={`${id}-error`} className="th-field__error" role="alert">
             {error && (
               <>
                 <Icon icon={TriangleAlertIcon} size="sm" />
@@ -84,7 +90,7 @@ export function Field({
             )}
           </p>
           {!error && hint && (
-            <p id={`${id}-hint`} className="ui-field__hint">
+            <p id={`${id}-hint`} className="th-field__hint">
               {hint}
             </p>
           )}

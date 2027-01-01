@@ -13,7 +13,7 @@ async function openPicker(page: Page) {
 async function openProjectsSettings(page: Page) {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Projects", exact: true }).click();
-  return page.getByRole("region", { name: "Settings", exact: true });
+  return page.getByRole("dialog", { name: "Settings", exact: true });
 }
 
 async function openInactiveProject(page: Page, name: string) {
@@ -91,10 +91,7 @@ test("an inactive project explains the pause and offers export and removal", asy
     "Remove from this Mac?",
   );
   await expect(confirm).toContainText("local drafts");
-  await expect(confirm).toContainText("4 pending changes on this Mac.");
-  await expect(confirm).toContainText(
-    "The export excludes 1 encrypted ENV publication.",
-  );
+  await expect(confirm).toContainText("3 pending changes on this Mac.");
 
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await expect
@@ -263,7 +260,7 @@ test("local removal shows progress and blocks dismissal until it finishes", asyn
   const remove = dialog.getByRole("button", { name: "Remove", exact: true });
   await remove.click();
   await expect(remove).toHaveAttribute("aria-busy", "true");
-  await expect(remove.locator(".activity-indicator")).toBeVisible();
+  await expect(remove.locator(".th-spinner")).toBeVisible();
   await expect(
     dialog.getByRole("button", { name: "Keep it", exact: true }),
   ).toBeDisabled();
@@ -294,7 +291,7 @@ test("an archived project keeps its own banner and warning", async ({
   await expect(banner).toContainText(
     "This project is archived by its owner. Sync will resume when it’s restored.",
   );
-  await expect(banner).not.toContainText("Orka keeps capturing");
+  await expect(banner).not.toContainText("Thencee keeps capturing");
   await banner
     .getByRole("button", { name: "Remove from this Mac", exact: true })
     .click();

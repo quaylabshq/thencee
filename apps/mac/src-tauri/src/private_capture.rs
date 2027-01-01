@@ -316,6 +316,14 @@ pub(crate) async fn save_due(owner: &str, origin: &str) -> db::Result<()> {
         } else {
             continue;
         };
+        // A disconnect can finish while settings or the prior receipt are
+        // in flight. Serialize the final eligibility check and upload with it.
+        let Some(_lock) = crate::projects::try_lock_scope(Some(&project))? else {
+            continue;
+        };
+        if !crate::projects::is_active(&check_account(owner, origin)?, &project)? {
+            continue;
+        }
         host.check_checkout()?;
         body["projectId"] = json!(project);
         body["expectedRevision"] = json!(revision);

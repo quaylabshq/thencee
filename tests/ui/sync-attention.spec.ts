@@ -137,7 +137,7 @@ test("Needs you covers every project with one row per resource and one action ea
   const waiting = dialog.locator(".sync-next-row");
   await expect(waiting).toHaveCount(1);
   await expect(waiting).toContainText("Proposed team guide");
-  await expect(waiting.locator(".sync-pill")).toHaveText("Waiting on team");
+  await expect(waiting.locator(".th-badge")).toHaveText("Waiting on team");
   await page.keyboard.press("Escape");
   await page.getByRole("combobox", { name: /Select project/ }).click();
   await page.getByRole("option", { name: "Docs", exact: true }).click();
@@ -169,15 +169,53 @@ test("a held Only me skill says why in its Up next row", async ({ page }) => {
   const held = dialog.locator(".sync-next-row").filter({ hasText: "deploy" });
   await expect(
     held.getByText(
-      "This Only me skill has scripts, so Orka doesn’t install it on this Mac.",
+      "This Only me skill has scripts, so Thencee doesn’t install it on this Mac.",
     ),
   ).toBeVisible();
-  await expect(held.locator(".sync-pill")).toHaveText("Not installed");
+  await expect(held.locator(".th-badge")).toHaveText("Not installed");
   await expect(held.locator("[title]:not(.sync-next-name)")).toHaveCount(0);
   const accessibility = await new AxeBuilder({ page })
     .include(".sync-menu")
     .analyze();
   expect(accessibility.violations).toEqual([]);
+});
+
+test("a mismatched repository opens the affected project’s Folders settings", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 640 });
+  await page.evaluate(() => {
+    const f = window.attentionFixture;
+    f.state = {
+      ...f.state,
+      projects: f.state.projects.map((project) =>
+        project.id !== "two"
+          ? project
+          : {
+              ...project,
+              sources: [
+                {
+                  id: "docs-site",
+                  name: "Docs website",
+                  path: "/synthetic/docs",
+                  folderState: "repository-conflict",
+                },
+              ],
+            },
+      ),
+    };
+  });
+  const dialog = await openPanel(page);
+  const row = dialog
+    .getByRole("list", { name: "Docs" })
+    .getByRole("listitem")
+    .filter({ hasText: "Git repository mismatch" });
+  await expect(row).toHaveCount(1);
+  await row.getByRole("button", { name: "Check folder Docs website" }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Source folders" }),
+  ).toContainText("Docs website");
 });
 
 test("a project with a missing folder opens all five prioritized notifications together", async ({
@@ -433,7 +471,7 @@ test("a row that leaves the panel respects a Settings draft", async ({
   page,
 }) => {
   await addTeamRequest(page);
-  const settings = page.getByRole("region", { name: "Settings", exact: true });
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   const openSettings = page.getByRole("button", {
     name: "Settings",
     exact: true,
@@ -455,15 +493,17 @@ test("a row that leaves the panel respects a Settings draft", async ({
       .press("Enter");
   };
   const guard = page.getByRole("dialog", { name: "Save your changes?" });
-  await openRequests();
+  await page.keyboard.press("Escape");
   await guard.getByRole("button", { name: "Stay", exact: true }).press("Enter");
   await expect(interval).toHaveAttribute("aria-pressed", "true");
-  await expect(chip(page)).toBeFocused();
+  await expect(interval).toBeFocused();
 
-  await openRequests();
+  await page.keyboard.press("Escape");
   await guard
     .getByRole("button", { name: "Discard", exact: true })
     .press("Enter");
+  await expect(settings).toHaveCount(0);
+  await openRequests();
   await expect(viewButton(page, "Open")).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -476,7 +516,7 @@ test("a row that leaves the panel respects a Settings draft", async ({
 test("signing in preserves a Settings draft until the user chooses Save", async ({
   page,
 }) => {
-  const settings = page.getByRole("region", { name: "Settings", exact: true });
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await settings
     .getByRole("button", { name: "Sync & startup", exact: true })
@@ -508,20 +548,19 @@ test("signing in preserves a Settings draft until the user chooses Save", async 
       ),
     );
   const guard = page.getByRole("dialog", { name: "Save your changes?" });
-  await signIn();
+  await page.keyboard.press("Escape");
   await guard.getByRole("button", { name: "Stay", exact: true }).press("Enter");
   await expect(interval).toHaveAttribute("aria-pressed", "true");
   expect(await writes()).toEqual([]);
-  await expect(chip(page)).toBeFocused();
-  await signIn();
+  await expect(interval).toBeFocused();
+  await page.keyboard.press("Escape");
   await guard.getByRole("button", { name: "Save", exact: true }).press("Enter");
-  await expect
-    .poll(writes)
-    .toMatchObject([
-      { name: "configure", args: { config: { syncMinutes: 5 } } },
-      { name: "sign_out" },
-    ]);
   await expect(settings).toHaveCount(0);
+  await signIn();
+  await expect.poll(writes).toMatchObject([
+    { name: "configure", args: { config: { syncMinutes: 5 } } },
+    { name: "sign_out", args: { signInAgain: true } },
+  ]);
 });
 
 test("View details explains a failed Sign in and keeps cached project rows hidden", async ({
@@ -692,7 +731,7 @@ test("account diagnostics live in Settings, not in the panel", async ({
   await expect(dialog).not.toContainText("no matching account");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  const settings = page.getByRole("region", { name: "Settings", exact: true });
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   await settings
     .getByRole("button", { name: "Sync & startup", exact: true })
     .click();

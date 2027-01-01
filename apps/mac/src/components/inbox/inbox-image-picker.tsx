@@ -1,4 +1,4 @@
-import { PaperclipIcon, XIcon } from "@primer/octicons-react";
+import { PaperclipIcon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { createRequestId } from "../../lib/request-id.js";
 import { Button } from "../ui/button.js";
@@ -100,9 +100,11 @@ export function readInboxImages(files: SelectedImage[]) {
 
 export function InboxImagePicker({
   selection,
+  compact,
   disabled,
   onEdit,
 }: {
+  compact?: boolean;
   selection: ReturnType<typeof useInboxImageSelection>;
   disabled: boolean;
   onEdit: () => void;
@@ -131,12 +133,17 @@ export function InboxImagePicker({
       />
       <Button
         ref={add}
+        aria-label="Attach images"
+        title={compact ? "Attach images" : undefined}
+        className={compact ? "th-button--icon" : undefined}
+        variant={compact ? "tertiary" : "secondary"}
         type="button"
         size="sm"
         disabled={disabled}
         onClick={() => input.current?.click()}
       >
-        <Icon icon={PaperclipIcon} /> Attach images
+        <Icon icon={PaperclipIcon} />
+        {!compact && " Attach images"}
       </Button>
       {selection.files.length > 0 && (
         <ul aria-label="Selected images">

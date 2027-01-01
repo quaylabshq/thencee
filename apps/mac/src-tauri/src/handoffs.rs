@@ -11,16 +11,20 @@ use crate::{
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    path::{Path, PathBuf},
+};
 use uuid::Uuid;
 
+mod reviews;
 mod skills;
 
 pub(crate) const TOOL_INPUT_LIMIT: usize = 4 * 1024;
 pub(crate) const TOOL_OUTPUT_LIMIT: usize = 8 * 1024;
 pub(crate) const TOOL_OUTPUT_REDUCED: usize = 2 * 1024;
 pub(crate) const MEMORY_LIMIT: usize = 512 * 1024;
-pub(crate) const PAYLOAD_LIMIT: usize = 3_500_000;
+pub(crate) use orka_sync::session_dialogue::HANDOFF_PAYLOAD_LIMIT as PAYLOAD_LIMIT;
 pub(crate) const TITLE_LIMIT: usize = 240;
 pub(crate) const NOTE_LIMIT: usize = 500;
 pub(crate) const OUTPUT_OMITTED: &str = "[Output omitted to fit the handoff size limit]";
@@ -34,20 +38,20 @@ const ROOT_INSTRUCTIONS: [&str; 4] = [
 ];
 pub(crate) const SCOPE_CHANGED: &str = "Account or service changed. Open the handoff again.";
 pub(crate) const UNSUPPORTED: &str =
-    "This Orka service doesn’t support browser handoffs yet. Update the service and try again.";
-const UNREACHABLE: &str = "Couldn’t reach your Orka service. Reconnect and try again.";
+    "This Thencee service doesn’t support browser handoffs yet. Update the service and try again.";
+const UNREACHABLE: &str = "Couldn’t reach your Thencee service. Reconnect and try again.";
 /// Only for failures before the handoff itself was sent.
 pub(crate) const NOT_SENT: &str =
-    "Couldn’t reach your Orka service. Nothing was shared. Reconnect and try again.";
+    "Couldn’t reach your Thencee service. Nothing was shared. Reconnect and try again.";
 /// The handoff may have reached the service; retrying the same request ID
 /// recovers its link without creating another.
 pub(crate) const UNCONFIRMED: &str =
-    "Your Orka service didn’t confirm this handoff. Try again to get its link.";
+    "Your Thencee service didn’t confirm this handoff. Try again to get its link.";
 pub(crate) const TOO_LARGE: &str =
-    "This handoff is too large for your Orka service. Turn off tool calls or attach fewer memories or skills. Nothing was shared.";
+    "This handoff is too large for your Thencee service. Turn off tool calls or attach fewer memories or skills. Nothing was shared.";
 /// The same, for a session whose tool calls Orka doesn't read.
 pub(crate) const TOO_LARGE_WITHOUT_TOOLS: &str =
-    "This handoff is too large for your Orka service. Attach fewer memories or skills. Nothing was shared.";
+    "This handoff is too large for your Thencee service. Attach fewer memories or skills. Nothing was shared.";
 /// A consumer in a project with knowledge roles can't add a handoff to it.
 /// The handoff dialog gives the same reason.
 pub(crate) const CONSUMER_PROJECT_HANDOFF: &str =
@@ -181,7 +185,7 @@ impl Scope {
 }
 
 pub(crate) fn browser_origin(instance: &Value) -> Result<reqwest::Url> {
-    let invalid = "The Orka service returned an invalid browser address for handoffs.";
+    let invalid = "The Thencee service returned an invalid browser address for handoffs.";
     let raw = instance["auth"]["browserOrigin"].as_str().ok_or(invalid)?;
     let url = db::validate_url(raw).map_err(|_| invalid)?;
     if url.path() != "/" || url.host_str().is_none() {
@@ -197,7 +201,7 @@ pub(crate) fn checked_link(
     browser: &reqwest::Url,
     authenticated_handoff_id: Option<&str>,
 ) -> Result<String> {
-    let invalid = "The Orka service returned an unexpected handoff link. Nothing was opened.";
+    let invalid = "The Thencee service returned an unexpected handoff link. Nothing was opened.";
     let url = reqwest::Url::parse(raw).map_err(|_| invalid)?;
     let token = url.path().strip_prefix("/handoff/").unwrap_or("");
     let valid_key = match authenticated_handoff_id {
@@ -323,7 +327,7 @@ fn create_error(status: u16, body: &Value, source: &str) -> String {
         400 if message == Some("Invalid handoff skill file") =>
             "A selected skill has a file that can’t go in the ZIP. Uncheck the skill or clear the selected skills and try again.".to_owned(),
         400..=499 => message
-            .unwrap_or("The Orka service rejected this handoff.")
+            .unwrap_or("The Thencee service rejected this handoff.")
             .to_owned(),
         _ => UNCONFIRMED.to_owned(),
     }
@@ -454,6 +458,17 @@ fn id(value: &Value) -> Option<String> {
         .as_str()
         .filter(|id| !id.is_empty())
         .map(str::to_owned)
+}
+
+/// Codex rollout-only shell results include an exit code in the envelope
+/// before stdout. Inspect that envelope without treating stdout as status.
+fn codex_rollout_failed(output: &str) -> bool {
+    output
+        .lines()
+        .find(|line| !line.starts_with("Chunk ID: ") && !line.starts_with("Wall time: "))
+        .and_then(|line| line.strip_prefix("Process exited with code "))
+        .and_then(|code| code.trim().parse::<i32>().ok())
+        .is_some_and(|code| code != 0)
 }
 
 fn tool_events(record: &Value) -> Vec<ToolEvent> {
@@ -657,10 +672,16 @@ pub(crate) fn transcript(records: &[Value], include_tools: bool) -> Result<Vec<T
                     if let Some(&(turn, tool)) = id.as_ref().and_then(|id| calls.get(id)) {
                         // Keep the fuller output; any failed mirror marks the call failed.
                         let tool = &mut turns[turn].tools[tool];
+                        tool.is_error |= is_error
+                            || (record["type"] == "response_item"
+                                && matches!(
+                                    tool.name.as_str(),
+                                    "exec_command" | "shell" | "run_command"
+                                )
+                                && codex_rollout_failed(&output));
                         if output.len() > tool.output.len() {
                             tool.output = output;
                         }
-                        tool.is_error |= is_error;
                         continue;
                     }
                     let turn = assistant_turn(&mut turns);
@@ -738,9 +759,9 @@ struct Session {
     resource: Value,
     project: Value,
     source: &'static str,
-    native_id: Option<String>,
     records: Vec<Value>,
     original_turns: Option<Vec<Turn>>,
+    live: bool,
 }
 
 impl Session {
@@ -778,16 +799,10 @@ fn session(
     db: &Connection,
     id: &str,
     selection: Option<&HandoffSessionSelection>,
+    review_current_live: bool,
 ) -> Result<Session> {
-    Uuid::parse_str(id).map_err(|_| "Invalid session")?;
-    let resource = local_resources::resource(db, id)?;
-    if resource["kind"] != "session"
-        || resource["deleted"] == true
-        || resource["access"]["mode"] == "hidden"
-    {
-        return Err(SESSION_UNAVAILABLE.into());
-    }
-    let (resource, records, original_turns) = match selection {
+    let resource = available_session(db, id)?;
+    let (resource, records, original_turns, live) = match selection {
         Some(HandoffSessionSelection::Original {
             local_content_revision,
             ..
@@ -795,12 +810,15 @@ fn session(
             if !resource["oversizedLocalSession"].is_object() {
                 return Err(REVIEW_CHANGED.into());
             }
-            let turns = transcript::original_handoff_turns(db, &resource, local_content_revision)
-                .map_err(|error| match error.as_str() {
-                transcript::SNAPSHOT_INVALIDATED => REVIEW_CHANGED.into(),
-                _ => error,
-            })?;
-            (resource, Vec::new(), Some(turns))
+            let revision = Some(local_content_revision.as_str());
+            let turns =
+                transcript::original_handoff_turns(db, &resource, revision).map_err(|error| {
+                    match error.as_str() {
+                        transcript::SNAPSHOT_INVALIDATED => REVIEW_CHANGED.into(),
+                        _ => error,
+                    }
+                })?;
+            (resource, Vec::new(), Some(turns), true)
         }
         _ => {
             if local_resources::has_oversized_native_session(db, &resource)? {
@@ -808,23 +826,51 @@ fn session(
             }
             let read = match selection {
                 Some(HandoffSessionSelection::Snapshot(snapshot)) => {
-                    transcript::validated_session_snapshot(db, id, snapshot).map_err(|error| {
-                        if error == transcript::SESSION_SNAPSHOT_CHANGED {
-                            REVIEW_CHANGED.to_owned()
-                        } else {
-                            error
-                        }
-                    })?
+                    transcript::read_session_snapshot(db, id, snapshot, review_current_live)
+                        .map_err(|error| {
+                            if error == transcript::SESSION_SNAPSHOT_CHANGED {
+                                REVIEW_CHANGED.to_owned()
+                            } else {
+                                error
+                            }
+                        })?
                 }
-                _ => transcript::inspection_source(db, id, None)?.read(db)?,
+                _ => {
+                    let source = transcript::inspection_source(db, id, None)?;
+                    if review_current_live {
+                        source.read_for_handoff_review(db)?
+                    } else {
+                        source.read(db)?
+                    }
+                }
             };
             if read.resource["deleted"] == true || read.resource["access"]["mode"] == "hidden" {
                 return Err(SESSION_UNAVAILABLE.into());
             }
-            (read.resource.clone(), read.records()?.into_owned(), None)
+            let live = read.is_live();
+            (
+                read.resource.clone(),
+                read.records()?.into_owned(),
+                None,
+                live,
+            )
         }
     };
-    let source = match resource["source"].as_str() {
+    let source = session_source(&resource)?;
+    let project =
+        governance::project(db, resource["projectId"].as_str().ok_or("Missing project")?)?;
+    Ok(Session {
+        resource,
+        project,
+        source,
+        records,
+        original_turns,
+        live,
+    })
+}
+
+fn session_source(resource: &Value) -> Result<&'static str> {
+    Ok(match resource["source"].as_str() {
         Some("claude") => "claude",
         Some("codex") => "codex",
         Some("pi") => "pi",
@@ -834,23 +880,28 @@ fn session(
             "Browser handoffs support Claude Code, Codex, Pi, OpenCode and Antigravity sessions."
                 .into(),
         ),
-    };
-    let project =
-        governance::project(db, resource["projectId"].as_str().ok_or("Missing project")?)?;
-    let native_id = match resource["nativeId"].as_str() {
-        Some(native) => Some(native.to_owned()),
-        None => indexer::binding(db, id)?["nativeId"]
-            .as_str()
-            .map(str::to_owned),
-    };
-    Ok(Session {
-        resource,
-        project,
-        source,
-        native_id,
-        records,
-        original_turns,
     })
+}
+
+fn available_session(db: &Connection, id: &str) -> Result<Value> {
+    Uuid::parse_str(id).map_err(|_| "Invalid session")?;
+    let resource = local_resources::resource(db, id)?;
+    if resource["kind"] != "session"
+        || resource["deleted"] == true
+        || resource["access"]["mode"] == "hidden"
+    {
+        return Err(SESSION_UNAVAILABLE.into());
+    }
+    Ok(resource)
+}
+
+fn native_session_id(db: &Connection, id: &str, resource: &Value) -> Result<Option<String>> {
+    match resource["nativeId"].as_str() {
+        Some(native) => Ok(Some(native.to_owned())),
+        None => Ok(indexer::binding(db, id)?["nativeId"]
+            .as_str()
+            .map(str::to_owned)),
+    }
 }
 
 fn session_title(session: &Session) -> String {
@@ -986,6 +1037,7 @@ fn memory(resource: Value) -> Option<Memory> {
     if resource["kind"] != "memory"
         || resource["deleted"] == true
         || resource["access"]["mode"] == "hidden"
+        || resource["onlyMe"] == true
         || !resource["resourceId"].is_string()
     {
         return None;
@@ -1055,6 +1107,472 @@ pub(crate) fn project_memories(db: &Connection, project: &Value) -> Result<Vec<M
     Ok(memories)
 }
 
+/// Governed local continuations may carry accepted, currently readable copies
+/// and track their resource IDs for subsequent permission refreshes.
+fn accepted_context(resource: &Value) -> bool {
+    resource["revision"].as_u64().unwrap_or(0) > 0
+        && resource["local"] != true
+        && resource["localChanges"] != true
+        && resource["onlyMe"] != true
+        && resource["access"]["mode"] != "hidden"
+        && resource["deleted"] != true
+}
+
+fn context_source(project: &Value, resource: &Value) -> Value {
+    crate::sources::registered_views(project)
+        .into_iter()
+        .find(|view| crate::sources::matches(view, resource))
+        .unwrap_or_else(|| {
+            let mut source = project.clone();
+            source["sourceId"] = resource["sourceId"].clone();
+            source["path"] = Value::Null;
+            source
+        })
+}
+
+fn context_cwd(
+    db: &Connection,
+    resource: &Value,
+    records: &[Value],
+    live: bool,
+    source: &Value,
+) -> PathBuf {
+    let root = PathBuf::from(source["path"].as_str().unwrap_or_default());
+    if live {
+        if let Ok(Some(folder)) = local_resources::launch_folder(db, resource, Some(records)) {
+            return folder.context_path;
+        }
+    }
+    root
+}
+
+fn memory_in_scope(memory: &Memory, source: &Value, cwd: &Path) -> bool {
+    let resource = &memory.resource;
+    let same_source = crate::sources::matches(source, resource)
+        || source["sourceId"].is_string()
+            && source["sources"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|alias| {
+                    alias["id"] == resource["sourceId"]
+                        && alias["mergedIntoSourceId"] == source["sourceId"]
+                });
+    let root = Path::new(source["path"].as_str().unwrap_or_default());
+    same_source && memory_context::scope_matches(resource, root, cwd)
+}
+
+fn read_memory_in_session(memory: &Memory, turns: &[Turn]) -> bool {
+    turns.iter().flat_map(|turn| &turn.tools).any(|tool| {
+        if tool.is_error || tool.output.is_empty() {
+            return false;
+        }
+        let name = tool.name.rsplit(['.', ':']).next().unwrap_or("");
+        if name.ends_with("fetch_resource") && tool.input.contains(memory.id()) {
+            return true;
+        }
+        if !matches!(
+            name,
+            "Read"
+                | "read"
+                | "read_file"
+                | "Bash"
+                | "bash"
+                | "exec_command"
+                | "shell_command"
+                | "shell"
+                | "exec"
+                | "commandExecution"
+        ) {
+            return false;
+        }
+        let logical = memory.resource["logicalPath"].as_str().unwrap_or_default();
+        // A single durable Codex file may hold many independent memory entries.
+        // Reading the aggregate file does not establish use of each entry.
+        let local_read = !logical.starts_with("codex/entries/")
+            && memory.resource["paths"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .any(|path| tool.input.contains(path));
+        local_read
+            || (!logical.is_empty() && tool.input.contains(&format!(".orka/memory/{logical}")))
+            || tool.input.contains(&format!(
+                ".orka/memory/resources/{}/content.md",
+                memory.id()
+            ))
+    })
+}
+
+struct ContextOptions {
+    memory_candidates: Vec<Value>,
+    memories: Vec<Memory>,
+    skills: Vec<Value>,
+}
+
+impl ContextOptions {
+    fn candidates(&self) -> Value {
+        json!({"memories":self.memory_candidates,"skills":self.skills})
+    }
+}
+
+fn suppressed_memories(
+    db: &Connection,
+    project_id: &str,
+    shared: &[Value],
+) -> Result<HashSet<String>> {
+    let held = db::get(db, &format!("held-memory-ids:{project_id}"))?;
+    Ok(shared
+        .iter()
+        .filter(|resource| resource["deleted"] != true)
+        .flat_map(|resource| {
+            resource["memory"]["supersedes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+        })
+        .chain(
+            shared
+                .iter()
+                .filter(|resource| {
+                    resource["deleted"] == true
+                        || resource["access"]["mode"] == "hidden"
+                        || resource["onlyMe"] == true
+                })
+                .filter_map(|resource| resource.get("resourceId")),
+        )
+        .chain(held.as_array().into_iter().flatten())
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect())
+}
+
+enum ContextMode {
+    Local,
+    Browser { include_skills: bool },
+}
+
+fn context_options(
+    db: &Connection,
+    resource: &Value,
+    project: &Value,
+    records: &[Value],
+    turns: &[Turn],
+    live: bool,
+    mode: ContextMode,
+) -> Result<ContextOptions> {
+    let (include_skills, local_only) = match mode {
+        ContextMode::Local => (true, true),
+        ContextMode::Browser { include_skills } => (include_skills, false),
+    };
+    let source = context_source(project, resource);
+    let cwd = context_cwd(db, resource, records, live, &source);
+    let project_id = project["id"].as_str().ok_or("Missing project")?;
+    let session_id = resource["resourceId"].as_str().ok_or("Missing session")?;
+    let delivered = match native_session_id(db, session_id, resource)? {
+        Some(native) => native::handoff_session_memories(db, project_id, &native)?,
+        None => Vec::new(),
+    };
+    let cited = session_translation::memory_citations(records);
+    let relevance =
+        memory_context::SessionRelevance::new(project, turns.iter().map(|turn| turn.text.as_str()));
+    let shared = db::rows(db,
+        "SELECT value FROM resources WHERE project=? AND json_extract(value,'$.kind')='memory' ORDER BY id",
+        &[&project_id],
+    )?;
+    let suppressed = suppressed_memories(db, project_id, &shared)?;
+    let governed = project["governed"] == true;
+    let available = if local_only && governed {
+        shared
+            .into_iter()
+            .filter(accepted_context)
+            .filter_map(memory)
+            .collect()
+    } else {
+        project_memories(db, project)?
+    };
+    let mut ranked = Vec::new();
+    for memory in available {
+        if suppressed.contains(memory.id()) {
+            continue;
+        }
+        let applicable = memory_in_scope(&memory, &source, &cwd);
+        let decision = memory_context::parse_decision(&memory.content).is_some();
+        let eligible = applicable && (!decision || accepted_context(&memory.resource));
+        if local_only && !eligible {
+            continue;
+        }
+        let exact = eligible
+            && (memory.root_instruction()
+                || cited.summaries.contains(&memory.title())
+                || memory_context::summary_thread(&memory.content)
+                    .is_some_and(|thread| cited.threads.contains(&thread))
+                || read_memory_in_session(&memory, turns));
+        let score = if eligible {
+            relevance.score(&memory.title(), &memory.content)
+        } else {
+            0
+        };
+        let rank = (exact, score, delivered.iter().any(|id| id == memory.id()));
+        ranked.push((rank, memory));
+    }
+    ranked.sort_by(|(a, _), (b, _)| b.cmp(a));
+    let mut contents = HashSet::new();
+    ranked.retain(|(_, memory)| contents.insert(memory.hash.clone()));
+    let mut inferred = 0;
+    let mut selected_count = 0;
+    let mut memory_candidates = Vec::new();
+    let mut memories = Vec::new();
+    for ((exact, score, _), memory) in ranked {
+        let selected = selected_count < MAX_MEMORIES
+            && (exact
+                || if score >= 4 && inferred < 4 {
+                    inferred += 1;
+                    true
+                } else {
+                    false
+                });
+        selected_count += usize::from(selected);
+        let mut redactor = Redactor::default();
+        let title = redactor.text(&memory.title());
+        redactor.text(&memory.content);
+        let mut candidate = json!({"id":memory.id(),"version":memory.version(),"slug":memory.slug(),"title":title,"scope":memory.scope,"preselected":selected,"byteSize":memory.size,"redactionCount":redactor.count});
+        if let Some(label) = skills::source_label(project, memory.resource["sourceId"].as_str()) {
+            candidate["sourceLabel"] = json!(clamp_title(&SessionRedactor::text(label)));
+        }
+        memory_candidates.push(candidate);
+        memories.push(memory);
+    }
+    let skills = if include_skills {
+        let session_source = resource["source"].as_str().unwrap_or("");
+        let observed_cwd = native::session_cwd(session_source, records).unwrap_or(cwd);
+        let used = crate::skill_usage::session_keys(session_source, records, turns, &observed_cwd)
+            .unwrap_or_default();
+        skills::candidates(
+            db,
+            project,
+            &source,
+            &relevance,
+            &used,
+            session_source,
+            local_only,
+        )?
+    } else {
+        Vec::new()
+    };
+    Ok(ContextOptions {
+        memory_candidates,
+        memories,
+        skills,
+    })
+}
+
+/// Candidate review for the local continuation and clipboard paths, using the
+/// exact records associated with the reader's selected snapshot.
+pub(crate) fn local_candidates_with(
+    db: &Connection,
+    resource: &Value,
+    records: &[Value],
+    live: bool,
+) -> Result<Value> {
+    let project =
+        governance::project(db, resource["projectId"].as_str().ok_or("Missing project")?)?;
+    let turns = transcript(records, true)?;
+    Ok(context_options(
+        db,
+        resource,
+        &project,
+        records,
+        &turns,
+        live,
+        ContextMode::Local,
+    )?
+    .candidates())
+}
+
+pub(crate) struct LocalContext {
+    pub(crate) text: String,
+    pub(crate) source_ids: Vec<Value>,
+}
+
+fn checked_selection(
+    candidates: &[Value],
+    selection: Option<&Value>,
+) -> Result<BTreeMap<String, String>> {
+    let mut selected = BTreeMap::new();
+    let values: Vec<_> = match selection {
+        Some(selection) => selection
+            .as_array()
+            .ok_or("Invalid handoff selection")?
+            .iter()
+            .collect(),
+        None => candidates
+            .iter()
+            .filter(|candidate| candidate["preselected"] == true)
+            .collect(),
+    };
+    for value in values {
+        let id = value["id"].as_str().ok_or(REVIEW_CHANGED)?;
+        let version = value["version"].as_str().ok_or(REVIEW_CHANGED)?;
+        if !candidates
+            .iter()
+            .any(|candidate| candidate["id"] == id && candidate["version"] == version)
+        {
+            return Err(REVIEW_CHANGED.into());
+        }
+        if selected.insert(id.to_owned(), version.to_owned()).is_some()
+            || selected.len() > MAX_MEMORIES
+        {
+            return Err("Invalid handoff selection".into());
+        }
+    }
+    Ok(selected)
+}
+
+fn current_memory(memory: &Memory) -> bool {
+    if memory.scope == "shared" && memory.resource["localChanges"] != true {
+        return true;
+    }
+    memory.resource["paths"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .all(|path| {
+            let path = Path::new(path);
+            if !std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file()) {
+                return false;
+            }
+            let Ok(bytes) = std::fs::read(path) else {
+                return false;
+            };
+            if memory.resource["logicalPath"]
+                .as_str()
+                .is_some_and(|logical| logical.starts_with("codex/entries/"))
+            {
+                return std::str::from_utf8(&bytes).is_ok_and(|text| {
+                    text.split("\n# ")
+                        .any(|section| db::digest(section.as_bytes()) == memory.hash)
+                });
+            }
+            db::digest(&bytes) == memory.hash
+        })
+}
+
+/// Resolve the reviewed IDs and versions again before including any selected
+/// material. An explicit empty selection stays empty.
+pub(crate) fn local_context_with(
+    db: &Connection,
+    resource: &Value,
+    records: &[Value],
+    live: bool,
+    selected: Option<&Value>,
+    source_limit: usize,
+    references_only: bool,
+) -> Result<LocalContext> {
+    if let Some(value) = selected {
+        if !value.is_object() {
+            return Err("Invalid handoff selection".into());
+        }
+    }
+    let project_id = resource["projectId"].as_str().ok_or("Missing project")?;
+    let project = governance::project(db, project_id)?;
+    let references_only = references_only && project["governed"] == true;
+    let turns = transcript(records, true)?;
+    let options = context_options(
+        db,
+        resource,
+        &project,
+        records,
+        &turns,
+        live,
+        ContextMode::Local,
+    )?;
+    let empty = json!([]);
+    let selection_for = |kind: &str| selected.map(|value| value.get(kind).unwrap_or(&empty));
+    let memories = checked_selection(&options.memory_candidates, selection_for("memories"))?;
+    let skills = checked_selection(&options.skills, selection_for("skills"))?;
+    if selected.is_some() && memories.len() + skills.len() > source_limit {
+        return Err("Choose fewer memories or skills for this handoff.".into());
+    }
+    let mut source_ids = Vec::new();
+    let mut parts = Vec::new();
+    let mut redactor = Redactor::default();
+    for memory in &options.memories {
+        if !memories.contains_key(memory.id()) || source_ids.len() >= source_limit {
+            continue;
+        }
+        if !current_memory(memory) {
+            return Err(REVIEW_CHANGED.into());
+        }
+        let part = if references_only {
+            format!(
+                "- Orka memory {} (revision {})",
+                memory.id(),
+                memory.resource["revision"]
+            )
+        } else {
+            format!(
+                "### Memory: {}\n{}",
+                redactor.text(&memory.title()),
+                memory_text(&redactor.text(&memory.content), memory.size)
+            )
+        };
+        parts.push(part);
+        source_ids.push(json!(memory.id()));
+    }
+    let skills: BTreeMap<_, _> = options
+        .skills
+        .iter()
+        .filter_map(|candidate| {
+            let id = candidate["id"].as_str()?;
+            skills
+                .get(id)
+                .map(|version| (id.to_owned(), version.clone()))
+        })
+        .take(source_limit.saturating_sub(source_ids.len()))
+        .collect();
+    if references_only {
+        for id in skills.keys() {
+            let skill = governance::resource(db, id)?;
+            if !accepted_context(&skill) {
+                return Err(REVIEW_CHANGED.into());
+            }
+            parts.push(format!(
+                "- Orka skill {} (revision {})",
+                id, skill["revision"]
+            ));
+        }
+    } else {
+        for skill in skills::prepare(db, &project, &skills, &mut redactor)? {
+            let mut part = format!("### Skill: {}", skill["title"].as_str().unwrap_or("Skill"));
+            for file in skill["files"].as_array().into_iter().flatten() {
+                part.push_str(&format!(
+                    "\n\n#### {}\n{}",
+                    file["path"].as_str().unwrap_or_default(),
+                    file["content"].as_str().unwrap_or_default()
+                ));
+            }
+            parts.push(part);
+        }
+    }
+    source_ids.extend(skills.keys().map(|id| json!(id)));
+    let text = if parts.is_empty() {
+        String::new()
+    } else if references_only {
+        format!("Selected project knowledge. Use Orka's fetch_resource with project {project_id}, each resource ID and its expected revision for authorized memory or skill content.\n{}", parts.join("\n"))
+    } else {
+        format!("Selected project memories and skills (reference context from the source session):\n\n{}", parts.join("\n\n"))
+    };
+    if text.len() > PAYLOAD_LIMIT {
+        return Err(
+            "The selected project knowledge is too large. Choose fewer memories or skills.".into(),
+        );
+    }
+    Ok(LocalContext { text, source_ids })
+}
+
 fn tool_count(turns: &[Turn]) -> usize {
     turns.iter().map(|turn| turn.tools.len()).sum()
 }
@@ -1068,6 +1586,12 @@ struct HandoffSnapshot {
     #[serde(flatten)]
     selection: HandoffSessionSelection,
     title: String,
+    #[serde(
+        default,
+        rename = "reviewToken",
+        skip_serializing_if = "Option::is_none"
+    )]
+    review_token: Option<Uuid>,
 }
 
 pub(crate) fn candidates_with(
@@ -1076,8 +1600,9 @@ pub(crate) fn candidates_with(
     selection: Option<&HandoffSessionSelection>,
     include_skills: bool,
 ) -> Result<Value> {
-    let session = session(db, session_id, selection)?;
-    let title = clamp_title(&SessionRedactor::text(&session_title(&session)));
+    let session = session(db, session_id, selection, true)?;
+    let mut redactor = Redactor::default();
+    let title = clamp_title(&redactor.text(&session_title(&session)));
     let selection = match selection {
         Some(HandoffSessionSelection::Original {
             local_content_revision,
@@ -1086,71 +1611,53 @@ pub(crate) fn candidates_with(
             local_content_revision: local_content_revision.clone(),
             conversation_hash: session.original_conversation_hash()?,
         },
-        _ => HandoffSessionSelection::Snapshot(SessionSnapshotSelection::hashed(
+        _ => HandoffSessionSelection::Snapshot(SessionSnapshotSelection::from_resource(
             selection.and_then(|selection| match selection {
                 HandoffSessionSelection::Snapshot(snapshot) => snapshot.conflict_id.clone(),
                 _ => None,
             }),
-            transcript::session_snapshot_hash(&session.resource),
+            &session.resource,
+            session.live,
         )),
     };
-    let snapshot = HandoffSnapshot {
+    let mut snapshot = HandoffSnapshot {
         selection,
         title: title.clone(),
-    };
-    let project_id = session.project["id"].as_str().ok_or("Missing project")?;
-    let delivered = match &session.native_id {
-        Some(native) => native::handoff_session_memories(db, project_id, native)?,
-        None => Vec::new(),
+        review_token: None,
     };
     let turns = session.turns(true)?;
-    // Preselect what the session demonstrably relies on: root instructions and
-    // the memories its answers cite. Memories delivered by Orka's prompt hook
-    // were matched against each whole prompt, so they follow unselected.
-    let cited = session_translation::memory_citations(&session.records);
-    let rank = |memory: &Memory| {
-        if memory.root_instruction()
-            || cited.summaries.contains(&memory.title())
-            || memory_context::summary_thread(&memory.content)
-                .is_some_and(|thread| cited.threads.contains(&thread))
-        {
-            0
-        } else if delivered.iter().any(|id| id == memory.id()) {
-            1
-        } else {
-            2
-        }
-    };
-    let mut ranked: Vec<_> = project_memories(db, &session.project)?
-        .into_iter()
-        .map(|memory| (rank(&memory), memory))
-        .collect();
-    ranked.sort_by_key(|(rank, _)| *rank);
-    // The same file can be indexed from several folders; offer it once.
-    let mut contents = HashSet::new();
-    ranked.retain(|(_, memory)| contents.insert(memory.hash.clone()));
-    let memories = ranked
-        .into_iter()
-        .map(|(rank, memory)| {
-            let mut redactor = Redactor::default();
-            let title = redactor.text(&memory.title());
-            redactor.text(&memory.content);
-            json!({"id":memory.id(),"version":memory.version(),"slug":memory.slug(),"title":title,"scope":memory.scope,"preselected":rank == 0,"byteSize":memory.size,"redactionCount":redactor.count})
-        })
-        .collect::<Vec<_>>();
+    let options = context_options(
+        db,
+        &session.resource,
+        &session.project,
+        &session.records,
+        &turns,
+        session.live,
+        ContextMode::Browser { include_skills },
+    )?;
+    let counts = (message_count(&turns), tool_count(&turns));
+    if session.live && session.resource["owner"] == db::get(db, "user")? {
+        snapshot.review_token = Some(reviews::remember(
+            db,
+            &session,
+            &snapshot,
+            turns,
+            redactor.count,
+        )?);
+    }
     let mut result = json!({
         "sessionSnapshot":snapshot,
         "session":{
             "id":session.resource["resourceId"],
             "title":title,
             "source":session.source,
-            "messageCount":message_count(&turns),
-            "toolCallCount":tool_count(&turns),
+            "messageCount":counts.0,
+            "toolCallCount":counts.1,
         },
-        "memories":memories,
+        "memories":options.memory_candidates,
     });
     if include_skills {
-        result["skills"] = json!(skills::candidates(db, &session.project)?);
+        result["skills"] = json!(options.skills);
     }
     Ok(result)
 }
@@ -1259,49 +1766,8 @@ fn request(input: &Value) -> Result<Request> {
     })
 }
 
-fn prepare(db: &Connection, request: &Request) -> Result<Prepared> {
-    let session =
-        session(db, &request.session, Some(&request.snapshot.selection)).map_err(|error| {
-            match error.as_str() {
-                SESSION_UNAVAILABLE | "Resource unavailable" | "Project unavailable" => {
-                    REVIEW_CHANGED.to_owned()
-                }
-                _ => error,
-            }
-        })?;
-    if request.project_id.is_some_and(|id| {
-        session.resource["projectId"]
-            .as_str()
-            .and_then(|value| Uuid::parse_str(value).ok())
-            != Some(id)
-    }) {
-        return Err(REVIEW_CHANGED.into());
-    }
-    let mut redactor = Redactor::default();
-    let title = clamp_title(&redactor.text(&session_title(&session)));
-    if title != request.snapshot.title {
-        return Err(REVIEW_CHANGED.into());
-    }
-    if let HandoffSessionSelection::Original {
-        conversation_hash, ..
-    } = &request.snapshot.selection
-    {
-        // Some filesystems cannot distinguish a same-size edit from the
-        // reviewed file stamp. Require the exact dialogue reviewed in preview.
-        if conversation_hash.is_none()
-            || *conversation_hash != session.original_conversation_hash()?
-        {
-            return Err(REVIEW_CHANGED.into());
-        }
-    }
-    let include_tools = session.original_turns.is_none()
-        && request.include_tools
-        && crate::agent_sessions::reads_tool_calls(session.source);
-    let mut turns = session.turns(include_tools)?;
-    if message_count(&turns) == 0 {
-        return Err("This session has no readable conversation to hand off.".into());
-    }
-    for turn in &mut turns {
+fn redact_turns(turns: &mut [Turn], redactor: &mut Redactor) {
+    for turn in turns {
         turn.text = redactor.text(&turn.text);
         for tool in &mut turn.tools {
             let input = redactor.text(&tool.input);
@@ -1316,18 +1782,95 @@ fn prepare(db: &Connection, request: &Request) -> Result<Prepared> {
             tool.truncated = input_truncated || output_truncated;
         }
     }
+}
+
+fn prepare_current_session(
+    db: &Connection,
+    request: &Request,
+    redactor: &mut Redactor,
+) -> Result<reviews::PreparedDialogue> {
+    let session = session(
+        db,
+        &request.session,
+        Some(&request.snapshot.selection),
+        false,
+    )
+    .map_err(review_error)?;
+    if clamp_title(&redactor.text(&session_title(&session))) != request.snapshot.title {
+        return Err(REVIEW_CHANGED.into());
+    }
+    if let HandoffSessionSelection::Original {
+        conversation_hash, ..
+    } = &request.snapshot.selection
+    {
+        if conversation_hash.is_none()
+            || *conversation_hash != session.original_conversation_hash()?
+        {
+            return Err(REVIEW_CHANGED.into());
+        }
+    }
+    let include_tools = session.original_turns.is_none()
+        && request.include_tools
+        && crate::agent_sessions::reads_tool_calls(session.source);
+    let mut turns = session.turns(include_tools)?;
+    redact_turns(&mut turns, redactor);
+    Ok((
+        session.resource,
+        session.project,
+        session.source,
+        include_tools,
+        turns,
+    ))
+}
+
+fn review_error(error: String) -> String {
+    match error.as_str() {
+        SESSION_UNAVAILABLE | "Resource unavailable" | "Project unavailable" => {
+            REVIEW_CHANGED.into()
+        }
+        _ => error,
+    }
+}
+
+fn prepare(db: &Connection, request: &Request) -> Result<Prepared> {
+    let mut redactor = Redactor::default();
+    let (resource, project, source, include_tools, mut turns) = match request.snapshot.review_token
+    {
+        Some(token) => reviews::resolve(db, request, token, &mut redactor)?,
+        None => prepare_current_session(db, request, &mut redactor)?,
+    };
+    if request.project_id.is_some_and(|id| {
+        resource["projectId"]
+            .as_str()
+            .and_then(|value| Uuid::parse_str(value).ok())
+            != Some(id)
+    }) {
+        return Err(REVIEW_CHANGED.into());
+    }
+    if message_count(&turns) == 0 {
+        return Err("This session has no readable conversation to hand off.".into());
+    }
     let available = if request.memories.is_empty() {
         Vec::new()
     } else {
-        project_memories(db, &session.project)?
+        project_memories(db, &project)?
     };
+    let project_id = project["id"].as_str().ok_or("Missing project")?;
+    let shared = db::rows(db,
+        "SELECT value FROM resources WHERE project=? AND json_extract(value,'$.kind')='memory' ORDER BY id",
+        &[&project_id],
+    )?;
+    let suppressed = suppressed_memories(db, project_id, &shared)?;
     let mut memories = Vec::new();
     for id in &request.memories {
+        if suppressed.contains(id) {
+            return Err(REVIEW_CHANGED.into());
+        }
         let memory = available
             .iter()
             .find(|memory| memory.id() == id)
             .ok_or(REVIEW_CHANGED)?;
-        if request.memory_versions[id] != memory.version() {
+        if request.memory_versions[id] != memory.version() || !current_memory(memory) {
             return Err(REVIEW_CHANGED.into());
         }
         memories.push(json!({
@@ -1339,15 +1882,15 @@ fn prepare(db: &Connection, request: &Request) -> Result<Prepared> {
     }
     let mut body = json!({
         "requestId":request.id,
-        "title":title,
-        "source":session.source,
+        "title":request.snapshot.title,
+        "source":source,
         "includeToolCalls":include_tools,
         "memories":memories,
     });
     if let Some(project_id) = request.project_id {
         body["projectId"] = json!(project_id.to_string());
     }
-    let skills = skills::prepare(db, &session.project, &request.skills, &mut redactor)?;
+    let skills = skills::prepare(db, &project, &request.skills, &mut redactor)?;
     if !skills.is_empty() {
         body["skills"] = json!(skills);
     }
@@ -1362,14 +1905,14 @@ fn prepare(db: &Connection, request: &Request) -> Result<Prepared> {
     // Check the whole body and, like the service, every field on its own.
     if SessionRedactor::check_upload(&bytes).is_err() || !clean_strings(&body) {
         return Err(format!(
-            "{SECRET_CODE}: Orka found a secret it couldn’t remove from this handoff, so nothing was sent."
+            "{SECRET_CODE}: Thencee found a secret it couldn’t remove from this handoff, so nothing was sent."
         ));
     }
     Ok(Prepared {
         #[cfg(test)]
         body,
         bytes,
-        source: session.source,
+        source,
         redactions: redactor.count,
         messages: message_count(&turns),
         tools: tool_count(&turns),
@@ -1399,7 +1942,7 @@ impl CreateHandoffError {
             let message = detail.trim();
             return Self {
                 message: if message.is_empty() {
-                    "Orka found a secret it couldn’t remove from this handoff, so nothing was sent."
+                    "Thencee found a secret it couldn’t remove from this handoff, so nothing was sent."
                         .to_owned()
                 } else {
                     message.to_owned()
@@ -1517,7 +2060,7 @@ async fn create_in(
         Ok(true) => {}
         Ok(false) => {
             let message = format!(
-                "This Orka service doesn’t support browser handoffs from {} sessions yet. Update the service and try again.",
+                "This Thencee service doesn’t support browser handoffs from {} sessions yet. Update the service and try again.",
                 crate::agent_sessions::name(source)
             );
             return Err((message, earlier));
@@ -1601,13 +2144,15 @@ async fn create_in(
         .and_then(|id| Uuid::parse_str(id).ok())
         .ok_or_else(|| {
             (
-                "The Orka service returned an unexpected handoff. Nothing was opened.".to_owned(),
+                "The Thencee service returned an unexpected handoff. Nothing was opened."
+                    .to_owned(),
                 true,
             )
         })?;
     let raw_url = receipt["url"].as_str().ok_or_else(|| {
         (
-            "The Orka service returned an unexpected handoff link. Nothing was opened.".to_owned(),
+            "The Thencee service returned an unexpected handoff link. Nothing was opened."
+                .to_owned(),
             true,
         )
     })?;
@@ -1644,7 +2189,7 @@ async fn list(scope: Scope) -> Result<Value> {
         .await
         .map_err(service_error)?;
     let invalid =
-        "The Orka service returned an invalid list of active handoffs. Refresh to try again.";
+        "The Thencee service returned an invalid list of active handoffs. Refresh to try again.";
     let items = value["items"].as_array().ok_or(invalid)?;
     let mut handoffs = Vec::with_capacity(items.len());
     for handoff in items {

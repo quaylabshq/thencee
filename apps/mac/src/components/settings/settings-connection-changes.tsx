@@ -245,7 +245,8 @@ export function ProjectConnectionChanges({
   const [review, setReview] = useState<
     (ReviewSource & { connections: RevertConnection[] }) | null
   >(null);
-  if (!call) return null;
+  if (!call || (query.data?.length === 0 && !query.error && !review))
+    return null;
   const titleId = `connection-changes-${projectId}`;
   return (
     <section aria-labelledby={titleId} className="connection-changes-seats">
@@ -262,10 +263,6 @@ export function ProjectConnectionChanges({
         data={query.data}
         sample={sampleSeats}
         loading={!query.data && !query.error}
-        empty={query.data?.length === 0}
-        emptyMessage={
-          <p>No cloud connections changed Team items in this project.</p>
-        }
         error={
           !query.data && query.error ? (
             <FailedCheck

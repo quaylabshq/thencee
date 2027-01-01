@@ -81,10 +81,12 @@ async fn private_session_refresh_read_and_export_leave_transcripts_in_the_native
         .unwrap();
     assert_ne!(live["sessionSnapshot"], *first_snapshot);
     let previous = serde_json::from_value(first_snapshot.clone()).unwrap();
+    let reviewed = crate::handoffs::candidates_with(&f.db, id, Some(&previous), false).unwrap();
     assert_eq!(
-        crate::handoffs::candidates_with(&f.db, id, Some(&previous), false).unwrap_err(),
-        crate::handoffs::REVIEW_CHANGED
+        reviewed["sessionSnapshot"]["snapshotHash"],
+        first_snapshot["snapshotHash"],
     );
+    assert!(reviewed["sessionSnapshot"]["reviewToken"].is_string());
     let shown = serde_json::from_value(live["sessionSnapshot"].clone()).unwrap();
     let candidate = crate::handoffs::candidates_with(&f.db, id, Some(&shown), false).unwrap();
     assert_eq!(
@@ -873,7 +875,7 @@ fn local_library_first_discovery_keeps_healthy_sessions_beside_corrupt_unrelated
 }
 
 #[test]
-fn local_library_discovers_oversized_claude_without_creating_a_snapshot() {
+fn local_library_saves_oversized_dialogue_without_creating_a_native_snapshot() {
     let mut f = Fixture::new();
     prepare(&mut f);
     let native_id = uuid::Uuid::new_v4().to_string();
@@ -904,6 +906,18 @@ fn local_library_discovers_oversized_claude_without_creating_a_snapshot() {
     assert_eq!(resource["oversizedLocalSession"], json!({"sizeBytes":size}));
     assert_eq!(resource["files"], json!([]));
     assert_eq!(resource["local"], true);
+    let copy: Vec<u8> =
+        f.db.query_row(
+            "SELECT content FROM local_transcripts WHERE id=?",
+            [resource["resourceId"].as_str().unwrap()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(
+        String::from_utf8(zstd::bulk::decompress(&copy, 4096).unwrap())
+            .unwrap()
+            .contains("Open the native Claude history")
+    );
     let source = local_resources::open_oversized_transcript(&f.db, resource).unwrap();
     assert_eq!(source.path, path.canonicalize().unwrap());
     assert_eq!(source.native_id, native_id);
@@ -1177,6 +1191,30 @@ fn local_library_lists_oversized_pi_and_compressed_codex() {
             .as_deref(),
         Some("oversized_transcript_compressed")
     );
+    let opened = serde_json::to_value(
+        tauri::async_runtime::block_on(crate::transcript::open_transcript(
+            resource_id.into(),
+            None,
+            Some(true),
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    assert!(opened["sessionSnapshot"].is_null() && opened["localContentRevision"].is_null());
+    let reader = opened["readerId"].as_str().unwrap();
+    let page = tauri::async_runtime::block_on(crate::transcript::read_transcript(
+        reader.into(),
+        Some(0),
+        256,
+        None,
+    ))
+    .unwrap();
+    let page = serde_json::to_value(page).unwrap();
+    assert!(page["text"]
+        .as_str()
+        .unwrap()
+        .contains("Private conversation"));
+    crate::transcript::close_transcript(reader.into()).unwrap();
     let pi = resources.iter().find(|row| row["source"] == "pi").unwrap();
     assert_eq!(pi["title"], format!("Pi session {}", &pi_id[..8]));
     assert_eq!(

@@ -108,7 +108,7 @@ test("finding is shown inside the list block, with no dialog and no progress bar
   await expect(page.getByRole("status")).toContainText(
     "Reading Claude Code and Codex history on this Mac.",
   );
-  await expect(page.locator(".ob-projects .ob-spin")).toBeVisible();
+  await expect(page.locator(".ob-projects .th-spinner")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("progressbar")).toHaveCount(0);
   await expect(page.getByText(/%/)).toHaveCount(0);

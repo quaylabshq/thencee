@@ -15,6 +15,7 @@ import {
   useOnboardingStep,
 } from "../platform/onboarding-events.js";
 import type { IconGlyph } from "../ui/icons.js";
+import { Switch } from "../ui/switch.js";
 import {
   OnboardingButton,
   OnboardingFooter,
@@ -305,14 +306,11 @@ function Types({
                 })}
               </div>
             )}
-            <button
-              type="button"
-              role="switch"
-              className="ob-toggle"
-              aria-checked={on}
+            <Switch
+              checked={on}
               aria-label={`Share ${label.toLowerCase()}${suffix}`}
               disabled={disabled}
-              onClick={() => {
+              onChange={() => {
                 onboardingEvents.control(
                   "sharing",
                   "type_toggle",
@@ -320,9 +318,7 @@ function Types({
                 );
                 onShare(kind, { on: !on });
               }}
-            >
-              <i />
-            </button>
+            />
           </li>
         );
       })}
@@ -370,7 +366,9 @@ export function SharingStep({
     draft.privateCloud === false ? "team" : solo ? "private" : undefined;
   const paths = projects.map(({ path }) => path);
   const returning = (draft.catalog?.length ?? 0) > 0;
+  const several = projects.length > 1;
   const each = Boolean(draft.perProject);
+  const singlePath = several ? undefined : paths[0];
   const locked = Boolean(draft.at);
   return (
     <OnboardingShell
@@ -392,6 +390,21 @@ export function SharingStep({
             disabled={busy}
             onClick={() => {
               onboardingEvents.control("sharing", "continue");
+              if (!paths.length && !locked) {
+                toast.show({
+                  kind: "other",
+                  message: "Choose a project first.",
+                  sticky: true,
+                  action: {
+                    label: "Choose projects",
+                    onClick: () => {
+                      onboardingEvents.control("sharing", "toast_action");
+                      onBack();
+                    },
+                  },
+                });
+                return;
+              }
               const all = each
                 ? paths.map((path) => shareFor(draft, path))
                 : [shareFor(draft)];
@@ -442,7 +455,7 @@ export function SharingStep({
               onChoose={(id) => onDestination(project.path, id)}
             />
           ))}
-        {each ? (
+        {several && each ? (
           <div className="ob-share__groups">
             {projects.map((project) => (
               <section key={project.path} aria-label={project.name}>
@@ -463,27 +476,29 @@ export function SharingStep({
         ) : (
           <Types
             only={only}
-            choice={shareFor(draft)}
+            choice={shareFor(draft, singlePath)}
             disabled={busy}
-            onShare={(kind, change) => onShare(kind, change)}
+            onShare={(kind, change) => onShare(kind, change, singlePath)}
           />
         )}
-        <button
-          type="button"
-          className="ob-share__mode"
-          disabled={busy}
-          onClick={() => {
-            onboardingEvents.control(
-              "sharing",
-              "per_project",
-              each ? "off" : "on",
-            );
-            onPerProject(!each);
-          }}
-        >
-          <SettingsIcon size={12} strokeWidth={1.75} aria-hidden="true" />
-          {each ? "Same for all projects" : "Set per project"}
-        </button>
+        {several && (
+          <button
+            type="button"
+            className="ob-share__mode"
+            disabled={busy}
+            onClick={() => {
+              onboardingEvents.control(
+                "sharing",
+                "per_project",
+                each ? "off" : "on",
+              );
+              onPerProject(!each);
+            }}
+          >
+            <SettingsIcon size={12} strokeWidth={1.75} aria-hidden="true" />
+            {each ? "Same for all projects" : "Set per project"}
+          </button>
+        )}
       </div>
     </OnboardingShell>
   );

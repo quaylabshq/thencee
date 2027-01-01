@@ -1,5 +1,5 @@
 import { test, expect } from "./support/test.js";
-import { settingsFixture } from "./fixtures/settings.js";
+import { openSettings, settingsFixture } from "./fixtures/settings.js";
 
 for (const width of [1160, 900])
   test(`Agentation annotates Settings and copies local feedback at ${width}`, async ({
@@ -36,9 +36,7 @@ for (const width of [1160, 900])
       "General",
     );
     await page.getByRole("button", { name: "Exit", exact: true }).click();
-    await settings
-      .getByRole("button", { name: "Profile", exact: true })
-      .click();
+    await openSettings(page, "Profile");
     await expect(
       settings.getByRole("textbox", { name: "Display name", exact: true }),
     ).toBeEditable();
@@ -51,7 +49,7 @@ test("Agentation can annotate and type feedback inside a Settings confirmation",
   await settings
     .getByRole("textbox", { name: "Project name", exact: true })
     .fill("Draft name");
-  await settings.getByRole("button", { name: "Devices", exact: true }).click();
+  await settings.getByRole("button", { name: "Team", exact: true }).click();
   const dialog = page.getByRole("dialog", {
     name: "Save your changes?",
     exact: true,

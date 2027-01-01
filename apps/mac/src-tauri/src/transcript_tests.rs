@@ -851,3 +851,346 @@ fn explicitly_selected_oversized_original_keeps_conflict_versions_pinned() {
         close_transcript(reader.into()).unwrap();
     }
 }
+
+fn verify_recovered_plan_scan(f: &Fixture) {
+    let plans = crate::local_resources::catalog(&f.db, &f.project, "plan").unwrap();
+    assert_eq!(plans["errors"], json!([]));
+    let mut project = f.project.clone();
+    project["sharing"] = json!({"session":false,"plan":true,"memory":false,"skill":false});
+    indexer::scan(&f.db, &project).unwrap();
+    assert!(db::rows(&f.db, "SELECT json_quote(error) FROM errors", &[])
+        .unwrap()
+        .is_empty());
+    assert!(f.outbox().is_empty());
+}
+
+#[test]
+fn compact_local_copy_recovers_a_missing_boundary_and_retires_after_repair() {
+    use crate::local_resources;
+    let mut f = Fixture::new();
+    let (_, paths) = paginated_chain(&f);
+    let leaf = &paths[2];
+    let original = fs::read(leaf).unwrap();
+    let parent = f._home.path().join("detached-parent");
+    let root = f._home.path().join("detached-root");
+    fs::rename(&paths[0], &root).unwrap();
+    fs::rename(&paths[1], &parent).unwrap();
+    let key = format!(
+        "{}:scan:{}",
+        f.project["id"].as_str().unwrap(),
+        leaf.display()
+    );
+    f.db.execute(
+        "INSERT INTO errors VALUES(?,?)",
+        [&key, crate::history::ANCESTOR_BOUNDARY_UNAVAILABLE],
+    )
+    .unwrap();
+
+    // The background scan alone must create a durable local copy.
+    indexer::scan(&f.db, &f.project).unwrap();
+    assert!(db::rows(&f.db, "SELECT json_quote(error) FROM errors", &[])
+        .unwrap()
+        .is_empty());
+    assert!(f.resources().is_empty() && f.outbox().is_empty());
+    assert_eq!(fs::read(leaf).unwrap(), original);
+    f.db = db::open().unwrap();
+    let cached = local_resources::cached_catalog(&f.db, &f.project, "session").unwrap();
+    let row = &cached["resources"][0];
+    let id = row["resourceId"].as_str().unwrap();
+    assert!(row["oversizedLocalSession"].is_object());
+    assert_eq!(row["files"], json!([]));
+    assert!(!cached.to_string().contains("Answer to Leaf"));
+    let reader = open(row, None);
+    assert!(reader["sessionSnapshot"].is_null() && reader["localContentRevision"].is_null());
+    let reader_id = reader["readerId"].as_str().unwrap();
+    let result = page(reader_id, Some(0), 4096, false);
+    let text = result["text"].as_str().unwrap();
+    assert!(text.contains("Earlier history is omitted"));
+    assert_eq!(text.matches("Leaf γ").count(), 2, "{text}");
+    for excluded in ["Ancestor α", "Middle β", "Tool result", "fixture_check"] {
+        assert!(!text.contains(excluded), "{text}");
+    }
+    assert!(indexer::discover(&f.db, &f.project, "session")
+        .unwrap()
+        .is_empty());
+    let catalog = || local_resources::catalog(&f.db, &f.project, "session").unwrap();
+    let refreshed = catalog();
+    assert_eq!(refreshed["errors"], json!([]));
+    assert_eq!(refreshed["resources"][0]["resourceId"], id);
+    assert!(row["localTranscriptRevision"].is_string());
+    assert_eq!(
+        refreshed["resources"][0]["localTranscriptRevision"],
+        row["localTranscriptRevision"]
+    );
+    verify_recovered_plan_scan(&f);
+    assert_eq!(page(reader_id, Some(0), 4096, false), result);
+
+    // A real parent with a mismatched byte boundary must not be spliced in.
+    fs::rename(&root, &paths[0]).unwrap();
+    fs::rename(&parent, &paths[1]).unwrap();
+    let mut broken = native::complete_records(&original).unwrap();
+    broken[0]["payload"]["history_base"]["end_byte_offset"] = json!(1);
+    broken[0]["payload"]["instructions"] = json!("x".repeat(1024 * 1024));
+    fs::write(leaf, native::encode(&broken)).unwrap();
+    let bad = catalog();
+    assert_eq!(bad["errors"], json!([]));
+    let by_id = |catalog: &Value| {
+        catalog["resources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["resourceId"] == id)
+            .unwrap()
+            .clone()
+    };
+    assert!(by_id(&bad)["oversizedLocalSession"].is_object());
+    let extended = open(&by_id(&bad), None);
+    let extended_id = extended["readerId"].as_str().unwrap();
+    assert_eq!(page(extended_id, Some(0), 4096, false), result);
+    close_transcript(extended_id.into()).unwrap();
+    assert!(History::local(leaf, Some(&f.root)).is_err());
+    for offset in [0, crate::history::MAX_FILE + 1] {
+        broken[0]["payload"]["history_base"]["end_byte_offset"] = json!(offset);
+        fs::write(leaf, native::encode(&broken)).unwrap();
+        let invalid_offset = catalog();
+        assert_eq!(invalid_offset["errors"], json!([]));
+        assert!(by_id(&invalid_offset)["oversizedLocalSession"].is_object());
+        assert!(History::local(leaf, Some(&f.root)).is_err());
+    }
+
+    fs::write(leaf, &original).unwrap();
+    let repaired = catalog();
+    assert_eq!(repaired["errors"], json!([]));
+    let restored = by_id(&repaired);
+    assert!(restored["oversizedLocalSession"].is_null());
+    assert_eq!(restored["files"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        tauri::async_runtime::block_on(read_transcript(reader_id.into(), Some(0), 96, None))
+            .unwrap_err(),
+        crate::transcript::SNAPSHOT_INVALIDATED
+    );
+    assert_eq!(
+        f.db.query_row("SELECT count(*) FROM local_transcripts", [], |row| row
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    assert!(f.resources().is_empty() && f.outbox().is_empty());
+}
+
+#[test]
+fn compact_local_copy_of_a_compressed_segment_preserves_the_shared_history() {
+    use crate::local_resources;
+    let f = Fixture::new();
+    let (mut published, paths) = paginated_chain(&f);
+    let catalog = || local_resources::catalog(&f.db, &f.project, "session").unwrap();
+    let complete = catalog();
+    let leaf = complete["resources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["files"].as_array().unwrap().len() == 3)
+        .unwrap();
+    let id = leaf["resourceId"].as_str().unwrap();
+    published["resourceId"] = json!(id);
+    published["logicalPath"] = leaf["logicalPath"].clone();
+    store_resource(&f, &published);
+    let queued = json!({"id":"pending","resource":published,"baseRevision":1});
+    indexer::queue(
+        &f.db,
+        f.project["id"].as_str().unwrap(),
+        "/v2/sync/push",
+        &queued,
+    )
+    .unwrap();
+    let bytes = fs::read(&paths[2]).unwrap();
+    let compressed = paths[2].with_extension("jsonl.zst");
+    fs::write(&compressed, zstd::bulk::compress(&bytes, 1).unwrap()).unwrap();
+    for path in &paths {
+        fs::remove_file(path).unwrap();
+    }
+
+    indexer::scan(&f.db, &f.project).unwrap();
+    let recovered = catalog();
+    assert_eq!(recovered["errors"], json!([]));
+    let row = &recovered["resources"][0];
+    assert_eq!(row["resourceId"], id);
+    assert_eq!(
+        row["oversizedLocalSession"],
+        json!({"sizeBytes":bytes.len()})
+    );
+    assert_eq!(row["sharedRevision"], published["revision"]);
+    assert_eq!(row["files"], json!([]));
+    assert_eq!(f.outbox(), vec![queued]);
+    assert_eq!(f.resources(), vec![published.clone()]);
+    let local =
+        tauri::async_runtime::block_on(open_transcript(id.into(), None, Some(true))).unwrap();
+    let local = serde_json::to_value(local).unwrap();
+    let reader = local["readerId"].as_str().unwrap();
+    let result = page(reader, Some(0), 4096, false);
+    let text = result["text"].as_str().unwrap();
+    assert!(text.contains("Leaf γ") && !text.contains("Middle β"));
+    close_transcript(reader.into()).unwrap();
+    // With no more local files, the default reader must still be able
+    // to open the complete shared version, including both ancestors.
+    fs::remove_file(compressed).unwrap();
+    assert_eq!(catalog()["errors"], json!([]));
+    assert_eq!(f.resources(), vec![published.clone()]);
+    let shared = open(&published, None);
+    let reader = shared["readerId"].as_str().unwrap();
+    verify_parity(&published, reader, 4096);
+    close_transcript(reader.into()).unwrap();
+}
+
+#[test]
+fn compact_local_copy_keeps_late_dialogue_and_omits_partial_and_private_records() {
+    use crate::local_resources;
+    use std::io::Write;
+    let mut f = Fixture::new();
+    local_resource_tests::prepare(&mut f);
+    let catalog = || local_resources::catalog(&f.db, &f.project, "session").unwrap();
+    let initial = catalog();
+    let id = initial["resources"][0]["resourceId"].as_str().unwrap();
+    let entry = local_resources::resource(&f.db, id).unwrap();
+    let path = Path::new(entry["paths"][0].as_str().unwrap());
+    let plans = local_resources::catalog(&f.db, &f.project, "plan").unwrap();
+    assert_eq!(plans["resources"].as_array().unwrap().len(), 2);
+    fs::remove_file(f.root.join(".codex/plans/feature.md")).unwrap();
+    let secret = format!("sk-{}", "x".repeat(36));
+    let mut file = fs::OpenOptions::new().append(true).open(path).unwrap();
+    file.write_all(
+        br#"{"type":"response_item","payload":{"type":"function_call_output","output":""#,
+    )
+    .unwrap();
+    file.set_len(crate::history::MAX_FILE + 1).unwrap();
+    file.write_all(b"\"}}\n").unwrap();
+    file.write_all(&native::encode(&[
+        json!({"type":"event_msg","payload":{"type":"agent_message","message":format!("Late response 🌊 {secret}")}}),
+        json!({"type":"event_msg","payload":{"type":"agent_message","channel":"analysis","message":"private analysis"}})
+    ])).unwrap();
+    file.write_all(
+        br#"{"type":"event_msg","payload":{"type":"agent_message","message":"still writing"}}"#,
+    )
+    .unwrap();
+    let before = crate::scan_cache::FileStamp::of(path);
+    let large = catalog();
+    assert_eq!(large["errors"], json!([]));
+    assert_eq!(large["resources"][0]["resourceId"], id);
+    verify_recovered_plan_scan(&f);
+    let kept = local_resources::cached_catalog(&f.db, &f.project, "plan").unwrap();
+    assert_eq!(kept["resources"].as_array().unwrap().len(), 1);
+    assert_eq!(kept["resources"][0]["title"], "Session plan");
+    let copy = || {
+        let bytes: Vec<u8> =
+            f.db.query_row(
+                "SELECT content FROM local_transcripts WHERE id=?",
+                [id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(bytes.len() < 4096);
+        String::from_utf8(zstd::bulk::decompress(&bytes, 8192).unwrap()).unwrap()
+    };
+    let text = copy();
+    assert!(
+        text.contains("Private conversation") && text.contains("Late response 🌊 [REDACTED]"),
+        "{text}"
+    );
+    assert!(
+        !text.contains(&secret)
+            && !text.contains("private analysis")
+            && !text.contains("still writing")
+    );
+    assert_eq!(crate::scan_cache::FileStamp::of(path), before);
+    file.write_all(b"\n").unwrap();
+    let updated = catalog();
+    assert_eq!(updated["errors"], json!([]));
+    assert_ne!(
+        updated["resources"][0]["localTranscriptRevision"],
+        large["resources"][0]["localTranscriptRevision"]
+    );
+    let complete = copy();
+    assert!(complete.contains("still writing"));
+    // A streamed original can change even when its compact text does not.
+    file.write_all(&native::encode(&[
+        json!({"type":"response_item","payload":{
+            "type":"function_call_output","output":"tool output only"
+        }}),
+    ]))
+    .unwrap();
+    let tool_update = catalog();
+    assert_eq!(copy(), complete);
+    assert_ne!(
+        tool_update["resources"][0]["localTranscriptRevision"],
+        updated["resources"][0]["localTranscriptRevision"]
+    );
+    f.db.execute(
+        "UPDATE local_transcripts SET content=x'00' WHERE id=?",
+        [id],
+    )
+    .unwrap();
+    assert_eq!(catalog()["errors"], json!([]));
+    assert_eq!(copy(), complete);
+    drop(file);
+    fs::remove_file(path).unwrap();
+    let saved = open(&large["resources"][0], None);
+    assert!(saved["localContentRevision"].is_null());
+    let reader = saved["readerId"].as_str().unwrap();
+    assert_eq!(page(reader, Some(0), 4096, false)["text"], complete);
+    close_transcript(reader.into()).unwrap();
+    assert_eq!(catalog()["resources"], json!([]));
+    assert_eq!(
+        f.db.query_row("SELECT count(*) FROM local_transcripts", [], |row| row
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    assert!(f.outbox().is_empty() && f.resources().is_empty());
+}
+
+#[test]
+fn compact_local_copy_respects_ancestry_and_access_checks() {
+    use crate::local_resources;
+    let f = Fixture::new();
+    let (_, paths) = paginated_chain(&f);
+    let mut parent = native::complete_records(&fs::read(&paths[1]).unwrap()).unwrap();
+    let mut child = native::complete_records(&fs::read(&paths[2]).unwrap()).unwrap();
+    parent[0]["payload"]["cwd"] = json!(f._home.path().join("unrelated"));
+    let bytes = native::encode(&parent);
+    child[0]["payload"]["history_base"]["end_byte_offset"] = json!(bytes.len());
+    fs::write(&paths[1], bytes).unwrap();
+    fs::write(&paths[2], native::encode(&child)).unwrap();
+    let catalog = || local_resources::catalog(&f.db, &f.project, "session").unwrap();
+    let rejected = catalog();
+    assert!(rejected["errors"].to_string().contains("another folder"));
+    assert!(rejected["resources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|r| r["oversizedLocalSession"].is_null()));
+    fs::remove_file(&paths[1]).unwrap();
+    let recovered = catalog();
+    let copy = recovered["resources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["oversizedLocalSession"].is_object())
+        .unwrap();
+    let id = copy["resourceId"].as_str().unwrap();
+    let reader = open(copy, None);
+    let mut hidden = copy.clone();
+    hidden["revision"] = json!(1);
+    hidden["access"] = json!({"mode":"hidden"});
+    store_resource(&f, &hidden);
+    assert!(tauri::async_runtime::block_on(open_transcript(id.into(), None, Some(true))).is_err());
+    assert_eq!(
+        tauri::async_runtime::block_on(read_transcript(
+            reader["readerId"].as_str().unwrap().into(),
+            Some(0),
+            96,
+            None
+        ))
+        .unwrap_err(),
+        crate::transcript::SNAPSHOT_INVALIDATED
+    );
+}

@@ -5,14 +5,17 @@ import {
   MessagesSquareIcon,
   ScrollTextIcon,
 } from "lucide-react";
-import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useLayoutEffect, useMemo, useState } from "react";
 import type { Project, ProjectResource as Resource } from "../../types.js";
 import { ResourceItemMenu } from "../library/resource-menu.js";
+import { groupSkillCopies } from "../library/resource-catalog.js";
 import {
   resourceDisplayTitle,
   sessionFallbackTitle,
+  untitledTitle,
 } from "../library/resource-presentation.js";
 import {
+  sessionTitleWarning,
   useSessionTitles,
   type SessionTitleCache,
 } from "../sessions/use-session-titles.js";
@@ -21,22 +24,18 @@ import {
   useSkillSummaries,
 } from "../skills/use-skill-summaries.js";
 import { useMemberLabel } from "../access/member-names.js";
-import { Button } from "../ui/button.js";
 import { EmptyState } from "../ui/empty-state.js";
-import type { LocalKind } from "../library/use-local-resources.js";
+import { useClockValue } from "../../hooks/use-clock-value.js";
+import { libraryTabs, type LibraryKind } from "../library/library-tabs.js";
+import { PageHeading, type HeadingWarning } from "../ui/page-heading.js";
 import "./project-home.css";
 
-const collections = [
-  { kind: "memory", label: "Memories", noun: "Memory", icon: LayersIcon },
-  { kind: "skill", label: "Skills", noun: "Skill", icon: FileIcon },
-  { kind: "plan", label: "Plans", noun: "Plan", icon: ScrollTextIcon },
-  {
-    kind: "session",
-    label: "Sessions",
-    noun: "Session",
-    icon: MessagesSquareIcon,
-  },
-] as const;
+const collections = {
+  session: { noun: "Session", icon: MessagesSquareIcon },
+  skill: { noun: "Skill", icon: FileIcon },
+  memory: { noun: "Memory", icon: LayersIcon },
+  plan: { noun: "Plan", icon: ScrollTextIcon },
+} as const;
 
 type TitleRetry =
   { status: "pending" } | { status: "succeeded"; resources: Resource[] };
@@ -62,12 +61,25 @@ function updatedTime(value: string, now: number) {
   });
 }
 
+function HomeUpdatedTime({ value }: { value: string }) {
+  const time = useClockValue(() => updatedTime(value, Date.now()));
+  return time ? (
+    <>
+      <span aria-hidden="true"> · </span>
+      <time dateTime={value} title={new Date(value).toLocaleString()}>
+        {time}
+      </time>
+    </>
+  ) : null;
+}
+
 export function ProjectHome({
   scope,
   titleCache,
   project,
   resources,
-  pendingCounts,
+  counts,
+  warnings,
   user,
   onNavigate,
   onOpen,
@@ -80,7 +92,8 @@ export function ProjectHome({
   titleCache: SessionTitleCache;
   project: Project;
   resources: Resource[];
-  pendingCounts: readonly LocalKind[];
+  counts: Partial<Record<LibraryKind, number>>;
+  warnings?: readonly HeadingWarning[];
   user?: string | null;
   onNavigate: (kind: Resource["kind"]) => void;
   onOpen: (resource: Resource) => void;
@@ -88,25 +101,19 @@ export function ProjectHome({
   const memberName = useMemberLabel(user ?? null);
   const items = useMemo(
     () =>
-      resources.filter(
-        (item) => item.projectId === project.id && !item.deleted,
+      groupSkillCopies(
+        resources
+          .filter((item) => item.projectId === project.id && !item.deleted)
+          .sort(
+            (a, b) =>
+              (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0),
+          ),
       ),
     [resources, project.id],
   );
-  const recent = useMemo(
-    () =>
-      [...items]
-        .sort(
-          (a, b) =>
-            (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0),
-        )
-        .slice(0, 6),
-    [items],
-  );
+  const recent = useMemo(() => items.slice(0, 6), [items]);
   const sessionTitles = useSessionTitles(recent, true, titleCache);
   const [titleRetry, setTitleRetry] = useState<TitleRetry>();
-  const updatesHeading = useRef<HTMLHeadingElement>(null);
-  const retryButton = useRef<HTMLButtonElement>(null);
   const retrying = titleRetry?.status === "pending";
   const { loading, unavailable } = sessionTitles;
 
@@ -116,7 +123,6 @@ export function ProjectHome({
       setTitleRetry(undefined);
       return;
     }
-    if (retryButton.current?.matches(":focus")) updatesHeading.current?.focus();
     setTitleRetry({ status: "succeeded", resources: recent });
   }, [retrying, loading, unavailable, recent]);
   const skillSummaries = useSkillSummaries(recent, scope);
@@ -133,30 +139,36 @@ export function ProjectHome({
       )
       .map((item) => item.resourceId),
   );
-  const titleNotice = retrying
-    ? "Retrying session titles…"
-    : unavailable && !loading
-      ? "Some session titles are unavailable."
-      : null;
   const titleRetrySucceeded =
     titleRetry?.status === "succeeded" && titleRetry.resources === recent;
-  const announcement =
-    titleNotice ??
-    (titleRetrySucceeded
+  const announcement = retrying
+    ? "Checking session titles…"
+    : titleRetrySucceeded
       ? "Finished checking session titles."
       : pendingTitles.size > 0
         ? "Loading recent updates…"
-        : "");
-  const now = Date.now();
+        : "";
+  const headingWarnings = [
+    ...(warnings ?? []),
+    ...(unavailable && (retrying || !loading)
+      ? [
+          sessionTitleWarning(() => {
+            if (retrying) return;
+            setTitleRetry({ status: "pending" });
+            sessionTitles.retry();
+          }, retrying),
+        ]
+      : []),
+  ];
 
   return (
     <div className="project-home">
+      <PageHeading warnings={headingWarnings}>Home</PageHeading>
       <div className="project-home-overview">
         <section className="home-overview-totals" aria-label="Project totals">
-          {collections.map(({ kind, label, icon: CollectionIcon }) => {
-            const count = pendingCounts.some((pending) => pending === kind)
-              ? null
-              : items.filter((item) => item.kind === kind).length;
+          {libraryTabs.map(({ kind, label }) => {
+            const CollectionIcon = collections[kind].icon;
+            const count = counts[kind] ?? null;
             return (
               <button
                 type="button"
@@ -191,39 +203,17 @@ export function ProjectHome({
             className="home-updates"
             aria-labelledby="home-updates-title"
           >
-            <h2 id="home-updates-title" ref={updatesHeading} tabIndex={-1}>
-              Recent updates
-            </h2>
+            <h2 id="home-updates-title">Recent updates</h2>
             <span className="sr-only" role="status" aria-atomic="true">
               {announcement}
             </span>
-            {titleNotice && (
-              <div className="home-updates-status">
-                <span aria-hidden="true">{titleNotice}</span>
-                <Button
-                  ref={retryButton}
-                  size="sm"
-                  variant="tertiary"
-                  aria-disabled={retrying || undefined}
-                  onClick={() => {
-                    if (retrying) return;
-                    setTitleRetry({ status: "pending" });
-                    sessionTitles.retry();
-                  }}
-                >
-                  Retry
-                </Button>
-              </div>
-            )}
             {recent.length ? (
               <ul
                 className="home-updates-list"
                 aria-label="Recently updated resources"
               >
                 {recent.map((item, index) => {
-                  const collection = collections.find(
-                    ({ kind }) => kind === item.kind,
-                  )!;
+                  const collection = collections[item.kind];
                   const title =
                     item.kind === "session"
                       ? sessionFallbackTitle(
@@ -232,9 +222,9 @@ export function ProjectHome({
                         )
                       : (item.kind === "skill" &&
                           skillSummaries[skillSummaryKey(item)]?.name) ||
-                        resourceDisplayTitle(item.title, project.path);
+                        resourceDisplayTitle(item.title, project.path) ||
+                        untitledTitle(item.kind);
                   const actor = memberName(item.updatedBy);
-                  const time = updatedTime(item.updatedAt, now);
                   return (
                     <li key={item.resourceId}>
                       <ResourceItemMenu resource={item}>
@@ -243,6 +233,9 @@ export function ProjectHome({
                             type="button"
                             className="home-update"
                             data-resource-id={item.resourceId}
+                            data-skill-copies={item.skillCopies
+                              ?.map((copy) => copy.resourceId)
+                              .join(" ")}
                             onClick={() => onOpen(item)}
                           >
                             <span
@@ -256,7 +249,14 @@ export function ProjectHome({
                               />
                             </span>
                             <span className="home-update-description">
-                              <span className="home-update-title" title={title}>
+                              <span
+                                className="home-update-title"
+                                title={title}
+                                data-untitled={
+                                  title === untitledTitle(item.kind) ||
+                                  undefined
+                                }
+                              >
                                 {pendingTitles.has(item.resourceId) ? (
                                   <>
                                     <span className="sr-only">{title}</span>
@@ -277,20 +277,10 @@ export function ProjectHome({
                                 </span>
                               </span>
                               <span className="home-update-metadata">
+                                {item.skillCopies &&
+                                  `${item.skillCopies.map((copy) => copy.repositoryName).join(", ")} · `}
                                 Updated by {actor === "You" ? "you" : actor}
-                                {time && (
-                                  <>
-                                    <span aria-hidden="true"> · </span>
-                                    <time
-                                      dateTime={item.updatedAt}
-                                      title={new Date(
-                                        item.updatedAt,
-                                      ).toLocaleString()}
-                                    >
-                                      {time}
-                                    </time>
-                                  </>
-                                )}
+                                <HomeUpdatedTime value={item.updatedAt} />
                               </span>
                             </span>
                             <span

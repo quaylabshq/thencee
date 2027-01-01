@@ -64,7 +64,7 @@ const RECORD_FILE: &str = "copies.json";
 /// lose the copies other profiles recorded. The error goes on to say where the
 /// record is.
 pub(crate) const UNREADABLE_RECORD: &str =
-    "Orka can’t read its record of the Only me skills in this folder, so it holds back the skills there.";
+    "Thencee can’t read its record of the Only me skills in this folder, so it holds back the skills there.";
 
 /// `UNREADABLE_RECORD` for the record at `location`: its file, or the `.git`
 /// of a checkout whose Git folder can't be found.
@@ -153,7 +153,10 @@ pub(crate) async fn deliver(owner: &str, origin: &str, items: &[Value]) -> Resul
 }
 
 async fn deliver_listed(owner: &str, origin: &str, items: &[Value]) -> Result<()> {
-    let projects = projects_here(&check_account(owner, origin)?)?;
+    let (projects, kept) = {
+        let db = check_account(owner, origin)?;
+        (projects_here(&db)?, disconnected_copies(&db, items)?)
+    };
     let listed: Vec<&Value> = items
         .iter()
         .filter(|item| {
@@ -163,7 +166,7 @@ async fn deliver_listed(owner: &str, origin: &str, items: &[Value]) -> Result<()
                     .is_some_and(|id| projects.contains_key(id))
         })
         .collect();
-    if listed.is_empty() {
+    if listed.is_empty() && kept.is_empty() {
         return withdraw(owner, origin);
     }
     // Assistants and thencee use Only me items only while the account allows it.
@@ -187,13 +190,58 @@ async fn deliver_listed(owner: &str, origin: &str, items: &[Value]) -> Result<()
     // A memory that fails to arrive holds back no skill.
     let original = read_ledger()?;
     let mut ledger = original.clone();
-    let delivered = deliver_skills(owner, origin, &projects, &listed, &mut ledger).await;
+    let delivered = deliver_skills(owner, origin, &projects, &listed, &mut ledger, kept).await;
     // An account that signed out since took its copies away, and the ledger
     // stays as that left it.
     let _held = hold()?;
     check_account(owner, origin)?;
     write_ledger(&original, &ledger)?;
     delivered.and(memories)
+}
+
+/// A local disconnect pauses delivery. Keep an already installed copy while
+/// its account still lists it and permits reads. A project that loses access
+/// or a folder that was actually removed still goes through withdrawal.
+fn disconnected_copies(db: &Connection, items: &[Value]) -> Result<BTreeSet<String>> {
+    let mut kept = BTreeSet::new();
+    let own = crate::host::get().standalone_project();
+    let disconnected = db::rows(
+        db,
+        "SELECT value FROM projects WHERE json_extract(value,'$.hidden')=1
+         AND coalesce(json_extract(value,'$.revoked'),0)=0
+         AND json_extract(value,'$.archivedAt') IS NULL AND json_extract(value,'$.deletedAt') IS NULL
+         AND json_extract(value,'$.detachedAt') IS NULL AND coalesce(json_extract(value,'$.purged'),0)=0",
+        &[],
+    )?;
+    if disconnected.is_empty() {
+        return Ok(kept);
+    }
+    let ledger = read_ledger()?;
+    let account = signed_in(db)?;
+    for item in items.iter().filter(|item| item["kind"] == "skill") {
+        let Some(id) = item["id"].as_str() else {
+            continue;
+        };
+        let Some(entry) = ledger.get(id) else {
+            continue;
+        };
+        if entry["scope"] != account
+            || entry["project"] != item["projectId"]
+            || own.is_some_and(|project| item["projectId"] != project)
+        {
+            continue;
+        }
+        let project = disconnected
+            .iter()
+            .find(|project| project["id"] == item["projectId"]);
+        if project
+            .and_then(|project| placement(project, item))
+            .is_some_and(|(view, _)| view["path"] == entry["root"])
+        {
+            kept.insert(id.to_owned());
+        }
+    }
+    Ok(kept)
 }
 
 /// The active projects delivery reaches. A thencee engine reaches its own.
@@ -382,17 +430,17 @@ pub(crate) fn failed_skill(source: &str) -> Option<&str> {
 /// Why a listed skill didn't arrive, as a person reads it.
 fn didnt_arrive(error: &str) -> String {
     if let Some(location) = error.strip_prefix(UNREADABLE_RECORD) {
-        return format!("Orka can’t read its record of the Only me skills in this folder, so it doesn’t install this one.{location}");
+        return format!("Thencee can’t read its record of the Only me skills in this folder, so it doesn’t install this one.{location}");
     }
     match error {
-        "Skill exceeds size limits" => "This Only me skill is larger than Orka can install.",
+        "Skill exceeds size limits" => "This Only me skill is larger than Thencee can install.",
         "Skill is missing SKILL.md" => {
-            "This Only me skill has no SKILL.md, so Orka can’t install it."
+            "This Only me skill has no SKILL.md, so Thencee can’t install it."
         }
         error if error == packages::env_file_error() => {
-            "This Only me skill holds a secrets file, which Orka doesn’t install."
+            "This Only me skill holds a secrets file, which Thencee doesn’t install."
         }
-        _ => "Orka couldn’t install this Only me skill on this Mac.",
+        _ => "Thencee couldn’t install this Only me skill on this Mac.",
     }
     .to_owned()
 }
@@ -407,9 +455,9 @@ async fn deliver_skills(
     projects: &BTreeMap<String, Value>,
     listed: &[&Value],
     ledger: &mut Map<String, Value>,
+    mut kept: BTreeSet<String>,
 ) -> Result<()> {
     let scope = scope(owner, origin);
-    let mut kept = BTreeSet::new();
     let mut held = Vec::new();
     let mut failures = Vec::new();
     for item in listed.iter().filter(|item| item["kind"] == "skill") {
@@ -448,7 +496,7 @@ async fn deliver_skills(
                 if ledger.contains_key(id) {
                     kept.insert(id.to_owned());
                 }
-                eprintln!("Orka Only me delivery: {error}");
+                eprintln!("Thencee Only me delivery: {error}");
                 failures.push((source, didnt_arrive(&error)));
             }
         }
@@ -798,7 +846,7 @@ fn exclude_copies(ledger: &Map<String, Value>) {
             continue;
         }
         if let Err(error) = exclude(root, &copies) {
-            eprintln!("Orka Only me delivery: {}: {error}", root.display());
+            eprintln!("Thencee Only me delivery: {}: {error}", root.display());
         }
     }
 }
@@ -817,13 +865,13 @@ pub(crate) fn protect_copies() {
         let _held = hold()?;
         let ledger = read_ledger()?;
         for (root, error) in write_records(&ledger, &ledger)? {
-            eprintln!("Orka Only me delivery: {}: {error}", root.display());
+            eprintln!("Thencee Only me delivery: {}: {error}", root.display());
         }
         exclude_copies(&ledger);
         Ok(())
     });
     if let Err(error) = protected {
-        eprintln!("Orka Only me delivery: {error}");
+        eprintln!("Thencee Only me delivery: {error}");
     }
 }
 
@@ -959,7 +1007,7 @@ fn known_copies() -> std::sync::Arc<Map<String, Value>> {
         }
     }
     let ledger = std::sync::Arc::new(ledger_file().unwrap_or_else(|error| {
-        eprintln!("Orka Only me delivery: {error}; treating it as empty");
+        eprintln!("Thencee Only me delivery: {error}; treating it as empty");
         Map::new()
     }));
     *last = Some((stamp, ledger.clone()));
@@ -972,7 +1020,7 @@ fn known_copies() -> std::sync::Arc<Map<String, Value>> {
 /// record holds back what it named, and no copy goes there.
 fn write_ledger(previous: &Map<String, Value>, ledger: &Map<String, Value>) -> Result<()> {
     for (root, error) in write_records(previous, ledger)? {
-        eprintln!("Orka Only me delivery: {}: {error}", root.display());
+        eprintln!("Thencee Only me delivery: {}: {error}", root.display());
     }
     save_ledger(ledger)
 }

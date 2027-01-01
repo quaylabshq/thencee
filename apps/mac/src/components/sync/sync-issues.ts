@@ -1,3 +1,4 @@
+import { sourceAccessMessage } from "../../lib/source-access.js";
 import { consumerNotice } from "../access/knowledge-roles.js";
 
 export function localOnlyReason(
@@ -22,6 +23,11 @@ export function isFolderError(error: string): boolean {
   return /folder (changed|unavailable)|mount is missing/i.test(error);
 }
 
+export const isRepositoryMismatch = (error: string | null) =>
+  error?.startsWith(
+    "This folder does not match the source's saved Git repository.",
+  ) === true;
+
 export function isTerminalUploadError(error: string | null): boolean {
   return /^4\d\d:/.test(error ?? "") && !/^(401|408|429):/.test(error ?? "");
 }
@@ -41,4 +47,12 @@ export const accountOrServiceChanged = (error: unknown) =>
 export const writeError = (error: string) =>
   /^(?:Error:\s*)?403: knowledge_role_consumer:/.test(error)
     ? consumerNotice
-    : error;
+    : sourceAccessMessage(error)
+        .replace(
+          "review its source in Orka before retrying",
+          "review its source in the desktop app before retrying",
+        )
+        .replace(
+          "Legacy knowledge requires review in Orka before publication",
+          "Legacy knowledge requires review in the desktop app before publication",
+        );

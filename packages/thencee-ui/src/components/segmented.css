@@ -1,0 +1,76 @@
+/* Segmented control. The chosen item carries data-state="on", aria-checked, aria-pressed or aria-selected, whichever its role uses. */
+
+.th-segmented {
+  display: inline-flex;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  height: var(--control-md);
+  padding: calc(var(--space-half) - 1px);
+  border: 1px solid var(--border-edge);
+  border-radius: var(--radius-control);
+  background: var(--bg-tint);
+}
+
+.th-segmented__item {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: 0 calc(var(--space-2) + var(--space-half));
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--fg-muted);
+  font: var(--text-label);
+  letter-spacing: var(--text-label-tracking);
+  white-space: nowrap;
+  cursor: default;
+  transition-property: background-color, color;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-out);
+}
+
+.th-segmented__item svg {
+  flex: none;
+}
+
+.th-segmented__item svg[width="24"] {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.th-segmented__item:is(:hover, [data-force~="hover"]) {
+  color: var(--fg-default);
+}
+
+/* The chosen segment takes the primary button's colors. */
+.th-segmented__item:is(
+  [data-state="on"],
+  [aria-checked="true"],
+  [aria-pressed="true"],
+  [aria-selected="true"]
+) {
+  background: var(--bg-inverse);
+  color: var(--fg-inverse);
+}
+
+.th-segmented__item:is(:focus-visible, [data-force~="focus"]) {
+  outline: var(--focus-ring);
+  outline-offset: 0;
+}
+
+.th-segmented[aria-invalid="true"] {
+  border-color: var(--bg-danger);
+}
+
+.th-segmented:is([data-disabled], [aria-disabled="true"]) {
+  opacity: var(--opacity-disabled);
+  pointer-events: none;
+}
+
+.th-segmented__item:disabled {
+  opacity: var(--opacity-disabled);
+}

@@ -84,7 +84,7 @@ function Status({ state, set }: { state: PromptState; set: PromptSet }) {
         No call yet
       </span>
     );
-  if (state === "expired")
+  if (state === "expired" || state === "expired-unavailable")
     return (
       <span className="ob-state ob-state--attention" role="status">
         <TriangleAlertIcon {...icon} />
@@ -93,7 +93,7 @@ function Status({ state, set }: { state: PromptState; set: PromptSet }) {
     );
   return (
     <span className="ob-state ob-state--syncing" role="status">
-      <LoaderIcon {...icon} className="ob-spin" />
+      <LoaderIcon {...icon} className="th-spinner" />
       Waiting for your agent
     </span>
   );
@@ -152,6 +152,18 @@ export function PromptStep({
             onBack();
           }}
         >
+          {state === "expired" && (
+            <button
+              type="button"
+              className="ob-skip"
+              onClick={() => {
+                onboardingEvents.control("prompt", "back");
+                onBack();
+              }}
+            >
+              Connect again
+            </button>
+          )}
           {state === "quiet" && (
             <button
               type="button"

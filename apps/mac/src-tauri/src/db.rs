@@ -56,7 +56,7 @@ pub fn set_root(path: PathBuf) {
 pub fn root() -> Result<PathBuf> {
     debug_assert!(
         crate::host::registered(),
-        "Register the host before reading Orka data"
+        "Register the host before reading Thencee data"
     );
     if let Some(root) = ROOT.get() {
         return Ok(root.clone());
@@ -67,7 +67,7 @@ pub fn root() -> Result<PathBuf> {
         return base_root();
     }
     Err(if BASE_ROOT.get().is_some() {
-        "Set the profile's data folder before reading Orka data".into()
+        "Set the profile's data folder before reading Thencee data".into()
     } else {
         "Application data unavailable".into()
     })
@@ -114,12 +114,12 @@ pub fn profile(id: &str) -> Result<()> {
     if fs::read_to_string(&account).ok().as_deref() == Some(id) {
         return atomic(&account, id.as_bytes());
     }
-    crate::host::get().account_changing("The Orka account changed. Reconnect the plugin.")?;
+    crate::host::get().account_changing("The Thencee account changed. Reconnect the plugin.")?;
     change_account(|| atomic(&account, id.as_bytes()))
 }
 pub fn guest() -> Result<()> {
     crate::host::get()
-        .account_changing("You signed out of Orka. Sign in and reconnect the plugin.")?;
+        .account_changing("You signed out of Thencee. Sign in and reconnect the plugin.")?;
     let account = root()?.join("account");
     change_account(|| {
         if account.exists() {
@@ -140,9 +140,10 @@ fn change_account(change: impl FnOnce() -> Result<()>) -> Result<()> {
         .map_err(String::clone)
         .and_then(crate::private_cloud::delivery::withdraw_everything);
     if let Err(error) = withdrawn {
-        eprintln!("Orka Only me delivery: {error}");
+        eprintln!("Thencee Only me delivery: {error}");
     }
     change()?;
+    crate::onboarding::discovery::invalidate_cache();
     drop(delivery);
     crate::host::get().account_changed();
     Ok(())
@@ -352,7 +353,16 @@ pub fn open_at(root: &Path) -> Result<Connection> {
     db.execute_batch("PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY,value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS resources(id TEXT PRIMARY KEY,project TEXT NOT NULL,value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS bindings(id TEXT PRIMARY KEY,project TEXT NOT NULL,value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS outbox(id TEXT PRIMARY KEY,project TEXT NOT NULL,path TEXT NOT NULL,value TEXT NOT NULL,error TEXT); CREATE TABLE IF NOT EXISTS cursors(project TEXT PRIMARY KEY,cursor INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS conflicts(id TEXT PRIMARY KEY,project TEXT NOT NULL,value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS activity(id TEXT PRIMARY KEY,value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS active(native_id TEXT PRIMARY KEY,value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS errors(source TEXT PRIMARY KEY,error TEXT NOT NULL); CREATE TABLE IF NOT EXISTS drafts(id TEXT PRIMARY KEY,project TEXT NOT NULL,value TEXT NOT NULL);").map_err(|e|e.to_string())?;
     db.execute_batch(
         "CREATE INDEX IF NOT EXISTS resources_project ON resources(project);
+         CREATE INDEX IF NOT EXISTS installed_global_skills ON bindings(project)
+         WHERE json_valid(value) AND json_extract(value,'$.globalSkillInstalled')=1;
          CREATE INDEX IF NOT EXISTS outbox_project ON outbox(project);
+         CREATE TRIGGER IF NOT EXISTS clear_historical_skill_retry AFTER DELETE ON outbox BEGIN
+           DELETE FROM meta WHERE key='historical-skill-retry:'||OLD.id;
+         END;
+         CREATE TRIGGER IF NOT EXISTS clear_replaced_skill_retry AFTER UPDATE OF id ON outbox
+         WHEN OLD.id<>NEW.id BEGIN
+           DELETE FROM meta WHERE key='historical-skill-retry:'||OLD.id;
+         END;
          CREATE TRIGGER IF NOT EXISTS clear_reviewed_memory_push AFTER DELETE ON outbox BEGIN
            DELETE FROM meta WHERE key='reviewed-memory-push:'||OLD.id;
          END;
@@ -383,7 +393,20 @@ pub fn open_at(root: &Path) -> Result<Connection> {
             );
         END;",
     ).map_err(|e| e.to_string())?;
-    db.execute_batch("CREATE TABLE IF NOT EXISTS local_resources(id TEXT PRIMARY KEY,project TEXT NOT NULL,value TEXT NOT NULL);").map_err(|e|e.to_string())?;
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS local_resources(id TEXT PRIMARY KEY,project TEXT NOT NULL,value TEXT NOT NULL);
+         CREATE TABLE IF NOT EXISTS local_transcripts(
+            id TEXT PRIMARY KEY, hash TEXT NOT NULL, content BLOB NOT NULL
+         );
+         CREATE TRIGGER IF NOT EXISTS remove_local_transcript AFTER DELETE ON local_resources BEGIN
+            DELETE FROM local_transcripts WHERE id=OLD.id;
+         END;
+         CREATE TRIGGER IF NOT EXISTS retire_local_transcript AFTER UPDATE OF value ON local_resources
+         WHEN json_extract(OLD.value,'$.oversizedSessionSource.copyHash') IS NOT NULL
+          AND json_extract(NEW.value,'$.oversizedSessionSource.copyHash') IS NULL BEGIN
+            DELETE FROM local_transcripts WHERE id=OLD.id;
+         END;",
+    ).map_err(|e| e.to_string())?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS worktree_routes(scope TEXT PRIMARY KEY,value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS worktree_sessions(tool TEXT NOT NULL,native_id TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(tool,native_id));").map_err(|e| e.to_string())?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS sync_queue(project TEXT PRIMARY KEY,priority INTEGER NOT NULL,reason TEXT NOT NULL,requested_at INTEGER NOT NULL,not_before INTEGER NOT NULL,attempts INTEGER NOT NULL DEFAULT 0);").map_err(|e|e.to_string())?;
     db.execute_batch(
@@ -522,7 +545,11 @@ pub(crate) fn matches_cloud_account(account: &str, origin: &str) -> Result<bool>
 pub fn get(db: &Connection, key: &str) -> Result<Value> {
     if matches!(
         key,
-        "config" | "background" | "memoryNewestEditWins" | "preAuthAnalyticsOptOut"
+        "config"
+            | "background"
+            | "memoryNewestEditWins"
+            | "preAuthAnalyticsOptOut"
+            | "cloudSetupPending"
     ) {
         return global_setting(key);
     }
@@ -538,17 +565,22 @@ pub fn get(db: &Connection, key: &str) -> Result<Value> {
 pub fn set(db: &Connection, key: &str, value: &Value) -> Result<()> {
     if matches!(
         key,
-        "config" | "background" | "memoryNewestEditWins" | "preAuthAnalyticsOptOut"
+        "config"
+            | "background"
+            | "memoryNewestEditWins"
+            | "preAuthAnalyticsOptOut"
+            | "cloudSetupPending"
     ) {
         let r = root()?;
         fs::create_dir_all(&r).map_err(|e| e.to_string())?;
         let service_changed = key == "config" && global_setting(key)?["apiUrl"] != value["apiUrl"];
         if service_changed {
             crate::host::get()
-                .account_changing("The Orka service changed. Reconnect the plugin.")?;
+                .account_changing("The Thencee service changed. Reconnect the plugin.")?;
         }
         atomic(&r.join(format!("{key}.json")), value.to_string().as_bytes())?;
         if service_changed {
+            crate::onboarding::discovery::invalidate_cache();
             crate::host::get().account_changed();
         }
         return Ok(());

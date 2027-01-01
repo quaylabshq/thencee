@@ -7,37 +7,25 @@ same policy evaluation, migrations and request implementation.
 ## Enable and configure
 
 New projects on a supported service use resource permissions. Existing projects
-retain their previous behavior until an owner opens **Members** in the sidebar, reviews published resources and queued changes, and enables the model.
+retain their previous behavior until an owner opens **Reviews** in the sidebar, reviews published resources and queued changes, and enables the model.
 Activation preserves previously published memory as shared knowledge. Unsupported
 clients must upgrade before accessing a governed project.
 
-Owners retain membership administration. **Members and permissions** has Members
-and Requests views. Select a member or **Default member permissions** to configure
-Memories, Skills, Plans, and Sessions. Memories groups the existing
-instruction and learned-memory policy classes; changing one field preserves the
-other fields in each class, including older differences. View only, Suggest
-changes, and Can edit explain consumption, reviewed proposals, and publication.
-New-item permissions and sharing delegation remain separate.
+In Settings, **Members** lists each person and their project role. The Owner
+makes a person an Admin or a Member, transfers ownership, or removes them.
+Admins can remove Members.
 
-Changes are staged locally, reviewed, then saved with revision checks. The existing
-backend accepts one category per transaction. A multi-category save uses each
-returned revision, stops on failure, refreshes accepted settings, and retains any
-unsaved changes for another review. A policy change after review requires reviewing
-again. This interface does not claim an atomic multi-category save.
+**Permissions** assigns a single knowledge role for shared Memories, Skills,
+Plans, and Sessions. Contributors can publish to the team. Consumers can read
+shared content and use the Inbox. The Owner is always a Contributor. The Owner
+and Admins can change a Member’s knowledge role, and only the Owner can change
+an Admin’s knowledge role.
 
-Individual file exceptions appear below a selected member. Open a file's More
-menu and choose **Permissions and updates** to review its exception. Each explicit member/resource rule replaces its default.
-**Use project defaults** and **Use member default** remove overrides.
+Existing project permissions still apply until the Owner confirms **Review
+roles**. The review shows how each person's access would change, and existing
+file and source restrictions still apply. On services that do not support
+knowledge roles, update the service to manage them in Settings.
 
-- Hidden excludes a resource from Orka access, sync and generated context.
-- Read permits consuming accepted content and authorized history.
-- Suggest also permits submitting immutable changes for review.
-- Publish permits updating accepted content and reviewing suggestions.
-- Manage sharing is independent. Delegates can grant existing members access up
-  to their own current level; only owners delegate sharing management.
-
-For selected audiences, configure the relevant defaults as Hidden and grant the
-selected members resource access. Owners administer ordinary shared resources.
 Session originals retain their author's protection; teammates continue through copies.
 Known Orka source context constrains copies and derived plans.
 Governed ZIP imports remain private until submitted. A governed bundle retains
@@ -94,22 +82,75 @@ proposer or policy changes can make requests stale.
 
 ## Local installation and revocation
 
-Authorized shared skills install automatically into both project skill folders
-in a connected repository under either sharing choice. Clean updates and
-shared removals apply during sync. Local edits, conflicting copies, unsafe
+Authorized shared skills install globally under either sharing choice. A single
+package is available from every folder. The connected repository still determines
+who can publish edits. Adding a global skill selects its original directory.
+Other installations normally use `~/.agents/skills/<name>`, with links for
+readers that need a separate path. Sync migrates clean managed project copies
+and keeps script approvals in force. Removing a share preserves personal
+originals and installations another project uses.
+
+For owners and publishers, each sync checks for tracked copies that Git
+restored during a branch switch, pull or restore. Sync removes a clean
+project copy only after verifying current publishing access and an exact
+match with both the global installation and the published revision.
+Edit the global folder to update the shared skill. A different branch
+version, pending edits, extra files, conflicting skills or a nested
+repository prevent cleanup. Resolve any differences before syncing again.
+
+Automatic cleanup leaves the removals unstaged and preserves your staged
+changes. Review and commit the removals to stop Git restoring those copies
+on branches that include the commit. To review and stage the matching
+removals yourself before sync, choose **Move to global**.
+
+Clean updates and shared removals apply during sync. Local edits, conflicting copies, unsafe
 destinations, and interrupted installations stay protected and appear as sync
 issues for resolution.
-Shared instructions still need explicit local installation review.
+Sync installs a newly shared `AGENTS.md`, `AGENTS.override.md` or `CLAUDE.md`
+at its safe project path. It adopts a matching file without rewriting it and
+applies subsequent revisions while the file still matches its accepted base.
+It preserves local edits and deletions. A script notice for an installed
+skill clears when its previously reviewed revision and all local copies match.
+This grants no new script approval.
 **Requests → Updates on this Mac** and file-specific reviews show Current,
 Update available, Locally modified or Review pending. Conflict and instruction
-reviews bind the live diff to the exact shared version and local hashes. Both
-skill mirrors, assets and executable flags are covered by a durable installation
-journal. Changed local hashes invalidate the preview. Edits are preserved as
-private drafts; deleting a mirror never deletes the shared skill.
+reviews bind the live diff to the exact shared version and local hashes. Skill comparisons
+cover package files, assets and executable flags. Changed local hashes
+invalidate the preview. Edits are preserved as private drafts. Removing a
+local installation does not delete the shared skill.
 
 Revocation removes Orka-managed context after reconnect and retains dirty work
 privately. It cannot erase previously downloaded files or existing conversations.
 A revoked resource is not represented as a project-wide deletion.
+
+You can share a fork while its original session is still on your Mac or waiting
+for its first upload. The fork keeps the access requirements of the shared
+items it inherited. If the original was already shared, those who open the fork
+also need access to the original.
+
+Sessions, skills and memories can still be shared after a skill they used
+is deleted. The service keeps the reference and checks the skill’s permissions
+and its sources for each participant, including during Live updates. The
+deleted skill and its files stay unavailable.
+
+When the service advertises `historicalSkillContext: 1`, sync retries a
+previously refused skill or memory upload once if its saved context includes
+a removed skill from that project. The original files, request ID and review
+route stay intact. If a reference is missing or your access was revoked,
+check project permissions before trying again.
+
+After a successful pull, sync also checks older stalled uploads. If every
+installed copy of a skill matches the accepted version, sync keeps a private
+copy of a superseded automatic upload that failed a context cycle check and
+clears its review. If a memory upload lost its response, sync checks the
+shared revision and outstanding requests before queuing a replacement.
+Earlier suggestions keep their approval route. A pending decision or a
+competing edit holds only the affected item.
+
+When the service advertises `historicalMemoryContext: 1`, sync gives an
+automatic memory edit refused for a context cycle one more attempt if the
+accepted revision still matches its original base. It sends the same request
+ID, contents and context references. A second refusal stays visible.
 
 ## Native agent bridge
 
@@ -155,12 +196,12 @@ background extraction service or encryption format.
 
 Manage keeps Members and Requests, with four compact access cards. Can suggest
 new items requires approval; Can add new items publishes directly. Choose one
-or neither independently of editing access. View logs floats at the bottom right while page content scrolls, without a footer bar. Only owners change permissions or remove members; the
+or neither independently of editing access. Only owners change permissions or remove members; the
 creator cannot be removed. Sharing delegation and individual file ACL editors are
 removed from the product UI. Migration 005 clears historical sharing delegation
 without changing file access modes, and advances affected policy revisions.
 
-View logs opens a separate, paginated cloud activity page. Backend records include
+The service keeps a cloud activity log; the desktop app no longer shows it. Records include
 requests, decisions, membership and permission changes, with actor names captured
 at the time. Owners see the project history; other members see project-wide events
 and events involving themselves. Logs contain no file content or invite tokens. Database triggers reject row edits and deletion; deleting the whole

@@ -7,30 +7,37 @@ export interface WorkspaceHeaderProps {
   title: string;
   collapsed: boolean;
   onToggle: (instant: boolean) => void;
+  panel?: string;
+  divider?: boolean;
   status?: React.ReactNode;
   navigation?: React.ReactNode;
   leading?: React.ReactNode;
+  untitled?: boolean;
 }
 
 export function WorkspaceHeader({
   title,
   collapsed,
   onToggle,
+  panel = "sidebar",
+  divider,
   status,
   navigation,
   leading,
+  untitled,
 }: WorkspaceHeaderProps) {
   return (
     <header
       className={`workspace-header${leading ? " workspace-header--detail" : ""}`}
       data-collapsed={collapsed}
+      data-divider={divider || undefined}
       data-tauri-drag-region
     >
       <div className="workspace-heading" data-tauri-drag-region>
         <Button
-          className="ui-icon-button sidebar-toggle"
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          className="th-button--icon sidebar-toggle"
+          aria-label={`${collapsed ? "Expand" : "Collapse"} ${panel}`}
+          title={`${collapsed ? "Expand" : "Collapse"} ${panel}`}
           aria-expanded={!collapsed}
           onClick={(event) => onToggle(event.detail === 0)}
           variant="tertiary"
@@ -39,11 +46,22 @@ export function WorkspaceHeader({
           <PanelLeftIcon size={16} aria-hidden="true" />
         </Button>
         {leading}
-        <h1 data-tauri-drag-region className={leading ? "sr-only" : undefined}>
-          {title}
-        </h1>
+        {!untitled && (
+          <h1
+            data-tauri-drag-region
+            className={leading || divider ? "sr-only" : undefined}
+          >
+            {title}
+          </h1>
+        )}
+        {divider && (
+          <div id="canvas-heading-slot" className="canvas-heading-slot" />
+        )}
       </div>
       <div className="workspace-header-actions" data-tauri-drag-region>
+        {divider && (
+          <div id="canvas-actions-slot" className="canvas-actions-slot" />
+        )}
         {navigation}
         {status}
         <WindowControlsAnchor />

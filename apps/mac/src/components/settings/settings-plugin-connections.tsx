@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { replaceEqualDeep } from "@tanstack/react-query";
 import { invoke } from "../platform/product-command.js";
 import { ExternalLinkIcon, PlugIcon } from "lucide-react";
 import { Skeleton } from "skullet/react";
@@ -44,7 +45,7 @@ const sampleStatus: ConnectionStatus = {
   account: {
     id: "sample",
     email: "name@company.com",
-    displayName: "Orka account",
+    displayName: "Thencee account",
   },
   serviceOrigin: "https://api.tryorca.ai",
   state: "not_linked",
@@ -126,7 +127,7 @@ export function SettingsPluginConnections({ state }: { state: Snapshot }) {
         inFlight.current = request;
         const status = await request;
         if (!stopped) {
-          setCached({ scope, status });
+          setCached((current) => replaceEqualDeep(current, { scope, status }));
           setError("");
           if (manualRequested) setChecked(true);
         }
@@ -172,18 +173,18 @@ export function SettingsPluginConnections({ state }: { state: Snapshot }) {
     <>
       <SettingsHeading
         title={settingsSections.connections.label}
-        description="Connect assistants to the Orka account on this Mac."
+        description="Connect assistants to the Thencee account on this Mac."
       />
       <section
         className="settings-group connector-card"
-        aria-label="Orka connector"
+        aria-label="Thencee connector"
       >
         <div className="connector-identity connector-card-section">
           <div className="connector-icon" aria-hidden="true">
             <PlugIcon size={24} />
           </div>
           <div>
-            <h3>Orka desktop</h3>
+            <h3>Thencee desktop</h3>
             <p role="status">
               {checked && result && !error && "Connection checked. "}
               {title}
@@ -244,7 +245,7 @@ export function SettingsPluginConnections({ state }: { state: Snapshot }) {
                   ) : (
                     <p>
                       {status.reason ||
-                        "Connect Orka from your assistant, then review its request here."}
+                        "Connect Thencee from your assistant, then review its request here."}
                     </p>
                   )
                 }
@@ -330,7 +331,7 @@ export function SettingsPluginConnections({ state }: { state: Snapshot }) {
         <div>
           <h3 id="connector-setup-title">Connect or reconnect</h3>
           <ol>
-            <li>Install the Orka plugin in each assistant you use.</li>
+            <li>Install the Thencee plugin in each assistant you use.</li>
             <li>
               Sign in once from each assistant that connects through Hosted MCP.
               Approve requests from the local connector here.

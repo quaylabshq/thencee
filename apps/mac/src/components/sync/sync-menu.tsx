@@ -1,7 +1,7 @@
 import "./sync-menu.css";
-import { ChevronRightIcon } from "@primer/octicons-react";
 import * as Popover from "@radix-ui/react-popover";
 import {
+  ChevronRightIcon,
   CircleCheckIcon,
   CircleFadingArrowUpIcon,
   ClockIcon,
@@ -22,10 +22,12 @@ import React, {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import type { Snapshot, SyncQueueEntry } from "../../types.js";
 import { Button } from "../ui/button.js";
 import { useProductView } from "../platform/desktop-usage.js";
+import { Badge } from "../ui/badge.js";
 import { IconButton } from "../ui/icon-button.js";
 import { Icon } from "../ui/icon.js";
 import type { IconGlyph } from "../ui/icons.js";
@@ -43,6 +45,7 @@ import {
   leavesPanel,
   presentNow,
   resolveSyncPanel,
+  resolveSyncChip,
   type ChipIndicator,
   type PanelIcon,
   type PanelRow,
@@ -50,6 +53,14 @@ import {
   type SyncTab,
 } from "./sync-panel-model.js";
 import { receiptTitles } from "./sync-receipts.js";
+import {
+  emptySyncStatus,
+  syncStatusScope,
+  type SyncStatusStore,
+} from "../workspace/sync-status.js";
+
+const emptyStatus = () => emptySyncStatus;
+const noStatusSubscription = () => () => {};
 
 const glyphs: Record<Exclude<PanelIcon, "ring">, IconGlyph> = {
   upload: CircleFadingArrowUpIcon,
@@ -103,7 +114,7 @@ function ChipGlyph({ indicator }: { indicator: ChipIndicator }) {
       {indicator.kind === "dot" ? (
         <span className="sync-status-dot" />
       ) : indicator.icon === "ring" ? null : (
-        <Icon icon={glyphs[indicator.icon]} size="xs" />
+        <Icon icon={glyphs[indicator.icon]} size="sm" />
       )}
     </span>
   );
@@ -112,12 +123,12 @@ function ChipGlyph({ indicator }: { indicator: ChipIndicator }) {
 export function SyncMenu({
   state,
   projectId,
-  queue = [],
+  queue: suppliedQueue = emptySyncStatus.queue,
+  syncStatus,
   busy,
   actionError = null,
   refreshError = "",
   triggerRef,
-  describeAttentionCount = false,
   revealActionError = false,
   open: controlledOpen,
   onOpenChange,
@@ -129,17 +140,39 @@ export function SyncMenu({
   state: Snapshot;
   projectId?: string;
   queue?: SyncQueueEntry[];
+  syncStatus?: SyncStatusStore;
   busy: boolean;
   actionError?: { title: string; error: string } | null;
   refreshError?: string;
   triggerRef?: React.Ref<HTMLButtonElement>;
-  describeAttentionCount?: boolean;
   revealActionError?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   onAction: (action: SyncPanelAction) => unknown;
   onSettings: () => void;
 }) {
+  const status = useSyncExternalStore(
+    syncStatus?.subscribe ?? noStatusSubscription,
+    syncStatus?.getSnapshot ?? emptyStatus,
+  );
+  const currentStatus =
+    status.scope === syncStatusScope(state) ? status : emptySyncStatus;
+  const disconnected = useMemo(
+    () =>
+      new Set(state.managedProjects?.filter((p) => p.hidden).map((p) => p.id)),
+    [state.managedProjects],
+  );
+  const jobs = syncStatus ? currentStatus.queue : suppliedQueue;
+  const queue = useMemo(
+    () =>
+      disconnected.size
+        ? jobs.filter((job) => !disconnected.has(job.projectId))
+        : jobs,
+    [disconnected, jobs],
+  );
+  const current = syncStatus ? currentStatus.progress : state.syncProgress;
+  const progress =
+    current?.projectId && disconnected.has(current.projectId) ? null : current;
   const reviewUpload = useQueuedUploadReview();
   const recoveryReview = useSessionRecoveryReview(state);
   const [recoveryResult, setRecoveryResult] = useState<
@@ -213,11 +246,12 @@ export function SyncMenu({
       drafts,
     ],
   );
+  const panelProgress = open ? progress : null;
   const panel = useMemo(
     () =>
       resolveSyncPanel(
         {
-          state,
+          state: { ...state, syncProgress: panelProgress },
           projectId,
           queue,
           now,
@@ -237,6 +271,7 @@ export function SyncMenu({
       ),
     [
       state,
+      panelProgress,
       attention,
       receiptTitle,
       projectId,
@@ -425,7 +460,12 @@ export function SyncMenu({
     </li>
   );
 
-  const { chip } = panel;
+  const chip = open
+    ? panel.chip
+    : resolveSyncChip(
+        { state: { ...state, syncProgress: progress }, queue, now },
+        panel.needsYouCount,
+      );
   return (
     <Popover.Root open={open} onOpenChange={changeOpen}>
       <Popover.Trigger asChild>
@@ -445,7 +485,7 @@ export function SyncMenu({
               {chip.count > 0 && (
                 <span className="sync-status-count" aria-hidden="true">
                   {chip.count > 99 ? "99+" : chip.count}
-                  {describeAttentionCount && chip.label !== "Needs you" && (
+                  {chip.label !== "Needs you" && (
                     <span className="sync-status-count-label">
                       {chip.count === 1
                         ? " needs attention"
@@ -655,8 +695,12 @@ export function SyncMenu({
                         projectId === null ||
                         (expandedProjects.get(projectId) ??
                           rows.length <= expandedProjectLimit);
-                      const missingFolder =
-                        !expanded && rows[0].kind === "folder";
+                      const folderProblem =
+                        rows[0].kind === "folder"
+                          ? "Missing folder"
+                          : rows[0].kind === "repositoryConflict"
+                            ? rows[0].reason
+                            : null;
                       const count = rows.length;
                       return (
                         <div
@@ -684,9 +728,9 @@ export function SyncMenu({
                               >
                                 {label}
                               </span>
-                              {missingFolder && (
+                              {!expanded && folderProblem && (
                                 <span className="sync-project-priority">
-                                  Missing folder
+                                  {folderProblem}
                                 </span>
                               )}
                               <span className="sync-tab-count">
@@ -791,13 +835,9 @@ export function SyncMenu({
                             {row.name}
                           </span>
                         )}
-                        <span
-                          className="sync-pill"
-                          data-tone={row.tone}
-                          title={row.title}
-                        >
+                        <Badge tone={row.tone} title={row.title}>
                           {row.pill}
-                        </span>
+                        </Badge>
                         {row.cancel && (
                           <IconButton
                             icon={XIcon}

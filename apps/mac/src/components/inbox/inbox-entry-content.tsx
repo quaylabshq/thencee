@@ -1,9 +1,8 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Button } from "../ui/button.js";
+import { ImagePreview } from "../ui/image-preview.js";
 import { LoadingRegion } from "../ui/loading-region.js";
-import { Modal } from "../ui/modal.js";
 import { WebLink } from "../ui/web-link.js";
 import {
   useInboxImage,
@@ -44,7 +43,7 @@ function InboxAttachment({
   messageId: string;
   image: InboxImage;
 }) {
-  const [previewMode, setPreviewMode] = useState<"fit" | "actual" | null>(null);
+  const [preview, setPreview] = useState(false);
   const [failedImage, setFailedImage] = useState<string>();
   const query = useInboxImage(account, messageId, image.id);
   const src = query.data;
@@ -76,42 +75,40 @@ function InboxAttachment({
         aria-label={`Preview image: ${image.name}`}
         onClick={(event) => {
           event.currentTarget.focus({ preventScroll: true });
-          setPreviewMode("fit");
+          setPreview(true);
         }}
       >
         <img src={src} alt={image.name} onError={() => setFailedImage(src)} />
         <span>{image.name}</span>
       </button>
-      {previewMode && (
-        <Modal
-          title={image.name}
-          size="wide"
-          onClose={() => setPreviewMode(null)}
-          footer={
-            <Button
-              size="sm"
-              onClick={() =>
-                setPreviewMode(previewMode === "fit" ? "actual" : "fit")
-              }
-            >
-              {previewMode === "fit" ? "Actual size" : "Fit to window"}
-            </Button>
-          }
-        >
-          <div
-            className="inbox-image-preview"
-            data-actual-size={previewMode === "actual" || undefined}
-            role="region"
-            aria-label="Image preview"
-            tabIndex={0}
-          >
-            <img src={src} alt={image.name} />
-          </div>
-        </Modal>
+      {preview && (
+        <ImagePreview
+          src={src}
+          label={image.name}
+          onClose={() => setPreview(false)}
+        />
       )}
     </>
   );
 }
+
+const InboxBody = memo(function InboxBody({
+  body,
+  reply,
+}: {
+  body: string;
+  reply: boolean;
+}) {
+  return (
+    <div
+      className={`markdown-content inbox-markdown ${reply ? "inbox-reply-body" : "inbox-reader-body"}`}
+    >
+      <Markdown remarkPlugins={[remarkGfm]} components={inboxMarkdown}>
+        {body}
+      </Markdown>
+    </div>
+  );
+});
 
 export function InboxEntryContent({
   account,
@@ -128,13 +125,7 @@ export function InboxEntryContent({
 }) {
   return (
     <>
-      <div
-        className={`markdown-content inbox-markdown ${reply ? "inbox-reply-body" : "inbox-reader-body"}`}
-      >
-        <Markdown remarkPlugins={[remarkGfm]} components={inboxMarkdown}>
-          {body}
-        </Markdown>
-      </div>
+      <InboxBody body={body} reply={reply} />
       {Boolean(images?.length) && (
         <ul className="inbox-image-list" aria-label="Image attachments">
           {images?.map((image) => (

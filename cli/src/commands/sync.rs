@@ -1,7 +1,7 @@
 //! A one-shot sync delegates to Orka when it owns sync on this machine.
 //! Otherwise we use the same checkout-safe receiver as `thencee pull`.
 
-use super::{current_checkout, linked_here, one_line, pull, Output, Signed};
+use super::{current_checkout, linked_here, move_to_global, one_line, pull, Output, Signed};
 use crate::config;
 use crate::desktop::{self, Found, APP};
 use crate::error::{may_hold_secret, Error, Kind, Result};
@@ -315,6 +315,11 @@ fn delegate(found: Found, options: SyncOptions, wait: Option<u16>, json: bool) -
             row["conflicts"]
         ));
         text.push_str(&held_back(row));
+        text.push_str(&move_to_global::summary(row));
+        if move_to_global::recovery_needed(row) {
+            failure
+                .get_or_insert_with(|| Error::failed("Check the project files before committing."));
+        }
     }
     for skill in &held {
         if let (Some(title), Some(next)) = (skill["title"].as_str(), skill["next"].as_str()) {
@@ -424,6 +429,10 @@ fn project_report(row: &Value) -> Value {
     if row["waitingForFirstPull"] == true {
         report["waitingForFirstPull"] = json!(true);
     }
+    let moved = move_to_global::moved_names(row);
+    if !moved.is_empty() {
+        report["movedToGlobal"] = json!(moved);
+    }
     let held = row["heldEdits"]
         .as_array()
         .into_iter()
@@ -495,6 +504,33 @@ mod tests {
     use super::*;
 
     const ITEM: &str = "6f1c9a52-3d4e-4b8a-9c21-7e5d0f3a8b14";
+
+    #[test]
+    fn a_failed_restore_warns_even_without_a_successful_move() {
+        let warning = orka_sync::skill_move::RECOVERY_NEEDED;
+        let row = json!({"id":ITEM,"errors":["unrelated detail",warning]});
+        let report = project_report(&row);
+        assert!(move_to_global::recovery_needed(&report));
+        assert_eq!(move_to_global::summary(&report), format!("{warning}\n"));
+    }
+
+    #[test]
+    fn moved_skills_appear_in_desktop_and_engine_summaries() {
+        let row =
+            json!({"id":ITEM,"movedToGlobal":["lint\u{a0}Next",null,42,"bad\npath","review"]});
+        let report = project_report(&row);
+        assert_eq!(report["movedToGlobal"], json!(["lint\u{a0}Next", "review"]));
+        for project in [&row, &report] {
+            assert_eq!(
+                move_to_global::summary(project),
+                "Moved to global: lint Next, review. Review the unstaged removals with git diff and commit them for your team.\n"
+            );
+        }
+        for project in [json!({}), json!({"movedToGlobal":[]})] {
+            assert_eq!(project_report(&project).get("movedToGlobal"), None);
+            assert_eq!(move_to_global::summary(&project), "");
+        }
+    }
 
     #[test]
     fn a_report_says_what_a_project_s_sync_held_back() {

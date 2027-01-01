@@ -23,11 +23,6 @@ const PENDING_UPLOADS: &str = "(SELECT count(*) FROM outbox WHERE project=projec
 const LAST_PROJECT_ID: &str = "lastProjectId";
 static PROJECT_SELECTION_EPOCH: AtomicU64 = AtomicU64::new(0);
 static LAST_PROJECT_SELECTION: Mutex<[u64; 2]> = Mutex::new([0, 0]);
-// Kept for inactive-project safeguards while historical encrypted rows are retained.
-const LEGACY_PENDING_PUBLICATIONS: &str =
-    "(SELECT count(*) FROM meta WHERE key LIKE 'env:%:pending:%'
-      AND json_extract(value,'$.sourceRemoval') IS NULL
-      AND json_extract(value,'$.header.manifest.projectId')=projects.id)";
 
 #[tauri::command(async)]
 pub fn snapshot() -> Result<Value> {
@@ -70,17 +65,13 @@ pub fn snapshot() -> Result<Value> {
     let mut inactive = db::rows(
         &db,
         &format!(
-            "SELECT json_set(value,'$.pendingChanges',{PENDING_UPLOADS},'$.pendingEnvPublications',{LEGACY_PENDING_PUBLICATIONS})
+            "SELECT json_set(value,'$.pendingChanges',{PENDING_UPLOADS})
              FROM projects WHERE coalesce(json_extract(value,'$.hidden'),0)=0 AND NOT ({}) ORDER BY json_extract(value,'$.name')",
             projects::ACTIVE
         ),
         &[],
     )?;
     for project in &mut inactive {
-        project["pendingChanges"] = json!(
-            project["pendingChanges"].as_i64().unwrap_or(0)
-                + project["pendingEnvPublications"].as_i64().unwrap_or(0)
-        );
         project["heldChanges"] = json!(crate::indexer::held_count(
             &db,
             project["id"].as_str().unwrap_or_default()
@@ -129,6 +120,8 @@ pub fn snapshot() -> Result<Value> {
         }
     }
     let mut resources = scoped("resources")?;
+    let bindings = scoped("bindings")?;
+    crate::shared_skills::annotate_moves(&projects, &bindings, &mut resources);
     let onboarding = crate::onboarding::snapshot(&db)?;
     let background = db::get(&db, "background")?
         .as_bool()
@@ -139,8 +132,23 @@ pub fn snapshot() -> Result<Value> {
         }
     }
     crate::session_forks::annotate(&db, &mut resources)?;
+    // Keep excluded snapshots in storage and project management counts,
+    // outside the active transfer and review lists.
     let outbox = snapshot_uploads(&db, &visible, &projects)?;
+    let mut drafts = Vec::new();
+    for draft in scoped("drafts")? {
+        if matches!(draft["status"].as_str(), Some("local" | "stale")) {
+            if let Some(project) = projects.iter().find(|p| p["id"] == draft["projectId"]) {
+                if crate::memory_context::held_instruction(&db, project, &draft["resource"])? {
+                    continue;
+                }
+            }
+        }
+        drafts.push(draft);
+    }
     let config = db::get(&db, "config")?;
+    let user = db::get(&db, "user")?;
+    let live_enabled = crate::agent_sessions::live_enabled(&db, &user, &config["apiUrl"])?;
     let receipts = crate::intake_receipts::recent(
         &db,
         config["apiUrl"].as_str().unwrap_or_default(),
@@ -149,19 +157,24 @@ pub fn snapshot() -> Result<Value> {
     Ok(json!({
         "profile":crate::profiles::current(), "onboarding":onboarding, "accountProfile":db::get(&db,"accountProfile")?,
         "platform":std::env::consts::OS,
-        "user":db::get(&db,"user")?, "config":config,
+        "user":user, "config":config,"liveEnabled":live_enabled,
         "projects":projects, "lastProjectId":db::get(&db,LAST_PROJECT_ID)?, "inactive":inactive, "deletedProjects":deleted_projects, "archivedProjects":archived_projects, "localSkills":local_skills,
         "privateItems":crate::private_cloud::saved(&db)?,
         "onlyMeHeld":crate::private_cloud::delivery::held(&db)?,
         "projectSelectionEpoch":PROJECT_SELECTION_EPOCH.fetch_add(1, Ordering::Relaxed) + 1,
         "managedProjects":db::rows(&db,&format!("SELECT json_set(value,'$.pendingChanges',{PENDING_UPLOADS}) FROM projects ORDER BY json_extract(value,'$.name')"),&[])?,
-        "resources":resources, "bindings":scoped("bindings")?, "conflicts":scoped("conflicts")?,
-        "drafts":scoped("drafts")?,
+        "resources":resources, "bindings":bindings, "conflicts":scoped("conflicts")?,
+        "drafts":drafts,
         "governance":db::rows(&db,&format!("SELECT json_object('projectId',substr(key,12),'catalog',json(value)) FROM meta WHERE key LIKE 'governance:%' AND substr(key,12) IN ({visible})"),&[])?,
         "reviewRequests":db::rows(&db,&format!("SELECT json_each.value FROM meta,json_each(meta.value) WHERE meta.key LIKE 'requests:%' AND json_each.type='object' AND substr(meta.key,10) IN ({visible})"),&[])?,
         "activity":db::rows(&db,&format!("SELECT value FROM activity WHERE json_extract(value,'$.resourceId') IN (SELECT id FROM resources WHERE project IN ({visible})) ORDER BY rowid DESC LIMIT 30"),&[])?,
         "outbox":outbox, "receipts":receipts,
-        "errors":db::rows(&db,&format!("SELECT json_object('source',source,'error',error) FROM errors WHERE source IN ({visible}) OR source NOT IN (SELECT id FROM projects)"),&[])?,
+        "errors":db::rows(&db,&format!(
+            "SELECT json_object('source',e.source,'error',e.error) FROM errors e
+             LEFT JOIN resources r ON r.id=e.source
+             WHERE coalesce(r.project,substr(e.source,1,instr(e.source||':',':')-1))
+               NOT IN (SELECT id FROM projects WHERE NOT ({}))", projects::ACTIVE
+        ),&[])?,
         "sync":db::get(&db,"sync")?, "syncProgress":sync::current_progress(&db,daemon["running"]==true)?,
         "daemon":daemon, "devices":crate::device_metadata::devices(&db,&db::get(&db,"devices")?)?, "deviceId":db::device(&db)?, "localHardwareFamily":crate::device_metadata::local_family(&db)?, "background":background,
         "memoryNewestEditWins": crate::settings::memory_newest_edit_wins(&db)?,
@@ -215,7 +228,7 @@ fn snapshot_uploads(
         .filter_map(|project| Some((project["id"].as_str()?, project)))
         .collect();
     let source = crate::sources::OUTBOX_SOURCE;
-    let mut rows = db::rows(
+    let uploads = db::rows(
         db,
         &format!(
             "SELECT json_object('id',o.id,'project',o.project,'error',o.error,
@@ -226,6 +239,9 @@ fn snapshot_uploads(
                 THEN json_object('conflictId',json_extract(o.value,'$.conflictId'),'revision',json_extract(o.value,'$.expectedRevision')) END,
              'reviewPath',o.path,'reviewResource',json_object('kind',json_extract(o.value,'$.resource.kind'),
                  'logicalPath',json_extract(o.value,'$.resource.logicalPath'),
+                 'sourceId',json_extract(o.value,'$.resource.sourceId'),
+                 'resourceId',json_extract(o.value,'$.resource.resourceId'),
+                 'files',json(CASE WHEN json_extract(o.value,'$.resource.kind')='memory' THEN json_extract(o.value,'$.resource.files') END),
                  'deleted',json(CASE WHEN json_type(o.value,'$.resource.deleted')='true' THEN 'true' ELSE 'false' END)),
              'queueSource',CASE WHEN o.error IS NOT NULL THEN {source} END)
              FROM outbox o LEFT JOIN resources r ON r.project=o.project
@@ -234,7 +250,13 @@ fn snapshot_uploads(
         ),
         &[],
     )?;
-    for row in &mut rows {
+    let mut rows = Vec::with_capacity(uploads.len());
+    for mut row in uploads {
+        if let Some(project) = projects.get(row["project"].as_str().unwrap_or("")) {
+            if crate::memory_context::held_instruction(db, project, &row["reviewResource"])? {
+                continue;
+            }
+        }
         let path = row["reviewPath"].as_str().unwrap_or("");
         let error = row["error"].as_str();
         let resource = &row["reviewResource"];
@@ -253,7 +275,7 @@ fn snapshot_uploads(
                 && project.is_some_and(|project| {
                     upload_source_ready(project, &row["queueSource"])
                         && if path == crate::selective_sharing::QUEUE_PATH {
-                            selected_share_retry(db, row, error)
+                            selected_share_retry(db, &row, error)
                         } else {
                             projects::sharing_allowed(
                                 project,
@@ -269,6 +291,7 @@ fn snapshot_uploads(
             fields.remove("reviewResource");
             fields.remove("queueSource");
         }
+        rows.push(row);
     }
     Ok(rows)
 }
@@ -368,30 +391,94 @@ fn service_config(config: &Value) -> Result<Value> {
     }] = json!(url);
     Ok(next)
 }
+/// Choosing another service while signed out moves the assistants Orka set
+/// up to it, as Switch service does: what the new service asks them to
+/// connect with is read first, before the lock. Each assistant that moves
+/// signs out before its move, under the lock, and again at its new connector
+/// once the lock is released.
 #[tauri::command]
-pub fn configure(config: Value) -> Result<()> {
-    let _lock = projects::lock()?;
-    let next = service_config(&config)?;
-    let db = db::open()?;
-    let old = db::get(&db, "config")?;
-    if db::get(&db, "user")?.is_string() && old["apiUrl"] != next["apiUrl"] {
-        return Err("Use Switch service to change your connection".into());
-    }
-    if old["apiUrl"] != next["apiUrl"] {
-        auth::cancel()?;
-    }
-    db::set(&db, "config", &next)?;
-    SyncQueue::request(&db, WORKSPACE, Priority::User, "service")
+pub async fn configure(config: Value) -> Result<()> {
+    let origin = service_config(&config)?["apiUrl"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    // Signed in, only Switch service changes the service.
+    let another = {
+        let db = db::open()?;
+        !db::get(&db, "user")?.is_string() && db::get(&db, "config")?["apiUrl"] != origin.as_str()
+    };
+    let assistants = if another && crate::plugin_update::assistants_set_up() {
+        crate::plugin_update::advertised_by(&origin).await
+    } else {
+        None
+    };
+    tokio::task::spawn_blocking(move || {
+        let moved = {
+            let _lock = projects::lock()?;
+            let next = service_config(&config)?;
+            let db = db::open()?;
+            let changed = db::get(&db, "config")?["apiUrl"] != next["apiUrl"];
+            if db::get(&db, "user")?.is_string() && changed {
+                return Err("Use Switch service to change your connection".into());
+            }
+            if changed {
+                auth::cancel()?;
+            }
+            db::set(&db, "config", &next)?;
+            let moved = assistants
+                .as_ref()
+                .filter(|_| changed)
+                .map(crate::plugin_update::move_assistants);
+            SyncQueue::request(&db, WORKSPACE, Priority::User, "service")?;
+            moved
+        };
+        if let Some(moved) = moved {
+            crate::plugin_update::account_changed(moved, false);
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
-/// Runs off the main thread: signing out waits for a token refresh under way.
-#[tauri::command(async)]
-pub fn switch_service(config: Value) -> Result<()> {
-    let _lock = projects::lock()?;
-    let next = service_config(&config)?;
-    auth::sign_out()?;
-    let db = db::open()?;
-    db::set(&db, "config", &next)?;
-    SyncQueue::request(&db, WORKSPACE, Priority::User, "service")
+/// Signing out waits for a token refresh under way, and moving the assistants
+/// to the new service and signing them out run their CLIs, so all of it runs
+/// off the async runtime. What the new service asks the assistants to connect
+/// with is read first, before the lock. Each assistant that moves signs out
+/// before its move, under the lock. Once the lock is released, each one
+/// that moved signs out at its new connector, and so does every other one
+/// when the account the assistants acted for is left.
+#[tauri::command]
+pub async fn switch_service(config: Value) -> Result<()> {
+    let origin = service_config(&config)?["apiUrl"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    let assistants = if crate::plugin_update::assistants_set_up() {
+        crate::plugin_update::advertised_by(&origin).await
+    } else {
+        None
+    };
+    tokio::task::spawn_blocking(move || {
+        let (moved, account_left) = {
+            let _lock = projects::lock()?;
+            let next = service_config(&config)?;
+            let account_left = assistants_account().is_some();
+            auth::sign_out()?;
+            let db = db::open()?;
+            db::set(&db, "config", &next)?;
+            let moved = assistants
+                .as_ref()
+                .map(crate::plugin_update::move_assistants)
+                .unwrap_or_default();
+            SyncQueue::request(&db, WORKSPACE, Priority::User, "service")?;
+            (moved, account_left)
+        };
+        crate::plugin_update::account_changed(moved, account_left);
+        forget_assistants_account();
+        Ok(())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 fn legal_link_url(document: &str) -> Option<&'static str> {
     match document {
@@ -470,25 +557,99 @@ pub async fn sign_in(email: String, password: String) -> Result<Value> {
     }
     Ok(r)
 }
-/// Runs off the main thread: signing out waits for a token refresh under way.
-#[tauri::command(async)]
-pub fn sign_out() -> Result<()> {
-    let _lock = projects::lock()?;
-    let config = db::open().ok().and_then(|db| {
-        db::get(&db, "user")
-            .ok()?
-            .is_string()
-            .then(|| db::get(&db, "config").ok())
-            .flatten()
-    });
-    auth::sign_out()?;
-    if let Some(config) = config {
-        crate::desktop_usage::lifecycle(&config, "auth_signout_completed");
-    }
-    Ok(())
+/// Signing out waits for a token refresh under way, and signing the
+/// assistants out runs their CLIs, so both run off the async runtime, the
+/// assistants' once the lock is released. The sync panel's Sign in, after
+/// the service ended the session, signs out `sign_in_again`: the assistants
+/// keep their sign-in unless another account signs in next.
+#[tauri::command]
+pub async fn sign_out(sign_in_again: Option<bool>) -> Result<()> {
+    tokio::task::spawn_blocking(move || {
+        let (config, account) = {
+            let _lock = projects::lock()?;
+            let config = db::open().ok().and_then(|db| {
+                db::get(&db, "user")
+                    .ok()?
+                    .is_string()
+                    .then(|| db::get(&db, "config").ok())
+                    .flatten()
+            });
+            let account = assistants_account();
+            auth::sign_out()?;
+            (config, account)
+        };
+        match account {
+            Some(account) if sign_in_again == Some(true) => remember_assistants_account(&account),
+            Some(_) => {
+                crate::plugin_update::account_changed(Default::default(), true);
+                forget_assistants_account();
+            }
+            None => {}
+        }
+        if let Some(config) = config {
+            crate::desktop_usage::lifecycle(&config, "auth_signout_completed");
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
-/// Learns the account's analytics choice before the first sync, but never holds sign-in for long.
+/// The account last signed in on this Mac. It stays while its session
+/// lapses, until the person signs out.
+fn signed_in_account() -> Option<String> {
+    db::CacheScope::current().ok()?.account().map(str::to_owned)
+}
+/// Where Orka remembers the account the assistants last acted for: the
+/// account last signed in, kept through signing out to sign in again, until
+/// Sign out or Switch service signs the assistants out.
+fn assistants_account_path() -> Option<PathBuf> {
+    db::root().ok().map(|root| root.join("assistants-account"))
+}
+fn remembered_assistants_account() -> Option<String> {
+    std::fs::read_to_string(assistants_account_path()?).ok()
+}
+/// The account the assistants last acted for, or the account signed in, from
+/// before Orka remembered one. The remembered account comes first: the
+/// account signed in is ahead of it when a sign-in stopped before the
+/// assistants followed, and then the next sign-in must still sign them out.
+fn assistants_account() -> Option<String> {
+    remembered_assistants_account().or_else(signed_in_account)
+}
+fn remember_assistants_account(account: &str) {
+    if let Some(path) = assistants_account_path() {
+        if let Err(error) = db::atomic(&path, account.as_bytes()) {
+            eprintln!("Thencee couldn’t remember the account the assistants act for: {error}");
+        }
+    }
+}
+fn forget_assistants_account() {
+    if let Some(path) = assistants_account_path() {
+        let _ = std::fs::remove_file(path);
+    }
+}
+/// A sign-in as another account than the assistants last acted for signs
+/// them out, so that they don't keep acting for it.
+fn assistants_follow_sign_in() {
+    let Some(account) = signed_in_account() else {
+        return;
+    };
+    let last = remembered_assistants_account();
+    if last.as_ref().is_some_and(|last| *last != account) {
+        crate::plugin_update::account_changed(Default::default(), true);
+    }
+    if last.as_ref() != Some(&account) {
+        remember_assistants_account(&account);
+    }
+}
+/// Signs the assistants out when another account signed in, then learns the
+/// account's analytics choice before the first sync without holding sign-in
+/// long for it. The session is saved by then, so the sign-in stands even if
+/// the assistants' sign-out fails.
 async fn signed_in() -> Result<()> {
+    if let Err(error) = tokio::task::spawn_blocking(assistants_follow_sign_in).await {
+        eprintln!("Thencee couldn’t sign the assistants out: {error}");
+    }
+    crate::inbox::executor::resume();
     let _ = tokio::time::timeout(
         std::time::Duration::from_secs(2),
         crate::settings::pull_opt_out(),
@@ -516,10 +677,10 @@ pub fn rescan_project(project_id: String) -> Result<()> {
         return Ok(());
     }
     #[cfg(target_os = "macos")]
-    let message = "Scan retry queued. Allow Orka in macOS Login Items, or turn off background sync in Settings to run it while Orka is open.";
+    let message = "Scan retry queued. Allow Thencee in macOS Login Items, or turn off background sync in Settings to run it while Thencee is open.";
     #[cfg(not(target_os = "macos"))]
     let message =
-        "Scan retry queued. Turn off background sync in Settings to run it while Orka is open.";
+        "Scan retry queued. Turn off background sync in Settings to run it while Thencee is open.";
     Err(message.into())
 }
 
@@ -620,7 +781,7 @@ pub enum InvitePreview {
 impl InvitePreview {
     pub async fn fetch(token: &str, service: Option<String>) -> Result<Self> {
         if !INVITE_TOKEN.is_match(token) {
-            return Err("Paste a valid Orka invite link or token.".into());
+            return Err("Paste a valid Thencee invite link or token.".into());
         }
         let service = match service {
             Some(service) => service,
@@ -811,7 +972,7 @@ pub fn disconnect_project(id: String) -> Result<()> {
     db::upsert(&db, "projects", &id, &id, &p)?;
     db.execute(
         &format!(
-            "DELETE FROM bindings WHERE project=?{}",
+            "DELETE FROM bindings WHERE project=? AND json_type(value,'$.globalSkillPath') IS NULL{}",
             crate::pi_sessions::KEEP_COPY_BINDINGS
         ),
         [id],
@@ -1215,7 +1376,7 @@ pub async fn session_handoff_prompt(
             return crate::session_launcher::handoff_prompt(&id);
         };
         let db = db::open()?;
-        let snapshot = transcript::validated_session_snapshot(&db, &id, &selection)?;
+        let snapshot = transcript::read_session_snapshot(&db, &id, &selection, true)?;
         crate::session_launcher::snapshot_handoff_prompt(
             &db,
             &snapshot,
@@ -1226,20 +1387,61 @@ pub async fn session_handoff_prompt(
     .map_err(|error| error.to_string())?
 }
 #[tauri::command]
+pub async fn session_handoff_context(
+    id: String,
+    session_snapshot: Option<SessionSnapshotSelection>,
+) -> Result<Value> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::session_launcher::handoff_context_candidates(&id, session_snapshot.as_ref())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn session_handoff_reviewed_prompt(
+    id: String,
+    session_snapshot: Option<SessionSnapshotSelection>,
+    context_selection: Value,
+) -> Result<Value> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let db = db::open()?;
+        let snapshot = match session_snapshot {
+            Some(selection) => transcript::read_session_snapshot(&db, &id, &selection, true)?,
+            None => {
+                let resource = crate::session_launcher::session_resource(&db, &id)?;
+                crate::session_forks::reading_snapshot(&db, &resource)?
+            }
+        };
+        crate::session_launcher::snapshot_handoff_prompt_with_context(
+            &db,
+            &snapshot,
+            &snapshot.resource["revision"],
+            Some(&context_selection),
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 pub async fn resume_session(
     id: String,
     tool: String,
     destination: Option<crate::session_launcher::Destination>,
     fork: Option<bool>,
+    context_selection: Option<Value>,
 ) -> Result<Value> {
     tauri::async_runtime::spawn_blocking(move || {
         let tool = crate::session_launcher::Tool::parse(&tool)?;
         let destination = destination.unwrap_or(crate::session_launcher::Destination::Desktop);
-        if fork.unwrap_or(false) {
-            crate::session_launcher::launch(&id, tool, destination, true)
-        } else {
-            crate::session_launcher::resume(&id, tool, destination)
-        }
+        crate::session_launcher::launch_with_context(
+            &id,
+            tool,
+            destination,
+            fork.unwrap_or(false),
+            context_selection.as_ref(),
+        )
     })
     .await
     .map_err(|error| error.to_string())?
@@ -1278,7 +1480,7 @@ pub(crate) fn export_project_with_capture(
     if capture_only {
         if let Some(_workspace) = projects::try_lock()? {
             if db::CacheScope::current()? != *cache {
-                return Err("The Orka account or service changed during export. Export again from the project.".into());
+                return Err("The Thencee account or service changed during export. Export again from the project.".into());
             }
             let db = cache.open()?;
             cached_only = match sync::capture_held(&db, project_id) {
@@ -1349,6 +1551,7 @@ pub async fn retry_uploads(project_id: Option<String>) -> Result<()> {
         db.execute(
             "UPDATE outbox SET error=NULL WHERE
                 (?1 IS NULL OR project=?1) AND ((?1 IS NULL AND path<>?4) OR error IS NULL OR error NOT GLOB '4[0-9][0-9]:*' OR substr(error,1,3) IN ('401','408','429'))
+                AND project NOT IN (SELECT id FROM projects WHERE json_extract(value,'$.hidden')=1)
                 AND (path<>'/v2/sessions/resolve' OR error IS NULL OR error NOT IN (?2,?3,?8))
                 AND (error IS NULL OR error NOT IN (?5,?6,?7) OR path NOT IN ('/v2/sync/push','/local/context-share',?4)
                   OR json_extract(value,'$.resource.kind') IS NOT 'memory' OR json_extract(value,'$.resource.deleted') IS 1
@@ -1383,7 +1586,7 @@ pub fn background_agent(enabled: bool) -> Result<()> {
     match set_background(enabled)? {
         Background::Set => Ok(()),
         Background::NeedsLoginItem => {
-            Err("Enable Orka in macOS Login Items to start the sync service".into())
+            Err("Enable Thencee in macOS Login Items to start the sync service".into())
         }
     }
 }

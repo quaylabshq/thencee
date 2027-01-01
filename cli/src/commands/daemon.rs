@@ -541,20 +541,22 @@ fn refresh(setup: &Setup, setup_path: &Path, updated: &dyn Fn() -> bool) -> Resu
     Ok(output)
 }
 
-pub(super) fn checkout_matches(link: &Link, root: &Path, project: &Value) -> bool {
-    let Some(bound) = &link.checkout_binding else {
-        return false;
-    };
+pub(super) fn bound_remotes(link: &Link, root: &Path) -> Option<git::Remotes> {
+    let bound = link.checkout_binding.as_ref()?;
     if !checkout_of(root).is_ok_and(|top| top == root)
         || !git::checkout_fingerprint(root)
             .is_ok_and(|fingerprint| fingerprint == bound.fingerprint)
     {
-        return false;
+        return None;
     }
     let remotes = git::remotes(root);
-    if remotes.keys.is_err() || remotes.primary != bound.primary_remote {
+    (remotes.keys.is_ok() && remotes.primary == bound.primary_remote).then_some(remotes)
+}
+
+pub(super) fn checkout_matches(link: &Link, root: &Path, project: &Value) -> bool {
+    let Some(remotes) = bound_remotes(link, root) else {
         return false;
-    }
+    };
     match sources::matching_source(project, root, &remotes.keys) {
         Ok(Some(source)) => source["id"]
             .as_str()

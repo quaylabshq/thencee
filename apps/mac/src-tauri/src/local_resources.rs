@@ -298,6 +298,14 @@ fn read_catalog(
                         native_forks.push((id.to_owned(), (scope, parent.to_owned())));
                     }
                 }
+                // The manifest is empty. Include the original path and
+                // stamp as well as the copy hash, since compression or
+                // tool-only appends can change what the reader can show.
+                if resource["oversizedLocalSession"].is_object() {
+                    let key = json!([id, entry["paths"], entry["oversizedSessionSource"]]);
+                    resource["localTranscriptRevision"] =
+                        json!(db::digest(key.to_string().as_bytes()));
+                }
                 if !fork.is_null() {
                     resource["fork"] = fork;
                 }
@@ -438,6 +446,9 @@ pub fn resource(db: &Connection, id: &str) -> Result<Value> {
             if resource["owner"] == db::get(db, "user")? {
                 resource["paths"] = entry["paths"].clone();
                 resource["nativeId"] = entry["nativeId"].clone();
+                if let Some(hash) = entry["oversizedSessionSource"]["copyHash"].as_str() {
+                    resource["localTranscriptHash"] = json!(hash);
+                }
             }
             return Ok(resource);
         }
@@ -458,7 +469,7 @@ fn session_home(tool: &str) -> Result<PathBuf> {
     }
 }
 
-fn codex_home_location(home: &Path, path: &Path) -> Result<(PathBuf, PathBuf)> {
+pub(crate) fn codex_home_location(home: &Path, path: &Path) -> Result<(PathBuf, PathBuf)> {
     let relative = path
         .strip_prefix(home)
         .map_err(|_| "Item path is outside its source")?;
@@ -690,10 +701,19 @@ pub(crate) fn oversized_transcript_prefix(
     }
     let mut records = {
         let mut prefix = Vec::new();
-        history::decoded_reader(path, &mut file)?
+        let mut decoded = history::decoded_reader(path, &mut file)?;
+        (&mut decoded)
             .take(history::MAX_ATTRIBUTION_PREFIX)
             .read_to_end(&mut prefix)
             .map_err(history::native_read_error)?;
+        // A long setup prompt can push the end of the header past the
+        // fast prefix. Read just that first record within the reader limit.
+        if tool == "codex" && !prefix.contains(&b'\n') {
+            let remaining = orka_sync::session_lines::MAX_RECORD_BYTES - prefix.len();
+            BufReader::new(decoded.take(remaining as u64))
+                .read_until(b'\n', &mut prefix)
+                .map_err(history::native_read_error)?;
+        }
         native::complete_records(&prefix)?
     };
     if tool == "claude" && !records.iter().any(claude_dialogue_metadata) {
@@ -710,10 +730,24 @@ pub(crate) fn oversized_transcript_prefix(
     Ok((file, records))
 }
 
+pub(crate) enum LocalTranscript {
+    Original(OversizedTranscriptSource),
+    CopyOnly(&'static str),
+}
+
+/// Handoffs must always recheck the complete original, even if the reader
+/// can show a saved copy.
 pub(crate) fn open_oversized_transcript(
     db: &Connection,
     resource: &Value,
 ) -> Result<OversizedTranscriptSource> {
+    match local_transcript(db, resource)? {
+        LocalTranscript::Original(source) => Ok(source),
+        LocalTranscript::CopyOnly(reason) => Err(reason.into()),
+    }
+}
+
+pub(crate) fn local_transcript(db: &Connection, resource: &Value) -> Result<LocalTranscript> {
     use crate::scan_cache::FileStamp;
     let resource_id = resource["resourceId"].as_str().ok_or("Missing session")?;
     let missing = "The original transcript is no longer available in Sessions.";
@@ -731,7 +765,32 @@ pub(crate) fn open_oversized_transcript(
     {
         return Err(missing.into());
     }
-    let location = resolve_session_location(&project, &entry, false)?;
+    let location = match resolve_session_location(&project, &entry, false) {
+        Ok(location) => location,
+        Err(SessionReadError::Unavailable(reason))
+            if reason == "Item is not available on this Mac"
+                && entry["paths"][0].as_str().is_some_and(|path| {
+                    std::fs::symlink_metadata(path)
+                        .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+                }) =>
+        {
+            // A cached catalog may outlive the original file. The saved
+            // dialogue still belongs to the same account and checkout.
+            let source = sources::for_resource(&project, &current).ok_or(missing)?;
+            let cwd = entry["oversizedSessionSource"]["cwd"]
+                .as_str()
+                .ok_or(missing)?;
+            session_checkout(
+                db,
+                &source,
+                current["source"].as_str().ok_or(missing)?,
+                entry["nativeId"].as_str().ok_or(missing)?,
+                Path::new(cwd),
+            )?;
+            return Ok(LocalTranscript::CopyOnly(missing));
+        }
+        Err(error) => return Err(error.into()),
+    };
     let LocalSessionLocation {
         source,
         tool,
@@ -739,12 +798,7 @@ pub(crate) fn open_oversized_transcript(
         canonical: path,
         ..
     } = location;
-    if path.extension().is_some_and(|ext| ext == "zst") {
-        return Err("oversized_transcript_compressed".into());
-    }
-    if path.extension().is_none_or(|ext| ext != "jsonl") {
-        return Err("This transcript format cannot be streamed from its original file.".into());
-    }
+    let compressed = path.extension().is_some_and(|ext| ext == "zst");
     let observed = &entry["oversizedSessionSource"];
     let known =
         serde_json::from_value::<FileStamp>(observed["stamp"].clone()).map_err(|_| missing)?;
@@ -752,7 +806,6 @@ pub(crate) fn open_oversized_transcript(
     if stamp.device != known.device
         || stamp.inode != known.inode
         || stamp != known && stamp.length <= known.length
-        || stamp.length <= history::MAX_FILE
     {
         return Err("The original transcript changed. Refresh Sessions and reopen it.".into());
     }
@@ -770,16 +823,29 @@ pub(crate) fn open_oversized_transcript(
     }
     session_checkout(db, &source, tool, id, &cwd)?;
     crate::session_translation::format(tool, &records)?;
-    if tool == "codex" && !records[0]["payload"]["history_base"].is_null() {
-        return Err("oversized_transcript_inherited".into());
+    let inherited = tool == "codex" && !records[0]["payload"]["history_base"].is_null();
+    if compressed || inherited || matches!(tool, "opencode" | "antigravity") {
+        if stamp != known {
+            return Err(crate::transcript::SNAPSHOT_INVALIDATED.into());
+        }
+        return Ok(LocalTranscript::CopyOnly(if compressed {
+            "oversized_transcript_compressed"
+        } else if inherited {
+            "oversized_transcript_inherited"
+        } else {
+            "This transcript format cannot be streamed from its original file."
+        }));
     }
-    Ok(OversizedTranscriptSource {
+    if stamp.length <= history::MAX_FILE {
+        return Err("The original transcript changed. Refresh Sessions and reopen it.".into());
+    }
+    Ok(LocalTranscript::Original(OversizedTranscriptSource {
         path,
         file,
         stamp,
         tool: tool.to_owned(),
         native_id: id.to_owned(),
-    })
+    }))
 }
 
 /// A published session can match its last local manifest after its original
@@ -859,6 +925,73 @@ pub(crate) fn has_oversized_native_session(db: &Connection, resource: &Value) ->
     let cwd = native::session_cwd(tool, &records)?;
     session_checkout(db, &location.source, tool, native_id, &cwd)?;
     Ok(true)
+}
+
+#[cfg(feature = "desktop")]
+pub(crate) fn live_entry(
+    db: &Connection,
+    project: &Value,
+    resource: &str,
+    preview: Option<&Value>,
+) -> Result<(Value, Value)> {
+    // A catalog entry always wins, even when it would deny access.
+    if let Some(entry) = preview.filter(|e| e["livePreview"] == true) {
+        let indexed: bool = db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM local_resources WHERE id=?)",
+                [resource],
+                |r| r.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        if !indexed {
+            return checked_preview(db, project, resource, entry);
+        }
+    }
+    let (owner_project, entry) =
+        local_entry(db, resource)?.ok_or("Refresh the list of sessions.")?;
+    if owner_project["id"] != project["id"] {
+        return Err("Choose a session in this project.".into());
+    }
+    let current = normalize(db, project, &entry)?.ok_or("Session unavailable.")?;
+    Ok((current, entry))
+}
+
+// The account, binding or sharing policy can change after discovery.
+#[cfg(feature = "desktop")]
+fn checked_preview(
+    db: &Connection,
+    project: &Value,
+    resource: &str,
+    entry: &Value,
+) -> Result<(Value, Value)> {
+    let input = &entry["resource"];
+    let mut source =
+        sources::for_resource(project, input).ok_or("Reconnect the project folder.")?;
+    let tool = input["source"].as_str().ok_or("Missing provider")?;
+    let native = entry["nativeId"].as_str().ok_or("Missing session")?;
+    let logical = input["logicalPath"]
+        .as_str()
+        .ok_or("Missing session path")?;
+    source["catalogOnly"] = json!(true);
+    let binding = indexer::binding(db, resource)?;
+    let origin = origin(db, &source, "session", tool, logical, Some(native))?;
+    let user = db::get(db, "user")?;
+    let current = normalize(db, project, entry)?.ok_or("Session unavailable.")?;
+    if input["resourceId"] != resource
+        || indexer::agent_session_id(db, &source, tool, native, logical)? != resource
+        || [&binding["base"]["owner"], &origin["owner"]]
+            .into_iter()
+            .any(|owner| owner.is_string() && owner != &user)
+        || binding["base"]["access"]["mode"] == "hidden"
+        || binding["base"]["deleted"] == true
+        || shared(db, resource)?.is_some_and(|r| r["deleted"] == true)
+        || current["projectId"] != project["id"]
+        || current["source"] != tool
+        || current["sourceId"] != source["sourceId"]
+    {
+        return Err("Session unavailable.".into());
+    }
+    Ok((current, entry.clone()))
 }
 
 pub(crate) fn live_session(
@@ -1041,15 +1174,24 @@ pub(crate) fn launch_folder(
     let Some((project, entry)) = local_entry(db, id)? else {
         return Ok(None);
     };
+    entry_launch_folder(db, &project, &entry, snapshot_records)
+}
+
+pub(crate) fn entry_launch_folder(
+    db: &Connection,
+    project: &Value,
+    entry: &Value,
+    snapshot_records: Option<&[Value]>,
+) -> Result<Option<LocalLaunchFolder>> {
     if entry["resource"]["nativeSession"] != true {
         return Ok(None);
     }
-    let session = resolve_session(db, &project, &entry, false)?;
+    let session = resolve_session(db, project, entry, false)?;
     // A removed worktree only keeps its attribution; its folder is gone.
     let Some(checkout) = session.scope else {
         return Ok(None);
     };
-    let source = sources::for_resource(&project, &entry["resource"])
+    let source = sources::for_resource(project, &entry["resource"])
         .ok_or("Connect this session's repository")?;
     let root = Path::new(source["path"].as_str().ok_or("Missing source")?);
     let sources = worktrees::session_sources(db, &source)?;

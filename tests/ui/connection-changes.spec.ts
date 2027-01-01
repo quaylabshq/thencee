@@ -1,6 +1,10 @@
 import { join } from "node:path";
 import { expect, test, type Page } from "./support/test.js";
-import { settingsCalls, settingsFixture } from "./fixtures/settings.js";
+import {
+  openSettings,
+  settingsCalls,
+  settingsFixture,
+} from "./fixtures/settings.js";
 import {
   claude,
   connectionRevertFixture,
@@ -43,15 +47,13 @@ async function capture(page: Page, state: string) {
 
 async function settingsPage(
   page: Page,
-  section: "Connections" | "Members",
+  section: "Connections" | "Team",
   service?: RevertService,
   options: Parameters<typeof settingsFixture>[1] = {},
 ) {
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   if (service) await connectionRevertFixture(page, service);
-  const settings = await settingsFixture(page, options);
-  await settings.getByRole("button", { name: section, exact: true }).click();
-  return settings;
+  return settingsFixture(page, { ...options, section });
 }
 
 const changes = (page: Page) =>
@@ -95,7 +97,7 @@ test("Connections and Members pages before and after", async ({ page }) => {
   await settingsPage(page, "Connections", revertScene());
   await scrollToEnd(page);
   await capture(page, "connections-page");
-  await page.getByRole("button", { name: "Members", exact: true }).click();
+  await openSettings(page, "Team");
   await expect(page.getByText("Jamie Rivera").first()).toBeVisible();
   await scrollToEnd(page);
   await capture(page, "members-page");
@@ -110,7 +112,7 @@ test("a service without connection reverts shows nothing new", async ({
   ).toBeVisible();
   await settle(page);
   await expect(changes(page)).toHaveCount(0);
-  await settings.getByRole("button", { name: "Members", exact: true }).click();
+  await openSettings(page, "Team");
   await expect(settings.getByText("Jamie Rivera").first()).toBeVisible();
   await settle(page);
   await expect(changes(page)).toHaveCount(0);
@@ -567,7 +569,7 @@ test("one review offers at most 500 changes and reverts them 100 at a time", asy
   await expect(dialog).not.toContainText("Written meanwhile");
 
   // A new review starts over, so it also catches changes made meanwhile.
-  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await dialog.getByRole("button", { name: "Close" }).click();
   await reviewRow(page, "Orka, Website").click();
   await expect(review(page).getByRole("status")).toHaveText(
     "151 changes can be reverted · 500 skipped",
@@ -666,7 +668,7 @@ test("closing a review stops its check, and reopening checks once", async ({
     ).length;
   await reviewRow(page, "Orka, Website").click();
   await expect.poll(previews).toBeGreaterThan(3);
-  await review(page).getByRole("button", { name: "Cancel" }).click();
+  await review(page).getByRole("button", { name: "Close" }).click();
   const stopped = await previews();
   await reviewRow(page, "Orka, Website").click();
   await expect(review(page).getByRole("status")).toHaveText(
@@ -750,7 +752,7 @@ for (const role of ["owner", "admin"] as const)
   test(`an ${role} reverts a member's connection changes from project settings`, async ({
     page,
   }) => {
-    await settingsPage(page, "Members", revertScene(), { role });
+    await settingsPage(page, "Team", revertScene(), { role });
     const seats = changes(page).getByRole("listitem");
     await expect(seats).toHaveCount(2);
     await expect(seats.filter({ hasText: "Morgan Taylor" })).toContainText(
@@ -781,7 +783,7 @@ test("seat rows keep members' names whole in the smallest window", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 900, height: 640 });
-  await settingsPage(page, "Members", revertScene());
+  await settingsPage(page, "Team", revertScene());
   const seats = changes(page).getByRole("listitem");
   await expect(seats).toHaveCount(2);
   for (const [name, count] of [
@@ -815,7 +817,7 @@ test("a former member's seat says so and its changes stay reviewable", async ({
     client: "Cursor",
   });
   scene.changes[`one/${formerCursor}`] = manyChanges(1);
-  await settingsPage(page, "Members", scene);
+  await settingsPage(page, "Team", scene);
   const seat = changes(page)
     .getByRole("listitem")
     .filter({ hasText: "Former member" });
@@ -836,7 +838,7 @@ test("project settings say when the connection check is slow", async ({
   page,
 }) => {
   await page.clock.install();
-  await settingsPage(page, "Members", revertScene({ pending: "list" }));
+  await settingsPage(page, "Team", revertScene({ pending: "list" }));
   const slow = changes(page).getByText(
     "Still checking cloud connections. You can use the other settings.",
   );
@@ -858,7 +860,7 @@ test("a seat review tells apart connections with the same name", async ({
     client: "Cursor",
   });
   scene.changes[`one/${second}`] = manyChanges(1);
-  await settingsPage(page, "Members", scene);
+  await settingsPage(page, "Team", scene);
   await changes(page)
     .getByRole("listitem")
     .filter({ hasText: "Morgan Taylor" })
@@ -884,15 +886,13 @@ test("a seat review tells apart connections with the same name", async ({
 test("a Member reverts only their own connection's changes", async ({
   page,
 }) => {
-  const settings = await settingsPage(page, "Members", revertScene(), {
+  const settings = await settingsPage(page, "Team", revertScene(), {
     role: "member",
   });
   await expect(settings.getByText("Jamie Rivera").first()).toBeVisible();
   await settle(page);
   await expect(changes(page)).toHaveCount(0);
-  await settings
-    .getByRole("button", { name: "Connections", exact: true })
-    .click();
+  await openSettings(page, "Connections");
   const rows = changes(page).getByRole("listitem");
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("CursorOrka");
@@ -905,6 +905,24 @@ test("a Member reverts only their own connection's changes", async ({
       .filter((request) => request.action === "preview")
       .map((request) => request.connectionId),
   ).toEqual([jamieCursor]);
+});
+
+test("project settings show nothing when no connection changed Team items", async ({
+  page,
+}) => {
+  const settings = await settingsPage(
+    page,
+    "Team",
+    revertScene({ connections: {} }),
+  );
+  await expect(settings.getByText("Jamie Rivera").first()).toBeVisible();
+  await expect
+    .poll(async () =>
+      (await revertRequests(page)).some((request) => request.action === "list"),
+    )
+    .toBe(true);
+  await settle(page);
+  await expect(changes(page)).toHaveCount(0);
 });
 
 test("connection changes say when there are none, and when the check failed", async ({
@@ -995,18 +1013,19 @@ test("the revert flow works from the keyboard and keeps focus while busy", async
   await opener.focus();
   await page.keyboard.press("Enter");
   const dialog = review(page);
-  const cancel = dialog.getByRole("button", { name: "Cancel" });
-  await expect(cancel).toBeFocused();
+  await expect(dialog).toBeFocused();
   await expect(dialog.getByRole("status")).toHaveText(
     "5 changes can be reverted · 2 skipped",
   );
-  // The last change in the list comes just before the footer.
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
+  // Going back from the first control wraps to the footer, just after the last change in the list.
+  await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Shift+Tab");
   const last = dialog.getByRole("checkbox", { name: /Website copy/ });
   await expect(last).toBeFocused();
   await page.keyboard.press("Space");
   await expect(last).not.toBeChecked();
-  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   const next = dialog.getByRole("button", { name: "Revert 4 changes…" });
   await expect(next).toBeFocused();

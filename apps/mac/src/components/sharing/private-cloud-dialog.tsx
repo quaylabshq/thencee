@@ -27,6 +27,8 @@ export function PrivateCloudDialog({
   onRefresh,
   onClose,
   onCloseAutoFocus,
+  onChooseTeam,
+  canChooseTeam = !stale,
 }: {
   resource: ProjectResource;
   accountId: string | null | undefined;
@@ -36,6 +38,8 @@ export function PrivateCloudDialog({
   onRefresh: () => void;
   onClose: () => void;
   onCloseAutoFocus: (event: Event) => void;
+  onChooseTeam?: () => void;
+  canChooseTeam?: boolean;
 }) {
   const { notify } = useToasts();
   const { projectId, resourceId, kind } = resource;
@@ -161,6 +165,11 @@ export function PrivateCloudDialog({
       fullWidthError
       footer={
         <>
+          {onChooseTeam && (
+            <Button disabled={saving || !canChooseTeam} onClick={onChooseTeam}>
+              Share with team…
+            </Button>
+          )}
           {error && !stale && !savingOff && (
             <Button disabled={saving} onClick={refresh}>
               Refresh preview
@@ -183,7 +192,7 @@ export function PrivateCloudDialog({
       }
     >
       <p>
-        Only you and cloud connections you authorize can read this copy.{" "}
+        Only you and connections you authorize can read it.{" "}
         {teamItem
           ? "The team’s item stays as it is."
           : "Your team can’t see it unless you share it."}

@@ -34,7 +34,13 @@ export function sourceMergeTarget(
     if (target.id === source.id || !target.repository?.id) return false;
     return source.repository?.id
       ? source.repository.id === target.repository.id
-      : Boolean(source.remoteKey && source.remoteKey === target.remoteKey);
+      : Boolean(
+          source.remoteKey &&
+          [
+            target.remoteKey,
+            target.verifiedRepositoryCheckout?.remoteKey,
+          ].includes(source.remoteKey),
+        );
   });
   return matches.length === 1 ? matches[0] : undefined;
 }
@@ -74,4 +80,39 @@ export function repositoryLabelSuffix(
   ).length > 1
     ? ` · ${source.id.slice(0, 6)}`
     : "";
+}
+
+export function agentFolders(projects: Project[]) {
+  return projects.flatMap((project) => {
+    if (
+      project.archivedAt ||
+      project.deletedAt ||
+      project.revoked ||
+      project.detachedAt ||
+      project.hidden
+    )
+      return [];
+    const sources = project.sources
+      ? activeSources(project.sources)
+      : [
+          {
+            id: undefined,
+            path: project.path,
+            folderState: project.folderState,
+          },
+        ];
+    return sources.flatMap((source) =>
+      source.path && (!source.folderState || source.folderState === "connected")
+        ? [
+            {
+              projectId: project.id,
+              projectName: project.name,
+              sourceId: source.id,
+              path: source.path,
+              key: JSON.stringify([project.id, source.id, source.path]),
+            },
+          ]
+        : [],
+    );
+  });
 }

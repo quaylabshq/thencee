@@ -1,11 +1,7 @@
-import { MarkGithubIcon } from "@primer/octicons-react";
 import {
-  ArrowLeftIcon,
   KeyRoundIcon,
   LockIcon,
   MailIcon,
-  PencilIcon,
-  RefreshCwIcon,
   ServerOffIcon,
   UserPlusIcon,
   UserXIcon,
@@ -36,7 +32,7 @@ import {
   useOnboardingToast,
   useOnboardingToastKind,
 } from "../ui/onboarding/toast.js";
-import type { IconGlyph } from "../ui/icons.js";
+import { GithubMarkIcon } from "../ui/icons.js";
 import { LegalLink } from "../ui/web-link.js";
 import { SignInVisual } from "./sign-in-visual.js";
 import type { Account } from "./use-account.js";
@@ -53,9 +49,6 @@ export type SignInProblem =
 const codeLength = 6;
 const positions = [0, 1, 2, 3, 4, 5] as const;
 const emailShape = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const GitHubGlyph: IconGlyph = ({ size }) => (
-  <MarkGithubIcon size={Number(size) || 16} />
-);
 
 async function problemOf(error: unknown): Promise<SignInProblem> {
   try {
@@ -209,10 +202,13 @@ function SignInScreen({ account, run, error, invite }: SignInProps) {
       setBusy(false);
     }
   };
-  const saveFailed = (retry: () => void) =>
+  const saveFailed = (retry: () => void, problem?: SignInProblem) =>
     toast.show({
       kind: "save_connection",
-      message: "Couldn’t save your connection.",
+      message:
+        problem === "unreachable"
+          ? "Couldn’t reach Thencee Cloud."
+          : "Couldn’t save your connection.",
       action: {
         label: "Try again",
         onClick: () => {
@@ -243,7 +239,7 @@ function SignInScreen({ account, run, error, invite }: SignInProps) {
           });
         } else if (problem === "unreachable" && account.mode === "self-hosted")
           setView("unreachable");
-        else saveFailed(() => begin(method));
+        else saveFailed(() => begin(method), problem);
       },
     );
   };
@@ -284,6 +280,11 @@ function SignInScreen({ account, run, error, invite }: SignInProps) {
         reset();
         if (problem === "unreachable" && account.mode === "self-hosted")
           setView("unreachable");
+        else if (problem === "unreachable")
+          toast.show({
+            kind: "save_connection",
+            message: "Couldn’t reach Thencee Cloud.",
+          });
         else
           toast.show({
             kind: "code_incorrect",
@@ -397,7 +398,6 @@ function SignInScreen({ account, run, error, invite }: SignInProps) {
             leave("entry");
           }}
         >
-          <ArrowLeftIcon size={16} strokeWidth={1.75} aria-hidden="true" />
           Back to sign-in
         </OnboardingGhost>
       </OnboardingCentred>,
@@ -490,7 +490,6 @@ function SignInScreen({ account, run, error, invite }: SignInProps) {
       >
         <OnboardingButton
           variant="secondary"
-          className="ob-button--hug"
           disabled={busy}
           onClick={() => {
             used("connect_server");
@@ -505,7 +504,7 @@ function SignInScreen({ account, run, error, invite }: SignInProps) {
   if (screen === "github")
     return shell(
       <OnboardingCentred
-        mark={<OnboardingTile icon={GitHubGlyph} />}
+        mark={<OnboardingTile icon={GithubMarkIcon} />}
         title="Finish in your browser"
         titleRef={heading}
         lines={status("GitHub sign-in is open in your browser.")}
@@ -519,7 +518,7 @@ function SignInScreen({ account, run, error, invite }: SignInProps) {
             begin("github");
           }}
         >
-          <MarkGithubIcon size={16} aria-hidden="true" />
+          <GithubMarkIcon size={16} aria-hidden="true" />
           Reopen GitHub
         </OnboardingButton>
         <OnboardingGhost
@@ -529,7 +528,6 @@ function SignInScreen({ account, run, error, invite }: SignInProps) {
             leave("entry");
           }}
         >
-          <ArrowLeftIcon size={16} strokeWidth={1.75} aria-hidden="true" />
           Back
         </OnboardingGhost>
       </OnboardingCentred>,
@@ -558,14 +556,12 @@ function SignInScreen({ account, run, error, invite }: SignInProps) {
           <div className="signin-code-actions">
             <OnboardingGhost
               small
-              strong
               disabled={busy}
               onClick={() => {
                 used("resend_code");
                 begin("magic-link");
               }}
             >
-              <RefreshCwIcon size={12} strokeWidth={1.75} aria-hidden="true" />
               Resend code
             </OnboardingGhost>
             <OnboardingGhost
@@ -576,7 +572,6 @@ function SignInScreen({ account, run, error, invite }: SignInProps) {
                 leave("entry");
               }}
             >
-              <PencilIcon size={12} strokeWidth={1.75} aria-hidden="true" />
               Use a different email
             </OnboardingGhost>
           </div>
@@ -676,7 +671,7 @@ function SignInScreen({ account, run, error, invite }: SignInProps) {
                 begin("github");
               }}
             >
-              <MarkGithubIcon size={16} aria-hidden="true" />
+              <GithubMarkIcon size={16} aria-hidden="true" />
               Continue with GitHub
             </OnboardingButton>
           )}

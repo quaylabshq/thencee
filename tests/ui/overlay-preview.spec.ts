@@ -18,6 +18,7 @@ import {
   tab,
 } from "./fixtures/preview-card.js";
 import { pauseClockAhead } from "./fixtures/clock.js";
+import { openLibrary } from "./support/library.js";
 
 /**
  * Records, in the page, how long each preview card took to appear for a control after the last
@@ -80,7 +81,7 @@ const outwait = (page: Page, hover: number) => page.waitForTimeout(hover * 2);
 const sessions = async (page: Page, count?: number) => {
   await timePreviews(page);
   await listsIndexFixture(page, count ? { sessions: count } : {});
-  await page.getByRole("button", { name: /^Sessions/ }).click();
+  await openLibrary(page, "Sessions");
   await expect(page.locator(".index-table tbody th").first()).toBeVisible();
 };
 const title = (page: Page, name: string) =>
@@ -441,7 +442,7 @@ test.describe("one preview card per list", () => {
     await expectPreviewOf(page, title(page, third));
   });
 
-  test("enters over 100ms from 98% scale and 2px toward its row", async ({
+  test("enters over 90ms from 98% scale and 2px toward its row", async ({
     page,
   }) => {
     await timePreviews(page);
@@ -458,7 +459,7 @@ test.describe("one preview card per list", () => {
     await addSkillsButton(page).click();
     await hoverOpen(page, skill(page, "Writing guide"), null);
     const entry = {
-      motion: [`opacity, transform 100ms ${ease}`],
+      motion: [`opacity, transform 90ms ${ease}`],
       opacity: "0",
       scale: 0.98,
       towardRow: 2,
@@ -490,7 +491,7 @@ test.describe("one preview card per list", () => {
     page,
   }) => {
     await metadataLoadingFixture(page);
-    await page.getByRole("button", { name: /^Skills/ }).click();
+    await openLibrary(page, "Skills");
     const loading = title(page, "Review skill 2");
     await expect(loading).toBeVisible();
     await expect

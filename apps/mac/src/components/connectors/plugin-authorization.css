@@ -1,9 +1,9 @@
-.modal.toast-host-modal.ui-modal.plugin-authorization {
-  background: var(--surface-secondary);
-  color: var(--text-primary);
+.modal.toast-host-modal.th-dialog.plugin-authorization {
+  background: var(--bg-panel);
+  color: var(--fg-default);
 }
 
-.modal.toast-host-modal.ui-modal.plugin-authorization--consent {
+.modal.toast-host-modal.th-dialog.plugin-authorization--consent {
   width: min(440px, calc(100vw - 48px));
   height: min(456px, calc(100vh - 48px));
   --consent-tile: var(--consent-dark-tile);
@@ -15,22 +15,21 @@
 @media (prefers-color-scheme: light) {
   .plugin-authorization {
     color-scheme: light;
-    --surface-secondary: var(--consent-light-surface);
-    --surface-tertiary: var(--consent-light-raised);
-    --border-default: var(--consent-light-border);
-    --border-focus: var(--consent-light-focus);
-    --text-primary: var(--consent-light-text);
-    --text-secondary: var(--consent-light-secondary);
+    --bg-content: var(--consent-light-surface);
+    --bg-panel: var(--consent-light-surface);
+    --bg-tint: var(--consent-light-raised);
+    --border-strong: var(--consent-light-focus);
+    --focus-ring: var(--focus-width) solid var(--consent-light-focus);
+    --fg-default: var(--consent-light-text);
+    --fg-muted: var(--consent-light-secondary);
     --text-tertiary: var(--consent-light-muted);
     --text-disabled: var(--consent-light-focus);
-    --action-solid: var(--consent-light-action);
-    --action-solid-hover: var(--consent-light-action-hover);
-    --text-on-solid: var(--consent-light-on-action);
-    --state-hover: var(--consent-light-hover);
-    --state-pressed: var(--consent-light-pressed);
+    --bg-inverse: var(--consent-light-action);
+    --fg-inverse: var(--consent-light-on-action);
+    --bg-tint-strong: var(--consent-light-pressed);
   }
 
-  .modal.toast-host-modal.ui-modal.plugin-authorization--consent {
+  .modal.toast-host-modal.th-dialog.plugin-authorization--consent {
     --consent-tile: var(--consent-light-tile);
     --consent-brand-tile: var(--consent-light-brand-tile);
     --consent-art-scrim: var(--consent-light-art-scrim);
@@ -38,28 +37,33 @@
   }
 }
 
-.plugin-authorization--consent .ui-modal-header {
-  @apply absolute right-3 top-3 z-10 border-0 p-0;
+.plugin-authorization--consent .th-dialog__header {
+  @apply absolute right-3 top-3 z-10 border-0;
+  padding: 0;
 }
 
-.plugin-authorization--consent .ui-modal-header > h2 {
+.plugin-authorization--consent .th-dialog__header > h2 {
   @apply sr-only;
 }
 
-.plugin-authorization--consent .ui-modal-header .ui-icon-button {
-  background: var(--surface-secondary);
+.plugin-authorization--consent .th-dialog__header .th-button--icon {
+  background: var(--bg-panel);
 }
 
-.plugin-authorization--consent .ui-modal-body {
-  @apply overflow-hidden p-0;
+.plugin-authorization--consent .th-dialog__body {
+  @apply overflow-hidden;
+  padding: 0;
 }
 
-.plugin-authorization--consent .ui-modal-footer {
-  @apply justify-between gap-2 px-4 py-3;
-  border-top: 1px solid var(--border-default);
+.plugin-authorization--consent .th-dialog__footer {
+  @apply justify-between;
+  padding-inline: var(--space-4);
+  padding-block: var(--space-3);
+  gap: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
 }
 
-.plugin-authorization--consent .ui-modal-footer > :last-child {
+.plugin-authorization--consent .th-dialog__footer > :last-child {
   margin-inline-start: auto;
 }
 
@@ -69,26 +73,31 @@
 
 .plugin-authorization-content:focus-visible,
 .connector-feedback:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-offset: calc(var(--focus-width) * -1);
 }
 
 .plugin-authorization-content > p {
-  @apply m-4 text-body-sm text-secondary;
+  @apply text-body-sm text-secondary;
+  margin: var(--space-4);
 }
 
-.plugin-authorization--consent .ui-modal-body > .connector-feedback {
-  @apply m-2 max-h-24 shrink-0 overflow-y-auto p-3 pr-12;
-  border-radius: var(--radius-control);
-  background: var(--surface-tertiary);
-  color: var(--text-primary);
+.plugin-authorization--consent .th-dialog__body > .connector-feedback {
+  @apply max-h-24 shrink-0 overflow-y-auto;
+  padding: var(--space-3);
+  padding-right: var(--space-12);
+  margin: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--bg-tint);
+  color: var(--fg-default);
 }
 
 .connector-consent-art {
-  @apply relative isolate m-2 grid h-36 shrink-0 place-items-center overflow-hidden;
-  border-radius: var(--radius-surface);
-  background: var(--surface-tertiary) url("/connector-consent/wave-dark.png")
-    center / cover no-repeat;
+  @apply relative isolate grid h-36 shrink-0 place-items-center overflow-hidden;
+  margin: var(--space-2);
+  border-radius: var(--radius-block);
+  background: var(--bg-tint) url("/connector-consent/wave-dark.png") center /
+    cover no-repeat;
   image-rendering: pixelated;
 }
 
@@ -122,13 +131,14 @@
 .connector-client-tile {
   @apply size-16;
   transform: rotate(-10deg);
-  border-radius: var(--radius-list);
+  border-radius: var(--radius-lg);
   background: var(--consent-tile);
 }
 
 .connector-brand-tile {
-  @apply relative -ml-2 size-20;
-  border-radius: var(--radius-overlay);
+  @apply relative size-20;
+  margin-left: calc(var(--space-2) * -1);
+  border-radius: var(--radius-lg);
   background: var(--consent-brand-tile);
 }
 
@@ -148,20 +158,25 @@
 
 .connector-brand-tile img {
   @apply size-14;
-  border-radius: var(--radius-surface);
+  border-radius: var(--radius-block);
 }
 
 .connector-consent-details {
-  @apply grid gap-2 px-4 pb-4 pt-2;
+  @apply grid;
+  padding-inline: var(--space-4);
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-4);
+  gap: var(--space-2);
   overflow-wrap: anywhere;
 }
 
 .connector-consent-details h3 {
-  @apply m-0 text-heading-settings text-foreground;
+  @apply text-heading-settings text-foreground;
+  margin: 0;
 }
 
 .connector-consent-details p {
-  @apply m-0;
+  margin: 0;
 }
 
 .connector-consent-summary {
@@ -173,19 +188,25 @@
 }
 
 .connector-consent-account {
-  @apply m-0 flex flex-wrap gap-x-3 gap-y-1 text-body-xs text-secondary;
+  @apply flex flex-wrap text-body-xs text-secondary;
+  margin: 0;
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
 }
 
 .connector-consent-account dd {
-  @apply m-0 flex flex-wrap gap-x-2;
+  @apply flex flex-wrap;
+  margin: 0;
+  column-gap: var(--space-2);
 }
 
 .connector-consent-account dt + dd span {
   color: var(--text-tertiary);
 }
 
-.connector-consent-trigger.ui-button {
+.connector-consent-trigger.th-button {
   @apply w-full justify-between text-left;
+  border-radius: var(--radius-control);
 }
 
 .connector-consent-trigger[data-state="open"] svg {
@@ -199,39 +220,50 @@
   width: var(--radix-popover-trigger-width);
   max-height: var(--radix-popover-content-available-height);
   overflow: hidden;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-surface);
-  background: var(--surface-tertiary);
-  color: var(--text-primary);
-  box-shadow: var(--shadow-modal);
+  border: 1px solid var(--border-edge);
+  border-radius: var(--radius-block);
+  background: var(--bg-panel);
+  color: var(--fg-default);
+  box-shadow: var(--shadow-lg);
 }
 
 .connector-consent-popover-header {
-  @apply flex items-center justify-between gap-2 px-3 py-2;
-  border-bottom: 1px solid var(--border-default);
+  @apply flex items-center justify-between;
+  padding-inline: var(--space-3);
+  padding-block: var(--space-2);
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .connector-consent-popover-header h3 {
-  @apply m-0 text-label-sm;
+  @apply text-label-sm;
+  margin: 0;
 }
 
 .plugin-permissions {
-  @apply m-0 grid list-none gap-2 overflow-y-auto px-3 py-2 text-body-xs text-secondary;
+  @apply grid list-none overflow-y-auto text-body-xs text-secondary;
+  padding-inline: var(--space-3);
+  padding-block: var(--space-2);
+  margin: 0;
+  gap: var(--space-2);
 }
 
 @media (max-height: 700px) {
   .plugin-permissions {
-    @apply gap-0.5;
+    gap: var(--space-half);
   }
 }
 
 .connector-permission {
-  @apply m-0 flex min-h-6 flex-row items-start gap-2;
+  @apply flex min-h-6 flex-row items-start;
+  margin: 0;
+  gap: var(--space-2);
   font: inherit;
   letter-spacing: inherit;
 }
 
 .connector-permission input {
-  @apply mt-0.5 shrink-0;
-  accent-color: var(--text-primary);
+  @apply shrink-0;
+  margin-top: var(--space-half);
+  accent-color: var(--fg-default);
 }

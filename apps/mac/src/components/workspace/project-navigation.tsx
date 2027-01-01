@@ -1,41 +1,48 @@
+import type { Resource } from "@portable/protocol";
+import type { Scope } from "../sessions/live/session.js";
 import { productAction } from "../platform/desktop-usage.js";
 import {
   CheckIcon,
-  ChevronUpIcon,
-  FileIcon,
+  ChevronsUpDownIcon,
   FolderIcon,
   HouseIcon,
-  LayersIcon,
-  MessagesSquareIcon,
-  ScrollTextIcon,
+  InboxIcon,
+  LibraryIcon,
+  ListChecksIcon,
+  BlendIcon,
 } from "lucide-react";
-import { ChecklistIcon, InboxIcon } from "@primer/octicons-react";
 import React from "react";
 import * as Popover from "@radix-ui/react-popover";
-import { motion, useReducedMotion } from "motion/react";
-import type { WorkspaceResource as Resource } from "../../types.js";
 import type { Project, ProjectPage } from "../../types.js";
 import { displayText } from "../library/resource-presentation.js";
-import { spring } from "../../lib/springs.js";
 import {
   useFluidHover,
   useRegisterFluidHoverItem,
 } from "../../hooks/use-fluid-hover.js";
 import { FluidHoverHighlight } from "../ui/fluid-hover-highlight.js";
 import { ItemContextMenu, type ItemMenuAction } from "../ui/item-menu.js";
-import type { LocalKind } from "../library/use-local-resources.js";
+import {
+  useFlagExposure,
+  type FlagScope,
+  type Variant,
+} from "../platform/feature-flags.js";
+
+const LiveIndicator = React.lazy(() =>
+  import("../sessions/live/live-page.js").then(({ LiveIndicator }) => ({
+    default: LiveIndicator,
+  })),
+);
 
 const sections = [
   { kind: "home", label: "Home", icon: HouseIcon },
   { kind: "inbox", label: "Inbox", icon: InboxIcon },
-  { kind: "memory", label: "Memories", icon: LayersIcon },
-  { kind: "skill", label: "Skills", icon: FileIcon },
-  { kind: "session", label: "Sessions", icon: MessagesSquareIcon },
-  { kind: "plan", label: "Plans", icon: ScrollTextIcon },
-  { kind: "reviews", label: "Reviews", icon: ChecklistIcon },
+  { kind: "library", label: "Library", icon: LibraryIcon },
+  { kind: "live", label: "Canvas", icon: BlendIcon },
+  { kind: "reviews", label: "Reviews", icon: ListChecksIcon },
 ] as const;
 type NavigationSection = (typeof sections)[number];
-type SidebarPage = ProjectPage | "inbox";
+export type SidebarPage =
+  Exclude<ProjectPage, Resource["kind"]> | "inbox" | "library";
 type QueueCount = {
   count: number;
   status: "open" | "pending";
@@ -55,6 +62,7 @@ type RegisterItem = ReturnType<typeof useFluidHover>["registerItem"];
 function ProjectOption({
   project,
   selected,
+  recent,
   index,
   registerItem,
   onChoose,
@@ -62,6 +70,7 @@ function ProjectOption({
 }: {
   project: Project;
   selected: boolean;
+  recent?: boolean;
   index: number;
   registerItem: RegisterItem;
   onChoose: () => void;
@@ -80,18 +89,13 @@ function ProjectOption({
         role="option"
         aria-selected={selected}
         tabIndex={selected ? 0 : -1}
-        className="project-menu-item"
+        className="th-menu__item"
         onClick={onChoose}
       >
-        <FolderIcon size={16} aria-hidden="true" />
-        <span>{projectLabel(project)}</span>
-        {selected && (
-          <CheckIcon
-            className="project-menu-selected"
-            size={16}
-            aria-hidden="true"
-          />
-        )}
+        <FolderIcon className="th-menu__icon" size={16} aria-hidden="true" />
+        <span className="th-menu__label">{projectLabel(project)}</span>
+        {recent && <small className="project-menu-recent">Last opened</small>}
+        {selected && <CheckIcon size={16} aria-hidden="true" />}
       </button>
     </ItemContextMenu>
   );
@@ -105,6 +109,7 @@ export function ProjectPicker({
   onEmptyAutoFocus,
   triggerRef,
   projectActions,
+  recentProject,
 }: {
   projects: Project[];
   projectId: string;
@@ -113,15 +118,20 @@ export function ProjectPicker({
   onEmptyAutoFocus: () => void;
   triggerRef?: React.RefObject<HTMLButtonElement | null>;
   projectActions?: (project: Project) => ItemMenuAction[];
+  recentProject?: { id: string; variant?: Variant; scope: FlagScope };
 }) {
   const selected = projects.find((p) => p.id === projectId);
   const label = selected ? projectLabel(selected) : "Select project";
   const [requestedOpen, setOpen] = React.useState(false);
   const hasProjects = projects.length > 0;
   const open = requestedOpen && hasProjects;
+  useFlagExposure(
+    recentProject?.scope ?? {},
+    "project_picker_default_selection",
+    recentProject?.variant,
+    open && projects.some((project) => project.id === recentProject?.id),
+  );
   const hadProjects = React.useRef(hasProjects);
-  const [keyboard, setKeyboard] = React.useState(false);
-  const reduced = useReducedMotion();
   const listRef = React.useRef<HTMLDivElement>(null);
   React.useLayoutEffect(() => {
     const becameEmpty = hadProjects.current && !hasProjects;
@@ -139,6 +149,7 @@ export function ProjectPicker({
   const actionAfterClose = React.useRef<(() => void) | null>(null);
   const typeahead = React.useRef({ text: "", time: 0 });
   const listId = React.useId();
+  const summaryId = React.useId();
   const hover = useFluidHover(listRef, {
     axis: "y",
     isItemDisabled: (el) => el.matches(":disabled"),
@@ -215,15 +226,13 @@ export function ProjectPicker({
             aria-haspopup="listbox"
             aria-expanded={open}
             className="project-selector"
-            data-selected={Boolean(selected)}
             disabled={!hasProjects}
             aria-label={
               collapsed ? "Select project: " + label : "Select project"
             }
+            aria-describedby={selected && !collapsed ? summaryId : undefined}
             title={label}
-            onPointerDown={() => setKeyboard(false)}
             onKeyDown={(event) => {
-              setKeyboard(true);
               if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
                 event.preventDefault();
                 focusEdge.current =
@@ -236,33 +245,33 @@ export function ProjectPicker({
               }
             }}
           >
-            <FolderIcon
-              className="project-selector-symbol"
+            <span className="project-selector-symbol" aria-hidden="true">
+              <FolderIcon size={16} />
+            </span>
+            <span id={summaryId} className="project-selector-copy">
+              <span className="project-selector-label">{label}</span>
+              {selected && (
+                <span className="project-selector-subtitle">
+                  {selected.role}
+                </span>
+              )}
+            </span>
+            <ChevronsUpDownIcon
+              className="project-selector-chevron"
               size={16}
               aria-hidden="true"
             />
-            <span className="project-selector-label">{label}</span>
-            <motion.span
-              className="project-selector-chevron"
-              initial={false}
-              animate={{ rotate: open ? 180 : 0 }}
-              transition={reduced || keyboard ? { duration: 0 } : spring.fast}
-            >
-              <ChevronUpIcon size={16} aria-hidden="true" />
-            </motion.span>
           </button>
         </Popover.Trigger>
       </ItemContextMenu>
       <Popover.Portal>
         <Popover.Content
-          className="project-menu"
+          className="th-menu project-menu"
           side="top"
           align="start"
           sideOffset={6}
           collisionPadding={12}
           aria-label="Project menu"
-          onKeyDownCapture={() => setKeyboard(true)}
-          onPointerDownCapture={() => setKeyboard(false)}
           onCloseAutoFocus={(event) => {
             const action = actionAfterClose.current;
             if (action) {
@@ -306,6 +315,10 @@ export function ProjectPicker({
                 key={project.id}
                 project={project}
                 selected={project.id === projectId}
+                recent={
+                  recentProject?.variant === "treatment" &&
+                  project.id === recentProject.id
+                }
                 index={index}
                 registerItem={hover.registerItem}
                 actions={actions(project)}
@@ -326,44 +339,41 @@ export function ProjectPicker({
 
 function Section({
   item,
-  index,
-  count,
+  liveScope,
   queueCount,
   selected,
   collapsed,
   disabled,
-  registerItem,
   onNavigate,
 }: {
   item: NavigationSection;
-  index: number;
-  count?: number;
+  liveScope?: Scope;
   queueCount?: QueueCount;
   selected: boolean;
   collapsed: boolean;
   disabled: boolean;
-  registerItem: RegisterItem;
-  onNavigate: (kind: SidebarPage, keyboard: boolean) => void;
+  onNavigate: (kind: SidebarPage) => void;
 }) {
-  const ref = React.useRef<HTMLButtonElement>(null);
   const descriptionId = React.useId();
-  useRegisterFluidHoverItem(registerItem, index, ref);
   const Icon = item.icon;
   return (
     <button
-      ref={ref}
       type="button"
       className="project-section"
       title={
-        collapsed
-          ? [item.label, queueCount?.description].filter(Boolean).join(" · ")
-          : undefined
+        item.kind === "live"
+          ? "Canvas · Experimental"
+          : collapsed
+            ? [item.label, queueCount?.description].filter(Boolean).join(" · ")
+            : undefined
       }
-      aria-label={collapsed || queueCount ? item.label : undefined}
+      aria-label={
+        collapsed || queueCount || item.kind === "live" ? item.label : undefined
+      }
       aria-describedby={queueCount ? descriptionId : undefined}
       aria-current={selected ? "page" : undefined}
       disabled={disabled}
-      onClick={(event) => onNavigate(item.kind, event.detail === 0)}
+      onClick={() => onNavigate(item.kind)}
     >
       <Icon
         className="project-section-icon"
@@ -372,8 +382,10 @@ function Section({
         focusable="false"
       />
       <span>{item.label}</span>
-      {count !== undefined && (
-        <small className="project-section-total">{count}</small>
+      {item.kind === "live" && liveScope && !selected && (
+        <React.Suspense fallback={null}>
+          <LiveIndicator key={JSON.stringify(liveScope)} scope={liveScope} />
+        </React.Suspense>
       )}
       {queueCount && (
         <>
@@ -382,8 +394,7 @@ function Section({
             data-status={queueCount.status}
             aria-hidden="true"
           >
-            {collapsed && queueCount.count > 99 ? "99+" : queueCount.count}
-            {!collapsed && ` ${queueCount.status}`}
+            {queueCount.count} {queueCount.status}
           </small>
           <span id={descriptionId} hidden>
             {queueCount.description}
@@ -398,36 +409,28 @@ export function ProjectNavigation({
   projects,
   projectId,
   activeKind,
-  resources,
-  pendingCounts,
   inbox,
   reviewCount,
+  liveScope,
   onNavigate,
   collapsed,
 }: {
   projects: Project[];
   projectId: string;
   activeKind: SidebarPage | null;
-  resources: Resource[];
-  pendingCounts: readonly LocalKind[];
   inbox?: { openCount?: number };
   reviewCount?: number;
+  liveScope?: Scope;
   onNavigate: (kind: SidebarPage) => void;
   collapsed: boolean;
 }) {
-  const reduced = useReducedMotion(),
-    selected = projects.find((project) => project.id === projectId);
+  const selected = projects.find((project) => project.id === projectId);
   const visibleSections = sections.filter(
     (item) =>
+      (liveScope || item.kind !== "live") &&
       (inbox || item.kind !== "inbox") &&
       (reviewCount !== undefined || item.kind !== "reviews"),
   );
-  const [instant, setInstant] = React.useState(true);
-  const listRef = React.useRef<HTMLElement>(null);
-  const hover = useFluidHover(listRef, {
-    axis: "y",
-    isItemDisabled: (el) => el.matches(":disabled"),
-  });
   const activeIndex = visibleSections.findIndex(
     ({ kind }) => kind === activeKind && (kind === "inbox" || selected),
   );
@@ -448,45 +451,13 @@ export function ProjectNavigation({
       },
     }),
   };
-  const counts = React.useMemo(() => {
-    const result: Partial<Record<Resource["kind"], number>> = {};
-    for (const r of resources)
-      if (r.projectId === projectId && !r.deleted)
-        result[r.kind] = (result[r.kind] ?? 0) + 1;
-    return result;
-  }, [resources, projectId]);
   return (
-    <nav
-      ref={listRef}
-      className="project-sections"
-      aria-label="Sidebar navigation"
-      style={
-        { "--active-index": Math.max(0, activeIndex) } as React.CSSProperties
-      }
-      {...hover.handlers}
-    >
-      <motion.div
-        className="project-section-highlight"
-        layout="position"
-        layoutDependency={activeIndex}
-        transition={reduced || instant ? { duration: 0 } : spring.moderate}
-        aria-hidden="true"
-        hidden={activeIndex < 0}
-      />
-      <FluidHoverHighlight hover={hover} className="project-hover-highlight" />
+    <nav className="project-sections" aria-label="Sidebar navigation">
       {visibleSections.map((item, index) => (
         <Section
           key={item.kind}
+          liveScope={liveScope}
           item={item}
-          index={index}
-          count={
-            item.kind === "inbox" ||
-            item.kind === "reviews" ||
-            item.kind === "home" ||
-            pendingCounts.some((kind) => kind === item.kind)
-              ? undefined
-              : (counts[item.kind] ?? 0)
-          }
           queueCount={
             item.kind === "inbox" || item.kind === "reviews"
               ? queueCounts[item.kind]
@@ -495,11 +466,7 @@ export function ProjectNavigation({
           selected={activeIndex === index}
           collapsed={collapsed}
           disabled={item.kind !== "inbox" && !selected}
-          registerItem={hover.registerItem}
-          onNavigate={(kind, keyboard) => {
-            setInstant(keyboard);
-            onNavigate(kind);
-          }}
+          onNavigate={onNavigate}
         />
       ))}
     </nav>

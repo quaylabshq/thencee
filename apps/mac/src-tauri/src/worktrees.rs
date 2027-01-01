@@ -128,6 +128,7 @@ pub(crate) struct Route<'a> {
 pub(crate) struct Resolver<'a> {
     home: &'a Path,
     sources: Vec<Source<'a>>,
+    disconnected: Vec<PathBuf>,
 }
 
 struct Source<'a> {
@@ -140,6 +141,7 @@ impl<'a> Resolver<'a> {
     pub(crate) fn new(sources: &'a [Value], home: &'a Path) -> Self {
         Self {
             home,
+            disconnected: Vec::new(),
             sources: sources
                 .iter()
                 .filter_map(|source| {
@@ -155,6 +157,30 @@ impl<'a> Resolver<'a> {
                 })
                 .collect(),
         }
+    }
+
+    /// A disconnected folder still owns its part of a linked checkout. Its
+    /// saved path blocks inheritance from the main repository without making
+    /// it a source to scan, watch, or install into.
+    pub(crate) fn for_account(
+        db: &rusqlite::Connection,
+        sources: &'a [Value],
+        home: &'a Path,
+    ) -> Result<Self> {
+        let mut resolver = Self::new(sources, home);
+        resolver.disconnected = source_views(db, "json_extract(value,'$.hidden')=1")?
+            .iter()
+            .filter_map(|view| view["path"].as_str().map(PathBuf::from))
+            .collect();
+        Ok(resolver)
+    }
+
+    fn reserved(&self, checkout: &Path, cwd: &Path) -> Option<&Path> {
+        self.disconnected
+            .iter()
+            .filter(|root| root.starts_with(checkout) && cwd.starts_with(root))
+            .max_by_key(|root| root.components().count())
+            .map(PathBuf::as_path)
     }
 
     pub(crate) fn primary_sources(&self) -> impl Iterator<Item = (&'a Value, &Path, &Path, &Path)> {
@@ -199,11 +225,17 @@ impl<'a> Resolver<'a> {
         if linked && registration.is_none() {
             return None;
         }
+        let reserved = boundary
+            .filter(|_| linked)
+            .and_then(|checkout| self.reserved(checkout, cwd));
         self.sources
             .iter()
             .filter_map(|source| {
                 let root = &source.root;
                 let direct = cwd.starts_with(root) && boundary.is_none_or(|p| root.starts_with(p));
+                if reserved.is_some_and(|path| !direct || !root.starts_with(path)) {
+                    return None;
+                }
                 let (scope, equivalent) = if direct {
                     (root.clone(), cwd.clone())
                 } else {
@@ -286,6 +318,13 @@ pub(crate) struct SessionCheckout {
 }
 
 impl SessionCheckout {
+    pub(crate) fn pin(&self, db: &rusqlite::Connection, tool: &str, id: &str) -> Result<()> {
+        if let Some(observed) = &self.observed {
+            observed.pin(db, tool, id)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn plan_key(&self, tool: &str, relative: &Path) -> Result<String> {
         let relative = crate::packages::portable_relative(relative)?;
         Ok(match &self.observed {
@@ -338,7 +377,7 @@ impl<'a> SessionScope<'a> {
             db,
             source,
             root,
-            resolver: Resolver::new(sources, home),
+            resolver: Resolver::for_account(db, sources, home)?,
             history,
             remember_observations: true,
             cache: RefCell::default(),
@@ -351,12 +390,18 @@ impl<'a> SessionScope<'a> {
     }
 
     pub(crate) fn cache_scope(&self) -> Result<String> {
-        let sources: Vec<_> = self
+        let mut sources: Vec<_> = self
             .resolver
             .sources
             .iter()
             .map(|s| serde_json::json!([s.value["id"], s.value["sourceId"], s.root]))
             .collect();
+        sources.extend(
+            self.resolver
+                .disconnected
+                .iter()
+                .map(|path| serde_json::json!([null, null, path])),
+        );
         Ok(db::digest(
             serde_json::json!([
                 "worktrees-v2",
@@ -377,6 +422,13 @@ impl<'a> SessionScope<'a> {
                 let location = Location::new(cwd, self.resolver.home)?;
                 let registration = location.boundary.as_deref().and_then(registered_worktree);
                 if let Some(route) = historical(&location, &self.history) {
+                    if self
+                        .resolver
+                        .reserved(&route.checkout, &location.cwd)
+                        .is_some()
+                    {
+                        return None;
+                    }
                     return route.matches(self.source).then(|| SessionCheckout {
                         scope: route.scope.clone(),
                         observed: Some(route.clone()),
@@ -419,7 +471,9 @@ impl<'a> SessionScope<'a> {
         let saved = pinned_session(self.db, tool, id)?;
         let current = self.checkout_scope(cwd);
         if let Some(route) = saved {
-            if !route.matches(self.source) {
+            if !route.matches(self.source)
+                || (current.is_none() && self.resolver.reserved(&route.checkout, cwd).is_some())
+            {
                 return Ok(None);
             }
             return Ok(Some(
@@ -451,10 +505,7 @@ impl<'a> SessionScope<'a> {
     }
 
     pub(crate) fn pin(&self, checkout: &SessionCheckout, tool: &str, id: &str) -> Result<()> {
-        if let Some(observed) = &checkout.observed {
-            observed.pin(self.db, tool, id)?;
-        }
-        Ok(())
+        checkout.pin(self.db, tool, id)
     }
 }
 

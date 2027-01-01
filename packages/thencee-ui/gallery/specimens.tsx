@@ -1,0 +1,730 @@
+// Static markup on the package classes. States come from the same attributes
+// real components set, plus data-force for hover, pressed and focus.
+import {
+  ChevronsUpDown,
+  CircleAlert,
+  CircleCheck,
+  Copy,
+  Ellipsis,
+  Info,
+  LoaderCircle,
+  MessagesSquare,
+  NotebookText,
+  Pencil,
+  Plus,
+  Search,
+  Share,
+  Trash2,
+  TriangleAlert,
+  WandSparkles,
+  X,
+} from "lucide-react";
+import type { ReactNode } from "react";
+import { Field, TextArea } from "./field.js";
+import { Switch } from "./switch.js";
+
+type ButtonState =
+  "default" | "hover" | "focus" | "active" | "disabled" | "loading";
+const buttonStates: readonly ButtonState[] = [
+  "default",
+  "hover",
+  "focus",
+  "active",
+  "disabled",
+  "loading",
+];
+const stateLabel: Record<string, string> = {
+  default: "Default",
+  hover: "Hover",
+  focus: "Focus",
+  active: "Pressed",
+  disabled: "Disabled",
+  loading: "Loading",
+  error: "Error",
+  filled: "Filled",
+  "focus-error": "Focus, error",
+  readonly: "Read only",
+};
+
+const force = (state: string) =>
+  state === "hover" || state === "focus" || state === "active"
+    ? { "data-force": state }
+    : state === "focus-error"
+      ? { "data-force": "focus" }
+      : {};
+
+function Button({
+  variant,
+  state,
+  icon,
+}: {
+  variant: string;
+  state: ButtonState;
+  icon?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className={[
+        "th-button",
+        variant && `th-button--${variant}`,
+        icon && "th-button--icon",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      disabled={state === "disabled"}
+      aria-busy={state === "loading" || undefined}
+      aria-label={icon ? "More actions" : undefined}
+      {...force(state)}
+    >
+      <span className="th-button__content">
+        {icon ? <Ellipsis /> : variant === "danger" ? "Delete" : "Share"}
+      </span>
+      <span className="th-button__spinner">
+        <LoaderCircle className="th-spinner" />
+      </span>
+    </button>
+  );
+}
+
+function Matrix<State extends string>({
+  columns,
+  rows,
+}: {
+  columns: readonly State[];
+  rows: readonly (readonly [string, (state: State) => ReactNode])[];
+}) {
+  return (
+    <table className="g-matrix">
+      <thead>
+        <tr>
+          <th aria-label="Variant" />
+          {columns.map((column) => (
+            <th key={column}>{stateLabel[column]}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([label, render]) => (
+          <tr key={label}>
+            <th scope="row">{label}</th>
+            {columns.map((column) => (
+              <td key={column}>{render(column)}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+const fieldStates = [
+  "default",
+  "filled",
+  "focus",
+  "error",
+  "focus-error",
+  "disabled",
+  "readonly",
+] as const;
+const failed = (state: string) => state === "error" || state === "focus-error";
+const invalid = (state: string) =>
+  failed(state) ? { "aria-invalid": true as const } : {};
+const overflowingNote =
+  "Run the native smoke test before tagging. Check the Keychain prompt on a clean account, the menu bar panel after sleep, and the sync queue with the network off. Then confirm the release notes list every change since the last tag.";
+
+function TextField({ state }: { state: string }) {
+  return (
+    <Field
+      label="Title"
+      message={failed(state) ? "A memory with this title already exists." : ""}
+      force={state}
+      defaultValue={state === "default" ? "" : "Release checklist"}
+      placeholder="Name this memory"
+      disabled={state === "disabled"}
+      readOnly={state === "readonly"}
+      {...invalid(state)}
+    />
+  );
+}
+
+function SearchField({ state }: { state: string }) {
+  return (
+    <Field
+      icon={<Search />}
+      message={failed(state) ? "Search is unavailable offline." : ""}
+      force={state}
+      placeholder="Search memories"
+      aria-label="Search memories"
+      defaultValue={state === "default" ? "" : "release"}
+      disabled={state === "disabled"}
+      readOnly={state === "readonly"}
+      {...invalid(state)}
+      trailing={
+        state !== "default" && (
+          <button
+            type="button"
+            className="th-button th-button--ghost th-button--icon"
+            aria-label="Clear search"
+            disabled={state === "disabled"}
+          >
+            <X />
+          </button>
+        )
+      }
+    />
+  );
+}
+
+function NoteField({ state }: { state: string }) {
+  return (
+    <TextArea
+      label="Note"
+      message={failed(state) ? "Keep notes under 2,000 characters." : ""}
+      force={state}
+      placeholder="What should teammates know?"
+      defaultValue={state === "default" ? "" : overflowingNote}
+      disabled={state === "disabled"}
+      readOnly={state === "readonly"}
+      {...invalid(state)}
+    />
+  );
+}
+
+function SelectTrigger({ state }: { state: string }) {
+  return (
+    <div className="th-field">
+      <span className="th-field__label">Share with</span>
+      <button
+        type="button"
+        className="th-select"
+        aria-haspopup="listbox"
+        disabled={state === "disabled"}
+        data-placeholder={state === "default" ? "" : undefined}
+        {...invalid(state)}
+        {...force(state)}
+      >
+        <span className="th-select__value">
+          {state === "default" ? "Choose a project" : "Thencee desktop"}
+        </span>
+        <ChevronsUpDown />
+      </button>
+      <div className="th-field__support">
+        {failed(state) && (
+          <p className="th-field__error">
+            <TriangleAlert aria-hidden="true" />
+            <span>Choose a project to share with.</span>
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SwitchField({ state }: { state: string }) {
+  const checked = state === "focus" || state === "disabled";
+  return (
+    <div className="g-inline">
+      <Switch
+        aria-label="Sync sessions"
+        defaultChecked={checked}
+        disabled={state === "disabled"}
+        {...invalid(state)}
+        {...force(state)}
+      />
+      <span>Sync sessions</span>
+    </div>
+  );
+}
+
+function Segmented({ state }: { state: string }) {
+  return (
+    <div
+      className="th-segmented"
+      role="radiogroup"
+      aria-label="Filter"
+      aria-disabled={state === "disabled" || undefined}
+      {...invalid(state)}
+    >
+      {["All", "Mine", "Shared"].map((label, index) => (
+        <button
+          key={label}
+          type="button"
+          role="radio"
+          className="th-segmented__item"
+          aria-checked={index === 0}
+          {...(index === 1 ? force(state) : {})}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const buttonRows: readonly (readonly [
+  string,
+  (state: ButtonState) => ReactNode,
+])[] = [
+  ["Primary", (state) => <Button variant="primary" state={state} />],
+  ["Secondary", (state) => <Button variant="" state={state} />],
+  ["Ghost", (state) => <Button variant="ghost" state={state} />],
+  ["Danger", (state) => <Button variant="danger" state={state} />],
+  ["Icon, ghost", (state) => <Button variant="ghost" icon state={state} />],
+  ["Icon", (state) => <Button variant="" icon state={state} />],
+];
+
+const inputRows: readonly (readonly [string, (state: string) => ReactNode])[] =
+  [
+    ["Text field", (state) => <TextField state={state} />],
+    ["Search field", (state) => <SearchField state={state} />],
+    ["Textarea", (state) => <NoteField state={state} />],
+    ["Select", (state) => <SelectTrigger state={state} />],
+    ["Switch", (state) => <SwitchField state={state} />],
+    ["Segmented", (state) => <Segmented state={state} />],
+  ];
+
+const tableRows: readonly {
+  label: string;
+  attributes: Record<string, string | number | boolean>;
+}[] = [
+  { label: "Default", attributes: {} },
+  { label: "Hover", attributes: { "data-force": "hover" } },
+  { label: "Selected", attributes: { "aria-selected": true } },
+  { label: "Focus", attributes: { "data-force": "focus", tabIndex: 0 } },
+];
+
+function Specimen({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <figure className="g-specimen">
+      <figcaption className="g-specimen__title">{title}</figcaption>
+      {children}
+    </figure>
+  );
+}
+
+/** Dropdown menu: a rounded container around one-line rows. */
+export function MemoryMenu() {
+  return (
+    <div className="th-menu" role="menu" aria-label="Memory actions">
+      <div className="th-menu__heading">Memory</div>
+      <div className="th-menu__item" role="menuitem" tabIndex={-1}>
+        <Pencil className="th-menu__icon" />
+        <span className="th-menu__label">Rename…</span>
+        <span className="th-menu__shortcut">⌘R</span>
+      </div>
+      <div
+        className="th-menu__item"
+        role="menuitem"
+        tabIndex={-1}
+        data-highlighted=""
+      >
+        <Copy className="th-menu__icon" />
+        <span className="th-menu__label">Copy link</span>
+        <span className="th-menu__shortcut">⇧⌘C</span>
+      </div>
+      <div
+        className="th-menu__item"
+        role="menuitem"
+        tabIndex={-1}
+        aria-disabled="true"
+        data-disabled=""
+      >
+        <Share className="th-menu__icon" />
+        <span className="th-menu__label">Share with team…</span>
+      </div>
+      <hr className="th-menu__separator" />
+      <div
+        className="th-menu__item"
+        data-danger=""
+        role="menuitem"
+        tabIndex={-1}
+      >
+        <Trash2 className="th-menu__icon" />
+        <span className="th-menu__label">Delete memory…</span>
+      </div>
+    </div>
+  );
+}
+
+/** A card with a divider inside. */
+export function DividedCard() {
+  return (
+    <div className="th-card g-card">
+      <div className="g-card__title">Release checklist</div>
+      <div className="g-muted">Skill · shared with Thencee desktop</div>
+      <hr className="th-card__divider" />
+      <div className="g-muted">Updated today by Maya</div>
+    </div>
+  );
+}
+
+/** A card holding a hovered row, a field and a badge, which used to rest on a gray fill. */
+export function RowsCard() {
+  return (
+    <div className="th-card g-card">
+      <div
+        className="th-list g-card__list"
+        role="listbox"
+        aria-label="Memories"
+      >
+        <div className="th-list__item" role="option" aria-selected="false">
+          <span className="th-list__title">Sync queue notes</span>
+        </div>
+        <div
+          className="th-list__item"
+          role="option"
+          aria-selected="false"
+          data-force="hover"
+        >
+          <span className="th-list__title">Hovered · Release checklist</span>
+          <span className="th-badge">Draft</span>
+        </div>
+      </div>
+      <Field
+        icon={<Search />}
+        small
+        placeholder="Search memories"
+        aria-label="Search memories"
+      />
+    </div>
+  );
+}
+
+export function Specimens() {
+  return (
+    <section id="specimens" className="g-section">
+      <h2 className="g-section__title">Specimens</h2>
+      <p className="g-muted">
+        Package component classes in every state. Hover, pressed and focus are
+        forced with data-force so all states show at once.
+      </p>
+
+      <h3 className="g-subtitle">Buttons</h3>
+      <Matrix columns={buttonStates} rows={buttonRows} />
+
+      <h3 className="g-subtitle">Inputs</h3>
+      <Matrix columns={fieldStates} rows={inputRows} />
+
+      <h3 className="g-subtitle">Cards</h3>
+      <p className="g-muted">
+        Open in both themes: the sheet inside a thin line.
+      </p>
+      <div className="g-grid">
+        <Specimen title="Card with a divider">
+          <DividedCard />
+        </Specimen>
+        <Specimen title="Card holding a hovered row and a field">
+          <RowsCard />
+        </Specimen>
+      </div>
+
+      <h3 className="g-subtitle">Overlays</h3>
+      <div className="g-grid">
+        <Specimen title="Menu">
+          <MemoryMenu />
+        </Specimen>
+
+        <Specimen title="Tooltip">
+          <div className="g-inline">
+            <button
+              type="button"
+              className="th-button th-button--ghost th-button--icon"
+              aria-label="New memory"
+              data-force="hover"
+            >
+              <Plus />
+            </button>
+            <div className="th-tooltip" role="tooltip">
+              New memory
+              <span className="th-tooltip__shortcut">⌘N</span>
+            </div>
+          </div>
+        </Specimen>
+
+        <Specimen title="Toast">
+          <div className="th-toast g-toast" role="status">
+            <span className="th-toast__icon">
+              <CircleCheck aria-hidden="true" />
+            </span>
+            <span className="th-toast__title">Shared with Thencee desktop</span>
+            <button
+              type="button"
+              className="th-button th-button--sm th-toast__action"
+            >
+              <span
+                className="th-toast__timer"
+                style={{ transform: "scaleX(0.4)" }}
+              />
+              <span className="th-toast__action-label">Dismiss</span>
+            </button>
+          </div>
+        </Specimen>
+
+        <Specimen title="Dialog">
+          <div className="g-stage">
+            <div className="th-dialog-overlay" />
+            <div
+              className="th-dialog th-dialog--sm"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="dialog-title"
+            >
+              <div className="th-dialog__header">
+                <h4 id="dialog-title" className="th-dialog__title">
+                  Delete memory?
+                </h4>
+                <button
+                  type="button"
+                  className="th-button th-button--ghost th-button--sm th-button--icon"
+                  aria-label="Close"
+                >
+                  <X />
+                </button>
+              </div>
+              <div className="th-dialog__body">
+                <div className="th-dialog__subject">
+                  <NotebookText aria-hidden="true" />
+                  <span className="th-dialog__subject-name">
+                    Release checklist
+                  </span>
+                </div>
+                <p className="th-dialog__description">
+                  Teammates lose it on their next sync, and this can’t be
+                  undone.
+                </p>
+              </div>
+              <div className="th-dialog__footer">
+                <button type="button" className="th-button th-button--danger">
+                  <span className="th-button__content">Delete</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </Specimen>
+      </div>
+
+      <h3 className="g-subtitle">Banner slot</h3>
+      <p className="g-muted">
+        The slot keeps its height when empty, so a banner never moves content.
+      </p>
+      <div className="g-stack">
+        <div
+          className="th-banner-slot g-reserved"
+          aria-label="Empty banner slot"
+        />
+        <div className="th-banner-slot">
+          <div className="th-banner" role="status">
+            <Info />
+            <span className="th-banner__text">
+              3 new memories from Maya are ready to review.
+            </span>
+            <div className="th-banner__actions">
+              <button
+                type="button"
+                className="th-button th-button--ghost th-button--sm"
+              >
+                <span className="th-button__content">Review</span>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div className="th-banner-slot">
+          <div className="th-banner th-banner--warning" role="status">
+            <TriangleAlert />
+            <span className="th-banner__text">
+              Sync paused on this Mac. 3 memories are waiting to upload.
+            </span>
+            <div className="th-banner__actions">
+              <button type="button" className="th-button th-button--sm">
+                <span className="th-button__content">Retry</span>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div className="th-banner-slot">
+          <div className="th-banner th-banner--danger" role="alert">
+            <CircleAlert />
+            <span className="th-banner__text">
+              Thencee can’t reach the cloud. Your changes are saved on this Mac
+              and will upload when the connection returns. This sentence runs
+              long on purpose so you can see the banner truncate in its slot
+              instead of growing taller.
+            </span>
+            <div className="th-banner__actions">
+              <button type="button" className="th-button th-button--sm">
+                <span className="th-button__content">Details</span>
+              </button>
+              <button
+                type="button"
+                className="th-button th-button--ghost th-button--icon th-button--sm"
+                aria-label="Dismiss"
+              >
+                <X />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="g-grid">
+        <Specimen title="Empty state">
+          <div className="th-empty">
+            <span className="th-empty__icon">
+              <WandSparkles aria-hidden="true" />
+            </span>
+            <h4 className="th-empty__title">No skills yet</h4>
+            <p className="th-empty__description">
+              Skills you save from a session appear here for the whole team.
+            </p>
+            <button type="button" className="th-button th-button--primary">
+              <span className="th-button__content">
+                <Plus />
+                New skill
+              </span>
+            </button>
+          </div>
+        </Specimen>
+
+        <Specimen title="Loading state">
+          <div className="g-loading" aria-busy="true">
+            <div className="g-inline g-muted">
+              <LoaderCircle className="th-spinner" />
+              Loading sessions…
+            </div>
+            {[0.7, 0.5, 0.62].map((width) => (
+              <div key={width} className="g-loading__row">
+                <span
+                  className="th-skeleton"
+                  style={{ width: `${width * 100}%` }}
+                />
+                <span
+                  className="th-skeleton"
+                  style={{ width: `${width * 60}%` }}
+                />
+              </div>
+            ))}
+          </div>
+        </Specimen>
+      </div>
+
+      <h3 className="g-subtitle">Table rows</h3>
+      <div className="g-frame g-frame--table">
+        <table className="th-table">
+          <colgroup>
+            <col />
+            <col className="g-col-type" />
+            <col className="g-col-date" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th className="th-table__head">Name</th>
+              <th className="th-table__head">Type</th>
+              <th className="th-table__head">Updated</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tableRows.map(({ label, attributes }) => (
+              <tr key={label} className="th-table__row" {...attributes}>
+                <td className="th-table__cell">
+                  {label} · Release checklist for desktop builds
+                </td>
+                <td className="th-table__cell th-table__cell--muted">Skill</td>
+                <td className="th-table__cell th-table__cell--muted">Today</td>
+              </tr>
+            ))}
+            <tr className="th-table__row">
+              <td
+                className="th-table__cell"
+                title="Long text · How the sync queue retries uploads after the Mac wakes from sleep and the network comes back"
+              >
+                Long text · How the sync queue retries uploads after the Mac
+                wakes from sleep and the network comes back
+              </td>
+              <td className="th-table__cell th-table__cell--muted">Memory</td>
+              <td className="th-table__cell th-table__cell--muted">Dec 12</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div className="g-grid">
+        <Specimen title="Toolbar">
+          <div className="g-frame">
+            <div className="th-toolbar">
+              <h4 className="th-toolbar__title">Sessions</h4>
+              <span className="th-toolbar__spacer" />
+              <Field
+                icon={<Search />}
+                small
+                className="g-toolbar-search"
+                placeholder="Search"
+                aria-label="Search sessions"
+              />
+              <span className="th-toolbar__divider" />
+              <button
+                type="button"
+                className="th-button th-button--ghost th-button--icon"
+                aria-label="More actions"
+              >
+                <Ellipsis />
+              </button>
+              <button type="button" className="th-button th-button--primary">
+                <span className="th-button__content">Share…</span>
+              </button>
+            </div>
+          </div>
+        </Specimen>
+
+        <Specimen title="Sidebar items">
+          <nav className="th-sidebar g-sidebar-specimen" aria-label="Library">
+            <div className="th-sidebar__section">
+              <a className="th-sidebar__item" href="#specimens">
+                <NotebookText />
+                <span className="th-sidebar__label">Default</span>
+              </a>
+              <a
+                className="th-sidebar__item"
+                href="#specimens"
+                data-force="hover"
+              >
+                <NotebookText />
+                <span className="th-sidebar__label">Hover</span>
+              </a>
+              <a
+                className="th-sidebar__item"
+                href="#specimens"
+                data-force="focus"
+              >
+                <NotebookText />
+                <span className="th-sidebar__label">Focus</span>
+              </a>
+              <a
+                className="th-sidebar__item"
+                href="#specimens"
+                aria-current="page"
+              >
+                <NotebookText />
+                <span className="th-sidebar__label">Current</span>
+                <span className="th-sidebar__count">128</span>
+              </a>
+              <a className="th-sidebar__item" href="#specimens">
+                <MessagesSquare />
+                <span className="th-sidebar__label">Unread from teammates</span>
+                <span className="th-badge th-badge--unread">3</span>
+              </a>
+              <a
+                className="th-sidebar__item"
+                href="#specimens"
+                aria-disabled="true"
+              >
+                <NotebookText />
+                <span className="th-sidebar__label">Disabled</span>
+              </a>
+            </div>
+          </nav>
+        </Specimen>
+      </div>
+    </section>
+  );
+}

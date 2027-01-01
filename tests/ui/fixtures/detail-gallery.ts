@@ -1,4 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs";
+import { openLibrary } from "../support/library.js";
 import { expect, type Page } from "../support/test.js";
 
 export const galleryRoot = ".scratch/detail-layout/screenshots";
@@ -113,7 +114,6 @@ export async function detailGalleryFixture(
         plan: mode,
         session: mode,
         skill: mode,
-        env: mode,
       };
       const teammate = "mira";
       const session = options.kind === "session";
@@ -364,9 +364,7 @@ export async function detailGalleryFixture(
     },
   );
   await page.goto("/");
-  await page
-    .getByRole("button", { name: new RegExp(`^${collections[options.kind]}`) })
-    .click();
+  await openLibrary(page, collections[options.kind]);
   await page
     .getByRole("button", { name: displayTitle(options), exact: true })
     .click();

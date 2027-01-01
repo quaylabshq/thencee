@@ -14,6 +14,7 @@ import {
   toast,
 } from "./fixtures/skill-detail.js";
 import { expectPreviewOf } from "./fixtures/preview-card.js";
+import { expectCollection } from "./support/library.js";
 
 for (const width of [1160, 900]) {
   test(`skill rows keep the name clear of the more button and open a description peek at ${width}px`, async ({
@@ -68,7 +69,7 @@ test("the wide reader shows frontmatter, facts, files, and header navigation", a
   await expect(
     page.getByRole("button", { name: "Back to Skills", exact: true }),
   ).toBeVisible();
-  await expect(page.locator(".workspace-header h1")).toHaveText("Skills");
+  await expectCollection(page, "Skills");
   await expect(view.locator(".detail-title")).toHaveText(
     "issue-investigate-followup",
   );
@@ -99,20 +100,20 @@ test("the wide reader shows frontmatter, facts, files, and header navigation", a
   const card = info.locator(".detail-info");
   await expect(card).toHaveCSS("padding", "0px");
   await card.hover();
-  await expect(card).toHaveCSS("background-color", "rgb(28, 28, 28)");
+  await expect(card).toHaveCSS("background-color", "rgb(18, 18, 18)");
   expect(await card.boundingBox()).toEqual({
     x: 1096,
     y: 92,
-    width: 308,
-    height: 229,
+    width: 312,
+    height: 223,
   });
   await expect(info.locator('.detail-file[aria-current="true"]')).toHaveCSS(
     "background-color",
-    "rgba(255, 255, 255, 0.1)",
+    "color(srgb 1 1 1 / 0.1)",
   );
   await expect(
     info.getByRole("button", { name: "View changes", exact: true }),
-  ).toHaveCSS("background-color", "rgba(255, 255, 255, 0.06)");
+  ).toHaveCSS("background-color", "color(srgb 1 1 1 / 0.06)");
   await expect(info.getByRole("button", { name: /Review local/ })).toHaveCount(
     0,
   );
@@ -165,11 +166,13 @@ test("file selection reads each type and scopes the editor action", async ({
     0,
   );
   await files.filter({ hasText: "assets/platform-checks.csv" }).click();
+  await expect(source).toHaveCount(1);
   await expect(source.locator(".source-card-type")).toHaveText("CSV");
   await expect(source.locator(".source-plain")).toContainText(
     "platform,check,required",
   );
   await files.filter({ hasText: "references/review-checklist.pdf" }).click();
+  await expect(source).toHaveCount(1);
   await expect(source.locator(".source-card-type")).toHaveText("PDF");
   await expect(
     rail(page).getByRole("button", { name: "View changes", exact: true }),
@@ -381,7 +384,7 @@ test("unsupported diff features keep the file and editor reachable", async ({
     card.getByRole("heading", { name: "SKILL.md", exact: true }),
   ).toBeVisible();
   await expect(card.locator(".diff-card-summary")).toHaveText(
-    "Diff preview unavailable in this macOS webview. Use Open in editor to inspect the files.",
+    "Diff preview unavailable in this window. Use Open in editor to inspect the files.",
   );
   await expect(card.locator("diffs-container")).toHaveCount(0);
   expect(adapterRequests).toEqual([]);
@@ -838,9 +841,7 @@ test("first approval shows one pending pill and only local skill actions", async
   });
   const view = detail(page);
   const info = rail(page);
-  await expect(view.locator(".detail-status")).toHaveText([
-    "Awaiting approval",
-  ]);
+  await expect(view.locator(".th-badge")).toHaveText(["Awaiting approval"]);
   await expect(info.locator(".detail-facts dt")).toHaveText([
     "Updated by",
     "Updated at",
@@ -941,9 +942,7 @@ test("review entries follow bindings and drafts independently", async ({
 }) => {
   await skillFixture(page, { installation: "update" });
   const info = rail(page);
-  await expect(detail(page).locator(".detail-status")).toHaveText(
-    "Review needed",
-  );
+  await expect(detail(page).locator(".th-badge")).toHaveText("Review needed");
   await expect(
     info.getByRole("button", { name: "Review local update", exact: true }),
   ).toBeVisible();
@@ -964,7 +963,7 @@ test("local drafts show the outgoing entry and pending drafts show their status"
   await expect(
     info.getByRole("button", { name: /Review local update/ }),
   ).toHaveCount(0);
-  await expect(detail(page).locator(".detail-status")).toHaveCount(0);
+  await expect(detail(page).locator(".th-badge")).toHaveCount(0);
 });
 
 test("pending suggestions hide the outgoing entry and announce approval", async ({
@@ -976,7 +975,7 @@ test("pending suggestions hide the outgoing entry and announce approval", async 
     access: "suggest",
     role: "member",
   });
-  await expect(detail(page).locator(".detail-status")).toHaveText(
+  await expect(detail(page).locator(".th-badge")).toHaveText(
     "Awaiting approval",
   );
   await expect(
@@ -1008,15 +1007,13 @@ test("local edits that block an approved update show both entries and the blue d
   await expect(
     info.getByRole("button", { name: "Review local edits", exact: true }),
   ).toBeVisible();
-  await expect(detail(page).locator(".detail-status")).toHaveText(
-    "Review needed",
-  );
+  await expect(detail(page).locator(".th-badge")).toHaveText("Review needed");
   await expect(info.locator(".detail-facts")).toContainText(
     "3 shared · 2 on this Mac",
   );
   const box = await incoming.boundingBox();
-  expect(box?.width).toBe(32);
-  expect(box?.height).toBe(32);
+  expect(box?.width).toBe(28);
+  expect(box?.height).toBe(28);
 });
 
 test("suggesting changes sends the exact reviewed draft for approval", async ({
@@ -1035,12 +1032,12 @@ test("suggesting changes sends the exact reviewed draft for approval", async ({
     name: "Review local edits",
     exact: true,
   });
-  await expect(dialog.locator(".review-versions .version-pill")).toHaveText([
+  await expect(dialog.locator(".review-versions .th-badge")).toHaveText([
     "Version 3",
     "This Mac",
   ]);
   await expect(
-    dialog.locator(".access-pill:not([skullet-covered])", {
+    dialog.locator(".skill-access-badge:not([skullet-covered])", {
       hasText: "Suggest changes",
     }),
   ).toBeVisible();
@@ -1069,7 +1066,7 @@ test("suggesting changes sends the exact reviewed draft for approval", async ({
   ]);
   await expect(dialog).toHaveCount(0);
   await expect(toast(page)).toHaveText("Suggestion sent for review");
-  await expect(detail(page).locator(".detail-status")).toHaveText(
+  await expect(detail(page).locator(".th-badge")).toHaveText(
     "Awaiting approval",
   );
   await expect(
@@ -1127,7 +1124,7 @@ test("view-only members can read local edits without a submit action", async ({
     exact: true,
   });
   await expect(
-    dialog.locator(".access-pill:not([skullet-covered])"),
+    dialog.locator(".skill-access-badge:not([skullet-covered])"),
   ).toHaveText(/View only/);
   await expect(dialog.locator(".diff-card")).toHaveCount(2);
   await expect(
@@ -1162,7 +1159,7 @@ test("can-edit members queue the reviewed draft for publishing without claiming 
     exact: true,
   });
   await expect(
-    dialog.locator(".access-pill:not([skullet-covered])", {
+    dialog.locator(".skill-access-badge:not([skullet-covered])", {
       hasText: "Can edit",
     }),
   ).toBeVisible();
@@ -1342,7 +1339,7 @@ test("reviewing an incoming update installs it with the reviewed token", async (
     name: "Review local update",
     exact: true,
   });
-  await expect(dialog.locator(".review-versions .version-pill")).toHaveText([
+  await expect(dialog.locator(".review-versions .th-badge")).toHaveText([
     "This Mac",
     "Version 3",
   ]);

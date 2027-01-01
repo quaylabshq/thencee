@@ -12,7 +12,7 @@ import {
 
 /**
  * How to put the app in each designed state, keyed by the frame's name in
- * docs/onboarding-2-frames.md, with the sample data the frame shows. Each
+ * tests/pixel/frames.md, with the sample data the frame shows. Each
  * milestone adds its own states; a frame with no entry is reported as not
  * built yet.
  */
@@ -414,7 +414,7 @@ export const states: Record<string, StateOpener> = {
   "Join link · 03 Invite expired": joining(
     { preview: { status: "unavailable", invitedBy: "Maya" } },
     (page) =>
-      page.getByRole("dialog", { name: "This invite has expired" }).waitFor(),
+      page.getByRole("dialog", { name: "This invite can’t be used" }).waitFor(),
   ),
   "02 Profile · 01 Empty": signIn({ step: "profile" }, profile),
   "02 Profile · 02 Name prefilled": signIn(
@@ -610,8 +610,11 @@ export const states: Record<string, StateOpener> = {
   "06 Connect agents · 06 Setup prompt copied": connecting(
     { hosted: { connected: ["claude"] } },
     async (page) => {
+      await page.clock.install();
+      const now = await page.evaluate(() => Date.now());
+      await page.clock.pauseAt(now + 1000);
       await page.getByRole("button", { name: "Set up Cursor" }).click();
-      await pill("Prompt copied")(page);
+      await page.getByRole("button", { name: /^Prompt copied for / }).waitFor();
     },
   ),
   "06 Connect agents · 07 Hosted not available": connecting(

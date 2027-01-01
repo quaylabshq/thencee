@@ -17,8 +17,10 @@ const usageSignals = async (page: Page): Promise<string[]> =>
     .flatMap((call) => call.args.events);
 
 async function openProfile(page: Page, options = {}) {
-  const settings = await settingsFixture(page, options);
-  await settings.getByRole("button", { name: "Profile", exact: true }).click();
+  const settings = await settingsFixture(page, {
+    ...options,
+    section: "Profile",
+  });
   await expect(
     settings.getByRole("textbox", { name: "Display name" }),
   ).toBeVisible();
@@ -42,14 +44,12 @@ test("an API without account preferences hides the analytics toggle without an e
 test("the analytics toggle saves the account choice and opting out sends no event", async ({
   page,
 }) => {
-  const settings = await openProfile(page, { accountPreferences: true });
+  await openProfile(page, { accountPreferences: true });
   const toggle = analyticsSwitch(page);
   await expect(toggle).toBeChecked();
-  await expect(
-    settings.getByText(
-      "Sends events about which Orka features you use, linked to your account. Operational counts stay in Orka’s own database either way.",
-    ),
-  ).toBeVisible();
+  await expect(toggle).toHaveAccessibleDescription(
+    "Account-linked feature usage.",
+  );
   await expect
     .poll(() => usageSignals(page))
     .toContain("settings_section_viewed:account");

@@ -1,14 +1,15 @@
+pub(crate) use crate::test_home::SERIAL;
 use crate::{
     bundles, db, history::History, indexer, native, packages, projects::ProjectLifecycle, sync,
+    test_home::TestHome,
 };
 use serde_json::{json, Value};
 use std::{
     fs,
     io::Read,
     path::{Path, PathBuf},
-    sync::{Mutex, MutexGuard},
+    sync::Mutex,
 };
-pub(crate) static SERIAL: Mutex<()> = Mutex::new(());
 #[path = "agent_session_sharing_tests.rs"]
 mod agent_session_sharing_tests;
 #[path = "attention_tests.rs"]
@@ -297,11 +298,11 @@ mod doctor_tests {
             (Trust::FolderUntrusted, "it's marked untrusted in Codex"),
             (
                 Trust::HooksNotApproved,
-                "Orka's hooks haven't been approved",
+                "Thencee's hooks haven't been approved",
             ),
             (
                 Trust::HooksChanged,
-                "Orka's hooks changed since they were approved",
+                "Thencee's hooks changed since they were approved",
             ),
             (Trust::HooksDisabled, "Codex hooks are turned off"),
         ] {
@@ -376,7 +377,7 @@ mod doctor_tests {
     }
 }
 #[path = "global_skill_tests.rs"]
-mod global_skill_tests;
+pub(crate) mod global_skill_tests;
 #[path = "governance_tests.rs"]
 mod governance_tests;
 #[path = "handoff_tests.rs"]
@@ -1250,16 +1251,12 @@ async fn deleting_a_project_during_another_projects_sync() {
             assert!(same_project.starts_with("A sync or project operation is in progress"));
             assert!(crate::projects::try_lock().unwrap().is_none());
 
-            db::set(
-                db,
-                "env:fixture:pending:1",
-                &json!({"header":{"manifest":{"projectId":b}}}),
-            )
-            .unwrap();
-            let pending = delete(&b.to_uppercase()).await.unwrap_err();
-            assert!(pending.contains("The encrypted data remains on this device."));
-            db.execute("DELETE FROM meta WHERE key='env:fixture:pending:1'", [])
-                .unwrap();
+            let publication = "env:fixture:pending:1";
+            let historical_record = json!({
+                "header":{"manifest":{"projectId":b}},
+                "ciphertext":"historical"
+            });
+            db::set(db, publication, &historical_record).unwrap();
 
             let sync = sync::api_as(&owner, "GET", "/v2/sync/pull", None);
             let delete = async {
@@ -1282,6 +1279,7 @@ async fn deleting_a_project_during_another_projects_sync() {
                 .any(|row| row["projectId"] == a && row["state"] == "running"));
             assert!(crate::projects::active(db, a).is_ok());
             assert!(crate::projects::active(db, &b).is_err());
+            assert_eq!(db::get(db, publication).unwrap(), historical_record);
             assert_eq!(
                 db::rows(db, "SELECT value FROM projects WHERE id=?", &[&b]).unwrap()[0]
                     ["lifecycleRevision"],
@@ -1568,11 +1566,10 @@ fn forwarded_webview_events_do_not_repeat_native_sign_in_delivery() {
 }
 
 pub(crate) struct Fixture {
-    _lock: MutexGuard<'static, ()>,
-    _home: tempfile::TempDir,
     pub(crate) root: PathBuf,
     pub(crate) db: rusqlite::Connection,
     pub(crate) project: Value,
+    _home: TestHome,
 }
 impl Fixture {
     pub(crate) fn new() -> Self {
@@ -1580,13 +1577,8 @@ impl Fixture {
     }
 
     fn with_home(home: tempfile::TempDir) -> Self {
-        let lock = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        std::env::set_var("ORKA_TEST_HOME", home.path());
-        std::env::set_var("CODEX_HOME", home.path().join(".codex"));
-        std::env::set_var("CLAUDE_CONFIG_DIR", home.path().join(".claude"));
-        let root = home.path().join("project");
-        fs::create_dir(&root).unwrap();
-        let root = root.canonicalize().unwrap();
+        let home = TestHome::new(home);
+        let root = home.create_project();
         let db = db::open().unwrap();
         db::set(&db, "user", &json!(uuid::Uuid::new_v4().to_string())).unwrap();
         let project = json!({"id":uuid::Uuid::new_v4().to_string(),"name":"test","path":root});
@@ -1599,11 +1591,10 @@ impl Fixture {
         )
         .unwrap();
         Self {
-            _lock: lock,
-            _home: home,
             root,
             db,
             project,
+            _home: home,
         }
     }
     fn mock_claude(&self) {
@@ -1630,6 +1621,33 @@ impl Fixture {
     }
     fn outbox(&self) -> Vec<Value> {
         db::rows(&self.db, "SELECT value FROM outbox", &[]).unwrap()
+    }
+    /// Reconstruct a local installation made by an earlier release.
+    fn legacy_skill(&self, resource: &Value) -> Value {
+        let mut r = resource.clone();
+        r["revision"] = json!(r["revision"].as_u64().unwrap_or_default().max(1));
+        let paths = crate::shared_skills::project_paths(&self.root, &r).unwrap();
+        let id = r["resourceId"].as_str().unwrap();
+        let project = self.project["id"].as_str().unwrap();
+        packages::install_mirrors(
+            &self.db,
+            &self.project,
+            id,
+            &paths,
+            r["files"].as_array().unwrap(),
+        )
+        .unwrap();
+        let hash = indexer::local_manifest_hash("skill", &r["files"]);
+        let binding = json!({"managed":true,"installationState":"current","base":r,"paths":paths,"reviewedRevision":r["revision"],"guards":[hash,hash],"writeGuard":hash,"lastSeenHash":hash});
+        db::upsert(&self.db, "resources", id, project, &r).unwrap();
+        db::upsert(&self.db, "bindings", id, project, &binding).unwrap();
+        self.db
+            .execute(
+                "DELETE FROM outbox WHERE json_extract(value,'$.resource.resourceId')=?",
+                [id],
+            )
+            .unwrap();
+        r
     }
     fn accept(&self, resource: &Value) -> Value {
         self.db.execute("DELETE FROM outbox", []).unwrap();
@@ -1904,7 +1922,7 @@ fn divergent_skill_recovery_preserves_queued_bytes_before_removing_uploads() {
 }
 
 #[test]
-fn skills_preserve_assets_modes_and_both_locations_without_feedback_uploads() {
+fn global_skills_preserve_assets_and_modes_without_feedback_uploads() {
     use std::os::unix::fs::PermissionsExt;
     let f = Fixture::new();
     let service = "https://service.example";
@@ -1920,7 +1938,7 @@ fn skills_preserve_assets_modes_and_both_locations_without_feedback_uploads() {
     .unwrap();
     indexer::scan(&f.db, &f.project).unwrap();
     let accepted = f.accept(&f.resources()[0]);
-    let mirror = f.root.join(".claude/skills/test-skill");
+    let mirror = f._home.path().join(".agents/skills/test-skill");
     assert!(!mirror.join("scripts/run.sh").exists());
     let owner = db::get(&f.db, "user").unwrap();
     let marker = orka_sync::skill_scripts::marker(
@@ -1940,9 +1958,10 @@ fn skills_preserve_assets_modes_and_both_locations_without_feedback_uploads() {
     fs::write(marker, b"yes").unwrap();
     sync::materialize(&f.db, &f.project, &accepted).unwrap();
     assert_eq!(
-        fs::read(directory.join("scripts/run.sh")).unwrap(),
-        fs::read(mirror.join("scripts/run.sh")).unwrap()
+        fs::read(mirror.join("scripts/run.sh")).unwrap(),
+        b"#!/bin/sh\necho ok\n"
     );
+    assert!(!f.root.join(".claude/skills/test-skill").exists());
     assert_ne!(
         fs::metadata(mirror.join("scripts/run.sh"))
             .unwrap()
@@ -1953,20 +1972,26 @@ fn skills_preserve_assets_modes_and_both_locations_without_feedback_uploads() {
     );
     indexer::scan(&f.db, &f.project).unwrap();
     assert!(f.outbox().is_empty());
-    fs::write(directory.join("SKILL.md"), "codex edit").unwrap();
-    fs::write(mirror.join("scripts/run.sh"), "claude edit").unwrap();
+    fs::write(mirror.join("SKILL.md"), "instruction edit").unwrap();
+    fs::write(mirror.join("scripts/run.sh"), "script edit").unwrap();
     indexer::scan(&f.db, &f.project).unwrap();
-    assert_eq!(f.outbox().len(), 2);
+    assert_eq!(f.outbox().len(), 1);
 }
 #[test]
-fn acknowledged_skill_edits_settle_both_mirrors_without_requeuing() {
+fn acknowledged_skill_edits_settle_one_global_install_without_requeuing() {
     let f = Fixture::new();
     let directory = f.root.join(".agents/skills/test-skill");
-    let mirror = f.root.join(".claude/skills/test-skill");
+    fs::create_dir_all(native::claude_home().unwrap()).unwrap();
     fs::create_dir_all(&directory).unwrap();
     fs::write(directory.join("SKILL.md"), "original").unwrap();
     indexer::scan(&f.db, &f.project).unwrap();
     let mut accepted = f.accept(&f.resources()[0]);
+    let directory = f._home.path().join(".agents/skills/test-skill");
+    let mirror = f._home.path().join(".claude/skills/test-skill");
+    assert_eq!(
+        directory.canonicalize().unwrap(),
+        mirror.canonicalize().unwrap()
+    );
     for (index, edited) in [&directory, &mirror].into_iter().enumerate() {
         let text = format!("edit {index}");
         fs::write(edited.join("SKILL.md"), &text).unwrap();
@@ -1997,7 +2022,7 @@ fn acknowledged_skill_edits_settle_both_mirrors_without_requeuing() {
 fn operating_system_metadata_is_no_part_of_a_skill() {
     let f = Fixture::new();
     let directory = f.root.join(".agents/skills/test-skill");
-    let mirror = f.root.join(".claude/skills/test-skill");
+    let mirror = f._home.path().join(".agents/skills/test-skill");
     let listed = |copy: &Path| -> Vec<String> {
         let mut files: Vec<String> = walkdir::WalkDir::new(copy)
             .into_iter()
@@ -2027,7 +2052,6 @@ fn operating_system_metadata_is_no_part_of_a_skill() {
     assert!(f.outbox().is_empty());
 
     // Nor does a change to them change the skill.
-    fs::write(directory.join(".DS_Store"), "Finder").unwrap();
     fs::write(mirror.join(".DS_Store"), "Finder").unwrap();
     fs::write(mirror.join("desktop.ini"), "Explorer").unwrap();
     indexer::scan(&f.db, &f.project).unwrap();
@@ -2054,7 +2078,8 @@ fn operating_system_metadata_is_no_part_of_a_skill() {
     )
     .unwrap();
     sync::materialize(&f.db, &f.project, &update).unwrap();
-    for copy in [&directory, &mirror] {
+    {
+        let copy = &mirror;
         assert_eq!(listed(copy), ["SKILL.md"]);
         assert_eq!(
             fs::read_to_string(copy.join("SKILL.md")).unwrap(),
@@ -2078,7 +2103,7 @@ fn a_note_an_older_app_took_of_metadata_queues_no_upload() {
     fs::create_dir_all(&directory).unwrap();
     fs::write(directory.join("SKILL.md"), "skill").unwrap();
     indexer::scan(&f.db, &f.project).unwrap();
-    let accepted = f.accept(&f.resources()[0]);
+    let accepted = f.legacy_skill(&f.resources()[0]);
     // An older app noted its copies with Finder's file, which the shared
     // revision lacks, as when the service dropped its upload as unchanged.
     let mut noted = packages::directory(&directory).unwrap();
@@ -2158,6 +2183,7 @@ fn a_revert_of_an_edit_the_team_has_but_no_pull_installed_is_queued() {
     fs::write(&skill, "First").unwrap();
     indexer::scan(&f.db, &f.project).unwrap();
     let first = f.accept(&f.resources()[0]);
+    let skill = f._home.path().join(".agents/skills/release/SKILL.md");
     fs::write(&skill, "Edited").unwrap();
     indexer::scan(&f.db, &f.project).unwrap();
     // The team published the edit as revision 2, but no pull installed it.
@@ -2198,7 +2224,7 @@ fn a_held_skill_edit_reverted_before_a_restore_holds_the_revert() {
     fs::create_dir_all(copies[0].parent().unwrap()).unwrap();
     fs::write(&copies[0], "Shared").unwrap();
     indexer::scan(&f.db, &f.project).unwrap();
-    f.accept(&f.resources()[0]);
+    f.legacy_skill(&f.resources()[0]);
     let deleted = capture_only(&f);
     for copy in &copies {
         fs::write(copy, "Held edit").unwrap();
@@ -2251,14 +2277,14 @@ fn an_apple_double_file_is_metadata_whatever_its_name_but_a_secret_file_is_refus
         .starts_with("Secret files"));
 }
 #[test]
-fn deleting_a_skill_mirror_produces_one_tombstone() {
+fn deleting_the_global_skill_produces_one_tombstone() {
     let f = Fixture::new();
     let directory = f.root.join(".agents/skills/test-skill");
     fs::create_dir_all(&directory).unwrap();
     fs::write(directory.join("SKILL.md"), "skill").unwrap();
     indexer::scan(&f.db, &f.project).unwrap();
     f.accept(&f.resources()[0]);
-    fs::remove_dir_all(&directory).unwrap();
+    fs::remove_dir_all(f._home.path().join(".agents/skills/test-skill")).unwrap();
     indexer::scan(&f.db, &f.project).unwrap();
     assert_eq!(f.outbox().len(), 1);
     assert_eq!(f.outbox()[0]["resource"]["deleted"], true);
@@ -3540,8 +3566,9 @@ fn configuration_saves_use_the_workspace_lock_even_for_the_current_service() {
     db::set(&f.db, "config", &config).unwrap();
     let _lock = crate::projects::lock().unwrap();
 
-    let result =
-        crate::commands::configure(json!({"apiUrl":"https://service.example","syncMinutes":10}));
+    let result = tauri::async_runtime::block_on(crate::commands::configure(
+        json!({"apiUrl":"https://service.example","syncMinutes":10}),
+    ));
 
     assert!(result.unwrap_err().contains("operation is in progress"));
     assert_eq!(db::get(&f.db, "config").unwrap(), config);
@@ -3552,7 +3579,7 @@ fn an_interval_picked_in_settings_stays_picked_until_it_changes() {
     let f = Fixture::new();
     db::set(&f.db, "user", &Value::Null).unwrap();
     let configure = |config: Value| {
-        crate::commands::configure(config).unwrap();
+        tauri::async_runtime::block_on(crate::commands::configure(config)).unwrap();
         db::get(&f.db, "config").unwrap()
     };
     let service = "https://service.example";
@@ -3603,7 +3630,7 @@ fn a_profile_on_the_former_default_interval_moves_to_five_minutes_once() {
     // It moves once, so 15 saved again in Settings stays.
     db::set(&f.db, "config", &fifteen).unwrap();
     crate::prepare_profile(&f.db);
-    crate::commands::configure(fifteen).unwrap();
+    tauri::async_runtime::block_on(crate::commands::configure(fifteen)).unwrap();
     crate::prepare_profile(&f.db);
     let config = db::get(&f.db, "config").unwrap();
     assert_eq!(
@@ -3717,32 +3744,37 @@ fn onboarding_refuses_a_folder_bound_to_a_different_project() {
     db::set(&f.db, "config", &json!({"apiUrl":service})).unwrap();
     let project = f.project["id"].as_str().unwrap();
     db::upsert(&f.db, "projects", project, project, &f.project).unwrap();
-    let saved = json!({
-        "active":true,"owner":db::get(&f.db,"user").unwrap(),"service":service,
-        "draft":{"step":"syncing","selected":[f.root]}
-    });
-    fs::write(
-        db::root().unwrap().join("onboarding.json"),
-        saved.to_string(),
-    )
-    .unwrap();
-
+    let path = f.root.to_str().unwrap();
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    for destination in [Value::Null, json!(uuid::Uuid::new_v4().to_string())] {
-        let failure = runtime
+    for destination in ["new".into(), uuid::Uuid::new_v4().to_string()] {
+        let saved = json!({
+            "active":true,"owner":db::get(&f.db,"user").unwrap(),"service":service,
+            "draft":{
+                "step":"syncing","reviewed":true,"selected":[path],
+                "projects":[{"path":path,"name":"Project"}],
+                "choices":{(path):destination},
+                "sharing":{"session":true,"plan":false,"memory":false,"skill":false}
+            }
+        });
+        fs::write(
+            db::root().unwrap().join("onboarding.json"),
+            saved.to_string(),
+        )
+        .unwrap();
+
+        let draft = runtime
             .block_on(crate::onboarding::onboarding_command(
-                "connect".into(),
-                json!({
-                    "path":f.root,"name":"Project","existingId":destination,
-                    "sharing":{"session":true,"plan":false,"memory":false,"skill":false}
-                }),
+                "batch-sync".into(),
+                json!({"retry":false}),
                 None,
             ))
-            .unwrap_err();
-        assert!(
-            failure.contains("Review the destination before syncing"),
-            "{failure}"
-        );
+            .unwrap();
+        let project = &draft["projects"][0];
+        assert_eq!(project["status"], "error");
+        assert!(project["error"]
+            .as_str()
+            .unwrap()
+            .contains("Review the destination before syncing"));
     }
     let stored = crate::governance::project(&f.db, project).unwrap();
     assert_eq!(stored["sharing"], f.project["sharing"]);
@@ -3872,7 +3904,7 @@ fn dismissed_setup_stays_visible_until_the_reconnected_project_syncs() {
     db::set(&f.db, "config", &json!({"apiUrl":service})).unwrap();
     let id = f.project["id"].as_str().unwrap();
     let draft = json!({"owner":db::get(&f.db,"user").unwrap(),"service":service,"active":false,
-        "draft":{"step":"retrying","completedAt":"done","reviewed":true,"selected":[f.root],
+        "draft":{"step":"retrying","at":"welcome","completedAt":"done","reviewed":true,"selected":[f.root],
                  "projects":[{"path":f.root,"name":"test","projectId":id,"status":"scanning"}]}});
     fs::write(
         db::root().unwrap().join("onboarding.json"),
@@ -3880,21 +3912,41 @@ fn dismissed_setup_stays_visible_until_the_reconnected_project_syncs() {
     )
     .unwrap();
 
-    crate::onboarding::reconcile_workspace_sync(&f.db, None).unwrap();
+    crate::onboarding::reconcile_workspace_sync(&f.db, None, None).unwrap();
     let setup =
         |db: &rusqlite::Connection| crate::onboarding::snapshot(db).unwrap()["setup"].clone();
     assert_eq!(setup(&f.db)["step"], "syncing");
     assert_eq!(setup(&f.db)["projects"][0]["status"], "syncing");
 
     db::set(&f.db, &format!("firstScan:{id}"), &json!(db::now())).unwrap();
+    let limited = "429: Too many requests";
+    crate::onboarding::reconcile_workspace_sync(&f.db, Some(limited), Some(id)).unwrap();
+    assert_eq!(setup(&f.db)["projects"][0]["error"], limited);
+    assert!(setup(&f.db)["error"].is_null());
+    let mut paused = f.project.clone();
+    paused["hidden"] = json!(true);
+    db::upsert(&f.db, "projects", id, id, &paused).unwrap();
+    assert_eq!(
+        crate::onboarding::snapshot(&f.db).unwrap()["home"]["step"],
+        "ready"
+    );
+    db::upsert(&f.db, "projects", id, id, &f.project).unwrap();
     let resource = format!("{id}:scan:skills/broken");
     sync::record_result(&f.db, &resource, Err("Package contains symlink".into())).unwrap();
-    crate::onboarding::reconcile_workspace_sync(&f.db, None).unwrap();
+    crate::onboarding::reconcile_workspace_sync(&f.db, None, None).unwrap();
     assert_eq!(setup(&f.db)["step"], "sync-error");
     assert_eq!(setup(&f.db)["projects"][0]["issues"][0]["item"], resource);
 
+    let mut paused = f.project.clone();
+    paused["hidden"] = json!(true);
+    db::upsert(&f.db, "projects", id, id, &paused).unwrap();
+    crate::onboarding::reconcile_workspace_sync(&f.db, None, None).unwrap();
+    assert!(setup(&f.db).is_null());
+    db::upsert(&f.db, "projects", id, id, &f.project).unwrap();
+    assert_eq!(setup(&f.db)["projects"][0]["projectId"], id);
+
     sync::record_result(&f.db, &resource, Ok(())).unwrap();
-    crate::onboarding::reconcile_workspace_sync(&f.db, None).unwrap();
+    crate::onboarding::reconcile_workspace_sync(&f.db, None, None).unwrap();
     assert!(setup(&f.db).is_null());
 }
 
@@ -3917,7 +3969,7 @@ fn completed_setup_keeps_a_disconnected_folder_visible_despite_an_old_scan() {
     )
     .unwrap();
 
-    crate::onboarding::reconcile_workspace_sync(&f.db, None).unwrap();
+    crate::onboarding::reconcile_workspace_sync(&f.db, None, None).unwrap();
     let setup = crate::onboarding::snapshot(&f.db).unwrap()["setup"].clone();
     assert_eq!(setup["step"], "sync-error");
     assert!(setup["projects"][0]["projectId"].is_null());
@@ -4245,7 +4297,7 @@ fn deleted_skill_capture_coalesces_each_mirror_independently() {
     fs::create_dir_all(&first).unwrap();
     fs::write(&first_file, "baseline").unwrap();
     indexer::scan(&f.db, &f.project).unwrap();
-    f.accept(&f.resources()[0]);
+    f.legacy_skill(&f.resources()[0]);
     assert_eq!(fs::read_to_string(&second_file).unwrap(), "baseline");
 
     let mut deleted = f.project.clone();
@@ -4475,7 +4527,7 @@ fn invites_go_out_in_one_action_and_fall_back_to_one_at_a_time_on_an_older_servi
         .unwrap(),
         json!({"sent":[],"failed":[],"problems":[
             {"email":"sam@acme","reason":"invalid"},
-            {"email":"Maya@acme.com","reason":"invited"},
+            {"email":"Maya@acme.com","reason":"member"},
         ]})
     );
     assert_eq!(

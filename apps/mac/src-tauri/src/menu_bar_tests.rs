@@ -235,3 +235,43 @@ fn menu_bar_resize_stays_inside_the_visible_screen_near_its_bottom() {
     assert_eq!(next.origin.y, 8.0);
     assert_eq!(next.size.height, 384.0);
 }
+
+#[test]
+fn menu_bar_does_not_count_terminal_refusals_as_pending_retries() {
+    let f = Fixture::new();
+    let project = f.project["id"].as_str().unwrap();
+    for (id, error) in [
+        ("refused", crate::context_sharing::CONTEXT_CYCLE),
+        ("offline", "503: unavailable"),
+        ("throttled", "429: retry later"),
+        ("forbidden", "403: forbidden"),
+    ] {
+        f.db.execute(
+            "INSERT INTO outbox VALUES(?,?,'/v2/sync/push','{}',?)",
+            [id, project, error],
+        )
+        .unwrap();
+    }
+    let summary = sync::Summary::read(&f.db, false).unwrap();
+    assert_eq!((summary.pending, summary.issues), (2, 4));
+}
+
+#[test]
+fn menu_bar_groups_blocked_writes_by_source_and_preserves_independent_issues() {
+    let f = Fixture::new();
+    let project = f.project["id"].as_str().unwrap();
+    for (id, folder) in [("first", "a"), ("second", "a"), ("third", "b")] {
+        db::upsert(&f.db, "resources", id, project, &json!({"sourceId":folder})).unwrap();
+        sync::record_result(&f.db, id, Err(crate::sources::SOURCE_UNAVAILABLE.into())).unwrap();
+    }
+    for (key, error) in [
+        ("source:a", indexer::FOLDER_UNAVAILABLE),
+        ("source:b", indexer::FOLDER_CHANGED),
+        ("memory-index:a", crate::sources::PIN_MISMATCH),
+        ("a:scan:other", "File permissions changed"),
+    ] {
+        sync::record_result(&f.db, &format!("{project}:{key}"), Err(error.into())).unwrap();
+    }
+    assert_eq!(sync::Summary::read(&f.db, true).unwrap().issues, 3);
+    assert_eq!(sync::project_failures(&f.db, project).unwrap().len(), 7);
+}

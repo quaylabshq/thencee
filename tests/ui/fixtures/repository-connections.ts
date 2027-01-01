@@ -1,4 +1,5 @@
 import type { Page } from "../support/test.js";
+import { openSettings } from "./settings.js";
 
 interface Call {
   action: string;
@@ -31,12 +32,14 @@ export async function repositoryConnectionsFixture(
     platform?: "linux" | "windows";
     github?: boolean;
     unbound?: boolean;
+    renamedDuplicate?: boolean;
     empty?: boolean;
     accounts?: number;
     pagination?: boolean;
     interrupted?: boolean;
-    pending?: boolean;
     cloneFailsOnce?: boolean;
+    checkoutExists?: boolean;
+    folderSetup?: boolean;
     failed?: boolean;
     statusFailsOnce?: boolean;
     multiple?: boolean;
@@ -81,6 +84,8 @@ export async function repositoryConnectionsFixture(
       path: string | null;
       folderState: "connected" | "reconnect" | "locate" | "repository-conflict";
       syncStartsAt?: string;
+      remoteKey?: string;
+      verifiedRepositoryCheckout?: { remoteKey: string };
     };
     const source: Source = {
       id: "source",
@@ -116,22 +121,37 @@ export async function repositoryConnectionsFixture(
         role: "owner",
         sources: options.empty
           ? []
-          : options.multiple
-            ? [
-                source,
+          : options.renamedDuplicate
+            ? ([
+                { ...source, remoteKey: "a".repeat(64) },
                 {
                   ...source,
-                  id: "source-two",
-                  name: "service",
-                  queuedChanges: options.queued ? 0 : undefined,
-                  repository: {
-                    ...repository,
-                    id: "9696",
-                    fullName: "fixtures/service",
-                  },
+                  id: "kept",
+                  name: "kept-repo",
+                  path: "/Projects/kept-repo",
+                  folderState: "connected" as const,
+                  remoteKey: "b".repeat(64),
+                  verifiedRepositoryCheckout: { remoteKey: "a".repeat(64) },
+                  repository,
+                  repositoryRevision: 1,
                 },
-              ]
-            : [source],
+              ] satisfies Source[] as Source[])
+            : options.multiple
+              ? [
+                  source,
+                  {
+                    ...source,
+                    id: "source-two",
+                    name: "service",
+                    queuedChanges: options.queued ? 0 : undefined,
+                    repository: {
+                      ...repository,
+                      id: "9696",
+                      fullName: "fixtures/service",
+                    },
+                  },
+                ]
+              : [source],
         sharing: off,
       },
     ];
@@ -183,7 +203,7 @@ export async function repositoryConnectionsFixture(
         id: "request",
         projectId: "project",
         sourceId: "source",
-        requester: options.pending ? "user" : "member",
+        requester: "member",
         githubId: "102",
         githubLogin: "fixture-member",
         repositoryId: "4242",
@@ -315,8 +335,23 @@ export async function repositoryConnectionsFixture(
             if (action === "capabilities")
               return {
                 enabled: options.enabled ?? true,
-                recovery: options.repositoryConflict === true,
+                recovery:
+                  options.repositoryConflict === true ||
+                  options.checkoutExists ||
+                  options.folderSetup,
+                identity: options.checkoutExists || options.folderSetup,
               };
+            if (action === "review-source-folders")
+              return (input.paths as string[]).map((path) => ({
+                path,
+                state: "new",
+              }));
+            if (action === "attach-folder")
+              return { state: "connected", syncAfter: Date.now() + 170000 };
+            if (action === "existing-checkout")
+              return { path: "/local/Orka/private-repo" };
+            if (action === "folder-requests") return { requests: [] };
+            if (action === "connect-source-folder") return true;
             if (action === "status") {
               if (options.statusFailsOnce && statusAttempts++ === 0)
                 throw new Error("GitHub status unavailable");
@@ -389,7 +424,9 @@ export async function repositoryConnectionsFixture(
             if (action === "repositories")
               return {
                 items: [
-                  ...(options.repositoryConflict ? [repository] : []),
+                  ...(options.repositoryConflict || options.renamedDuplicate
+                    ? [repository]
+                    : []),
                   input.installationId === "18"
                     ? { ...available, fullName: "team/web-app" }
                     : available,
@@ -470,23 +507,18 @@ export async function repositoryConnectionsFixture(
               window.repositoryControl.complete();
               return { ok: true };
             }
-            if (action === "request-access") {
-              requests[0].requester = "user";
-              return { id: "request" };
-            }
             if (action === "requests")
               return { items: requests, nextOffset: null };
-            if (action === "review") {
-              requests[0].status = String(input.status);
-              requests[0].revision++;
-              return { ok: true };
-            }
             return {};
           }
           if (command === "cloud_action") {
             if (args.action === "join") {
               projects[0].role = "member";
-              return { id: "project", repositorySetup: true };
+              return {
+                id: "project",
+                repositorySetup: true,
+                folderSetup: options.folderSetup,
+              };
             }
             projects.push({
               id: "created",
@@ -495,7 +527,11 @@ export async function repositoryConnectionsFixture(
               sources: [],
               sharing: off,
             });
-            return { id: "created", repositorySetup: true };
+            return {
+              id: "created",
+              repositorySetup: true,
+              folderSetup: options.folderSetup,
+            };
           }
           if (command === "plugin:dialog|open") {
             window.repositoryCalls.push({
@@ -503,7 +539,9 @@ export async function repositoryConnectionsFixture(
               input: args,
               context: null,
             });
-            return folderSelections.shift() ?? null;
+            return options.folderSetup
+              ? folderSelections
+              : (folderSelections.shift() ?? null);
           }
           if (command === "connect_project_sources") {
             source.path = "/chosen/workspace";
@@ -521,6 +559,12 @@ export async function repositoryConnectionsFixture(
             return {};
           }
           if (command === "project_skill_usage") return { counts: {} };
+          if (
+            options.renamedDuplicate &&
+            command === "settings_command" &&
+            args.action === "capabilities"
+          )
+            return { sourcesMerge: 1 };
           if (command === "auth_capabilities")
             return {
               auth: { password: true },
@@ -553,9 +597,5 @@ export async function repositoryConnectionsFixture(
   }, options);
   await page.goto("/");
   if (options.onboarding) return;
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page
-    .getByRole("region", { name: "Settings", exact: true })
-    .getByRole("button", { name: "General", exact: true })
-    .click();
+  await openSettings(page, "Folders");
 }

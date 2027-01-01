@@ -9,6 +9,7 @@ import React, {
 } from "react";
 import { useToastNotice } from "../ui/toasts.js";
 import type { Project, Snapshot } from "../../types.js";
+import { LoadingRegion } from "../ui/loading-region.js";
 import { Modal } from "../ui/modal.js";
 import { handleReviewTab } from "../sharing/review-focus.js";
 import { Button } from "../ui/button.js";
@@ -141,6 +142,10 @@ export function GovernanceDialog({
   };
   const previewStale = stale || (preview && previewSignature !== signature);
   const title = "Review local update";
+  const retry =
+    !loading &&
+    !preview &&
+    (!catalog || (catalog.governed && instructions && hasSource));
   return (
     <Modal
       onClose={() => {
@@ -153,8 +158,9 @@ export function GovernanceDialog({
       }}
       onKeyDownCapture={handleReviewTab}
       size="wide"
-      closeLabel={`Close ${title.toLowerCase()}`}
       closeDisabled={busy}
+      subject={{ name: displayText(selected?.title ?? "Shared item") }}
+      error={error || undefined}
       footer={
         <>
           {preview?.dirty && (
@@ -163,14 +169,16 @@ export function GovernanceDialog({
               {removal ? "removal" : "installation"}.
             </p>
           )}
-          <Button
-            size="sm"
-            variant="tertiary"
-            disabled={busy}
-            onClick={onClose}
-          >
-            Cancel
-          </Button>
+          {retry && (
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={busy}
+              onClick={() => void load()}
+            >
+              Try again
+            </Button>
+          )}
           {preview &&
             !loading &&
             (previewStale ? (
@@ -220,16 +228,22 @@ export function GovernanceDialog({
       }
     >
       <div className="changes-review-body">
-        <h3>{displayText(selected?.title ?? "Shared item")}</h3>
-        {error && <p role="alert">{error}</p>}
         {loading ? (
-          <p role="status">Loading update…</p>
-        ) : !catalog ? (
-          <Button size="sm" onClick={() => void load()}>
-            Try again
-          </Button>
-        ) : !catalog.governed ? (
-          <p>Enable project permissions in Manage first.</p>
+          <LoadingRegion
+            id={`install-review:${selectedResource}`}
+            label="Loading update…"
+            loading
+          >
+            <div className="review-skeleton">
+              {[62, 84, 48, 76].map((width) => (
+                <span key={width} style={{ width: `${width}%` }} />
+              ))}
+            </div>
+          </LoadingRegion>
+        ) : !catalog ? null : !catalog.governed ? (
+          <p>
+            Enable project permissions in Manage project › Permissions first.
+          </p>
         ) : (
           <>
             {instructions && (
@@ -279,11 +293,7 @@ export function GovernanceDialog({
                       </p>
                     )}
                   </>
-                ) : (
-                  <Button size="sm" disabled={busy} onClick={() => void load()}>
-                    Try again
-                  </Button>
-                )}
+                ) : null}
               </>
             )}
           </>

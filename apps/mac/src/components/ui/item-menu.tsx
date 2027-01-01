@@ -21,6 +21,9 @@ export interface ItemMenuAction {
   danger?: boolean;
   separator?: boolean;
   children?: ItemMenuAction[];
+  renderChildren?: (
+    render: (actions: ItemMenuAction[]) => React.ReactNode,
+  ) => React.ReactNode;
   restoreFocus?: boolean;
 }
 
@@ -39,8 +42,8 @@ function separators(actions: ItemMenuAction[]) {
 function ActionLabel({ action }: { action: ItemMenuAction }) {
   return (
     <>
-      <action.icon className="item-menu-icon" size={16} aria-hidden />
-      <span className="item-menu-label">{action.label}</span>
+      <action.icon className="th-menu__icon" size={16} aria-hidden />
+      <span className="th-menu__label">{action.label}</span>
     </>
   );
 }
@@ -56,13 +59,16 @@ function MenuItems({
 }) {
   const Menu = contextual ? ContextMenu : DropdownMenu;
   const separated = separators(actions);
+  const submenu = (items: ItemMenuAction[]) => (
+    <MenuItems actions={items} contextual={contextual} onSelect={onSelect} />
+  );
   return actions.map((action, index) => (
     <React.Fragment key={action.id}>
-      {separated[index] && <Menu.Separator className="item-menu-separator" />}
-      {action.children?.length ? (
+      {separated[index] && <Menu.Separator className="th-menu__separator" />}
+      {action.children?.length || action.renderChildren ? (
         <Menu.Sub>
           <Menu.SubTrigger
-            className="item-menu-action"
+            className="th-menu__item"
             disabled={action.disabled}
             title={action.reason}
           >
@@ -71,23 +77,21 @@ function MenuItems({
           </Menu.SubTrigger>
           <Menu.Portal>
             <Menu.SubContent
-              className="item-menu-content"
+              className="th-menu"
               collisionPadding={10}
               sideOffset={4}
               onClick={(event) => event.stopPropagation()}
               onKeyDown={(event) => event.stopPropagation()}
             >
-              <MenuItems
-                actions={action.children}
-                contextual={contextual}
-                onSelect={onSelect}
-              />
+              {action.renderChildren
+                ? action.renderChildren(submenu)
+                : submenu(action.children ?? [])}
             </Menu.SubContent>
           </Menu.Portal>
         </Menu.Sub>
       ) : (
         <Menu.Item
-          className="item-menu-action"
+          className="th-menu__item"
           data-danger={action.danger || undefined}
           disabled={action.disabled}
           title={action.reason}
@@ -130,7 +134,7 @@ function swallowDismissingClick() {
     document.addEventListener(type, listener, true);
 }
 
-const fadingOverlays = ".item-menu-content, .resource-actions-popover";
+const fadingOverlays = ".th-menu, .resource-actions-popover";
 const scrollOffsets = new WeakMap<Element, number>();
 
 function fadeOutClosedOverlays(records: MutationRecord[]) {
@@ -242,7 +246,7 @@ export function ItemContextMenu({
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Content
-          className="item-menu-content"
+          className="th-menu"
           aria-label={label}
           collisionPadding={10}
           onPointerDownOutside={swallowDismissingClick}
@@ -325,9 +329,7 @@ export function ItemMenuButton({
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           className={
-            contentClassName
-              ? `item-menu-content ${contentClassName}`
-              : "item-menu-content"
+            contentClassName ? `th-menu ${contentClassName}` : "th-menu"
           }
           aria-label={label}
           align="end"

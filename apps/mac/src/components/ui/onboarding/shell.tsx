@@ -113,6 +113,7 @@ export const OnboardingButton = React.forwardRef<
 >(function OnboardingButton({ className = "", wide, ...props }, ref) {
   return (
     <Button
+      size="lg"
       {...props}
       ref={ref}
       className={`ob-button${wide ? " ob-button--wide" : ""} ${className}`.trim()}
@@ -173,17 +174,15 @@ export function OnboardingTile({
 
 export const OnboardingGhost = React.forwardRef<
   HTMLButtonElement,
-  React.ButtonHTMLAttributes<HTMLButtonElement> & {
-    small?: boolean;
-    strong?: boolean;
-  }
->(function OnboardingGhost({ small, strong, className = "", ...props }, ref) {
+  React.ButtonHTMLAttributes<HTMLButtonElement> & { small?: boolean }
+>(function OnboardingGhost({ small, className = "", ...props }, ref) {
   return (
-    <button
-      type="button"
+    <Button
       {...props}
       ref={ref}
-      className={`ob-ghost${small ? " ob-ghost--small" : ""}${strong ? " ob-ghost--strong" : ""} ${className}`.trim()}
+      variant="tertiary"
+      size={small ? "sm" : "lg"}
+      className={`${small ? "" : "ob-button--wide"} ${className}`.trim()}
     />
   );
 });

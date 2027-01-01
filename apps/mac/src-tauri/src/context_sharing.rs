@@ -10,6 +10,71 @@ use uuid::Uuid;
 
 pub const QUEUE_PATH: &str = "/local/context-share";
 
+const HISTORICAL_SKILL_SERVICE: &str = "historicalSkillContextService";
+const HISTORICAL_MEMORY_SERVICE: &str = "historicalMemoryContextService";
+pub(crate) const CONTEXT_CYCLE: &str = "400: Context references cannot form a cycle";
+pub(crate) const SELF_REFERENCE: &str = "400: A resource cannot derive from itself";
+
+/// Project jobs run separately from the workspace job that registers the device.
+pub(crate) fn remember_service(db: &Connection, origin: &str, capabilities: &Value) -> Result<()> {
+    for (capability, key) in [
+        ("historicalSkillContext", HISTORICAL_SKILL_SERVICE),
+        ("historicalMemoryContext", HISTORICAL_MEMORY_SERVICE),
+    ] {
+        let service = if capabilities[capability] == 1 {
+            json!(origin)
+        } else {
+            Value::Null
+        };
+        if db::get(db, key)? != service {
+            db::set(db, key, &service)?;
+        }
+    }
+    Ok(())
+}
+
+/// Older services rejected even a readable skill marker. Give the frozen
+/// request one more attempt on an upgraded service. A second refusal can mean
+/// a real permission loss, so it must remain visible across restarts.
+pub(crate) fn retry_historical_skills(db: &Connection, project: &str, origin: &str) -> Result<()> {
+    if origin.is_empty() || db::get(db, HISTORICAL_SKILL_SERVICE)? != origin {
+        return Ok(());
+    }
+    let tx = db.unchecked_transaction().map_err(|e| e.to_string())?;
+    let ids = db::rows(
+        &tx,
+        "SELECT json_object('id',o.id) FROM outbox o
+         WHERE o.project=?1 AND o.error='403: Source context is unavailable'
+           AND o.path IN (?2,?3,?4,'/v2/sync/push')
+           AND json_extract(o.value,'$.id')=o.id AND json_extract(o.value,'$.projectId')=o.project
+           AND json_extract(o.value,'$.resource.kind') IN ('memory','skill')
+           AND json_extract(o.value,'$.resource.deleted')=0
+           AND NOT EXISTS(SELECT 1 FROM meta WHERE key='historical-skill-retry:'||o.id)
+           AND EXISTS(
+             SELECT 1 FROM json_each(o.value,'$.resource.contextSources') ref
+             JOIN resources r ON r.id=ref.value AND r.project=o.project
+             WHERE json_extract(r.value,'$.kind')='skill' AND json_extract(r.value,'$.deleted')=1
+               AND json_extract(r.value,'$.revision')>0
+           )",
+        &[
+            &project,
+            &QUEUE_PATH,
+            &crate::global_skills::IMPORT_PATH,
+            &crate::selective_sharing::QUEUE_PATH,
+        ],
+    )?;
+    for row in ids {
+        let id = row["id"].as_str().ok_or("Missing queued change ID")?;
+        db::set(&tx, &format!("historical-skill-retry:{id}"), &json!(true))?;
+        tx.execute(
+            "UPDATE outbox SET error=NULL WHERE id=? AND project=?",
+            [id, project],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    tx.commit().map_err(|e| e.to_string())
+}
+
 /// Keep automatic publication metadata on the draft. Older desktops forward
 /// unknown fields from the outbox body as part of the strict change contract.
 pub(crate) fn automatic_skill_request(db: &Connection, queued: &Value) -> Result<bool> {
@@ -154,7 +219,7 @@ pub(crate) fn check_upload_eligibility(db: &Connection, queued: &Value) -> Resul
     let root = Path::new(source["path"].as_str().ok_or("Missing source folder")?);
     let instructions = indexer::instruction_files(root)?;
     if !indexer::instruction_allowed(root, Path::new(relative), &instructions)? {
-        return Err("409: Queued instruction is now ignored or excluded; review its source in Orka before retrying. Original queued bytes and request ID preserved".into());
+        return Err("409: Queued instruction is now ignored or excluded; review its source in the desktop app before retrying. Original queued bytes and request ID preserved".into());
     }
     Ok(())
 }
@@ -204,7 +269,14 @@ pub(crate) async fn upload(db: &Connection, owner: &str, queued: &Value) -> Resu
     .await
 }
 
-pub fn require_active_source(project: &Value, draft: &Value) -> Result<()> {
+pub fn require_active_source(db: &Connection, project: &Value, draft: &Value) -> Result<()> {
+    if crate::memory_context::held_instruction(db, project, &draft["resource"])?
+        || crate::memory_context::held_instruction(db, project, &draft["submission"]["resource"])?
+        || crate::memory_context::temporary_instruction(project, &draft["resource"])
+        || crate::memory_context::temporary_instruction(project, &draft["submission"]["resource"])
+    {
+        return Err("Instructions in temporary folders stay on this Mac.".into());
+    }
     if draft["sourceRemoval"].is_object() || !project["removedAt"].is_null() {
         return Err(
             "Source folder removed. These saved changes remain private on this Mac.".into(),
@@ -343,7 +415,7 @@ pub fn queue_automatic(db: &Connection, project: &Value, draft_id: &str) -> Resu
     .next()
     .ok_or("Draft unavailable")?;
     if preserve_removed_draft(db, project, &mut draft)?
-        || require_active_source(project, &draft).is_err()
+        || require_active_source(db, project, &draft).is_err()
     {
         return Ok(());
     }
@@ -362,6 +434,202 @@ pub fn queue_automatic(db: &Connection, project: &Value, draft_id: &str) -> Resu
         } else {
             queue(db, project, draft_id)?;
         }
+    }
+    Ok(())
+}
+
+/// Retry a rejected automatic update once, after a pull from a server that
+/// understands references to earlier revisions. Keep the exact request and
+/// its provenance. The normal dispatch path rechecks eligibility and access.
+fn retry_historical_memories(db: &Connection, project: &Value) -> Result<()> {
+    let origin = db::get(db, "config")?["apiUrl"].clone();
+    if origin.as_str().is_none_or(str::is_empty)
+        || db::get(db, HISTORICAL_MEMORY_SERVICE)? != origin
+    {
+        return Ok(());
+    }
+    let project_id = project["id"].as_str().ok_or("Missing project")?;
+    let tx = db.unchecked_transaction().map_err(|e| e.to_string())?;
+    let rows = db::rows(&tx,
+        "SELECT json_object('id',o.id,'value',json(o.value),'draft',json(d.value),'current',json(r.value))
+         FROM outbox o JOIN drafts d ON d.project=o.project AND d.id=json_extract(o.value,'$.contextDraft')
+         JOIN resources r ON r.project=o.project AND r.id=json_extract(o.value,'$.resource.resourceId')
+         WHERE o.project=? AND o.path=? AND o.error=?
+           AND json_extract(o.value,'$.baseRevision')=json_extract(r.value,'$.revision')
+           AND json_extract(o.value,'$.baseRevision')>0
+           AND NOT EXISTS(SELECT 1 FROM meta WHERE key='historical-memory-retry:'||o.id)",
+        &[&project_id, &QUEUE_PATH, &CONTEXT_CYCLE])?;
+    for row in rows {
+        let change = &row["value"];
+        let draft = &row["draft"];
+        let current = &row["current"];
+        let resource = &change["resource"];
+        let Some(local_id) = draft["resource"]["resourceId"].as_str() else {
+            continue;
+        };
+        if !crate::memory_upload::learned(resource)
+            || change["id"] != row["id"]
+            || change["projectId"] != project_id
+            || change["reviewRequired"] == true
+            || resource["source"] != "shared"
+            || resource["deleted"] == true
+            || current["deleted"] == true
+            || current["access"]["mode"] == "hidden"
+            || !["kind", "resourceId", "source", "sourceId", "logicalPath"]
+                .iter()
+                .all(|key| current[*key] == resource[*key])
+            || resource["memory"]["provider"] != current["memory"]["provider"]
+            || resource["memory"]["scope"] != current["memory"]["scope"]
+            || [resource, current].iter().any(|item| {
+                !item["memory"].is_object()
+                    || !item["memory"]["mirrorOf"].is_null()
+                    || item["memory"]["supersedes"]
+                        .as_array()
+                        .is_some_and(|a| !a.is_empty())
+            })
+            || draft["status"] != "local"
+            || draft["automaticSharing"] != true
+            || draft["requestId"] != row["id"]
+            || draft["submission"] != wire_change(&row)?
+            || draft["resource"]["files"] != resource["files"]
+            || require_active_source(&tx, project, draft).is_err()
+            || publication_mode(&tx, project_id, &draft["resource"])? != "publish"
+            || governance::latest_draft(&tx, project_id, local_id)?.as_ref() != Some(draft)
+        {
+            continue;
+        }
+        let id = row["id"].as_str().ok_or("Missing queued change ID")?;
+        db::set(&tx, &format!("historical-memory-retry:{id}"), &json!(true))?;
+        tx.execute(
+            "UPDATE outbox SET error=NULL WHERE id=? AND project=?",
+            [id, project_id],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    tx.commit().map_err(|e| e.to_string())
+}
+
+/// A previous version of an automatically shared memory may have lost its
+/// response. Only a completed pull can distinguish a safe successor from a
+/// competing remote edit. Never infer acceptance from an absent request.
+pub(crate) fn recover_checked_memories(db: &Connection, project: &Value) -> Result<()> {
+    use crate::memory_upload;
+    let project_id = project["id"].as_str().ok_or("Missing project")?;
+    if project["governed"] != true
+        || !projects::sharing_allowed(project, "memory")
+        || !projects::is_active(db, project_id)?
+    {
+        return Ok(());
+    }
+    retry_historical_memories(db, project)?;
+    let drafts = db::rows(db,
+        "SELECT value FROM drafts WHERE project=? AND json_extract(value,'$.status')='local'
+         AND json_extract(value,'$.memoryUploadReview')=1 AND json_extract(value,'$.submission') IS NULL
+         AND json_extract(value,'$.requestId') IS NULL", &[&project_id])?;
+    for draft in drafts {
+        let local = &draft["resource"];
+        let Some(local_id) = local["resourceId"].as_str() else {
+            continue;
+        };
+        let Some(source) = crate::sources::for_resource(project, local) else {
+            continue;
+        };
+        if !memory_upload::learned(local)
+            || local["deleted"] == true
+            || source["firstSyncWaiting"] == true
+            || crate::sources::validate(&source).is_err()
+        {
+            continue;
+        }
+        let tx = rusqlite::Transaction::new_unchecked(db, rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
+        let mode = publication_mode(&tx, project_id, local)?;
+        if require_active_source(&tx, project, &draft).is_err()
+            || !projects::is_active(&tx, project_id)?
+            || !matches!(mode.as_str(), "publish" | "suggest")
+            || governance::latest_draft(&tx, project_id, local_id)?.as_ref() != Some(&draft)
+        {
+            continue;
+        }
+        let target = publication_resource(&tx, project_id, local)?;
+        let Some(id) = target["resourceId"].as_str() else {
+            continue;
+        };
+        let holds = memory_upload::unsettled(&tx, project_id, &target)?;
+        if holds.is_empty()
+            || holds.iter().any(|h| h["status"] != "checked")
+            || crate::attention::blocked(&tx, project_id, id, &indexer::binding(&tx, id)?)?
+        {
+            continue;
+        }
+        let current = db::rows(
+            &tx,
+            "SELECT value FROM resources WHERE project=? AND id=?",
+            &[&project_id, &id],
+        )?
+        .pop()
+        .unwrap_or(Value::Null);
+        let revision = current["revision"].as_u64().unwrap_or_default();
+        let same = !current.is_null() && current["files"] == target["files"];
+        if !current.is_null()
+            && (current["deleted"] == true
+                || current["access"]["mode"] == "hidden"
+                || current["sourceId"] != target["sourceId"]
+                || !memory_upload::learned(&current))
+        {
+            continue;
+        }
+        // A checked create is conditional on revision zero. If the old write
+        // arrives late the service still checks the same resource and base.
+        if holds.iter().any(|hold| {
+            let change = &hold["change"];
+            let unchanged_base =
+                change["baseRevision"] == revision && draft["baseRevision"] == revision;
+            let accepted_previous =
+                !current.is_null() && current["files"] == change["resource"]["files"];
+            hold["localId"] != local_id
+                || hold["automatic"] != 1
+                || change["id"] != hold["id"]
+                || change["projectId"] != project_id
+                || change["resource"]["sourceId"] != target["sourceId"]
+                || !(same || unchanged_base || accepted_previous)
+        }) {
+            continue;
+        }
+        // A lost suggestion must never be silently promoted to a direct push.
+        let suggest = mode == "suggest"
+            || holds
+                .iter()
+                .any(|hold| hold["change"]["reviewRequired"] == true);
+        memory_upload::settle_holds(&tx, project_id, &holds, "retired")?;
+        // Reload in case a content-addressed draft is its own predecessor.
+        let draft_id = draft["id"].as_str().ok_or("Missing draft")?;
+        let mut draft = db::rows(
+            &tx,
+            "SELECT value FROM drafts WHERE project=? AND id=?",
+            &[&project_id, &draft_id],
+        )?
+        .pop()
+        .ok_or("Missing memory draft")?;
+        draft["memoryUploadReview"] = json!(false);
+        draft["conflictReview"] = json!(false);
+        if same {
+            draft["status"] = json!("dismissed");
+            draft["dismissalReason"] = json!("source_replaced");
+            draft["supersededByRevision"] = json!(revision);
+        } else {
+            draft["baseRevision"] = json!(revision);
+            draft["automaticSharing"] = json!(true);
+        }
+        db::upsert(&tx, "drafts", draft_id, project_id, &draft)?;
+        if !same {
+            if suggest {
+                queue_memory_suggestion_in(&tx, project, draft_id)?;
+            } else {
+                queue_in(&tx, project, draft_id, false)?;
+            }
+        }
+        tx.commit().map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -448,7 +716,7 @@ pub(crate) fn pending_publications(
         &[&project_id],
     )? {
         if preserve_removed_draft(db, project, &mut draft)?
-            || require_active_source(project, &draft).is_err()
+            || require_active_source(db, project, &draft).is_err()
             || paused_sources.contains(&draft["resource"]["sourceId"])
         {
             continue;
@@ -502,7 +770,7 @@ pub(crate) fn queue_in(
     .into_iter()
     .next()
     .ok_or("Draft unavailable")?;
-    require_active_source(project, &draft)?;
+    require_active_source(db, project, &draft)?;
     let kind = draft["resource"]["kind"]
         .as_str()
         .ok_or("Missing resource category")?;
@@ -638,10 +906,20 @@ pub(crate) fn queue_in(
 /// A user's explicit suggestion must stay a suggestion on retry, including if
 /// permissions or the local source change while the response is outstanding.
 pub fn queue_memory_suggestion(db: &Connection, project: &Value, draft_id: &str) -> Result<Value> {
-    let project_id = project["id"].as_str().ok_or("Missing project")?;
     let tx = rusqlite::Transaction::new_unchecked(db, rusqlite::TransactionBehavior::Immediate)
         .map_err(|e| e.to_string())?;
-    let prior = db::rows(&tx,"SELECT value FROM outbox WHERE project=? AND path=? AND json_extract(value,'$.contextDraft')=?",
+    let row = queue_memory_suggestion_in(&tx, project, draft_id)?;
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(row)
+}
+
+fn queue_memory_suggestion_in(
+    tx: &rusqlite::Transaction<'_>,
+    project: &Value,
+    draft_id: &str,
+) -> Result<Value> {
+    let project_id = project["id"].as_str().ok_or("Missing project")?;
+    let prior = db::rows(tx,"SELECT value FROM outbox WHERE project=? AND path=? AND json_extract(value,'$.contextDraft')=?",
         &[&project_id,&QUEUE_PATH,&draft_id])?;
     if prior.iter().any(|q| q["reviewRequired"] != true) {
         return Err(
@@ -649,11 +927,11 @@ pub fn queue_memory_suggestion(db: &Connection, project: &Value, draft_id: &str)
                 .into(),
         );
     }
-    let result = queue_in(&tx, project, draft_id, false)?;
+    let result = queue_in(tx, project, draft_id, false)?;
     if result["status"] != "queued" {
         return Err("Review the current memory before submitting this suggestion.".into());
     }
-    let mut row=db::rows(&tx,"SELECT json_object('id',o.id,'project',o.project,'path',o.path,'value',json(o.value)) FROM outbox o JOIN drafts d ON d.project=o.project AND d.id=json_extract(o.value,'$.contextDraft')
+    let mut row=db::rows(tx,"SELECT json_object('id',o.id,'project',o.project,'path',o.path,'value',json(o.value)) FROM outbox o JOIN drafts d ON d.project=o.project AND d.id=json_extract(o.value,'$.contextDraft')
        WHERE d.id=? AND o.project=? AND o.path=? AND o.id=json_extract(d.value,'$.requestId')",
        &[&draft_id,&project_id,&QUEUE_PATH])?.into_iter().next().ok_or("A previous memory change is awaiting sync or review.")?;
     row["value"]["reviewRequired"] = json!(true);
@@ -662,7 +940,6 @@ pub fn queue_memory_suggestion(db: &Connection, project: &Value, draft_id: &str)
         rusqlite::params![row["value"].to_string(), project_id, row["id"].as_str()],
     )
     .map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())?;
     Ok(row)
 }
 

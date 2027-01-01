@@ -13,15 +13,12 @@ const knowledgeRolesUpdate = "This project now uses knowledge roles. Update Orka
 
 func (s *Store) legacySnapshot(q *Queries, project string) Object {
 	state := q.One("select governed,policy,policy_revision from orka.projects where id=$1", project)
-	if state["policy"] != nil {
-		state["policy"] = publicPolicy(state["policy"])
-	}
 	return Object{
 		"project":       state,
 		"members":       values(q.Rows("select user_id,role from orka.members where project_id=$1 order by user_id", project)),
-		"memberRules":   values(q.Rows("select user_id,class,rule from orka.member_policy where project_id=$1 and class<>'env' order by user_id,class", project)),
-		"resourceRules": values(q.Rows("select user_id,resource_id,rule from orka.resource_access where project_id=$1 and "+liveResourceRule+" order by user_id,resource_id", project)),
-		"pending":       values(q.Rows("select id,payload from orka.review_requests r where project_id=$1 and payload->>'status'='pending' and "+liveReviewRequest+" order by id", project)),
+		"memberRules":   values(q.Rows("select user_id,class,rule from orka.member_policy where project_id=$1 order by user_id,class", project)),
+		"resourceRules": values(q.Rows("select user_id,resource_id,rule from orka.resource_access where project_id=$1 order by user_id,resource_id", project)),
+		"pending":       values(q.Rows("select id,payload from orka.review_requests r where project_id=$1 and payload->>'status'='pending' order by id", project)),
 	}
 }
 func (s *Store) rolePolicyAction(q *Queries, user, action string, input Object) any {
@@ -97,6 +94,7 @@ func (s *Store) rolePolicyAction(q *Queries, user, action string, input Object) 
 				return nil
 			}
 			q.Exec("delete from orka.members where project_id=$1 and user_id=$2", project, user)
+			clearFolderRequests(q, project, user)
 		} else {
 			if !q.Require(flag(p["owner"]), 403, "Only the Owner can appoint Admins or transfer ownership") || !q.Require(p["rolePolicies"] != nil, 409, "Review role migration first") || !q.Require(v["userId"] != nil && text(v["userId"]) != user, 400, "Choose another current member") {
 				return nil
@@ -110,6 +108,7 @@ func (s *Store) rolePolicyAction(q *Queries, user, action string, input Object) 
 				return nil
 			}
 			if action == "transfer-ownership" {
+				clearFolderRequests(q, project, nil)
 				q.Exec("update orka.members set role='member' where project_id=$1 and user_id=$2", project, user)
 				// The Owner is always a contributor.
 				q.Exec("update orka.members set role='owner',knowledge_role='contributor' where project_id=$1 and user_id=$2", project, v["userId"])

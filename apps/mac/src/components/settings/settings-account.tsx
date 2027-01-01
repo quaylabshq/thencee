@@ -6,7 +6,6 @@ import { Icon } from "../ui/icon.js";
 import { ServiceConnection } from "../account/service-connection.js";
 import { useAccount } from "../account/use-account.js";
 import { SettingsAnalytics } from "./settings-analytics.js";
-import { SettingsCloudSessions } from "./settings-cloud-sessions.js";
 
 export function SettingsAccount({
   state,
@@ -38,7 +37,7 @@ export function SettingsAccount({
           <p>
             {state.config?.mode === "self-hosted"
               ? "Self-hosted"
-              : "Orka Cloud"}
+              : "Thencee Cloud"}
           </p>
           {state.config?.mode === "self-hosted" && (
             <p className="settings-path">{state.config?.apiUrl}</p>
@@ -101,13 +100,19 @@ export function SettingsAccount({
                 <p>
                   Connect to{" "}
                   <strong>
-                    {account.mode === "cloud" ? "Orka Cloud" : "Self-hosted"}
+                    {account.mode === "cloud" ? "Thencee Cloud" : "Self-hosted"}
                   </strong>
                 </p>
                 <p className="settings-path">{account.url.trim()}</p>
                 <p>
                   You’ll be signed out. Existing projects and queued changes
                   stay with the current service and account.
+                </p>
+                <p>
+                  Thencee updates your assistants for this service and signs out
+                  the ones that connect through Hosted MCP. Restart any that are
+                  open. Settings → Connections lists any you need to sign out
+                  yourself.
                 </p>
                 <div className="settings-inline-actions">
                   <Button disabled={busy} onClick={() => setStage("choose")}>
@@ -140,11 +145,6 @@ export function SettingsAccount({
           </div>
         )}
       </div>
-      <SettingsCloudSessions
-        key={JSON.stringify([state.user, state.config?.apiUrl])}
-        state={state}
-        busy={busy}
-      />
       <SettingsAnalytics
         key={JSON.stringify(["analytics", state.user, state.config?.apiUrl])}
         state={state}

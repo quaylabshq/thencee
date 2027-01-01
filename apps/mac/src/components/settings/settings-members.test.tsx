@@ -59,14 +59,7 @@ function Members({
   return (
     <WorkspaceCacheProvider state={state}>
       <LoadingProvider scope={WorkspaceCache.scope(state)}>
-        {open && (
-          <SettingsMembers
-            state={state}
-            project={currentProject}
-            onReviews={() => {}}
-            onLogs={() => {}}
-          />
-        )}
+        {open && <SettingsMembers state={state} project={currentProject} />}
       </LoadingProvider>
     </WorkspaceCacheProvider>
   );
@@ -83,55 +76,6 @@ beforeEach(() => {
   );
 });
 afterEach(cleanup);
-
-test("Members counts only requests that need this user's decision", async () => {
-  render(<Members state={snapshot("alice")} />);
-  const request = (id: string, status: string, canReview: boolean) => ({
-    id,
-    projectId: project.id,
-    status,
-    canReview,
-  });
-  await act(async () =>
-    answer({
-      ...catalog(member("alice", "Alice")),
-      requests: [
-        request("approved", "approved", true),
-        request("rejected", "rejected", true),
-        request("waiting", "pending", false),
-        request("review", "pending", true),
-        { ...request("foreign", "pending", true), projectId: "other" },
-        { ...request("env", "pending", true), requestedClass: "env" },
-      ],
-    }),
-  );
-  expect(
-    await screen.findByRole("button", { name: "Review pending requests (1)" }),
-  ).toBeTruthy();
-});
-
-test("Members does not offer pending review when all requests are complete or waiting", async () => {
-  render(<Members state={snapshot("alice")} />);
-  await act(async () =>
-    answer({
-      ...catalog(member("alice", "Alice")),
-      requests: [
-        { projectId: project.id, status: "approved", canReview: true },
-        { projectId: project.id, status: "rejected", canReview: true },
-        { projectId: project.id, status: "pending", canReview: false },
-      ],
-    }),
-  );
-  await screen.findByText("Alice");
-  await waitFor(() =>
-    expect(
-      screen.queryByRole("button", { name: /Review pending requests/ }),
-    ).toBeNull(),
-  );
-  expect(
-    screen.getByRole("button", { name: "View requests and history" }),
-  ).toBeTruthy();
-});
 
 function deferredCatalogs() {
   const requests: {
@@ -171,13 +115,13 @@ test("after a restart, members show from the catalog with no loading state", asy
   expect(screen.getByText("Bob")).toBeTruthy();
 
   expect(
-    await screen.findByRole("button", { name: "Invite member" }),
+    await screen.findByRole("button", { name: "Invite teammate" }),
   ).toBeTruthy();
 
   rerender(tree(false));
   rerender(tree(true));
   expect(screen.getByText("Bob")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Invite member" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Invite teammate" })).toBeTruthy();
   expect(reads()).toHaveLength(2);
   expect(loadingCommits).not.toContain(true);
 });
@@ -322,7 +266,7 @@ test("a failed policy refresh keeps confirmed members and owner controls", async
     requests[0].resolve(catalog(member("alice", "Confirmed member"))),
   );
   expect(
-    await screen.findByRole("button", { name: "Invite member" }),
+    await screen.findByRole("button", { name: "Invite teammate" }),
   ).toBeTruthy();
   rerender(tree(2));
   await waitFor(() => expect(requests).toHaveLength(2));
@@ -332,5 +276,5 @@ test("a failed policy refresh keeps confirmed members and owner controls", async
     "Couldn’t refresh members.",
   );
   expect(screen.getByText("Confirmed member")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Invite member" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Invite teammate" })).toBeTruthy();
 });

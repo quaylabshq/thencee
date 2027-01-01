@@ -188,13 +188,7 @@ pub(super) fn run_link(
     }
     body["mode"] = json!("standalone-engine");
     if !output.status.success() || body["ok"] != true {
-        let detail = body["error"]
-            .as_str()
-            .filter(|detail| !crate::error::may_hold_secret(detail));
-        let detail =
-            detail.unwrap_or("The standalone thencee engine could not finish this project.");
-        let error = Error::failed(detail);
-        return Ok(Output::new(format!("{detail}\n"), body).failing(error));
+        return Ok(failed_report(body, &link.project_id));
     }
     let row = &body["projects"][0];
     if row["id"] != link.project_id {
@@ -204,6 +198,7 @@ pub(super) fn run_link(
     }
     let mut summary = format!("{} pulled, {} pushed.\n", row["pulled"], row["pushed"]);
     summary.push_str(&sync::held_back(row));
+    summary.push_str(&super::move_to_global::summary(row));
     if let Some(capture) = body["onlyMeCaptureError"].as_str() {
         summary.push_str(capture);
         summary.push('\n');
@@ -212,6 +207,20 @@ pub(super) fn run_link(
         summary.push_str("Couldn't refresh local prompt context.\n");
     }
     Ok(Output::new(summary, body))
+}
+
+fn failed_report(body: Value, project: &str) -> Output {
+    let detail = body["error"]
+        .as_str()
+        .filter(|detail| !crate::error::may_hold_secret(detail))
+        .unwrap_or("The standalone thencee engine could not finish this project.");
+    let error = Error::failed(detail);
+    let mut text = format!("{detail}\n");
+    let row = &body["projects"][0];
+    if row["id"] == project {
+        text.push_str(&super::move_to_global::summary(row));
+    }
+    Output::new(text, body).failing(error)
 }
 
 fn refresh_prompt(
@@ -492,6 +501,18 @@ fn sanitized_command(program: &Path) -> Command {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt as _;
+
+    #[test]
+    fn a_partial_failure_still_reports_completed_moves_in_this_project() {
+        let warning = orka_sync::skill_move::RECOVERY_NEEDED;
+        let body = json!({"ok":false, "projects":[{"id":"work", "movedToGlobal":["lint"], "errors":[warning]}]});
+        let output = failed_report(body.clone(), "work");
+        assert!(output.error.is_some());
+        assert!(output.text.contains("Moved to global: lint."));
+        assert!(output.text.contains(warning));
+        assert!(!output.text.contains("commit them"));
+        assert!(!failed_report(body, "other").text.contains("lint"));
+    }
 
     #[test]
     fn an_engine_that_cannot_start_shows_why() {

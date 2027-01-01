@@ -57,11 +57,13 @@ export async function settingsFixture(
     refusePrivateSaving?: boolean;
     /** Why Save all as Only me skipped some sessions on this service. */
     privateCloudServiceUpdate?: string;
+    includeToolCalls?: boolean;
     accountPreferences?: boolean;
     analyticsOptOut?: boolean;
     failAnalyticsSave?: boolean;
     disabledProjects?: Project[];
     openSettings?: boolean;
+    section?: string;
     websiteRole?: "owner" | "admin" | "member";
     emailInvites?: boolean;
     /** An invite without an email was made as a link. */
@@ -107,6 +109,8 @@ export async function settingsFixture(
       status: PluginUpdateStatus;
       results?: PluginUpdateStatus[];
       updateDelay?: number;
+      waitForWorkspace?: boolean;
+      updateError?: string;
       checkError?: boolean;
       installDelay?: number;
       installError?: boolean | "unavailable" | { message: string };
@@ -119,6 +123,8 @@ export async function settingsFixture(
       removeConnector?: boolean;
       afterRemoveError?: PluginUpdateStatus["hosts"][number];
     };
+    /** The assistants a sign-out or a service switch leaves to the person. */
+    pluginSignOutsLeft?: PluginUpdateStatus["signOuts"];
     /** The service offers Hosted MCP and lists the account's connections. */
     hostedConnections?: {
       connections?: HostedConnection[];
@@ -185,6 +191,15 @@ export async function settingsFixture(
     repositoryRecovery?:
       | "repair"
       | "retry"
+      | "old-recovery"
+      | "owner-request"
+      | "approved-folder"
+      | "folder-access"
+      | "folder-duplicate"
+      | "denied-member"
+      | "github-sign-in"
+      | "github-access"
+      | "original-clone"
       | "owner-verification"
       | "matching-source"
       | "already-connected"
@@ -200,7 +215,9 @@ export async function settingsFixture(
       name: string;
       path: string | null;
       folderState: "connected" | "reconnect" | "locate" | "repository-conflict";
+      verifiedRepositoryCheckout?: { remoteKey: string };
       remoteKey?: string;
+      repositoryIdentity?: boolean;
       removedAt?: string | null;
       mergedIntoSourceId?: string | null;
       repository?: NonNullable<Project["sources"]>[number]["repository"];
@@ -225,6 +242,11 @@ export async function settingsFixture(
     }[];
     projectRestoreWindowDays?: number;
     restoreError?: string;
+    deferDisconnect?: boolean;
+    /** Holds restore answers until the test calls `settingsControls.finishRestore()`. */
+    deferRestore?: boolean;
+    /** The Mac starts offline. */
+    offline?: boolean;
     failDeletionCapabilities?: boolean;
     policyFailure?: "drop" | "offline" | "conflict";
     /** The first check of a policy operation fails, or finds no record yet. */
@@ -244,6 +266,7 @@ export async function settingsFixture(
     // Keep the simulated bridge's copy operation available on older renderers.
     const clone = globalThis.structuredClone;
     let recoveryChecks = 0;
+    let pendingRequest = options.repositoryRecovery === "owner-request";
     const overlapMode =
       options.repositoryRecovery === "folder-overlap" ||
       options.repositoryRecovery === "folder-overlap-after-review";
@@ -434,7 +457,7 @@ export async function settingsFixture(
         ? [{ id: "queued", project: "one", error: "Offline" }]
         : [],
       errors: [],
-      sync: { online: true },
+      sync: { online: !options.offline },
       daemon: { running: true },
       devices:
         options.devices === "unavailable" || options.noCachedDevices
@@ -498,6 +521,7 @@ export async function settingsFixture(
         : null,
       captureKinds: ["session", "skill", "memory"],
     };
+    let includeToolCalls = options.includeToolCalls ?? false;
     let analyticsOptOut = options.analyticsOptOut ?? false;
     const calls: { command: string; args: any }[] = [];
     const operations = new Map<string, unknown>();
@@ -508,6 +532,13 @@ export async function settingsFixture(
       policyFailed = false,
       operationChecked = false;
     let finishPluginInstall = () => {};
+    let finishPluginWorkspace = () => {};
+    const pendingPluginWorkspace = options.pluginUpdates?.waitForWorkspace
+      ? new Promise<void>((resolve) => {
+          finishPluginWorkspace = resolve;
+        })
+      : undefined;
+    let pluginUpdateError = options.pluginUpdates?.updateError;
     const pendingPluginInstall = options.pluginUpdates?.deferInstall
       ? new Promise<void>((resolve) => {
           finishPluginInstall = resolve;
@@ -538,7 +569,21 @@ export async function settingsFixture(
           finishCatalog = resolve;
         })
       : undefined;
+    let finishRestore = () => {};
+    const pendingRestore = options.deferRestore
+      ? new Promise<void>((resolve) => {
+          finishRestore = resolve;
+        })
+      : undefined;
+    let finishDisconnect = () => {};
+    const pendingDisconnect = options.deferDisconnect
+      ? new Promise<void>((resolve) => {
+          finishDisconnect = resolve;
+        })
+      : undefined;
     const controls = {
+      disconnectError: "",
+      finishDisconnect,
       codexTrust: options.codexTrust,
       restoreError: options.restoreError ?? "",
       failDeletionCapabilities: options.failDeletionCapabilities ?? false,
@@ -557,6 +602,7 @@ export async function settingsFixture(
       pluginRequestId: options.pluginRequestId ?? "",
       pluginFirstConnection: options.pluginFirstConnection ?? false,
       pluginReconnectNotice: "",
+      pluginSignOutNotice: "",
       pluginState: "not_linked",
       pluginError: options.pluginError ?? "",
       pluginStatusDelay: options.pluginStatusDelay ?? 0,
@@ -580,9 +626,11 @@ export async function settingsFixture(
       pluginUpdateResults: options.pluginUpdates?.results ?? [],
       pluginInstallError: options.pluginUpdates?.installError ?? false,
       pluginRemoveError: options.pluginUpdates?.removeError ?? false,
+      pluginDismissError: false,
       hostedConnectionsError: options.hostedConnections?.error ?? "",
       finishHostedConnections: () => finishHostedConnections(),
       finishPluginInstall,
+      finishPluginWorkspace,
       deferPluginCheck,
       finishPluginCheck: (check: PluginCheck) => {
         finishPluginChecks.get(check)?.();
@@ -590,6 +638,7 @@ export async function settingsFixture(
         pluginChecks.delete(check);
       },
       finishCatalog,
+      finishRestore,
       handoffs: Array.isArray(options.handoffs)
         ? clone(options.handoffs)
         : options.handoffs === "empty"
@@ -624,6 +673,14 @@ export async function settingsFixture(
       handoffsError: options.handoffs === "unavailable",
       handoffsDelay: options.handoffsDelay ?? 0,
       revokeHandoffError: options.revokeHandoffError ?? "",
+    };
+    let signOutChanges = 0;
+    // A change that leaves assistants to the person lists them and asks for
+    // one notice, as the native side records it.
+    const leaveSignOuts = () => {
+      if (!options.pluginSignOutsLeft) return;
+      controls.pluginUpdateStatus.signOuts = [...options.pluginSignOutsLeft];
+      controls.pluginSignOutNotice = `fixture-sign-outs-${++signOutChanges}`;
     };
     const wait = (ms: number) =>
       new Promise((resolve) => setTimeout(resolve, ms));
@@ -665,6 +722,9 @@ export async function settingsFixture(
               throw new Error("Workspace refresh unavailable");
             return clone({
               ...state,
+              outbox: state.outbox.filter((entry) =>
+                projects.some((item) => item.id === entry.project),
+              ),
               inactive: [...archivedProjects, ...deletedProjects],
               managedProjects: [
                 ...projects,
@@ -690,9 +750,16 @@ export async function settingsFixture(
             )
               return { requestId: controls.pluginRequestId };
             if (args.reportedNotice) {
-              controls.pluginReconnectNotice = "";
+              if (args.reportedNotice === controls.pluginSignOutNotice)
+                controls.pluginSignOutNotice = "";
+              else controls.pluginReconnectNotice = "";
               return null;
             }
+            const signOuts = controls.pluginUpdateStatus.signOuts ?? [];
+            if (controls.pluginSignOutNotice && signOuts.length)
+              return {
+                signOuts: { id: controls.pluginSignOutNotice, hosts: signOuts },
+              };
             if (controls.pluginReconnectNotice) {
               return {
                 reconnect: {
@@ -745,7 +812,7 @@ export async function settingsFixture(
                   "Manage project permissions and review requests.",
                   "Open selected sessions in Codex or Claude.",
                   "Read your Only me and team inbox messages. Write access also allows sending and managing messages.",
-                  "Report product issues to Orka administrators when signed in to Orka Cloud.",
+                  "Report product issues to Thencee administrators when signed in to Thencee Cloud.",
                   "List browser handoffs you own or can access.",
                   "Publish a browser handoff, including links anyone can open.",
                 ],
@@ -827,14 +894,14 @@ export async function settingsFixture(
               pendingCount: controls.pluginRequestId ? 1 : 0,
               reason:
                 options.pluginAccount === null
-                  ? "Sign in to Orka desktop, then reconnect the connector in your assistant."
+                  ? "Sign in to Thencee desktop, then reconnect the connector in your assistant."
                   : controls.pluginRequestId
                     ? "Review the request below to allow access."
                     : controls.pluginState === "linked"
                       ? null
                       : controls.pluginState === "idle"
                         ? "No active assistant sessions. Saved access resumes when the assistant connects."
-                        : "Reconnect the Orka connector in your assistant, then approve the new session in Orka.",
+                        : "Reconnect the Thencee connector in your assistant, then approve the new session in Thencee.",
               reconnectRequired: controls.pluginState === "reconnect_required",
             };
             await pluginChecks.get("connection");
@@ -853,7 +920,20 @@ export async function settingsFixture(
             return clone(controls.pluginUpdateStatus);
           }
           if (command === "update_orka_plugins") {
+            if (pendingPluginWorkspace) {
+              callbacks.get(args.onProgress?.id)?.({ index: 0, message: true });
+              await pendingPluginWorkspace;
+              callbacks.get(args.onProgress?.id)?.({
+                index: 1,
+                message: false,
+              });
+            }
             await wait(options.pluginUpdates?.updateDelay ?? 0);
+            if (pluginUpdateError) {
+              const message = pluginUpdateError;
+              pluginUpdateError = undefined;
+              throw message;
+            }
             controls.pluginUpdateStatus =
               controls.pluginUpdateResults.shift() ??
               controls.pluginUpdateStatus;
@@ -896,6 +976,17 @@ export async function settingsFixture(
                 : entry,
             );
             return clone(installed);
+          }
+          if (command === "dismiss_assistant_sign_out") {
+            if (controls.pluginDismissError) {
+              controls.pluginDismissError = false;
+              throw "Couldn’t save that. Try again.";
+            }
+            const report = controls.pluginUpdateStatus;
+            report.signOuts = report.signOuts?.filter(
+              (host) => host !== args.host,
+            );
+            return null;
           }
           if (command === "remove_orka_plugin") {
             await wait(options.pluginUpdates?.removeDelay ?? 0);
@@ -943,7 +1034,13 @@ export async function settingsFixture(
             return args.handler;
           }
           if (command === "plugin:dialog|open")
-            return options.cancelPicker ? null : "/Projects/website";
+            return options.cancelPicker
+              ? null
+              : options.repositoryRecovery === "folder-access"
+                ? ["desktop", "docs", "website", "client", "service"].map(
+                    (name) => "/Projects/" + name,
+                  )
+                : "/Projects/website";
           if (command.startsWith("plugin:")) return null;
           if (
             command === "scan_project_folders" &&
@@ -961,10 +1058,62 @@ export async function settingsFixture(
           if (command === "repository_command" && options.repositoryRecovery) {
             const { action, input } = args;
             if (action === "capabilities")
-              return { enabled: true, recovery: true };
+              return {
+                enabled: true,
+                recovery: true,
+                identity: options.repositoryRecovery !== "old-recovery",
+              };
+            if (action === "folder-requests")
+              return {
+                requests: pendingRequest
+                  ? [
+                      {
+                        requestId: "request1",
+                        requesterName: "Sam",
+                        sourceId: "desktop",
+                        remote: "example/desktop",
+                        expectedRevision: 0,
+                        expectedRemoteKey: "a".repeat(64),
+                        expectedRepositoryId: "1234",
+                      },
+                    ]
+                  : [],
+              };
+            if (action === "request-folder") return { state: "requested" };
+            if (
+              action === "remember-folder" ||
+              action === "dismiss-folder-request"
+            ) {
+              pendingRequest = false;
+              return {
+                state: action === "remember-folder" ? "verified" : "dismissed",
+              };
+            }
             if (action === "jobs") return [];
-            if (action === "status") return { connected: true };
-            if (action === "access-status") return { state: "ready" };
+            if (action === "status")
+              return {
+                connected: true,
+                installationUrl:
+                  "https://github.com/apps/example/installations/new",
+              };
+            if (action === "begin")
+              return {
+                id: "test",
+                userCode: "ABCD-EFGH",
+                interval: 5,
+                expiresIn: 300,
+                verificationUrl: "https://github.com/login/device",
+              };
+            if (action === "poll") return { connected: true };
+            if (action === "open-github") return;
+            if (action === "access-status")
+              return {
+                state:
+                  options.repositoryRecovery === "denied-member"
+                    ? "access_unavailable"
+                    : "ready",
+              };
+            if (action === "requests") return { items: [] };
             if (action === "review-source-folders") {
               if (options.failFolderReviewAfterFirst && folderReviews++ > 0)
                 throw new Error("Couldn’t check source folders");
@@ -977,7 +1126,18 @@ export async function settingsFixture(
                     },
               );
             }
-            if (action === "connect-source-folder") {
+            if (action === "attach-folder") {
+              if (options.repositoryRecovery === "folder-duplicate")
+                return {
+                  state: "already-connected",
+                  message: "Already connected at /Projects/desktop.",
+                };
+              if (
+                options.repositoryRecovery === "folder-access" &&
+                input.path === "/Projects/client" &&
+                recoveryChecks++ === 0
+              )
+                return { state: "unavailable", reason: "github-access" };
               if (overlapMode && input.path === coveredPath) {
                 folderCovered = true;
                 throw new Error(coveredMessage);
@@ -987,9 +1147,18 @@ export async function settingsFixture(
                 input.path === "/Projects/desktop" &&
                 !input.separateOnUnavailable
               )
-                throw new Error(
-                  "Choose the checkout that matches the saved repository.",
-                );
+                return {
+                  state: "choose",
+                  canCreate: true,
+                  sources: options.sourceRows?.map(({ id, name }) => ({
+                    id,
+                    name,
+                  })),
+                  message: "Choose where to connect this folder.",
+                };
+              return { state: "connected" };
+            }
+            if (action === "connect-source-folder") {
               const project = projects.find((p) => p.id === input.projectId)!;
               const source = project.sources.find(
                 (s) => s.id === input.sourceId,
@@ -1002,11 +1171,35 @@ export async function settingsFixture(
               return true;
             }
             if (action === "verify-source-folder") {
-              if (options.repositoryRecovery === "owner-verification") {
-                return input.path === "/Projects/desktop"
-                  ? { state: "needs-owner", checkoutRemote: "example/desktop" }
+              if (
+                options.repositoryRecovery === "approved-folder" &&
+                recoveryChecks++ > 0
+              )
+                return { state: "verified" };
+              if (options.repositoryRecovery === "denied-member")
+                return { state: "unavailable", reason: "github-access" };
+              if (
+                options.repositoryRecovery === "github-sign-in" ||
+                options.repositoryRecovery === "github-access"
+              )
+                return recoveryChecks++ === 0
+                  ? { state: "unavailable", reason: options.repositoryRecovery }
                   : { state: "verified" };
-              }
+              if (options.repositoryRecovery === "original-clone")
+                return {
+                  state: "repairable",
+                  previousRemote: "former/desktop",
+                  repository: { id: "1234", fullName: "team/renamed" },
+                  expectedRemoteKey: "a".repeat(64),
+                  expectedRevision: 0,
+                };
+              if (
+                options.repositoryRecovery === "owner-verification" &&
+                input.path !== "/Projects/desktop"
+              )
+                return { state: "verified" };
+              if (options.repositoryRecovery === "old-recovery")
+                return { state: "needs-owner" };
               if (
                 options.repositoryRecovery === "retry" &&
                 recoveryChecks++ === 0
@@ -1031,9 +1224,9 @@ export async function settingsFixture(
                     path: "/Projects/website",
                   },
                 };
-              if (!input.previousRemote) return { state: "needs-owner" };
               return {
-                state: "repairable",
+                state: "confirm",
+                checkoutRemote: "example/desktop",
                 repository: { id: "1234", fullName: "example/desktop" },
                 expectedRemoteKey: "a".repeat(64),
                 expectedRevision: 0,
@@ -1055,7 +1248,7 @@ export async function settingsFixture(
             await wait(controls.handoffsDelay);
             if (controls.handoffsError) {
               controls.handoffsError = false;
-              throw new Error("Couldn’t reach your Orka service.");
+              throw new Error("Couldn’t reach your Thencee service.");
             }
             if (!controls.handoffsSupported)
               return { supported: false, handoffs: [] };
@@ -1089,6 +1282,9 @@ export async function settingsFixture(
               ...(options.privateCloudBulk && { privateCloudBulk: 1 }),
               ...((window as any).connectionReverts && {
                 connectionReverts: 1,
+              }),
+              ...(options.includeToolCalls !== undefined && {
+                cloudSessionPreferences: 1,
               }),
               ...(options.accountPreferences && { accountPreferences: 1 }),
             };
@@ -1136,6 +1332,12 @@ export async function settingsFixture(
                 throw new Error("Couldn’t save the notice");
               state.sessionFilesNoticePending = false;
               return null;
+            }
+            if (args.action === "cloud-session-preferences")
+              return { includeToolCalls };
+            if (args.action === "set-cloud-session-preferences") {
+              includeToolCalls = args.input.includeToolCalls;
+              return { includeToolCalls };
             }
             if (args.action === "analytics-preference")
               return { analyticsOptOut };
@@ -1417,15 +1619,12 @@ export async function settingsFixture(
                 return {
                   userId: member.id,
                   role: member.role,
-                  access: {
-                    ...Object.fromEntries(
-                      categories.map((category) => [
-                        category,
-                        reasons[category] === "publish" ? publishes : reads,
-                      ]),
-                    ),
-                    env: member.role === "admin" ? publishes : reads,
-                  },
+                  access: Object.fromEntries(
+                    categories.map((category) => [
+                      category,
+                      reasons[category] === "publish" ? publishes : reads,
+                    ]),
+                  ),
                   reasons,
                   classified,
                   proposed: classified,
@@ -1442,7 +1641,6 @@ export async function settingsFixture(
                     member.role === "member" && classified === "contributor",
                   narrowedItems: member.id === "member" ? ["source-one"] : [],
                   previousEnv: member.role === "admin" ? publishes : reads,
-                  env: member.role === "admin" ? publishes : reads,
                   envChanged: false,
                   losesEnvRecipients: false,
                 };
@@ -1686,6 +1884,23 @@ export async function settingsFixture(
               };
             }
             if (args.action === "list") return { projects: clone(projects) };
+            if (args.action === "disconnect") {
+              await pendingDisconnect;
+              if (controls.disconnectError)
+                throw new Error(controls.disconnectError);
+              const index = projects.findIndex(
+                (item) => item.id === args.input.projectId,
+              );
+              if (index < 0) throw new Error("Project not found");
+              const [target] = projects.splice(index, 1);
+              disabledProjects.push({
+                ...(target as Project),
+                pendingChanges: state.outbox.filter(
+                  (item) => item.project === target.id,
+                ).length,
+              });
+              return { ok: true };
+            }
             if (args.action === "show") {
               const index = disabledProjects.findIndex(
                 (item) => item.id === args.input.projectId,
@@ -1778,6 +1993,7 @@ export async function settingsFixture(
               return { ok: true };
             }
             if (args.action === "restore") {
+              await pendingRestore;
               if (controls.restoreError) throw new Error(controls.restoreError);
               const bucket = deletedProjects.some(
                 (item) => item.id === args.input.projectId,
@@ -1882,22 +2098,61 @@ export async function settingsFixture(
               throw new Error("Service changed during validation. Try again.");
             state.config = args.config;
             state.user = "";
+            leaveSignOuts();
           }
-          if (command === "sign_out") state.user = "";
+          if (command === "sign_out") {
+            state.user = "";
+            if (!args?.signInAgain) leaveSignOuts();
+          }
           return {};
         },
       },
     });
   }, options);
   await page.goto(options.debug ? "/?skullet-debug" : "/");
-  const settings = page.getByRole("region", { name: "Settings", exact: true });
-  if (options.openSettings === false) return settings;
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await expect(settings).toBeVisible();
-  if (!options.noProjects)
-    await settings
-      .getByRole("button", { name: "General", exact: true })
+  if (options.openSettings === false) return settingsDialog(page);
+  return openSettings(
+    page,
+    options.section ?? (options.noProjects ? undefined : "General"),
+  );
+}
+const settingsDialog = (page: Page) =>
+  page.getByRole("dialog", { name: "Settings", exact: true });
+const projectMenuItems: Record<string, string> = {
+  General: "Project settings…",
+  Team: "Team…",
+  Folders: "Folders…",
+  Permissions: "Permissions…",
+};
+export async function openSettings(
+  page: Page,
+  section?: string,
+  project?: string,
+) {
+  const settings = settingsDialog(page);
+  if (await settings.isVisible()) {
+    await page.keyboard.press("Escape");
+    await expect(settings).toBeHidden();
+  }
+  const item = section && projectMenuItems[section];
+  if (item) {
+    await page
+      .getByRole("combobox", { name: "Select project", exact: true })
       .click();
+    await (
+      project
+        ? page.getByRole("option", { name: project, exact: true })
+        : page.getByRole("option", { selected: true })
+    ).click({ button: "right" });
+    await page.getByRole("menuitem", { name: item, exact: true }).click();
+  } else {
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    if (section)
+      await settings
+        .getByRole("button", { name: section, exact: true })
+        .click();
+  }
+  await expect(settings).toBeVisible();
   return settings;
 }
 export const settingsCalls = (page: Page) =>

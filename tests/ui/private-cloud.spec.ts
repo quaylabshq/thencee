@@ -4,6 +4,7 @@ import {
   type LibraryWindow,
 } from "./fixtures/resource-library.js";
 import { pauseClockAhead } from "./fixtures/clock.js";
+import { openLibrary } from "./support/library.js";
 
 const sessionRow = (page: Page, title: string) =>
   page
@@ -14,7 +15,7 @@ const sessionRow = (page: Page, title: string) =>
     });
 
 async function openSessionMenu(page: Page, title: string) {
-  await page.getByRole("button", { name: /^Sessions/ }).click();
+  await openLibrary(page, "Sessions");
   await sessionRow(page, title).click({
     button: "right",
     position: { x: 8, y: 8 },
@@ -177,7 +178,7 @@ for (const viewport of [
     const dialog = page.getByRole("dialog", { name: "Save as Only me" });
     const alert = dialog.getByRole("alert");
     await expect(alert).toHaveText(
-      "This Orka service doesn’t support Only me copies of OpenCode sessions yet. Update the service and try again.",
+      "This Thencee service doesn’t support Only me copies of OpenCode sessions yet. Update the service and try again.",
     );
     await expectReadable(alert);
     await expect(

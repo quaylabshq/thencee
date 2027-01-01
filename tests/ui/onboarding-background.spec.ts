@@ -121,12 +121,12 @@ test("once it turns on the modal closes, a toast says so, and the step is done",
     "Background sync is on.",
   );
   await expect(step(page).getByRole("img")).toHaveAccessibleName("Done");
-  await expect(step(page).getByRole("button")).toHaveText("View");
+  await expect(step(page).getByRole("button")).toHaveCount(0);
   await expect(
     page
       .getByRole("region", { name: "Finish setting up Thencee" })
       .locator(".ob-home__progress"),
-  ).toHaveText("2 of 6");
+  ).toHaveText("2 of 4");
 });
 
 test("when macOS has the login item off it asks to allow Thencee in System Settings, then turns on after coming back", async ({

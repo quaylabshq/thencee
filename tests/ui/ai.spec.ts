@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "./support/test.js";
+import { openLibrary } from "./support/library.js";
 
 async function expectRemovedFeatures(page: Page) {
   await expect(
@@ -19,6 +20,7 @@ async function fixture(page: Page, noProject: boolean) {
     Object.assign(window, {
       isTauri: true,
       invokeCalls: calls,
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
       __TAURI_INTERNALS__: {
         transformCallback: () => callback++,
         unregisterCallback: () => {},
@@ -92,10 +94,7 @@ for (const noProject of [false, true]) {
       await expect(navigation.getByRole("button")).toHaveText([
         "Home",
         "Inbox",
-        "Memories0",
-        "Skills0",
-        "Sessions0",
-        "Plans0",
+        "Library",
       ]);
       if (noProject) {
         await expect(
@@ -104,6 +103,9 @@ for (const noProject of [false, true]) {
         await expect(
           navigation.getByRole("button", { name: "Home" }),
         ).toBeDisabled();
+        await expect(
+          navigation.getByRole("button", { name: "Canvas", exact: true }),
+        ).toHaveCount(0);
         await expect(
           navigation.getByRole("button", { name: "Inbox" }),
         ).toBeEnabled();
@@ -115,14 +117,14 @@ for (const noProject of [false, true]) {
           "Plans",
           "Home",
         ]) {
-          await navigation
-            .getByRole("button", { name: new RegExp(`^${name}`) })
-            .click();
+          if (name === "Home")
+            await navigation.getByRole("button", { name: "Home" }).click();
+          else await openLibrary(page, name);
           await expectRemovedFeatures(page);
         }
       }
       await page.getByRole("button", { name: "Settings", exact: true }).click();
-      const dialog = page.getByRole("region", {
+      const dialog = page.getByRole("dialog", {
         name: "Settings",
         exact: true,
       });
@@ -137,9 +139,6 @@ for (const noProject of [false, true]) {
         "Sync & startup",
         "Connections",
         "Updates",
-        "General",
-        "Members",
-        "Permissions",
       ]);
       for (const name of ["Devices", "Projects", "Sync & startup", "Profile"]) {
         await sections.getByRole("button", { name, exact: true }).click();
@@ -153,6 +152,7 @@ for (const noProject of [false, true]) {
         () => (window as unknown as { invokeCalls: string[] }).invokeCalls,
       );
       expect(calls.filter((command) => command.startsWith("ai_"))).toEqual([]);
+      expect(calls).not.toContain("live_command");
       expect(calls).not.toContain("connect_project");
       expect(calls).not.toContain("disconnect_project");
       expect(

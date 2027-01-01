@@ -59,8 +59,21 @@ pub fn open(
     project: Option<String>,
     out: Option<String>,
     native: Option<String>,
+    preview_context: bool,
+    context_selection: Option<String>,
+    no_context: bool,
 ) -> Result<Output> {
     let target = parse(&target)?;
+    let context_options = [preview_context, context_selection.is_some(), no_context];
+    if context_options.iter().filter(|&&set| set).count() > 1
+        || (preview_context && out.is_some())
+        || (context_options.contains(&true)
+            && (native.is_some() || matches!(target, Target::Link { .. })))
+    {
+        return Err(Error::usage(
+            "Choose one context option for a Team Markdown handoff. Preview does not save a file.",
+        ));
+    }
     let project = match project {
         Some(_) if matches!(target, Target::Link { .. }) => {
             return Err(Error::usage(
@@ -94,7 +107,17 @@ pub fn open(
     let handoff = match target {
         Target::Link { origin, token } => download(&origin, &token)?,
         Target::Session(session) => {
-            prepare(&session, project, linked.as_ref().map(|(_, link)| link))?
+            match prepare(
+                &session,
+                project,
+                linked.as_ref().map(|(_, link)| link),
+                preview_context,
+                context_selection.as_deref(),
+                no_context,
+            )? {
+                Prepared::Handoff(handoff) => handoff,
+                Prepared::Preview(output) => return Ok(output),
+            }
         }
     };
     let (saved, mut warnings) = match (out, &linked) {
@@ -234,7 +257,50 @@ fn attachment(disposition: &str) -> Option<&str> {
 /// A team session's handoff, as Hosted MCP's `prepare_claude_handoff`
 /// prepares it, but naming no assistant. `project` is `--project`, or else
 /// the linked checkout's.
-fn prepare(session: &str, project: Option<String>, link: Option<&Link>) -> Result<Handoff> {
+enum Prepared {
+    Handoff(Handoff),
+    Preview(Output),
+}
+
+fn reviewed_selection(value: &Value, session: &str) -> Result<(Value, Value)> {
+    let invalid = || {
+        Error::usage("Use the reviewed context object from --preview-context, retaining sessionRevision and the resources to include.")
+    };
+    let revision = value["sessionRevision"]
+        .as_u64()
+        .filter(|v| *v > 0)
+        .ok_or_else(invalid)?;
+    let resources = value["resources"]
+        .as_array()
+        .filter(|rows| rows.len() <= 10)
+        .ok_or_else(invalid)?;
+    let mut ids = BTreeSet::new();
+    let mut revisions = vec![json!({"id": session, "revision": revision})];
+    for resource in resources {
+        let resource_id = resource["id"].as_str().and_then(id).ok_or_else(invalid)?;
+        let revision = resource["revision"]
+            .as_u64()
+            .filter(|v| *v > 0)
+            .ok_or_else(invalid)?;
+        if resource_id == session || !ids.insert(resource_id.clone()) {
+            return Err(invalid());
+        }
+        revisions.push(json!({"id": resource_id, "revision": revision}));
+    }
+    Ok((
+        json!(revisions[1..].iter().map(|r| &r["id"]).collect::<Vec<_>>()),
+        json!(revisions),
+    ))
+}
+
+fn prepare(
+    session: &str,
+    project: Option<String>,
+    link: Option<&Link>,
+    preview: bool,
+    selection: Option<&str>,
+    no_context: bool,
+) -> Result<Prepared> {
     let signed = Signed::load(link.map(|link| link.server.as_str()))?;
     let project = match (project, link) {
         (Some(project), _) => project,
@@ -250,24 +316,63 @@ fn prepare(session: &str, project: Option<String>, link: Option<&Link>) -> Resul
             ))
         }
     };
-    let reply = signed
-        .api
-        .send(
-            Method::POST,
-            "/v2/cli/handoff",
-            Some(&json!({"projectId": project, "sessionId": session})),
-        )
-        .map_err(|(_, error)| error)?;
-    if !(200..300).contains(&reply.status) {
-        return Err(refusal(
-            reply.status,
-            &reply.body,
-            &project,
-            session,
-            &signed.credential.server,
+    let selected = selection
+        .map(|text| {
+            serde_json::from_str::<Value>(text)
+                .map_err(|_| Error::usage("--context-selection needs the reviewed context JSON."))
+        })
+        .transpose()?;
+    let mut request = json!({"projectId": project, "sessionId": session});
+    let send = |request: &Value| -> Result<Value> {
+        let reply = signed
+            .api
+            .send(Method::POST, "/v2/cli/handoff", Some(request))
+            .map_err(|(_, error)| error)?;
+        if !(200..300).contains(&reply.status) {
+            return Err(refusal(
+                reply.status,
+                &reply.body,
+                &project,
+                session,
+                &signed.credential.server,
+            ));
+        }
+        Ok(reply.body)
+    };
+    let mut body = send(&request)?;
+    let suggestions = body["contextSuggestions"].as_array();
+    if (preview || selected.is_some()) && suggestions.is_none() {
+        return Err(Error::failed(
+            "This server does not offer context review yet.",
         ));
     }
-    let body = reply.body;
+    if let Some(resources) = suggestions {
+        let context =
+            json!({"sessionRevision": body["sources"][0]["revision"], "resources": resources});
+        if preview {
+            let mut text = String::from("Review suggested context. Remove any resources you want to exclude, then pass the context JSON with --context-selection.\n");
+            for resource in resources {
+                text.push_str(&format!(
+                    "{}  {}\n",
+                    resource["kind"].as_str().unwrap_or_default(),
+                    resource["title"].as_str().unwrap_or_default()
+                ));
+            }
+            return Ok(Prepared::Preview(Output::new(
+                text,
+                json!({"context": context}),
+            )));
+        }
+        if let Some(context) = selected
+            .as_ref()
+            .or_else(|| (!no_context && !resources.is_empty()).then_some(&context))
+        {
+            let (ids, revisions) = reviewed_selection(context, session)?;
+            request["resourceIds"] = ids;
+            request["expectedRevisions"] = revisions;
+            body = send(&request)?;
+        }
+    }
     let (Some(filename), Some(markdown), Some(starter)) = (
         body["filename"].as_str(),
         body["markdown"].as_str(),
@@ -279,11 +384,22 @@ fn prepare(session: &str, project: Option<String>, link: Option<&Link>) -> Resul
     // revision it holds tell one handoff from another. The whole ID, since
     // a file there with this name counts as this handoff.
     let revision = body["sources"][0]["revision"].as_u64();
-    let mark = match revision {
+    let mut mark = match revision {
         Some(revision) => format!("{session}-r{revision}"),
         None => session.to_owned(),
     };
-    Ok(Handoff {
+    if let Some(sources) = body["sources"]
+        .as_array()
+        .filter(|sources| sources.len() > 1)
+    {
+        let pins: Vec<_> = sources[1..]
+            .iter()
+            .map(|source| json!([source["id"], source["revision"]]))
+            .collect();
+        mark.push('-');
+        mark.push_str(&files::digest(&serde_json::to_vec(&pins).unwrap_or_default())[..8]);
+    }
+    Ok(Prepared::Handoff(Handoff {
         filename: file_name(filename, &mark),
         // The server stamps each copy with when it prepared it, so only the
         // name can say that a file holds this revision.
@@ -297,7 +413,7 @@ fn prepare(session: &str, project: Option<String>, link: Option<&Link>) -> Resul
             "sessionId": session,
             "sources": body["sources"],
         }),
-    })
+    }))
 }
 
 /// The session route's refusals in words. Services from before the route

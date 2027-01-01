@@ -1,6 +1,7 @@
 use super::*;
 use crate::{
     db,
+    sync::workers::{Workers, STOP_WAIT},
     sync_queue::{Job, Outcome, Priority, SyncQueue, WORKSPACE},
     test_http::{read_request, respond},
     tests::Fixture,
@@ -427,7 +428,7 @@ async fn a_new_profile_heartbeats_within_seconds() {
     service.refuse();
     service.register();
     service.quiet();
-    let heartbeats = Heartbeats::start();
+    let heartbeats = Workers::start();
     let started = Instant::now();
     while service.seen.lock().unwrap().len() < 5 {
         assert!(
@@ -924,6 +925,30 @@ async fn the_worker_answers_a_request_when_its_job_finishes() {
 }
 
 #[tokio::test]
+async fn disconnect_project_suppresses_old_failures_and_ignores_heartbeat_hints() {
+    let (f, service, mut heartbeat) = signed_in().await;
+    let id = project(&f);
+    let other = add_project(&f, json!({}));
+    collect(&mut heartbeat, &service, vec![]).await;
+    finish(&f, &id, Err("Folder unavailable".into()));
+    let scope = json!({"projectId":id,"accountId":db::get(&f.db,"user").unwrap(),"serviceOrigin":service.origin});
+    crate::projects::project_command("disconnect".into(), scope)
+        .await
+        .unwrap();
+    assert!(service.routes().is_empty());
+    let news =
+        json!({"changed":[id,other],"joined":[id],"requests":[notice(REQUEST,&[&id],false)]});
+    let sent = next(&mut heartbeat, &service, news).await;
+    assert_eq!(sent["projects"], json!([{"projectId":other,"cursor":0}]));
+    assert!(sent["lastRun"]["error"].is_null());
+    assert_eq!(queue(&f), [(other, 1, "remote-change".into())]);
+    assert_eq!(
+        next(&mut heartbeat, &service, json!({})).await["completed"][0]["outcome"],
+        "failed"
+    );
+}
+
+#[tokio::test]
 async fn a_change_on_the_service_queues_its_project_unless_a_job_waits() {
     let (f, service, mut heartbeat) = signed_in().await;
     let id = project(&f);
@@ -1204,12 +1229,12 @@ fn a_failing_heartbeat_is_noted_once_with_only_how_it_failed() {
     assert_eq!(
         noted.map(|line| line.unwrap_or_default()),
         [
-            "Orka sync heartbeat failed: the service answered 400",
+            "Thencee sync heartbeat failed: the service answered 400",
             "",
-            "Orka sync heartbeat failed: this Mac is offline",
+            "Thencee sync heartbeat failed: this Mac is offline",
             "",
-            "Orka sync heartbeat failed: on this Mac",
-            "Orka sync heartbeat: sent again",
+            "Thencee sync heartbeat failed: on this Mac",
+            "Thencee sync heartbeat: sent again",
             "",
         ]
     );
@@ -2430,7 +2455,7 @@ async fn a_stop_during_a_session_refresh_still_saves_the_rotated_token() {
     );
     service.takes_heartbeats();
     service.quiet();
-    let heartbeats = Heartbeats::start();
+    let heartbeats = Workers::start();
     tokio::task::spawn_blocking(move || {
         refresh.recv().unwrap();
         heartbeats.stop.send_replace(true);

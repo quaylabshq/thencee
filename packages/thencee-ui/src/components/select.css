@@ -1,0 +1,98 @@
+/* Select trigger. Looks like a field so forms read as one column of inputs: the same corners, the same
+   lighter fill for hover, focus and an open menu, and an error said by its message alone. */
+
+.th-select {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: var(--control-md);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-edge);
+  border-radius: var(--radius-field);
+  outline: none;
+  background: var(--bg-tint);
+  color: var(--fg-default);
+  font: var(--text-body);
+  letter-spacing: var(--text-body-tracking);
+  text-align: start;
+  cursor: default;
+  transition-property: background-color, opacity;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-out);
+}
+
+/* Beside its label in a settings row, the select is as wide as its value and sits at the row's end. */
+.th-select--fit {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+/* Every option sits in the value's one cell, so the select is as wide as its longest option and keeps
+   that width when the value changes. */
+.th-select__value:has(> span) {
+  display: grid;
+}
+
+.th-select__value > span {
+  grid-area: 1 / 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.th-select__value > span[aria-hidden="true"] {
+  visibility: hidden;
+}
+
+.th-select__value {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.th-select[data-placeholder] .th-select__value {
+  color: var(--fg-muted);
+}
+
+.th-select svg {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--fg-muted);
+  stroke-width: var(--icon-stroke);
+}
+
+.th-select:is(
+  :hover,
+  :focus-visible,
+  [data-state="open"],
+  [data-force~="hover"],
+  [data-force~="focus"]
+) {
+  background: var(--bg-tint-strong);
+}
+
+/* Under more contrast the fill is joined by an inset ring. */
+.th-select:is(:focus-visible, [data-force~="focus"]) {
+  box-shadow: var(--focus-row);
+}
+
+/* Disabled fades the whole field, label and message included. A trigger outside a field fades alone. */
+.th-select:is(:disabled, [data-disabled]) {
+  opacity: var(--opacity-disabled);
+  pointer-events: none;
+}
+
+.th-field:has(.th-select:is(:disabled, [data-disabled])) {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+.th-field .th-select:is(:disabled, [data-disabled]) {
+  opacity: 1;
+}

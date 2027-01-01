@@ -26,3 +26,17 @@ fc8417274e382ae92909d78773c17cb6d1684da8:apps/mac/src-tauri/src/session_redactio
 
 # Verified SHA-256 digests of two PR #406 PNG captures whose names contain "access".
 f723d60c0ba2b630e43b596b1bc05347b3b2b00a:pr-406/88d1e01e852b55f9e2ee677b5edefe94a88ee576/e36f28d60146/capture.json:generic-api-key:1
+
+# The exported rejection test contains two empty PEM headers with only
+# test assertions between them. Restrict the exception to that revision.
+92ff1c63278978e8a373e65bc7d2849dea7e7a51:server/internal/server/live_annotations_test.go:private-key:18
+
+# Verified SHA-256 digests of the two GitHub access screenshots for PR #595.
+8315fe960d5571825965ee26e64e9645f2288a9f:pr-595/31b01d15799aa2df090570556b9e9472927aeac4/eb9e5d12c8cc/capture.json:generic-api-key:1
+
+# Verified SHA-256 digests of the six setup screenshots for PR #680.
+a84420d40d43ab568b0971a319c74751c53eb9ba:pr-680/005ffd3998dd6dee1b21cc75bbe4c454724779c1/81dcc72ee8b7/capture.json:generic-api-key:1
+
+# Verified SHA-256 digests of 21 PR #690 PNG captures in two immutable manifests.
+255c4e631053e46bde198cb74ed07b8ebadcc61e:pr-690/36c1b473f48c8c64261e0228f7ae6761fb4c5aa9/52f26488dabc/capture.json:generic-api-key:1
+162c9dba13d7ba1b8811f4fefb8d827ed40f7061:pr-690/4f33aea1f11e8c1cf1f03fd5c887e4e09b7c5e38/aa294cf1cbc1/capture.json:generic-api-key:1

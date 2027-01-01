@@ -394,15 +394,15 @@ export function ConnectionChangesReview({
           </>
         ) : (
           <>
-            <Button
-              size="sm"
-              disabled={applying || revertSent}
-              onClick={() =>
-                step === "preview" ? onClose() : goTo("preview", "primary")
-              }
-            >
-              {step === "preview" ? "Cancel" : "Back"}
-            </Button>
+            {step !== "preview" && (
+              <Button
+                size="sm"
+                disabled={applying || revertSent}
+                onClick={() => goTo("preview", "primary")}
+              >
+                Back
+              </Button>
+            )}
             <Button
               size="sm"
               variant="primary"

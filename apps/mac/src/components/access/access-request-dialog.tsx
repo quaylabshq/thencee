@@ -17,6 +17,7 @@ import {
 } from "../sharing/review-presentation.js";
 import { StatusPill } from "../sharing/review-status.js";
 import type { Decision, DecisionFailure } from "../sharing/review-decisions.js";
+import { Badge } from "../ui/badge.js";
 
 export function AccessRequestDialog({
   request,
@@ -45,10 +46,9 @@ export function AccessRequestDialog({
   const canDecide = pending && Boolean(request.canReview);
   const unsent = pending && failure && !failure.serviceRejected;
   const decisionError = failure?.serviceRejected && failure.message;
-  const current =
-    request.requestedClass && request.requestedClass !== "env"
-      ? memberRule(catalog, request.author, request.requestedClass)?.mode
-      : undefined;
+  const current = request.requestedClass
+    ? memberRule(catalog, request.author, request.requestedClass)?.mode
+    : undefined;
   const named = title.startsWith("Access to ");
   const target = named ? title.slice("Access to ".length) : "this item";
   const heading = !canDecide
@@ -124,14 +124,12 @@ export function AccessRequestDialog({
         <div className="access-request-change">
           {current && current !== request.requestedMode && (
             <>
-              <span className="access-request-level">
-                {accessNames[current]}
-              </span>
+              <Badge variant="quiet">{accessNames[current]}</Badge>
               <ArrowRightIcon size={14} aria-hidden="true" />
               <span className="sr-only">to</span>
             </>
           )}
-          <span className="access-request-level">{requested}</span>
+          <Badge variant="quiet">{requested}</Badge>
         </div>
       )}
       {status && (

@@ -183,22 +183,6 @@ await test("folders import only what their boundary allows", async () => {
   ]);
 });
 
-await test("only the loading region may import the Settings draft helper", async () => {
-  const draftHelper =
-    'export * from "../settings/settings-permission-model.js";';
-  await expectAll([
-    [rules(draftHelper, "ui/loading-region.tsx"), []],
-    [rules(draftHelper, "ui/button.tsx"), ["orka/feature-boundaries"]],
-    [
-      rules(
-        'export * from "../settings/settings-modal.js";',
-        "ui/loading-region.tsx",
-      ),
-      ["orka/feature-boundaries"],
-    ],
-  ]);
-});
-
 await test("component files must live in configured folders", async () => {
   await expectAll([
     ...[

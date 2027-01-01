@@ -1,4 +1,5 @@
 use crate::{
+    context_sharing::{CONTEXT_CYCLE, SELF_REFERENCE},
     db::{self, Result},
     governance, indexer,
 };
@@ -51,6 +52,112 @@ fn hold_unsent_drafts(db: &Connection, project: &str, resource: &str) -> Result<
     )
     .map(|_| ())
     .map_err(|error| error.to_string())
+}
+
+/// Called only once every installed copy matches the accepted revision. Keep
+/// a private copy of the frozen request independent of the original draft:
+/// capturing the same files later can reopen and reuse that draft ID.
+pub(crate) fn archive_rejections(tx: &rusqlite::Transaction<'_>, shared: &Value) -> Result<bool> {
+    let project = shared["projectId"].as_str().ok_or("Missing project")?;
+    let id = shared["resourceId"].as_str().ok_or("Missing skill")?;
+    let revision = shared["revision"]
+        .as_u64()
+        .ok_or("Missing skill revision")?;
+    let rows = db::rows(tx,
+        "SELECT json_object('id',o.id,'project',o.project,'path',o.path,'value',json(o.value),'error',o.error)
+         FROM outbox o WHERE project=? AND json_extract(value,'$.resource.resourceId')=?
+           AND path=? AND error IN (?,?)",
+        &[&project, &id, &crate::global_skills::IMPORT_PATH, &CONTEXT_CYCLE, &SELF_REFERENCE])?;
+    if rows.is_empty() {
+        return Ok(false);
+    }
+    let snapshots = db::rows(
+        tx,
+        "SELECT value FROM drafts WHERE project=? AND json_extract(value,'$.resource.resourceId')=?
+         AND json_extract(value,'$.status')='local'",
+        &[&project, &id],
+    )?;
+    let blobs = db::BlobStore::current()?;
+    let accepted = crate::packages::skill_files(&shared["files"]);
+    for queued in &rows {
+        let change = &queued["value"];
+        let frozen = &change["resource"];
+        let Some(draft) = snapshots.iter().find(|d| d["id"] == change["skillImport"]) else {
+            return Ok(false);
+        };
+        if change["version"] != 2
+            || change["id"] != queued["id"]
+            || change["projectId"] != project
+            || change["baseRevision"].as_u64().is_none_or(|r| r > revision)
+            || change["reviewRequired"] == true
+            || frozen["deleted"] == true
+            || draft["automaticSharing"] != true
+            || draft["projectId"] != project
+            || draft["sourceRemoval"].is_object()
+            || draft["resource"]["files"] != frozen["files"]
+            || draft["requestId"] != change["id"]
+            || draft["submission"] != crate::context_sharing::wire_change(queued)?
+            || !["kind", "source", "sourceId", "logicalPath"]
+                .iter()
+                .all(|k| frozen[*k] == shared[*k] && draft["resource"][*k] == frozen[*k])
+            || !frozen["files"]
+                .as_array()
+                .is_some_and(|files| !files.is_empty() && blobs.all_present(files))
+        {
+            return Ok(false);
+        }
+        let retained = uuid::Uuid::new_v4().to_string();
+        db::upsert(
+            tx,
+            "drafts",
+            &retained,
+            project,
+            &json!({
+                "id":retained, "projectId":project, "status":"retained", "createdAt":db::now(),
+                "resource":frozen, "paths":draft["paths"], "retainedUpload":queued,
+                "supersededByRevision":shared["revision"]
+            }),
+        )?;
+        tx.execute(
+            "DELETE FROM outbox WHERE project=? AND id=?",
+            params![project, queued["id"].as_str()],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    for mut draft in snapshots {
+        let linked = rows
+            .iter()
+            .any(|q| q["value"]["skillImport"] == draft["id"]);
+        if !linked {
+            if !draft["requestId"].is_null()
+                || !draft["submission"].is_null()
+                || draft["sourceRemoval"].is_object()
+            {
+                return Ok(false);
+            }
+            if draft["resource"]["sourceId"] != shared["sourceId"]
+                || draft["resource"]["kind"] != "skill"
+                || crate::packages::skill_files(&draft["resource"]["files"]) != accepted
+            {
+                if draft["automaticSharing"] == true {
+                    return Ok(false);
+                }
+                continue;
+            }
+        }
+        draft["status"] = json!("dismissed");
+        draft["dismissalReason"] = json!("superseded");
+        draft["archivedAt"] = json!(db::now());
+        draft["supersededByRevision"] = shared["revision"].clone();
+        db::upsert(
+            tx,
+            "drafts",
+            draft["id"].as_str().ok_or("Missing draft")?,
+            project,
+            &draft,
+        )?;
+    }
+    Ok(true)
 }
 
 fn retire_candidates(
@@ -372,6 +479,14 @@ pub(crate) enum Outcome {
     Review,
 }
 
+fn held_evidence(has_candidate: bool) -> Value {
+    if has_candidate {
+        json!({"score":1,"reason":"unverified_combination"})
+    } else {
+        json!({"score":0,"reason":"conflicting_versions"})
+    }
+}
+
 /// Reconciliation preserves active files until an accepted version contains every local edit.
 pub(crate) fn reconcile(
     db: &Connection,
@@ -405,10 +520,29 @@ pub(crate) fn reconcile(
         && shared["deleted"] != true
         && base.is_some()
         && binding["keptLocalSkill"].is_null();
+    let retained_draft_id = || {
+        let key = json!(["retained_skill", project_id, id, fingerprint]).to_string();
+        uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_URL, key.as_bytes()).to_string()
+    };
     if binding["skillReviewFingerprint"] == fingerprint {
         if binding["skillDecisionVersion"] == SKILL_DECISION_VERSION {
             if binding["installationState"] == "retained" && can_retain {
                 archive_retained_captures(db, project_id, id, copies)?;
+                if binding["heldSkillEvidence"].is_null() {
+                    if let Some(record) = db::rows(
+                        db,
+                        "SELECT value FROM drafts WHERE id=? AND project=?
+                           AND json_extract(value,'$.status')='retained'
+                           AND json_type(value,'$.sharedFiles')='array'",
+                        &[&retained_draft_id(), &project_id],
+                    )?
+                    .first()
+                    {
+                        binding["heldSkillEvidence"] =
+                            held_evidence(record["candidateFiles"].is_array());
+                        db::upsert(db, "bindings", id, project_id, binding)?;
+                    }
+                }
                 return Ok(Outcome::Retained);
             }
             if binding["installationState"] != "retained"
@@ -478,8 +612,7 @@ pub(crate) fn reconcile(
         // Reuse the local draft store for an immutable record of the exact
         // inputs (and any clean text candidate). The private record is never
         // eligible for sync or installation.
-        let key = json!(["retained_skill", project_id, id, fingerprint]).to_string();
-        let draft_id = uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_URL, key.as_bytes()).to_string();
+        let draft_id = retained_draft_id();
         let mut resource = shared.clone();
         if let Some(files) = &candidate {
             resource["files"] = files.clone();
@@ -499,6 +632,7 @@ pub(crate) fn reconcile(
         archive_retained_captures(&tx, project_id, id, copies)?;
         binding["installationState"] = json!("retained");
         binding["availableRevision"] = shared["revision"].clone();
+        binding["heldSkillEvidence"] = held_evidence(candidate.is_some());
         binding["skillReviewFingerprint"] = json!(fingerprint);
         binding["skillDecisionVersion"] = json!(SKILL_DECISION_VERSION);
         clear_review_errors(&tx, project, shared)?;
@@ -622,7 +756,7 @@ pub(crate) fn queue_verified(db: &Connection, project: &Value) -> Result<()> {
             || governance::latest_draft(&tx, project_id, resource_id)?
                 .is_none_or(|latest| latest["id"] != id)
             || crate::attention::blocked(&tx, project_id, resource_id, &binding)?
-            || crate::context_sharing::require_active_source(&active_project, &draft).is_err()
+            || crate::context_sharing::require_active_source(&tx, &active_project, &draft).is_err()
             || verify_candidate(&tx, &active_project, &draft).is_err()
         {
             continue;

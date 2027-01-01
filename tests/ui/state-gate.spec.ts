@@ -1,3 +1,4 @@
+import { openLive, openReply, photo } from "./fixtures/live.js";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test, expect, type Locator, type Page } from "./support/test.js";
 import { settled } from "./fixtures/design-measure.js";
@@ -6,6 +7,7 @@ import {
   inboxAgents,
   inboxChart,
   inboxFixture,
+  waitingForAnswer,
   type InboxFixture,
 } from "./fixtures/inbox.js";
 import { listsIndexFixture, type ListsScene } from "./fixtures/lists-index.js";
@@ -13,13 +15,25 @@ import {
   failHomeSessionTitle,
   metadataLoadingFixture,
 } from "./fixtures/metadata-loading.js";
-import { resourceLibraryFixture } from "./fixtures/resource-library.js";
+import { later, longLink } from "./fixtures/onboarding-failures.js";
+import { button, heading, titles } from "./fixtures/onboarding-walk.js";
+import {
+  resourceLibraryFixture,
+  type LibraryWindow,
+} from "./fixtures/resource-library.js";
 import { repositoryConnectionsFixture } from "./fixtures/repository-connections.js";
+import { open as reviewsScene } from "./fixtures/reviews-scene.js";
 import {
   coveringSource,
   duplicateSourceRows,
   settingsFixture,
 } from "./fixtures/settings.js";
+import {
+  history,
+  openLink,
+  signedOut,
+  type SignedOutOptions,
+} from "./fixtures/onboarding-2.js";
 import {
   skillFixture,
   type SkillFixtureOptions,
@@ -34,8 +48,9 @@ import {
   revertScene,
   type RevertService,
 } from "./fixtures/connection-reverts.js";
+import { openLibrary } from "./support/library.js";
 
-type Kind = "dialog" | "empty" | "error" | "loading" | "menu";
+type Kind = "dialog" | "empty" | "error" | "inline" | "loading" | "menu";
 type State = {
   kind: Kind;
   open: (page: Page) => Promise<Locator>;
@@ -51,8 +66,8 @@ const recording = process.env.ORKA_DESIGN_BASELINE === "write";
 
 const collection = async (page: Page, label: string, scene: ListsScene) => {
   await listsIndexFixture(page, scene);
-  await page.getByRole("button", { name: new RegExp(`^${label}`) }).click();
-  return page.locator(".empty-state");
+  await openLibrary(page, label);
+  return page.locator(".th-empty");
 };
 const skills = (page: Page, scene: SkillsScene = {}) =>
   skillsIndexFixture(page, scene);
@@ -71,7 +86,7 @@ const repositoryPanel = (page: Page) =>
 const reviewRoles = (page: Page) =>
   page.getByRole("button", { name: "Review roles", exact: true });
 const inviteMember = (page: Page) =>
-  page.getByRole("button", { name: "Invite member", exact: true });
+  page.getByRole("button", { name: "Invite teammate", exact: true });
 const repositoryDialog = (page: Page) =>
   page.getByRole("dialog", { name: "Connect repository", exact: true });
 const consumerNotice =
@@ -79,6 +94,14 @@ const consumerNotice =
 
 const reviewLocalEdits = (page: Page) =>
   page.getByRole("button", { name: "Review local edits", exact: true });
+const instructionUpdate = (page: Page) =>
+  page.getByRole("button", { name: "AGENTS.md", exact: true });
+async function openInstructionUpdate(page: Page, state: "pending" | "failed") {
+  await reviewsScene(page, { instructionUpdate: state });
+  await page.getByRole("button", { name: "Reviews", exact: true }).click();
+  await instructionUpdate(page).click();
+  return page.getByRole("dialog", { name: "Review local update" });
+}
 const skillReview = async (page: Page, options: SkillFixtureOptions) => {
   await skillFixture(page, {
     role: "member",
@@ -192,14 +215,9 @@ const revertCursor = (page: Page) =>
     .getByRole("button", { name: "Revert changes…" });
 const connectionReview = (page: Page) =>
   page.getByRole("dialog", { name: "Revert connection changes" });
-async function openConnectionChanges(
-  page: Page,
-  service: RevertService,
-  section: "Connections" | "Members" = "Connections",
-) {
+async function openConnectionChanges(page: Page, service: RevertService) {
   await connectionRevertFixture(page, service);
-  const settings = await settingsFixture(page);
-  await settings.getByRole("button", { name: section, exact: true }).click();
+  await settingsFixture(page, { section: "Connections" });
   return connectionChanges(page);
 }
 async function reviewConnectionChanges(page: Page, service = revertScene()) {
@@ -210,16 +228,10 @@ async function reviewConnectionChanges(page: Page, service = revertScene()) {
   return dialog;
 }
 /** The same Settings page on a service without connection reverts. */
-async function settingsWithoutReverts(
-  page: Page,
-  section: "Connections" | "Members" = "Connections",
-) {
-  const settings = await settingsFixture(page);
-  await settings.getByRole("button", { name: section, exact: true }).click();
+async function settingsWithoutReverts(page: Page) {
+  const settings = await settingsFixture(page, { section: "Connections" });
   await expect(
-    section === "Connections"
-      ? settings.getByRole("heading", { name: "Connect or reconnect" })
-      : settings.getByText("Jamie Rivera").first(),
+    settings.getByRole("heading", { name: "Connect or reconnect" }),
   ).toBeVisible();
   return settings;
 }
@@ -239,7 +251,7 @@ const connectorConsent = async (page: Page) => {
     pluginRequestId: "fixture-request",
     pluginFirstConnection: true,
   });
-  const dialog = page.getByRole("dialog", { name: "Connect to Orka" });
+  const dialog = page.getByRole("dialog", { name: "Connect to Thencee" });
   await expect(
     dialog.getByRole("button", { name: "Advanced permissions" }),
   ).toBeVisible();
@@ -256,7 +268,7 @@ test("automatic sharing waits for the upgraded account to acknowledge file paths
   const dialog = page.getByRole("dialog", {
     name: "File paths in automatic sharing",
   });
-  await expect(dialog.getByText(/project-relative file paths/)).toBeVisible();
+  await expect(dialog.getByText(/project file paths/)).toBeVisible();
   await dialog.getByRole("button", { name: "Later" }).click();
   await expect(dialog).toHaveCount(0);
   const noticePending = () =>
@@ -270,12 +282,238 @@ test("automatic sharing waits for the upgraded account to acknowledge file paths
     );
   expect(await noticePending()).toBe(true);
   await page.reload();
-  await dialog.getByRole("button", { name: "Got it" }).click();
+  await dialog.getByRole("button", { name: "Don’t show again" }).click();
   await expect(dialog).toHaveCount(0);
   expect(await noticePending()).toBe(false);
 });
 
+for (const viewport of [
+  { width: 1160, height: 800 },
+  { width: 900, height: 640 },
+])
+  test(`onboarding sharing: keyboard recovery with no project selected at ${viewport.width}×${viewport.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await signedOut(page, {
+      step: "sharing",
+      draft: { setup: "team", projects: history, selected: [] },
+    });
+    await button(page, "Connect agents").click();
+    const alert = page.getByRole("alert");
+    await expect(alert).toContainText("Choose a project first.");
+    const recovery = alert.getByRole("button", { name: "Choose projects" });
+    await expect(recovery).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Shift+Tab");
+    await expect(recovery).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(heading(page, titles.projects)).toBeVisible();
+    await expect(recovery).toHaveCount(0);
+  });
+
+const canvasSettings = (page: Page) =>
+  page.getByRole("button", { name: "Canvas settings", exact: true });
+const newCanvas = (page: Page) =>
+  page
+    .getByRole("region", { name: "Canvases" })
+    .getByRole("complementary")
+    .getByRole("button", { name: "New Canvas", exact: true });
+
+async function openCanvas(
+  page: Page,
+  mode: Parameters<typeof openLive>[1] = "owner",
+) {
+  await openLive(page, mode);
+  await page.getByRole("button", { name: /Review the migration/ }).click();
+}
+
+function liveSettings(
+  mode: Parameters<typeof openLive>[1],
+  then?: (dialog: Locator) => Promise<void>,
+): State {
+  return {
+    kind: "dialog",
+    trapFocus: true,
+    opener: canvasSettings,
+    open: async (page) => {
+      await openCanvas(page, mode);
+      await canvasSettings(page).click();
+      const dialog = page.getByRole("dialog");
+      await then?.(dialog);
+      return dialog;
+    },
+  };
+}
+
+function liveRequest(mode: "questions" | "approval", name: string): State {
+  return {
+    kind: "inline",
+    open: async (page) => {
+      await openCanvas(page, mode);
+      return page.getByRole("group", { name, exact: true });
+    },
+  };
+}
+
 const states: Record<string, State> = {
+  "live: reply image preview": {
+    kind: "dialog",
+    trapFocus: true,
+    opener: (page) =>
+      page.getByRole("button", { name: "Preview image: Release chart" }),
+    open: async (page) => {
+      await openReply(page, "![Release chart](chart.png)", {
+        image: async () =>
+          "data:image/png;base64," + photo.buffer.toString("base64"),
+      });
+      await page
+        .getByRole("button", { name: "Preview image: Release chart" })
+        .click();
+      return page.getByRole("dialog", { name: "Release chart" });
+    },
+  },
+  "live: reconnecting": {
+    kind: "inline",
+    async open(page) {
+      await openCanvas(page, "shared");
+      const input = page.getByRole("textbox", { name: "Message", exact: true });
+      await input.fill("Keep this draft");
+      await page.evaluate(() =>
+        (window as unknown as LibraryWindow).library.emitLiveChange("lost"),
+      );
+      const status = page
+        .locator(".session-foot")
+        .filter({ hasText: "Reconnecting…" });
+      await expect(input).toBeFocused();
+      return status;
+    },
+  },
+  "live: image preview": {
+    kind: "dialog",
+    trapFocus: true,
+    opener: (page) => page.getByRole("button", { name: "Preview image 1" }),
+    open: async (page) => {
+      await openLive(page);
+      await page
+        .getByRole("button", { name: /Fix the release checklist/ })
+        .click();
+      await page
+        .locator(".session-editor input[type=file]")
+        .setInputFiles(photo);
+      await page.getByRole("button", { name: "Preview image 1" }).click();
+      return page.getByRole("dialog");
+    },
+  },
+  "live: first visit": {
+    kind: "empty",
+    open: async (page) => {
+      await openLive(page, "owner", { claude: false });
+      return page.locator(".canvas-setup");
+    },
+  },
+  "live: first visit without an agent": {
+    kind: "empty",
+    open: async (page) => {
+      await openLive(page, "owner", { codex: false, claude: false });
+      return page.locator(".canvas-setup");
+    },
+  },
+  "live: first visit with running sessions": {
+    kind: "empty",
+    open: async (page) => {
+      await openLive(page, "owner", { running: true });
+      await page.locator(".live-list summary").click();
+      return page.locator(".canvas-setup");
+    },
+  },
+  "live: new session": {
+    kind: "dialog",
+    trapFocus: true,
+    opener: newCanvas,
+    open: async (page) => {
+      await openLive(page, "owner");
+      await newCanvas(page).click();
+      return page.getByRole("dialog", { name: "New Canvas" });
+    },
+  },
+  "live: edit session": liveSettings("owner", async (dialog) => {
+    await dialog
+      .getByRole("textbox", { name: "Name", exact: true })
+      .fill("Review the migration rollback");
+    await expect(
+      dialog.getByRole("button", { name: "Save", exact: true }),
+    ).toBeEnabled();
+  }),
+  "live: note save failed": {
+    kind: "error",
+    open: async (page) => {
+      await openLive(page, "note-retry");
+      await page
+        .getByRole("button", { name: /Fix the release checklist/ })
+        .click();
+      await page.getByRole("button", { name: "Notes" }).click();
+      const panel = page.getByRole("complementary", { name: "Notes" });
+      const field = panel.getByRole("textbox", { name: "Note" });
+      await field.fill("Keep this draft");
+      await field.press("Enter");
+      await expect(
+        panel.getByRole("button", { name: "Adding…" }),
+      ).toBeDisabled();
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event("loseNoteResponse")),
+      );
+      await expect(panel.getByRole("alert")).toContainText("Connection lost.");
+      await expect(field).toHaveValue("Keep this draft");
+      await expect(field).toBeFocused();
+      return panel.getByRole("alert");
+    },
+  },
+  "live: move failed": {
+    kind: "error",
+    open: async (page) => {
+      await openLive(page, "released");
+      await page.getByRole("button", { name: /Review the migration/ }).click();
+      await page
+        .getByRole("button", { name: "Move session", exact: true })
+        .click();
+      return page.getByRole("alert").filter({ hasText: "Couldn’t move" });
+    },
+  },
+  "live: canvas settings": liveSettings("shared"),
+  "live: end": liveSettings("shared", async (dialog) => {
+    await dialog
+      .getByRole("button", { name: "Stop sharing", exact: true })
+      .click();
+    await expect(dialog).toHaveAccessibleName("Stop sharing?");
+  }),
+  "live: close": liveSettings("owner", async (dialog) => {
+    await dialog
+      .getByRole("button", { name: "Close canvas", exact: true })
+      .click();
+    await expect(dialog).toHaveAccessibleName("Close local session?");
+  }),
+  "live: plan": liveRequest("questions", "Agent question"),
+  "live: tool review": liveRequest("approval", "Permission request"),
+
+  "onboarding: invite clipboard refused": {
+    kind: "error",
+    open: async (page) => {
+      await later(page, "invite", {
+        team: { link: longLink },
+        clipboard: false,
+      });
+      await page
+        .getByRole("button", { name: "Copy link", exact: true })
+        .click();
+      const alert = page.locator(".ob-toast");
+      const link = alert.getByRole("textbox", { name: "Invite link" });
+      await expect(link).toHaveValue(longLink);
+      await link.click({ trial: true });
+      await link.focus();
+      await expect(link).toBeFocused();
+      return alert;
+    },
+  },
   "automatic sharing: session file paths": {
     kind: "dialog",
     trapFocus: true,
@@ -301,9 +539,9 @@ const states: Record<string, State> = {
       const dialog = page.getByRole("dialog", {
         name: "File paths in automatic sharing",
       });
-      await dialog.getByRole("button", { name: "Got it" }).click();
+      await dialog.getByRole("button", { name: "Don’t show again" }).click();
       await expect(dialog.getByRole("alert")).toContainText(
-        "Couldn’t save your acknowledgment",
+        "Couldn’t save. Try again.",
       );
       return dialog;
     },
@@ -345,13 +583,13 @@ const states: Record<string, State> = {
             throw {
               kind: "general",
               message:
-                "This Orka service doesn’t support browser handoffs from Antigravity sessions yet. Update the service and try again.",
+                "This Thencee service doesn’t support browser handoffs from Antigravity sessions yet. Update the service and try again.",
               preserveRequestId: false,
             };
           return original(command, args);
         };
       });
-      await page.getByRole("button", { name: /^Sessions/ }).click();
+      await openLibrary(page, "Sessions");
       await page
         .getByRole("table")
         .locator("tbody tr")
@@ -366,7 +604,8 @@ const states: Record<string, State> = {
         .getByRole("menuitem", { name: "Share handoff link…", exact: true })
         .click();
       const dialog = page.getByRole("dialog", { name: "Share handoff link" });
-      await dialog.getByRole("button", { name: "Create handoff link" }).click();
+      await dialog.getByRole("button", { name: "Everyone" }).click();
+      await dialog.getByRole("button", { name: "Create link" }).click();
       await expect(dialog.getByRole("alert")).toContainText(
         "Update the service and try again.",
       );
@@ -477,12 +716,36 @@ const states: Record<string, State> = {
       return error;
     },
   },
+  "inbox: private agent question": {
+    kind: "inline",
+    open: async (page) => {
+      await inboxFixture(page, { workers: waitingForAnswer });
+      await page.getByRole("button", { name: "Inbox", exact: true }).click();
+      await page
+        .getByRole("button", { name: /^Review the onboarding copy/ })
+        .click();
+      await page
+        .getByRole("button", { name: /^(Work details|Review decision)$/ })
+        .click();
+      return page.getByRole("region", { name: "Work progress" });
+    },
+  },
   "inbox: empty": {
     kind: "empty",
     open: async (page) => {
       await inboxFixture(page, { scene: "empty" });
       await page.getByRole("button", { name: "Inbox", exact: true }).click();
-      return page.locator(".inbox-content .empty-state");
+      return page.locator(".inbox-content .th-empty");
+    },
+  },
+  "inbox: no message selected": {
+    kind: "empty",
+    open: async (page) => {
+      await inboxFixture(page);
+      await page.getByRole("button", { name: "Inbox", exact: true }).click();
+      return page
+        .getByRole("region", { name: "Reading pane" })
+        .locator(".th-empty");
     },
   },
   "inbox: failed load": {
@@ -611,6 +874,7 @@ const states: Record<string, State> = {
     opener: (page) => page.getByRole("button", { name: "Add local folders" }),
     open: async (page) => {
       await settingsFixture(page, {
+        section: "Folders",
         repositoryRecovery: "folder-overlap",
         sourceRows: [coveringSource],
       });
@@ -630,9 +894,10 @@ const states: Record<string, State> = {
     kind: "dialog",
     trapFocus: true,
     opener: (page) =>
-      page.getByRole("button", { name: "Repair connection for desktop" }),
+      page.getByRole("button", { name: "Connect folder for desktop" }),
     open: async (page) => {
       await settingsFixture(page, {
+        section: "Folders",
         repositoryRecovery: "repair",
         sourceRows: [
           {
@@ -645,7 +910,7 @@ const states: Record<string, State> = {
         ],
       });
       await page
-        .getByRole("button", { name: "Repair connection for desktop" })
+        .getByRole("button", { name: "Connect folder for desktop" })
         .click();
       return page.getByRole("dialog", { name: "Connect repository folder" });
     },
@@ -654,14 +919,15 @@ const states: Record<string, State> = {
     kind: "dialog",
     trapFocus: true,
     opener: (page) =>
-      page.getByRole("button", { name: "Repair connection for desktop" }),
+      page.getByRole("button", { name: "Connect folder for desktop" }),
     open: async (page) => {
       await settingsFixture(page, {
+        section: "Folders",
         sourceRows: [...duplicateSourceRows],
         repositoryRecovery: "already-connected",
       });
       await page
-        .getByRole("button", { name: "Repair connection for desktop" })
+        .getByRole("button", { name: "Connect folder for desktop" })
         .click();
       const dialog = page.getByRole("dialog", {
         name: "Connect repository folder",
@@ -677,26 +943,43 @@ const states: Record<string, State> = {
     kind: "dialog",
     trapFocus: true,
     opener: (page) =>
-      page.getByRole("button", { name: "Repair connection for desktop" }),
+      page.getByRole("button", { name: "Connect folder for desktop" }),
     open: async (page) => {
       const settings = await settingsFixture(page, {
+        section: "Folders",
         repositoryRecovery: "owner-verification",
         role: "member",
         sourceRows: [duplicateSourceRows[0]],
       });
       await settings
-        .getByRole("button", { name: "Repair connection for desktop" })
+        .getByRole("button", { name: "Connect folder for desktop" })
         .click();
       const dialog = page.getByRole("dialog", {
         name: "Connect repository folder",
       });
       await dialog
-        .getByRole("button", { name: "Check folder", exact: true })
+        .getByRole("button", { name: "Connect folder", exact: true })
         .click();
       await expect(
-        dialog.getByRole("button", { name: "Copy request for owner" }),
+        dialog.getByRole("button", { name: "Ask owner" }),
       ).toBeEnabled();
       return dialog;
+    },
+  },
+  "settings: disconnect project on this Mac": {
+    kind: "dialog",
+    trapFocus: true,
+    opener: (page) =>
+      page.getByRole("button", { name: "Disconnect project", exact: true }),
+    open: async (page) => {
+      const settings = await settingsFixture(page, {
+        role: "member",
+        queued: true,
+      });
+      await settings
+        .getByRole("button", { name: "Disconnect project", exact: true })
+        .click();
+      return page.getByRole("dialog", { name: "Disconnect on this Mac?" });
     },
   },
   "settings: merge source folders": {
@@ -706,6 +989,7 @@ const states: Record<string, State> = {
       page.getByRole("button", { name: "Options for desktop", exact: true }),
     open: async (page) => {
       await settingsFixture(page, {
+        section: "Folders",
         sourceRows: [...duplicateSourceRows],
         repositoryRecovery: "already-connected",
         sourceMerge: true,
@@ -852,12 +1136,9 @@ const states: Record<string, State> = {
         .getByRole("button", { name: "Connect", exact: true })
         .click();
       const dialog = repositoryDialog(page);
-      await dialog.getByText("Change location", { exact: true }).click();
-      await dialog
-        .getByRole("button", { name: "Choose folder", exact: true })
-        .click();
+      await dialog.getByRole("button", { name: "Change", exact: true }).click();
       await expect(
-        dialog.getByText("Clone to", { exact: false }),
+        dialog.locator(".repository-connection-folder"),
       ).toContainText("long-workspace-");
       return dialog;
     },
@@ -879,10 +1160,45 @@ const states: Record<string, State> = {
       return surface;
     },
   },
+  "settings: plugin update failed": {
+    kind: "error",
+    open: async (page) => {
+      const message =
+        "The local marketplace is read-only. Check its permissions and try again.";
+      await settingsFixture(page, {
+        pluginUpdates: {
+          status: {
+            bundledVersion: "0.3.7",
+            hosts: [
+              {
+                host: "codex",
+                status: "update_available",
+                installedVersion: "0.3.6",
+              },
+            ],
+          },
+          updateError: message,
+        },
+        section: "Connections",
+      });
+      const surface = page.getByRole("region", {
+        name: "Thencee plugin",
+        exact: true,
+      });
+      await surface
+        .getByRole("button", { name: "Update plugin", exact: true })
+        .click();
+      await expect(surface.getByRole("alert")).toHaveText(message);
+      await surface
+        .getByRole("button", { name: "Retry plugin update", exact: true })
+        .click({ trial: true });
+      return surface;
+    },
+  },
   "settings: plugin install failed": {
     kind: "error",
     open: async (page) => {
-      const settings = await settingsFixture(page, {
+      await settingsFixture(page, {
         pluginUpdates: {
           status: {
             bundledVersion: "0.3.3",
@@ -896,18 +1212,19 @@ const states: Record<string, State> = {
           },
           installError: true,
         },
+        section: "Connections",
       });
-      await settings
-        .getByRole("button", { name: "Connections", exact: true })
-        .click();
       const surface = page.getByRole("region", {
-        name: "Orka plugin",
+        name: "Thencee plugin",
         exact: true,
       });
+      await surface.getByText("Add an integration", { exact: true }).click();
       await surface
-        .getByRole("button", { name: /^Install Orka plugin for/ })
+        .getByRole("button", { name: /^Install Thencee plugin for/ })
         .click();
-      await expect(surface.getByRole("alert")).toHaveText("Couldn’t install");
+      await expect(surface.getByRole("alert")).toHaveText(
+        "Plugin installation failed",
+      );
       await surface
         .getByRole("button", { name: /^Retry install for/ })
         .click({ trial: true });
@@ -919,7 +1236,7 @@ const states: Record<string, State> = {
     open: async (page) => {
       const message =
         "Couldn’t create the folder ~/.config/opencode/skills/orka-share-selected. Check that you can change ~/.config/opencode/skills, then try again.";
-      const settings = await settingsFixture(page, {
+      await settingsFixture(page, {
         pluginUpdates: {
           status: {
             bundledVersion: "0.3.3",
@@ -933,17 +1250,16 @@ const states: Record<string, State> = {
           },
           installError: { message },
         },
+        section: "Connections",
       });
-      await settings
-        .getByRole("button", { name: "Connections", exact: true })
-        .click();
       const surface = page.getByRole("region", {
-        name: "Orka plugin",
+        name: "Thencee plugin",
         exact: true,
       });
+      await surface.getByText("Add an integration", { exact: true }).click();
       await surface
         .getByRole("button", {
-          name: "Install Orka plugin for OpenCode",
+          name: "Install Thencee plugin for OpenCode",
           exact: true,
         })
         .click();
@@ -960,7 +1276,7 @@ const states: Record<string, State> = {
   "settings: plugin removal failed": {
     kind: "error",
     open: async (page) => {
-      const settings = await settingsFixture(page, {
+      await settingsFixture(page, {
         pluginUpdates: {
           status: {
             bundledVersion: "0.3.3",
@@ -975,33 +1291,74 @@ const states: Record<string, State> = {
           },
           removeError: true,
         },
+        section: "Connections",
       });
-      await settings
-        .getByRole("button", { name: "Connections", exact: true })
-        .click();
       const surface = page.getByRole("region", {
-        name: "Orka plugin",
+        name: "Thencee plugin",
         exact: true,
       });
       const remove = surface.getByRole("button", {
-        name: "Remove Orka plugin from OpenCode",
+        name: "Remove Thencee plugin from OpenCode",
         exact: true,
       });
       await remove.click();
       await expect(surface.getByRole("alert")).toHaveText(
-        "Couldn’t remove the Orka plugin from OpenCode.",
+        "Couldn’t remove the Thencee plugin from OpenCode.",
       );
       await remove.click({ trial: true });
+      return surface;
+    },
+  },
+  "settings: assistant sign-out failed": {
+    kind: "error",
+    open: async (page) => {
+      await settingsFixture(page, {
+        pluginUpdates: {
+          status: {
+            bundledVersion: "0.3.3",
+            hosts: [
+              {
+                host: "codex",
+                status: "up_to_date",
+                installedVersion: "0.3.3",
+                transport: "hosted",
+              },
+              {
+                host: "antigravity",
+                status: "up_to_date",
+                installedVersion: "0.3.3",
+                transport: "hosted",
+              },
+            ],
+            signOuts: ["codex", "antigravity"],
+          },
+        },
+        section: "Connections",
+      });
+      const surface = page.getByRole("region", {
+        name: "Thencee plugin",
+        exact: true,
+      });
+      await expect(surface.getByRole("status")).toHaveText([
+        "Couldn’t sign Codex out of Thencee. Sign out with codex mcp logout orka.",
+        "Sign out of Thencee in Antigravity from MCP Servers → Sign Out.",
+      ]);
+      await surface
+        .getByRole("button", {
+          name: "Done signing Codex out of Thencee",
+          exact: true,
+        })
+        .click({ trial: true });
       return surface;
     },
   },
   "settings: no hosted connections": {
     kind: "empty",
     open: async (page) => {
-      const settings = await settingsFixture(page, { hostedConnections: {} });
-      await settings
-        .getByRole("button", { name: "Connections", exact: true })
-        .click();
+      await settingsFixture(page, {
+        hostedConnections: {},
+        section: "Connections",
+      });
       const surface = page.getByRole("region", {
         name: "Hosted connections for morgan@example.com",
         exact: true,
@@ -1013,12 +1370,10 @@ const states: Record<string, State> = {
   "settings: hosted connections check failed": {
     kind: "error",
     open: async (page) => {
-      const settings = await settingsFixture(page, {
+      await settingsFixture(page, {
         hostedConnections: { error: "Service unavailable. Try again." },
+        section: "Connections",
       });
-      await settings
-        .getByRole("button", { name: "Connections", exact: true })
-        .click();
       const surface = page.getByRole("region", {
         name: "Hosted connections for morgan@example.com",
         exact: true,
@@ -1036,8 +1391,8 @@ const states: Record<string, State> = {
     kind: "error",
     open: async (page) => {
       const message =
-        "Antigravity already has a plugin at ~/.gemini/config/plugins/orka that Orka didn’t install. Move it away, then try again.";
-      const settings = await settingsFixture(page, {
+        "Antigravity already has a plugin at ~/.gemini/config/plugins/orka that Thencee didn’t install. Move it away, then try again.";
+      await settingsFixture(page, {
         pluginUpdates: {
           status: {
             bundledVersion: "0.3.3",
@@ -1051,17 +1406,16 @@ const states: Record<string, State> = {
           },
           installError: { message },
         },
+        section: "Connections",
       });
-      await settings
-        .getByRole("button", { name: "Connections", exact: true })
-        .click();
       const surface = page.getByRole("region", {
-        name: "Orka plugin",
+        name: "Thencee plugin",
         exact: true,
       });
+      await surface.getByText("Add an integration", { exact: true }).click();
       await surface
         .getByRole("button", {
-          name: "Install Orka plugin for Antigravity",
+          name: "Install Thencee plugin for Antigravity",
           exact: true,
         })
         .click();
@@ -1079,8 +1433,8 @@ const states: Record<string, State> = {
     kind: "error",
     open: async (page) => {
       const reason =
-        "Orka won’t delete files in ~/.gemini/config/plugins/orka/skills, because it’s a link or a file, not a folder. Move it away, then try again.";
-      const settings = await settingsFixture(page, {
+        "Thencee won’t delete files in ~/.gemini/config/plugins/orka/skills, because it’s a link or a file, not a folder. Move it away, then try again.";
+      await settingsFixture(page, {
         pluginUpdates: {
           status: {
             bundledVersion: "0.3.3",
@@ -1095,16 +1449,14 @@ const states: Record<string, State> = {
           },
           removeError: reason,
         },
+        section: "Connections",
       });
-      await settings
-        .getByRole("button", { name: "Connections", exact: true })
-        .click();
       const surface = page.getByRole("region", {
-        name: "Orka plugin",
+        name: "Thencee plugin",
         exact: true,
       });
       const remove = surface.getByRole("button", {
-        name: "Remove Orka plugin from Antigravity",
+        name: "Remove Thencee plugin from Antigravity",
         exact: true,
       });
       await remove.click();
@@ -1118,35 +1470,16 @@ const states: Record<string, State> = {
     open: async (page) => {
       await metadataLoadingFixture(page);
       await failHomeSessionTitle(page);
-      const updates = page.getByRole("region", { name: "Recent Updates" });
-      await expect(updates.getByRole("status")).toHaveText(
-        "Some session titles are unavailable.",
-      );
-      const status = updates.locator(".home-updates-status");
-      const list = updates.getByRole("list", {
-        name: "Recently updated resources",
+      const pill = page.getByRole("button", {
+        name: "Titles missing",
+        exact: true,
       });
-      await expect(status).toBeVisible();
-      await expect(list).toBeVisible();
-      await expect(status).not.toHaveCSS(
-        "background-color",
-        "rgba(0, 0, 0, 0)",
-      );
-      await expect(status).not.toHaveCSS(
-        "background-color",
-        await list.evaluate(
-          (element) => getComputedStyle(element).backgroundColor,
-        ),
-      );
-      const statusBox = await status.boundingBox();
-      const listBox = await list.boundingBox();
-      expect(
-        listBox!.y - statusBox!.y - statusBox!.height,
-      ).toBeGreaterThanOrEqual(12);
-      await status
-        .getByRole("button", { name: "Retry", exact: true })
-        .click({ trial: true });
-      return status;
+      await expect(pill).toBeVisible();
+      await expect(
+        page.getByRole("list", { name: "Recently updated resources" }),
+      ).toBeVisible();
+      await pill.click({ trial: true });
+      return pill;
     },
   },
   "memories: empty": {
@@ -1168,7 +1501,7 @@ const states: Record<string, State> = {
     kind: "loading",
     open: async (page) => {
       await listsIndexFixture(page, { empty: true, discovery: "pending" });
-      await page.getByRole("button", { name: /^Plans/ }).click();
+      await openLibrary(page, "Plans");
       return page.getByRole("region", { name: /^plans$/i });
     },
   },
@@ -1176,7 +1509,7 @@ const states: Record<string, State> = {
     kind: "loading",
     open: async (page) => {
       await resourceLibraryFixture(page, { emptyShared: true, defer: true });
-      await page.getByRole("button", { name: /^Sessions/ }).click();
+      await openLibrary(page, "Sessions");
       return page.getByRole("region", { name: /^sessions$/i });
     },
   },
@@ -1184,7 +1517,7 @@ const states: Record<string, State> = {
     kind: "empty",
     open: async (page) => {
       await skills(page, { count: 0 });
-      return page.locator(".empty-state");
+      return page.locator(".th-empty");
     },
   },
   "share with team: preview": {
@@ -1193,7 +1526,7 @@ const states: Record<string, State> = {
     opener: (page) => actions(page, "Searchable notes folder overflow"),
     open: async (page) => {
       await listsIndexFixture(page);
-      await page.getByRole("button", { name: /^Memories/ }).click();
+      await openLibrary(page, "Memories");
       await actions(page, "Searchable notes folder overflow").click();
       await page.getByRole("menuitem", { name: "Share with team…" }).click();
       return page.getByRole("dialog", { name: "Share with team" });
@@ -1205,7 +1538,7 @@ const states: Record<string, State> = {
     opener: (page) => actions(page, "Private session notes"),
     open: async (page) => {
       await resourceLibraryFixture(page, { privateCloud: true });
-      await page.getByRole("button", { name: /^Sessions/ }).click();
+      await openLibrary(page, "Sessions");
       await actions(page, "Private session notes").click();
       await page.getByRole("menuitem", { name: "Save as Only me…" }).click();
       const dialog = page.getByRole("dialog", { name: "Save as Only me" });
@@ -1222,7 +1555,7 @@ const states: Record<string, State> = {
         privateCloud: true,
         openCodeSession: true,
       });
-      await page.getByRole("button", { name: /^Sessions/ }).click();
+      await openLibrary(page, "Sessions");
       await actions(page, "Private OpenCode session").click();
       await page
         .getByRole("menuitem", { name: "Save as Only me…", exact: true })
@@ -1244,7 +1577,7 @@ const states: Record<string, State> = {
         privateCloudOutdated: true,
         openCodeSession: true,
       });
-      await page.getByRole("button", { name: /^Sessions/ }).click();
+      await openLibrary(page, "Sessions");
       await actions(page, "Private OpenCode session").click();
       await page
         .getByRole("menuitem", { name: "Save as Only me…", exact: true })
@@ -1263,7 +1596,7 @@ const states: Record<string, State> = {
         privateCloud: true,
         privateCloudSaveFails: true,
       });
-      await page.getByRole("button", { name: /^Sessions/ }).click();
+      await openLibrary(page, "Sessions");
       await actions(page, "Private session notes").click();
       await page
         .getByRole("menuitem", { name: "Save as Only me…", exact: true })
@@ -1315,7 +1648,7 @@ const states: Record<string, State> = {
     trapFocus: true,
     opener: (page) => actions(page, "code-review"),
     open: async (page) => {
-      await skills(page);
+      await skills(page, { repositories: true });
       await actions(page, "code-review").click();
       await page.getByRole("menuitem", { name: /Delete shared skill/ }).click();
       return page.getByRole("dialog");
@@ -1336,7 +1669,7 @@ const states: Record<string, State> = {
             {
               source:
                 "one:only-me-skill:6f1c2b9e-8d4a-5e3f-9b7c-2a1d0e4f5c6b:deploy-notarized-release-builds-and-publish-the-changelog",
-              error: "Orka couldn’t install this Only me skill on this Mac.",
+              error: "Thencee couldn’t install this Only me skill on this Mac.",
             },
           ],
           onlyMeHeld: [
@@ -1430,7 +1763,11 @@ async function behavior(page: Page, state: State, surface: Locator) {
         found.push(`focus does not return to what opened the ${kind}`);
     }
   }
-  if (state.kind === "empty" || state.kind === "error") {
+  if (
+    state.kind === "empty" ||
+    state.kind === "error" ||
+    state.kind === "inline"
+  ) {
     if (!(await surface.innerText()).trim()) found.push("state says nothing");
   }
   if (state.kind === "loading") {
@@ -1471,7 +1808,7 @@ async function openBrowserHandoff(
     browserHandoffProjects: supportsProjects,
     knowledgeRole,
   });
-  await page.getByRole("button", { name: /^Sessions/ }).click();
+  await openLibrary(page, "Sessions");
   await page
     .getByRole("row")
     .filter({ has: handoffSession(page) })
@@ -1481,13 +1818,13 @@ async function openBrowserHandoff(
     .click();
   const dialog = page.getByRole("dialog", { name: "Share handoff link" });
   await expect(
-    dialog.getByRole("button", { name: "Create handoff link" }),
-  ).toBeEnabled();
+    dialog.getByRole("button", { name: "Everyone" }),
+  ).toHaveAttribute("aria-pressed", "false");
   return dialog;
 }
 
 const restrictHandoff = (dialog: Locator) =>
-  dialog.getByRole("switch", { name: "Restrict to project members" });
+  dialog.getByRole("button", { name: "Team" });
 const projectHandoffState: State = {
   kind: "dialog",
   trapFocus: true,
@@ -1495,12 +1832,10 @@ const projectHandoffState: State = {
   open: async (page) => {
     const dialog = await openBrowserHandoff(page, true);
     const restriction = restrictHandoff(dialog);
-    await restriction.focus();
-    await page.keyboard.press("Space");
-    await expect(restriction).toBeChecked();
+    await expect(restriction).toHaveAttribute("aria-pressed", "true");
     await expect(
-      dialog.getByText(/This handoff requires project membership/),
-    ).toBeInViewport();
+      dialog.getByRole("button", { name: "Create link" }),
+    ).toBeEnabled();
     return dialog;
   },
 };
@@ -1518,6 +1853,10 @@ const consumerHandoffState: State = {
   open: async (page) => {
     const dialog = await openBrowserHandoff(page, true, "consumer");
     await expect(restrictHandoff(dialog)).toBeDisabled();
+    await dialog.getByRole("button", { name: "Everyone" }).click();
+    await expect(
+      dialog.getByRole("button", { name: "Create link" }),
+    ).toBeEnabled();
     return dialog;
   },
 };
@@ -1544,10 +1883,18 @@ const refusedHandoffState: State = {
         return invoke(command, args);
       };
     }, consumerHandoffRefusal);
-    await dialog.getByRole("button", { name: "Create handoff link" }).click();
-    await expect(dialog.getByRole("alert")).toHaveText(consumerHandoffRefusal);
+    await dialog.getByRole("button", { name: "Create link" }).click();
+    await expect(dialog.getByRole("alert")).toContainText(
+      consumerHandoffRefusal,
+    );
     await expect(restrictHandoff(dialog)).toBeDisabled();
-    await expect(restrictHandoff(dialog)).not.toBeChecked();
+    await expect(restrictHandoff(dialog)).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await expect(
+      dialog.getByRole("button", { name: "Create link" }),
+    ).toBeDisabled();
     return dialog;
   },
 };
@@ -1557,9 +1904,9 @@ async function openInvite(page: Page, knowledgeRoles: boolean) {
     emailInvites: true,
     ...(knowledgeRoles && { knowledgeRoles: "converted" as const }),
   });
-  await settings.getByRole("button", { name: "Members", exact: true }).click();
+  await settings.getByRole("button", { name: "Team", exact: true }).click();
   await inviteMember(page).click();
-  const dialog = page.getByRole("dialog", { name: "Invite member" });
+  const dialog = page.getByRole("dialog", { name: "Invite teammate" });
   await expect(dialog.getByLabel("Email address")).toBeFocused();
   return dialog;
 }
@@ -1618,6 +1965,20 @@ const permissionsPage = async (
   return settings;
 };
 
+const reviewSavedLearning = (page: Page) =>
+  page.getByRole("button", { name: "Saved learning", exact: true });
+async function openSavedLearningReview(page: Page, canPublish = false) {
+  const { draft, open } = await import("./fixtures/reviews-scene.js");
+  await open(page, {
+    role: "member",
+    canPublish,
+    drafts: [draft("d1", "Saved learning", "local")],
+  });
+  await page.getByRole("button", { name: "Reviews", exact: true }).click();
+  await reviewSavedLearning(page).click();
+  return page.getByRole("dialog", { name: "Review changes", exact: true });
+}
+
 const recentUploads = async (page: Page, receipts: "recent" | "empty") => {
   await syncAttentionFixture(page, { receipts });
   await page.goto("/");
@@ -1629,12 +1990,189 @@ const recentUploads = async (page: Page, receipts: "recent" | "empty") => {
   return dialog;
 };
 
+const sessionLauncher = (page: Page) =>
+  page.getByRole("button", { name: "Choose how to open session" });
+async function openSessionLauncher(page: Page, failed = false) {
+  await detailGalleryFixture(page, {
+    kind: "session",
+    launch: failed ? "error" : undefined,
+  });
+  await sessionLauncher(page).click();
+  const menu = page.getByRole("menu", { name: "Open session" });
+  await expect(menu.locator(".session-launcher-skeleton")).toHaveCount(0);
+  return menu;
+}
+
+async function openOnboardingJoin(
+  page: Page,
+  preview: SignedOutOptions["preview"],
+  name: string,
+) {
+  await signedOut(page, { step: "profile", preview });
+  await openLink(page, `orka://join/${"ab".repeat(24)}`);
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+async function openOnboardingPrompt(page: Page, expired = false) {
+  await signedOut(page, {
+    step: "syncing",
+    draft: {
+      setup: "team",
+      at: "prompt",
+      reviewed: true,
+      projects: history,
+      selected: [history[0].path],
+    },
+    hosted: { expired: expired ? ["claude"] : [] },
+  });
+  await expect(
+    page.getByRole("heading", { name: "Want to see it work?" }),
+  ).toBeFocused();
+  const status = page
+    .getByRole("region", { name: "Run any of these in your agent" })
+    .getByRole("status");
+  await expect(status).toHaveText(
+    expired ? "Agent sign-in expired" : "Waiting for your agent",
+  );
+  return status;
+}
+
+function moveSkillState(mode: "ok" | "error" | "hold"): State {
+  return {
+    kind: "dialog",
+    trapFocus: true,
+    opener: (page) =>
+      page.locator('button.index-table-open[title="code-review"]'),
+    open: async (page) => {
+      await skills(page, { moveToGlobal: mode, repositories: true });
+      await actions(page, "code-review").click();
+      await page.getByRole("menuitem", { name: "Move to global…" }).click();
+      const dialog = page.getByRole("dialog", { name: "Move to global" });
+      if (mode === "error") {
+        await expect(dialog.getByRole("alert")).toContainText("uncommitted");
+        await dialog
+          .getByRole("button", { name: "Try again" })
+          .click({ trial: true });
+      } else if (mode === "hold") {
+        await expect(dialog.getByRole("progressbar")).toBeVisible();
+      } else {
+        await expect(dialog.getByText("Global folder to keep")).toBeVisible();
+      }
+      return dialog;
+    },
+  };
+}
+
 const referencedStates: [string, (page: Page) => Promise<Locator>, State][] = [
+  [
+    "move skill to global: confirm",
+    states["delete shared skill: confirm"].open,
+    moveSkillState("ok"),
+  ],
+  [
+    "move skill to global: preview failed",
+    states["delete shared skill: confirm"].open,
+    moveSkillState("error"),
+  ],
+  [
+    "move skill to global: loading",
+    states["delete shared skill: confirm"].open,
+    moveSkillState("hold"),
+  ],
+  [
+    "onboarding: unavailable join invite",
+    (page) =>
+      openOnboardingJoin(
+        page,
+        { status: "available", projectName: "acme-web", invitedBy: "Maya" },
+        "Join acme-web?",
+      ),
+    {
+      kind: "dialog",
+      trapFocus: true,
+      open: async (page) => {
+        const dialog = await openOnboardingJoin(
+          page,
+          { status: "unavailable", invitedBy: "Maya" },
+          "This invite can’t be used",
+        );
+        await expect(
+          dialog.getByRole("button", { name: "Back to setup" }),
+        ).toBeFocused();
+        return dialog;
+      },
+    },
+  ],
+  [
+    "onboarding: hosted agent sign-in expired",
+    openOnboardingPrompt,
+    {
+      kind: "error",
+      open: async (page) => {
+        const status = await openOnboardingPrompt(page, true);
+        await page
+          .getByRole("button", { name: "Connect again", exact: true })
+          .click({ trial: true });
+        return status;
+      },
+    },
+  ],
+  [
+    "instruction update: preparing the review",
+    async (page) => {
+      const dialog = await openInstructionUpdate(page, "failed");
+      await expect(dialog.getByRole("alert")).toContainText(
+        "Could not prepare the comparison",
+      );
+      return dialog;
+    },
+    {
+      kind: "dialog",
+      trapFocus: true,
+      opener: instructionUpdate,
+      open: async (page) => {
+        const dialog = await openInstructionUpdate(page, "pending");
+        await expect(dialog.getByRole("status")).toHaveText("Loading update…");
+        const loading = dialog.locator(".loading-region");
+        await expect(loading).toHaveAttribute("aria-busy", "true");
+        const bar = loading.locator("[skullet-rect]").first();
+        await expect(bar).toBeVisible();
+        expect(
+          await bar.evaluate((element) => element.getAnimations()),
+        ).toEqual([]);
+        await expect(
+          dialog.getByRole("button", { name: "Close" }),
+        ).toBeEnabled();
+        return dialog;
+      },
+    },
+  ],
+  [
+    "session launcher: app discovery failed",
+    (page) => openSessionLauncher(page),
+    {
+      kind: "menu",
+      opener: sessionLauncher,
+      open: async (page) => {
+        const menu = await openSessionLauncher(page, true);
+        await expect(menu.getByRole("alert")).toHaveText(
+          "Couldn’t check compatible apps.",
+        );
+        await page.keyboard.press("Home");
+        await expect(
+          menu.getByRole("menuitem", { name: "Retry checking apps" }),
+        ).toBeFocused();
+        return menu;
+      },
+    },
+  ],
   [
     "sessions: partial discovery",
     async (page) => {
       await listsIndexFixture(page, { sessions: 3 });
-      await page.getByRole("button", { name: /^Sessions/ }).click();
+      await openLibrary(page, "Sessions");
       const table = page.getByRole("table");
       await expect(table).toBeVisible();
       return table;
@@ -1643,15 +2181,14 @@ const referencedStates: [string, (page: Page) => Promise<Locator>, State][] = [
       kind: "error",
       open: async (page) => {
         await listsIndexFixture(page, { sessions: 3, discovery: "failed" });
-        await page.getByRole("button", { name: /^Sessions/ }).click();
-        const banner = page.locator(".resource-discovery-status");
-        await expect(banner.getByRole("alert")).toHaveText(
-          "Some local sessions couldn’t be read",
-        );
-        const details = banner.getByText("Details", { exact: true });
-        await details.focus();
-        await expect(details).toBeFocused();
-        return banner;
+        await openLibrary(page, "Sessions");
+        const pill = page.getByRole("button", {
+          name: "Files skipped",
+          exact: true,
+        });
+        await pill.focus();
+        await expect(pill).toBeFocused();
+        return pill;
       },
     },
   ],
@@ -1747,24 +2284,6 @@ const referencedStates: [string, (page: Page) => Promise<Locator>, State][] = [
         );
         await expect(section.getByRole("alert")).toContainText(
           "Couldn’t check cloud connections",
-        );
-        return section;
-      },
-    },
-  ],
-  [
-    "settings: no member connection changes",
-    (page) => settingsWithoutReverts(page, "Members"),
-    {
-      kind: "empty",
-      open: async (page) => {
-        const section = await openConnectionChanges(
-          page,
-          revertScene({ connections: {} }),
-          "Members",
-        );
-        await expect(section).toContainText(
-          "No cloud connections changed Team items in this project.",
         );
         return section;
       },
@@ -1947,6 +2466,16 @@ const referencedStates: [string, (page: Page) => Promise<Locator>, State][] = [
       trapFocus: true,
       opener: reviewLocalEdits,
       open: refusedSkillReview,
+    },
+  ],
+  [
+    "reviews: request review of a local update",
+    (page) => openSavedLearningReview(page, true),
+    {
+      kind: "dialog",
+      trapFocus: true,
+      opener: reviewSavedLearning,
+      open: openSavedLearningReview,
     },
   ],
 ];

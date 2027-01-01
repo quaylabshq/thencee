@@ -14,8 +14,14 @@ import {
   UserIcon,
   UsersIcon,
 } from "lucide-react";
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import type { ReviewRequest } from "@portable/protocol";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { defaultProjectRules, type ReviewRequest } from "@portable/protocol";
 import { isMemoryConflict } from "../../lib/features.js";
 import type { Project, Snapshot } from "../../types.js";
 import { Button } from "../ui/button.js";
@@ -23,8 +29,8 @@ import { CollectionSkeleton } from "../library/collection-skeleton.js";
 
 import { AccessRequestDialog } from "../access/access-request-dialog.js";
 import { Icon } from "../ui/icon.js";
-import { IconButton } from "../ui/icon-button.js";
 import type { IconGlyph } from "../ui/icons.js";
+import { ItemMenuButton, type ItemMenuAction } from "../ui/item-menu.js";
 import { LoadingRegion } from "../ui/loading-region.js";
 import { PermissionSetup } from "../projects/permission-setup.js";
 import {
@@ -34,7 +40,6 @@ import {
 import {
   governanceCall,
   useGovernanceCatalog,
-  activationRules,
 } from "../access/project-permissions.js";
 import { repositoryLabel } from "../projects/project-sources.js";
 import { displayText } from "../library/resource-presentation.js";
@@ -60,6 +65,8 @@ import { projectAttention } from "../sync/sync-attention.js";
 import { useToastNotice, useToasts } from "../ui/toasts.js";
 import { isConsumer } from "../access/knowledge-roles.js";
 import { writeError } from "../sync/sync-issues.js";
+import { useClockValue } from "../../hooks/use-clock-value.js";
+import { HeadingRefresh, PageHeading } from "../ui/page-heading.js";
 import "./reviews-page.css";
 
 export type ReviewsView = "open" | "history";
@@ -91,12 +98,13 @@ function Repository({ name }: { name?: string }) {
 
 function Sent({ value }: { value: string }) {
   const date = new Date(value);
+  const label = useClockValue(() => relativeSent(value));
   return (
     <time
       dateTime={value}
       title={Number.isNaN(date.getTime()) ? undefined : dateTime.format(date)}
     >
-      {relativeSent(value)}
+      {label}
     </time>
   );
 }
@@ -112,6 +120,7 @@ interface Row {
   title: string;
   cells: React.ReactNode[];
   onOpen: () => void;
+  actions?: ItemMenuAction[];
 }
 
 function ReviewSection({
@@ -216,7 +225,15 @@ function ReviewSection({
                 </td>
               ))}
               <td className="review-cell-open">
-                <ChevronRightIcon size={16} aria-hidden="true" />
+                {row.actions ? (
+                  <ItemMenuButton
+                    actions={row.actions}
+                    label={`Review options for ${row.title}`}
+                    disabled={disabled}
+                  />
+                ) : (
+                  <ChevronRightIcon size={16} aria-hidden="true" />
+                )}
               </td>
             </tr>
           ))}
@@ -301,7 +318,7 @@ export function ReviewsPage({
   const { notify } = useToasts();
   const root = useRef<HTMLElement>(null);
   const [access, setAccess] = useState<string | null>(null);
-  const settled = useReviewDecisions();
+  const { revision: settled, get: observedDecision } = useReviewDecisions();
   const decision = (item: ReviewRequest) => reviewDecisions.get(scope, item);
   const mounted = useRef(true);
   useEffect(() => {
@@ -316,20 +333,33 @@ export function ReviewsPage({
       governanceCall<T>(action, { projectId: project.id, ...input }),
     [project.id],
   );
-  const requestState = JSON.stringify(
-    (state.reviewRequests ?? [])
-      .filter((item) => item.projectId === project.id)
-      .map(
-        ({ id, status, canReview, retained, previewHash, policyRevision }) => [
-          id,
-          status,
-          canReview,
-          retained,
-          previewHash,
-          policyRevision,
-        ],
-      )
-      .sort((left, right) => String(left[0]).localeCompare(String(right[0]))),
+  const requestState = useMemo(
+    () =>
+      JSON.stringify(
+        (state.reviewRequests ?? [])
+          .filter((item) => item.projectId === project.id)
+          .map(
+            ({
+              id,
+              status,
+              canReview,
+              retained,
+              previewHash,
+              policyRevision,
+            }) => [
+              id,
+              status,
+              canReview,
+              retained,
+              previewHash,
+              policyRevision,
+            ],
+          )
+          .sort((left, right) =>
+            String(left[0]).localeCompare(String(right[0])),
+          ),
+      ),
+    [state.reviewRequests, project.id],
   );
   const revision = `${project.policyRevision}:${requestState}`;
   const {
@@ -360,21 +390,24 @@ export function ReviewsPage({
       ?.querySelector<HTMLElement>('.reviews-views [aria-pressed="true"]')
       ?.focus();
   });
-  const run = async (fn: () => Promise<void>) => {
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    setMessage("");
-    try {
-      await fn();
-      await load();
-      await onRefresh();
-    } catch (e) {
-      setError(writeError(String(e)));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const run = useCallback(
+    async (fn: () => Promise<void>) => {
+      if (busy) return;
+      setBusy(true);
+      setError("");
+      setMessage("");
+      try {
+        await fn();
+        await load();
+        await onRefresh();
+      } catch (e) {
+        setError(writeError(String(e)));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, setMessage, load, onRefresh],
+  );
   const refreshWorkspace = () =>
     onRefresh().catch(() => setRefreshFailedAt(revision));
   const retry = async () => {
@@ -385,42 +418,77 @@ export function ReviewsPage({
       .catch(() => {})
       .finally(() => setBusy(false));
   };
-  const members = catalog?.members ?? [];
+  const members = useMemo(() => catalog?.members ?? [], [catalog?.members]);
   // The decision response is authoritative even if reading the catalog fails.
-  const requests = (catalog?.requests ?? [])
-    .filter((item) => !(isMemoryConflict(item) && item.retained))
-    .map((item) => {
-      const outcome = decision(item).outcome;
-      return outcome ? { ...item, ...outcome } : item;
-    });
+  const requests = useMemo(
+    () =>
+      (catalog?.requests ?? [])
+        .filter((item) => !(isMemoryConflict(item) && item.retained))
+        .map((item) => {
+          const outcome = observedDecision(scope, item).outcome;
+          return outcome ? { ...item, ...outcome } : item;
+        }),
+    [catalog?.requests, scope, observedDecision],
+  );
   useEffect(() => {
     if (catalog) reviewDecisions.confirm(scope, catalog.requests);
   }, [scope, catalog, settled]);
   const showReviews =
     catalog?.governed !== false || requests.some(isMemoryConflict);
-  const attention = catalog
-    ? projectAttention(
-        {
-          ...state,
-          reviewRequests: catalog.governed
-            ? requests
-            : requests.filter(isMemoryConflict),
-        },
-        project.id,
-      )
-    : null;
-  const resources = new Map(
-    state.resources
-      .filter((resource) => resource.projectId === project.id)
-      .map((resource) => [resource.resourceId, resource]),
+  const attention = useMemo(
+    () =>
+      catalog
+        ? projectAttention(
+            {
+              resources: state.resources,
+              bindings: state.bindings,
+              conflicts: state.conflicts,
+              outbox: state.outbox,
+              errors: state.errors,
+              drafts: state.drafts,
+              reviewRequests: catalog.governed
+                ? requests
+                : requests.filter(isMemoryConflict),
+            },
+            project.id,
+          )
+        : null,
+    [
+      catalog,
+      requests,
+      state.resources,
+      state.bindings,
+      state.conflicts,
+      state.outbox,
+      state.errors,
+      state.drafts,
+      project.id,
+    ],
   );
-  const repositoryName = (resource?: { sourceId?: string | null }) =>
-    repositoryLabel(project.sources ?? [], resource?.sourceId ?? undefined);
-  const repository = (resource?: { sourceId?: string | null }) => (
-    <Repository name={repositoryName(resource)} />
+  const resources = useMemo(
+    () =>
+      new Map(
+        state.resources
+          .filter((resource) => resource.projectId === project.id)
+          .map((resource) => [resource.resourceId, resource]),
+      ),
+    [state.resources, project.id],
   );
-  const titleOf = (item: ReviewRequest) =>
-    requestTitle(item, resources.get(item.resourceId));
+  const repository = useCallback(
+    (resource?: { sourceId?: string | null }) => (
+      <Repository
+        name={repositoryLabel(
+          project.sources ?? [],
+          resource?.sourceId ?? undefined,
+        )}
+      />
+    ),
+    [project.sources],
+  );
+  const titleOf = useCallback(
+    (item: ReviewRequest) => requestTitle(item, resources.get(item.resourceId)),
+    [resources],
+  );
   const decide = async (item: ReviewRequest, choice: Decision) => {
     const prior = decision(item);
     if (prior.sending || prior.outcome)
@@ -480,10 +548,13 @@ export function ReviewsPage({
     );
     return result;
   };
-  const openAccess = (item: ReviewRequest) => {
-    setAccess(item.id);
-    void call("read-notification", { id: item.id }).catch(() => {});
-  };
+  const openAccess = useCallback(
+    (item: ReviewRequest) => {
+      setAccess(item.id);
+      void call("read-notification", { id: item.id }).catch(() => {});
+    },
+    [call],
+  );
   const viewing = useRef<string | undefined>(undefined);
   useEffect(() => {
     viewing.current = review?.id ?? access ?? undefined;
@@ -497,85 +568,128 @@ export function ReviewsPage({
     seenSettled.current = settled;
     void load().catch(() => {});
   }, [settled, load]);
-  const newest = (a: ReviewRequest, b: ReviewRequest) =>
-    b.createdAt.localeCompare(a.createdAt);
-  const requestRows = (
-    items: ReviewRequest[],
-    cells: (item: ReviewRequest) => React.ReactNode[],
-  ): Row[] => {
-    const sorted = [...items].sort(newest);
-    const queue = sorted
-      .filter((item) => item.type !== "access")
-      .map((item) => item.id);
-    return sorted.map((item) => {
-      const resource = resources.get(item.resourceId);
-      return {
-        key: item.id,
-        icon: kindIcons[requestKind(item, resource) ?? "change"],
-        title: titleOf(item),
-        cells: [repository(resource), ...cells(item)],
-        onOpen: () =>
-          item.type === "access"
-            ? openAccess(item)
-            : onReview({ id: item.id, queue }),
-      };
-    });
-  };
-  const person = (id?: string | null) =>
-    id ? <Person id={id} user={state.user} members={members} /> : null;
-  const toDecide = requestRows(
-    attention?.items.flatMap((item) => item.requests) ?? [],
-    (item) => [person(item.author), <Sent value={item.createdAt} />],
+  const requestRows = useCallback(
+    (
+      items: ReviewRequest[],
+      cells: (item: ReviewRequest) => React.ReactNode[],
+    ): Row[] => {
+      const sorted = [...items].sort((a, b) =>
+        b.createdAt.localeCompare(a.createdAt),
+      );
+      const queue = sorted
+        .filter((item) => item.type !== "access")
+        .map((item) => item.id);
+      return sorted.map((item) => {
+        const resource = resources.get(item.resourceId);
+        return {
+          key: item.id,
+          icon: kindIcons[requestKind(item, resource) ?? "change"],
+          title: titleOf(item),
+          cells: [repository(resource), ...cells(item)],
+          onOpen: () =>
+            item.type === "access"
+              ? openAccess(item)
+              : onReview({ id: item.id, queue }),
+        };
+      });
+    },
+    [resources, titleOf, repository, openAccess, onReview],
   );
-  const sentByYou = requestRows(attention?.waitingRequests ?? [], (item) => [
-    <Sent value={item.createdAt} />,
-    <StatusPill status={requestStatus(item.status)} />,
-  ]);
-  const onThisMac = (
-    attention?.items.filter((item) => item.binding || item.draft) ?? []
-  ).flatMap((item): Row[] => {
-    const resource = item.resourceId
-      ? resources.get(item.resourceId)
-      : undefined;
-    const title = displayText(item.title).trim() || "Untitled";
-    const { binding, draft, resourceId } = item;
-    const rows: Row[] = [];
-    if (binding && resourceId)
-      rows.push({
-        key: `${item.key}:update`,
-        icon: UsersIcon,
-        title,
-        cells: [
-          repository(resource),
-          person(resource?.updatedBy),
-          <StatusPill status={localStatus(item)} />,
-        ],
-        onOpen: () => onReviewFile(resourceId),
-      });
-    if (draft)
-      rows.push({
-        key: `${item.key}:edits`,
-        icon: MonitorIcon,
-        title,
-        cells: [
-          repository(resource ?? draft.resource),
-          person(state.user),
-          <StatusPill status={localStatus({ draft })} />,
-        ],
-        onOpen: () =>
-          void run(async () => {
-            setSuggestion(
-              await call<SuggestionDetail>("draft", { id: draft.id }),
-            );
-          }),
-      });
-    return rows;
-  });
-  const history = requestRows(attention?.historyRequests ?? [], (item) => [
-    person(item.author),
-    <StatusPill status={requestStatus(item.status)} />,
-    <Sent value={item.createdAt} />,
-  ]);
+  const person = useCallback(
+    (id?: string | null) =>
+      id ? <Person id={id} user={state.user} members={members} /> : null,
+    [state.user, members],
+  );
+  const toDecide = useMemo(
+    () =>
+      requestRows(
+        attention?.items.flatMap((item) => item.requests) ?? [],
+        (item) => [person(item.author), <Sent value={item.createdAt} />],
+      ),
+    [attention, requestRows, person],
+  );
+  const sentByYou = useMemo(
+    () =>
+      requestRows(attention?.waitingRequests ?? [], (item) => [
+        <Sent value={item.createdAt} />,
+        <StatusPill status={requestStatus(item.status)} />,
+      ]),
+    [attention, requestRows],
+  );
+  const onThisMac = useMemo(
+    () =>
+      (
+        attention?.items.filter((item) => item.binding || item.draft) ?? []
+      ).flatMap((item): Row[] => {
+        const resource = item.resourceId
+          ? resources.get(item.resourceId)
+          : undefined;
+        const title = displayText(item.title).trim() || "Untitled";
+        const { binding, draft, resourceId } = item;
+        const incoming =
+          binding && resourceId ? () => onReviewFile(resourceId) : undefined;
+        const local = draft
+          ? () =>
+              void run(async () => {
+                setSuggestion(
+                  await call<SuggestionDetail>("draft", { id: draft.id }),
+                );
+              })
+          : undefined;
+        const onOpen = incoming ?? local;
+        if (!onOpen) return [];
+        return [
+          {
+            key: `${item.key}:local`,
+            icon: incoming ? UsersIcon : MonitorIcon,
+            title,
+            cells: [
+              repository(resource ?? draft?.resource),
+              person(incoming ? resource?.updatedBy : state.user),
+              <StatusPill status={localStatus(item)} />,
+            ],
+            onOpen,
+            actions:
+              incoming && local
+                ? [
+                    {
+                      id: "incoming",
+                      icon: UsersIcon,
+                      label: "Review shared update",
+                      onSelect: incoming,
+                      restoreFocus: false,
+                    },
+                    {
+                      id: "local",
+                      icon: MonitorIcon,
+                      label: "Review local edits",
+                      onSelect: local,
+                    },
+                  ]
+                : undefined,
+          },
+        ];
+      }),
+    [
+      attention,
+      resources,
+      repository,
+      person,
+      state.user,
+      onReviewFile,
+      run,
+      call,
+    ],
+  );
+  const history = useMemo(
+    () =>
+      requestRows(attention?.historyRequests ?? [], (item) => [
+        person(item.author),
+        <StatusPill status={requestStatus(item.status)} />,
+        <Sent value={item.createdAt} />,
+      ]),
+    [attention, requestRows, person],
+  );
   const personColumn = (label: string): Column => ({
     id: "person",
     label,
@@ -655,6 +769,21 @@ export function ReviewsPage({
           }}
         />
       )}
+      {!reviewed && (
+        <PageHeading
+          actions={
+            showReviews && (
+              <HeadingRefresh
+                label="Refresh reviews"
+                busy={busy}
+                onRefresh={() => void (catalog ? run(async () => {}) : retry())}
+              />
+            )
+          }
+        >
+          Reviews
+        </PageHeading>
+      )}
       <div className="reviews-scroll" ref={scroll} hidden={Boolean(reviewed)}>
         {showReviews && (
           <div className="reviews-toolbar">
@@ -683,15 +812,6 @@ export function ReviewsPage({
                 },
               ]}
               onChange={setView}
-            />
-            <IconButton
-              icon={RefreshCwIcon}
-              size="sm"
-              variant="tertiary"
-              aria-label="Refresh reviews"
-              title="Refresh reviews"
-              disabled={busy}
-              onClick={() => void (catalog ? run(async () => {}) : retry())}
             />
           </div>
         )}
@@ -752,7 +872,7 @@ export function ReviewsPage({
               void run(async () => {
                 await call("activate", {
                   expectedPolicyRevision: catalog.policyRevision,
-                  rules: activationRules,
+                  rules: defaultProjectRules,
                 });
               })
             }

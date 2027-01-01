@@ -26,7 +26,10 @@ test("a memory conflict describes the versions and keeps its review controls vis
   await expect(panel).toContainText("Two versions need a choice.");
   await expect(panel).toHaveCSS("background-color", "rgb(18, 18, 18)");
   const incoming = panel.getByRole("button", { name: "View incoming version" });
-  await expect(incoming).toHaveCSS("background-color", "rgb(28, 28, 28)");
+  await expect(incoming).toHaveCSS(
+    "background-color",
+    "color(srgb 1 1 1 / 0.06)",
+  );
   await incoming.press("Enter");
   await expect(incoming).toHaveAttribute("aria-pressed", "true");
 });
@@ -186,7 +189,7 @@ for (const kind of ["memory", "plan"] as const) {
 
   test(`${kind}: on this Mac`, async ({ page }) => {
     const view = await open(page, wide, { kind, local: true });
-    await expect(view.locator(".detail-status")).toHaveText("On this Mac");
+    await expect(view.locator(".th-badge")).toHaveText("On this Mac");
     await expect(rail(page).locator(".detail-compare")).toHaveCount(0);
     await capture(
       page,
@@ -198,7 +201,7 @@ for (const kind of ["memory", "plan"] as const) {
 
   test(`${kind}: local changes`, async ({ page }) => {
     const view = await open(page, wide, { kind, localChanges: true });
-    await expect(view.locator(".detail-status")).toHaveText("Local changes");
+    await expect(view.locator(".th-badge")).toHaveText("Local changes");
     await capture(
       page,
       folder,
@@ -449,7 +452,7 @@ test("session: another person's session", async ({ page }) => {
 
 test("session: forked", async ({ page }) => {
   const view = await open(page, wide, { kind: "session", fork: true });
-  await expect(view.locator(".detail-status")).toHaveText(
+  await expect(view.locator(".th-badge")).toHaveText(
     "Forked. Opening continues this session; choose Fork and open to create another.",
   );
   await expect(sessionRail(page).locator(".detail-info-note")).toHaveCount(0);
@@ -490,7 +493,7 @@ test("session: launcher menu and launch error", async ({ page }) => {
 
 test("session: on this Mac", async ({ page }) => {
   const view = await open(page, wide, { kind: "session", local: true });
-  await expect(view.locator(".detail-status")).toHaveText("On this Mac");
+  await expect(view.locator(".th-badge")).toHaveText("On this Mac");
   await expect(view.locator(".session-turn").first()).toBeVisible();
   await capture(
     page,
@@ -502,7 +505,7 @@ test("session: on this Mac", async ({ page }) => {
 
 test("session: local changes", async ({ page }) => {
   const view = await open(page, wide, { kind: "session", localChanges: true });
-  await expect(view.locator(".detail-status")).toHaveText("Local changes");
+  await expect(view.locator(".th-badge")).toHaveText("Local changes");
   await expect(view.locator(".session-turn").first()).toBeVisible();
   await capture(
     page,

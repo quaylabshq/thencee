@@ -1,0 +1,34 @@
+/* Toolbar. Fixed height, so search, filters and actions line up across every view. */
+
+.th-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  height: var(--layout-toolbar-height);
+  padding: 0 var(--space-3) 0 var(--space-4);
+  border-bottom: 1px solid var(--border-edge);
+  background: var(--bg-content);
+  color: var(--fg-default);
+}
+
+.th-toolbar__title {
+  overflow: hidden;
+  margin: 0;
+  font: var(--text-title);
+  letter-spacing: var(--text-title-tracking);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.th-toolbar__spacer {
+  flex: 1;
+}
+
+/* A break between groups: space by default, a line only under more contrast. */
+.th-toolbar__divider {
+  width: 1px;
+  height: var(--space-5);
+  margin: 0 var(--space-1);
+  background: var(--border-edge);
+}

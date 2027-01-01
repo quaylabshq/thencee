@@ -1,0 +1,23 @@
+/* Spinner. Put the class on a Lucide LoaderCircle, or on the box around it. It takes the color of the text beside it. It keeps turning under reduced motion, slower, because it reports real work. */
+
+.th-spinner {
+  flex: none;
+  animation: th-spin var(--duration-spin) linear infinite;
+}
+
+:where(svg.th-spinner[width="24"]) {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .th-spinner {
+    animation-duration: calc(var(--duration-spin) * 3);
+  }
+}
+
+@keyframes th-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}

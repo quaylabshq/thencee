@@ -1,0 +1,98 @@
+import type React from "react";
+import type { ProjectResource } from "../../types.js";
+import { SegmentedItem } from "../ui/segmented-control.js";
+import { groupSkillCopies } from "./resource-catalog.js";
+import "./library-tabs.css";
+
+export type LibraryKind = ProjectResource["kind"];
+
+export const libraryTabs: readonly { kind: LibraryKind; label: string }[] = [
+  { kind: "session", label: "Sessions" },
+  { kind: "skill", label: "Skills" },
+  { kind: "memory", label: "Memories" },
+  { kind: "plan", label: "Plans" },
+];
+
+export const libraryPanelId = "library-panel";
+export const libraryTabId = (kind: LibraryKind) => `library-tab-${kind}`;
+
+export function isLibraryKind(page: string): page is LibraryKind {
+  return libraryTabs.some((tab) => tab.kind === page);
+}
+
+export function libraryCounts(
+  resources: readonly ProjectResource[],
+  projectId: string,
+  pending: readonly LibraryKind[],
+  unsettled: readonly LibraryKind[],
+): Partial<Record<LibraryKind, number>> {
+  const counts: Partial<Record<LibraryKind, number>> = {};
+  const skills: ProjectResource[] = [];
+  for (const item of resources) {
+    if (item.projectId !== projectId || item.deleted) continue;
+    if (item.kind === "skill") skills.push(item);
+    else counts[item.kind] = (counts[item.kind] ?? 0) + 1;
+  }
+  counts.skill = groupSkillCopies(skills).length;
+  for (const { kind } of libraryTabs) {
+    if (pending.includes(kind) || (unsettled.includes(kind) && !counts[kind]))
+      delete counts[kind];
+    else counts[kind] ??= 0;
+  }
+  return counts;
+}
+
+export function LibraryTabs({
+  kind,
+  counts,
+  onSelect,
+}: {
+  kind: LibraryKind;
+  counts: Partial<Record<LibraryKind, number>>;
+  onSelect: (kind: LibraryKind) => void;
+}) {
+  const move = (event: React.KeyboardEvent, index: number) => {
+    const last = libraryTabs.length - 1;
+    const next = (
+      {
+        ArrowRight: index === last ? 0 : index + 1,
+        ArrowLeft: index === 0 ? last : index - 1,
+        Home: 0,
+        End: last,
+      } as Record<string, number | undefined>
+    )[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    const target = libraryTabs[next].kind;
+    if (target === kind) return;
+    onSelect(target);
+    requestAnimationFrame(() =>
+      document.getElementById(libraryTabId(target))?.focus(),
+    );
+  };
+  return (
+    <div
+      className="th-segmented library-tabs"
+      role="tablist"
+      aria-label="Library"
+    >
+      {libraryTabs.map((tab, index) => (
+        <SegmentedItem
+          key={tab.kind}
+          id={libraryTabId(tab.kind)}
+          role="tab"
+          aria-selected={tab.kind === kind}
+          aria-controls={libraryPanelId}
+          tabIndex={tab.kind === kind ? 0 : -1}
+          onClick={() => onSelect(tab.kind)}
+          onKeyDown={(event) => move(event, index)}
+        >
+          {tab.label}
+          {counts[tab.kind] !== undefined && (
+            <span className="library-tab-count">{counts[tab.kind]}</span>
+          )}
+        </SegmentedItem>
+      ))}
+    </div>
+  );
+}

@@ -1,4 +1,5 @@
 import { setSharingMode } from "./fixtures/sharing-mode.js";
+import { openSettings } from "./fixtures/settings.js";
 import { test, expect, type Page } from "./support/test.js";
 import { AxeBuilder } from "@axe-core/playwright";
 import type { Project, ProjectSharing } from "../../apps/mac/src/types.js";
@@ -176,7 +177,7 @@ for (const size of [
     const dialog = page.getByRole("dialog", { name: "Create project" });
     await expect(
       dialog.getByText(
-        "Share individual snapshots from an item’s menu or with the Orka plugin.",
+        "Share individual snapshots from an item’s menu or with the Thencee plugin.",
         { exact: true },
       ),
     ).toBeVisible();
@@ -275,7 +276,7 @@ for (const size of [
         await expect(folder).toHaveAttribute("aria-pressed", "true");
         await expect(github).toHaveAttribute("aria-pressed", "false");
         await expect(
-          dialog.getByRole("button", { name: "Add folders", exact: true }),
+          dialog.getByRole("button", { name: "Browse folders", exact: true }),
         ).toBeInViewport();
       }
       for (const label of ["Memories", "Sessions", "Plans", "Skills"]) {
@@ -306,7 +307,9 @@ for (const size of [
     await expect(
       dialog.getByRole("combobox", { name: "Memories sharing", exact: true }),
     ).toContainText("Share automatically");
-    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await dialog
+      .getByRole("button", { name: "Close create project", exact: true })
+      .click();
     expect(
       (await calls(page)).some((call) => call.command === "cloud_action"),
     ).toBe(false);
@@ -323,7 +326,9 @@ test("cancel creates nothing and reopening resets choices", async ({
     dialog.getByRole("combobox", { name: "Skills sharing", exact: true }),
     false,
   );
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog
+    .getByRole("button", { name: "Close create project", exact: true })
+    .click();
   expect((await calls(page)).some((c) => c.command === "cloud_action")).toBe(
     false,
   );
@@ -343,7 +348,7 @@ test("connecting a folder keeps the default sharing choices", async ({
     .getByRole("textbox", { name: "Project name" })
     .fill("Private project");
   await dialog
-    .getByRole("button", { name: "Add folders", exact: true })
+    .getByRole("button", { name: "Browse folders", exact: true })
     .click();
   await expect(
     dialog.getByRole("checkbox", { name: /new-project/ }),
@@ -387,9 +392,11 @@ test("manual-only sharing explains both explicit sharing routes without enabling
       false,
     );
   await expect(dialog.getByText(/^Automatic sharing is off/)).toHaveText(
-    "Automatic sharing is off. Only snapshots you explicitly share from Orka or through the plugin will be sent.",
+    "Automatic sharing is off. Only snapshots you explicitly share from Thencee or through the plugin will be sent.",
   );
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog
+    .getByRole("button", { name: "Close create project", exact: true })
+    .click();
   expect(
     (await calls(page)).filter((call) => call.command === "cloud_action"),
   ).toEqual([]);
@@ -496,7 +503,7 @@ test("invalid and mismatched invites never send a join request", async ({
   await dialog
     .getByRole("button", { name: "Join project", exact: true })
     .click();
-  await expect(dialog.getByRole("alert")).toContainText("valid Orka invite");
+  await expect(dialog.getByRole("alert")).toContainText("valid Thencee invite");
   await dialog
     .getByLabel("Invite link or token")
     .fill(`https://other.example/join/${inviteToken}`);
@@ -523,21 +530,14 @@ for (const browserInvites of [true, false]) {
     page,
   }) => {
     await fixture(page, false, browserInvites);
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
-    const settings = page.getByRole("region", {
-      name: "Settings",
-      exact: true,
-    });
-    await settings
-      .getByRole("button", { name: "Members", exact: true })
-      .click();
+    const settings = await openSettings(page, "Team");
     const addMember = settings.getByRole("button", {
-      name: "Invite member",
+      name: "Invite teammate",
       exact: true,
     });
     await addMember.click();
     const invite = page.getByRole("dialog", {
-      name: "Invite member",
+      name: "Invite teammate",
       exact: true,
     });
     await invite
@@ -563,7 +563,7 @@ for (const browserInvites of [true, false]) {
         )
         .map((call) => call.args),
     ).toEqual([{ action: "invite", input: { projectId: "project" } }]);
-    await invite.getByRole("button", { name: "Done", exact: true }).click();
+    await invite.getByRole("button", { name: "Close", exact: true }).click();
     await expect(invite).toHaveCount(0);
     await expect(addMember).toBeFocused();
   });

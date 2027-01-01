@@ -117,6 +117,7 @@ enum UsageSupport {
     Catalogue,
     Onboarding,
     Surfaces,
+    CloudSetup,
 }
 
 // Older catalogues list these signals without dimensions.
@@ -146,6 +147,12 @@ impl UsageSupport {
             || value["desktopUsageAnalytics"] != 1
         {
             return Self::Disabled;
+        }
+        if value["desktopUsageEventSet"]
+            .as_u64()
+            .is_some_and(|set| set >= 6)
+        {
+            return Self::CloudSetup;
         }
         if value["desktopUsageEventSet"]
             .as_u64()
@@ -198,7 +205,7 @@ impl UsageSupport {
                 UsageEvent::Catalogue(signal)
                     if ONBOARDING_EVENTS.contains(&signal.0.split(':').next().unwrap_or_default())
             ),
-            Self::Onboarding | Self::Surfaces => true,
+            Self::Onboarding | Self::Surfaces | Self::CloudSetup => true,
         }
     }
 
@@ -343,7 +350,7 @@ fn legacy_event(event: UsageEvent) -> Option<UsageEvent> {
 
 /// The account mirror wins; before the first pull, or with no account, the last choice made on this Mac applies.
 /// Storage that cannot be read counts as opted out.
-fn opted_out(account: bool) -> bool {
+pub(crate) fn opted_out(account: bool) -> bool {
     let read = || -> db::Result<bool> {
         if account {
             if let Value::Bool(value) = db::get(&db::open()?, OPT_OUT)? {
@@ -443,6 +450,71 @@ pub(crate) fn lifecycle(config: &Value, event: &'static str) {
         }
     });
 }
+const CLOUD_SETUP_PENDING: &str = "cloudSetupPending";
+// The lifecycle API uses this wire name for the Cloud setup event.
+const CLOUD_SETUP_EVENT: &str = "hosting_selected:cloud";
+static CLOUD_SETUP: Mutex<()> = Mutex::const_new(());
+
+pub(crate) fn cloud_setup_supported() -> bool {
+    cfg!(all(target_os = "macos", not(debug_assertions))) && crate::profiles::current() == "default"
+}
+
+/// Keep eligibility local. Opening the app does not contact the analytics service.
+pub(crate) fn remember_new_cloud_setup(db: &rusqlite::Connection) -> db::Result<()> {
+    if db::global_setting(CLOUD_SETUP_PENDING)?.is_null()
+        && db::service_config()?.is_null()
+        && !db::root()?
+            .join("account")
+            .try_exists()
+            .map_err(|e| e.to_string())?
+    {
+        db::set(db, CLOUD_SETUP_PENDING, &json!(true))?;
+    }
+    Ok(())
+}
+
+async fn send_cloud_setup(origin: &str, still_allowed: impl FnOnce() -> bool) -> bool {
+    if TRANSPORT.lock().await.support(origin).await < UsageSupport::CloudSetup || !still_allowed() {
+        return false;
+    }
+    let Some(client) = CLIENT.as_ref() else {
+        return false;
+    };
+    client
+        .post(format!(
+            "{}/v2/analytics/lifecycle",
+            origin.trim_end_matches('/')
+        ))
+        .header(sync::DESKTOP_VERSION_HEADER, env!("CARGO_PKG_VERSION"))
+        .json(&json!({"events":[CLOUD_SETUP_EVENT]}))
+        .send()
+        .await
+        .is_ok_and(|response| response.status() == reqwest::StatusCode::NO_CONTENT)
+}
+
+fn cloud_setup_allowed(account: &str, origin: &str) -> bool {
+    db::global_setting(CLOUD_SETUP_PENDING).is_ok_and(|pending| pending == true)
+        && db::is_managed_origin(origin)
+        && db::matches_cloud_account(account, origin).unwrap_or(false)
+        && !opted_out(true)
+}
+
+/// Report Cloud setup after the person explicitly enables usage analytics in Settings.
+pub(crate) fn report_cloud_setup(account: String, origin: String) {
+    if !cloud_setup_supported() {
+        return;
+    }
+    tauri::async_runtime::spawn(async move {
+        let _one_at_a_time = CLOUD_SETUP.lock().await;
+        let allowed = || cloud_setup_allowed(&account, &origin);
+        if allowed() && send_cloud_setup(&origin, allowed).await {
+            if let Ok(db) = db::open() {
+                let _ = db::set(&db, CLOUD_SETUP_PENDING, &json!(false));
+            }
+        }
+    });
+}
+
 static CONTEXT_CALL: AtomicBool = AtomicBool::new(false);
 static CLI_OUTCOME: std::sync::OnceLock<(String, String, &'static str)> =
     std::sync::OnceLock::new();
@@ -741,6 +813,8 @@ mod tests {
             "settings_section_viewed:user@example.test",
             "settings_sync_interval_changed:5:123",
             "connector_tool_completed:get_profile",
+            "app_first_open",
+            CLOUD_SETUP_EVENT,
         ] {
             assert!(serde_json::from_value::<UsageEvent>(json!(invalid)).is_err());
         }
@@ -795,6 +869,7 @@ mod tests {
                 "session_forked:claude:iterm2",
                 "conflict_resolved:memory:override",
                 "plugin_install_finished:pi:remove:done",
+                "plugin_install_finished:antigravity:update:done",
                 "sync_background_failed:server:2_3",
                 "perf_sync_cycle:background:5_15s",
                 "project_home_viewed"
@@ -808,6 +883,7 @@ mod tests {
                 "session_forked:claude:iterm2",
                 "conflict_resolved:memory:override",
                 "plugin_install_finished:pi:remove:done",
+                "plugin_install_finished:antigravity:update:done",
                 "sync_background_failed:server:2_3",
                 "perf_sync_cycle:background:5_15s",
                 "project_home_viewed"
@@ -1044,6 +1120,86 @@ mod tests {
         db::set(&db, DEVICE_OPT_OUT, &json!(false)).unwrap();
         lifecycle(&config, "auth_signout_completed");
         assert!(connected(&listener, REQUEST_TIMEOUT).await);
+    }
+
+    #[test]
+    fn cloud_setup_requires_a_new_install_current_cloud_account_and_enabled_analytics() {
+        let home = tempfile::tempdir().unwrap();
+        std::env::set_var("ORKA_TEST_HOME", home.path());
+        let db = db::open().unwrap();
+        let pending = || db::global_setting(CLOUD_SETUP_PENDING).unwrap();
+        let origin = "https://api.thencee.com";
+        let config = json!({"apiUrl": origin, "mode": "cloud"});
+        let account = uuid::Uuid::new_v4().to_string();
+
+        db::set(&db, "config", &config).unwrap();
+        remember_new_cloud_setup(&db).unwrap();
+        assert!(pending().is_null());
+
+        db::set(&db, "config", &Value::Null).unwrap();
+        remember_new_cloud_setup(&db).unwrap();
+        assert_eq!(pending(), true);
+
+        db::set(&db, "config", &config).unwrap();
+        remember_new_cloud_setup(&db).unwrap();
+        assert_eq!(pending(), true);
+        assert!(!cloud_setup_allowed(&account, origin));
+
+        db::profile(&account).unwrap();
+        assert!(cloud_setup_allowed(&account, origin));
+        crate::settings::remember_opt_out(&db::open().unwrap(), true).unwrap();
+        assert!(!cloud_setup_allowed(&account, origin));
+        crate::settings::remember_opt_out(&db::open().unwrap(), false).unwrap();
+
+        let self_hosted = json!({"apiUrl": origin, "mode": "self-hosted"});
+        db::set(&db, "config", &self_hosted).unwrap();
+        assert!(!cloud_setup_allowed(&account, origin));
+        db::set(&db, "config", &config).unwrap();
+
+        db::set(&db, CLOUD_SETUP_PENDING, &json!(false)).unwrap();
+        assert!(!cloud_setup_allowed(&account, origin));
+        db::set(&db, "config", &Value::Null).unwrap();
+        remember_new_cloud_setup(&db).unwrap();
+        assert_eq!(pending(), false);
+    }
+
+    #[tokio::test]
+    async fn cloud_setup_waits_for_event_set_six_and_rechecks_permission_before_posting() {
+        for (set, allowed, status, expect_post) in [
+            (5, true, 204, false),
+            (6, false, 204, false),
+            (6, true, 503, true),
+            (6, true, 204, true),
+        ] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let origin = format!("http://{}", listener.local_addr().unwrap());
+            let service = tokio::spawn(async move {
+                let (socket, _) = listener.accept().await.unwrap();
+                let mut socket = BufReader::new(socket);
+                let (route, _) = crate::test_http::read_request(&mut socket).await;
+                assert_eq!(route, "GET /v2/instance");
+                let instance = json!({
+                    "version": 1, "auth": {}, "mode": "cloud",
+                    "desktopUsageAnalytics": 1, "desktopUsageEventSet": set
+                });
+                crate::test_http::respond(socket, 200, &instance).await;
+                let next =
+                    tokio::time::timeout(Duration::from_millis(500), listener.accept()).await;
+                assert_eq!(next.is_ok(), expect_post);
+                if let Ok(Ok((socket, _))) = next {
+                    let mut socket = BufReader::new(socket);
+                    let (route, body) = crate::test_http::read_request(&mut socket).await;
+                    assert_eq!(route, "POST /v2/analytics/lifecycle");
+                    assert_eq!(body, json!({"events":["hosting_selected:cloud"]}));
+                    crate::test_http::respond(socket, status, &Value::Null).await;
+                }
+            });
+            assert_eq!(
+                send_cloud_setup(&origin, || allowed).await,
+                expect_post && status == 204
+            );
+            service.await.unwrap();
+        }
     }
 
     #[test]

@@ -1,5 +1,5 @@
 import React, { type MouseEvent } from "react";
-import { FileIcon, GitCompareIcon, PencilIcon } from "lucide-react";
+import { PencilIcon } from "lucide-react";
 import type { Inspection, ProjectResource as Resource } from "../../types.js";
 import { Button } from "../ui/button.js";
 import { Icon } from "../ui/icon.js";
@@ -59,7 +59,7 @@ interface FileDocumentProps {
   comparisonFallback?: React.ReactNode;
 }
 
-function FileDocument({
+const FileDocument = React.memo(function FileDocument({
   inspection,
   file,
   changes,
@@ -134,7 +134,7 @@ function FileDocument({
       />
     );
   return <FormattedFileMarkdown content={body} showProperties={!skillFile} />;
-}
+});
 
 export function DetailDocument({
   id,
@@ -281,7 +281,6 @@ export function EditorActions({
           aria-pressed={view.changes}
           onClick={() => view.setChanges((value) => !value)}
         >
-          <Icon icon={view.changes ? FileIcon : GitCompareIcon} />
           {view.changes ? "Show content" : "View changes"}
         </Button>
       )}

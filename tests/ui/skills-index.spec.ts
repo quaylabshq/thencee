@@ -8,6 +8,7 @@ import {
   hoverInView,
   previewCard as peek,
 } from "./fixtures/preview-card.js";
+import { openLibrary } from "./support/library.js";
 
 const regular = { width: 1160, height: 800 };
 const compact = { width: 900, height: 640 };
@@ -23,13 +24,17 @@ const rows = (page: Page) => page.locator(".index-table tbody tr");
 const names = (page: Page) => page.locator(".index-table-open");
 const filter = (page: Page) => page.getByRole("button", { name: /^Filter/ });
 const sort = (page: Page) => page.getByRole("button", { name: /^Sort/ });
-const pills = (page: Page) => page.locator(".index-status-pill");
+const pills = (page: Page) => page.locator(".th-badge");
+const scrollToEnd = (page: Page) =>
+  page.locator(".resource-index-body").evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
 const pick = async (page: Page, category: string, option: string) => {
   await filter(page).click();
   await page.getByRole("menuitem", { name: category }).click();
   await page
     .getByRole("menuitemcheckbox", { name: option, exact: true })
-    .click();
+    .press("Enter");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
 };
@@ -70,7 +75,7 @@ for (const viewport of [regular, compact]) {
           if (inner && box(inner).right > box(cell).right + 0.5)
             rowIssues.push(`overflow in ${name.textContent}`);
         }
-        const pill = row.querySelector(".index-status-pill");
+        const pill = row.querySelector(".th-badge");
         if (pill && pill.scrollWidth > pill.clientWidth)
           rowIssues.push(`status cut: ${pill.textContent}`);
       }
@@ -220,7 +225,7 @@ test("a search with filters and no results offers both ways out", async ({
     page.getByRole("heading", { name: "No skills match “no such skill”" }),
   ).toBeVisible();
   await page
-    .locator(".empty-state")
+    .locator(".th-empty")
     .getByRole("button", { name: "Clear search", exact: true })
     .click();
   await expect(rows(page)).toHaveCount(total);
@@ -237,22 +242,24 @@ test("sorting by status puts the most urgent first and the direction reverses it
   await page
     .getByRole("menuitemradio", { name: "Status", exact: true })
     .click();
-  await expect(sort(page)).toContainText("Status");
+  await expect(sort(page)).toHaveAccessibleName("Sort: Status");
   await expect(
     page.getByRole("columnheader", { name: "Status" }),
   ).toHaveAttribute("aria-sort", "ascending");
   await expect(pills(page).first()).toHaveText("Conflict");
-  await expect(rows(page).last().locator(".index-status-pill")).toHaveCount(0);
+  await expect(rows(page).last().locator(".th-badge")).toHaveCount(0);
   await sort(page).click();
   await page
     .getByRole("menuitemradio", { name: "Least urgent first", exact: true })
     .click();
-  await expect(rows(page).first().locator(".index-status-pill")).toHaveCount(0);
+  await expect(rows(page).first().locator(".th-badge")).toHaveCount(0);
+  await scrollToEnd(page);
   await expect(pills(page).last()).toHaveText("Conflict");
   await sort(page).click();
   await page
     .getByRole("menuitemradio", { name: "Status", exact: true })
     .click();
+  await scrollToEnd(page);
   await expect(pills(page).last()).toHaveText("Conflict");
   await sort(page).click();
   await page.getByRole("menuitemradio", { name: "Name", exact: true }).click();
@@ -412,6 +419,106 @@ test("the Skills toolbar has no refresh button", async ({ page }) => {
   ).toHaveCount(0);
 });
 
+const copies: SkillsScene = {
+  repositories: "many",
+  count: 1,
+  skillCopies: true,
+};
+
+test("matching packages share one row and count, while a changed script stays separate", async ({
+  page,
+}) => {
+  await skillsIndexFixture(page, copies);
+  await expect(names(page)).toHaveText(["code-review", "code-review"]);
+  await expect(page.getByRole("tab", { name: /^Skills\s*2$/ })).toBeVisible();
+  await expect(page.locator(".index-table-repository-label")).toHaveText([
+    "backend, desktop, docs",
+    "website",
+  ]);
+  await expect(pills(page)).toHaveText(["Sharing paused"]);
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "View Skills 2", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".home-update")).toHaveCount(2);
+  await expect(page.locator(".home-update").first()).toContainText(
+    "desktop, backend, docs",
+  );
+});
+
+test("each repository offers its own actions and returns focus to the grouped skill", async ({
+  page,
+}) => {
+  await skillsIndexFixture(page, copies);
+  const row = rows(page).first();
+  const actions = row.getByRole("button", { name: "Actions for code-review" });
+  await actions.click();
+  await expect(page.getByRole("menuitem")).toHaveText([
+    "backend",
+    "desktop",
+    "docs · Sharing paused",
+  ]);
+  await page.getByRole("menuitem", { name: "docs · Sharing paused" }).hover();
+  await expect(
+    page.getByRole("menuitem", { name: /Share with team/ }),
+  ).toBeEnabled();
+  await expect(
+    page.getByRole("menuitem", { name: /Delete shared skill/ }),
+  ).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "desktop", exact: true }).hover();
+  const remove = page.getByRole("menuitem", { name: /Delete shared skill/ });
+  await expect(remove).toBeVisible();
+  // Move across to the submenu before moving down to the last action.
+  const open = await page
+    .getByRole("menuitem", { name: "Open", exact: true })
+    .boundingBox();
+  await page.mouse.move(open!.x + open!.width / 2, open!.y + open!.height / 2, {
+    steps: 12,
+  });
+  await remove.click();
+  const dialog = page.getByRole("dialog", { name: "Delete shared skill" });
+  await expect(dialog.getByLabel("Selected item")).toContainText("desktop");
+  await expect(dialog).toContainText(
+    "/test/desktop/.agents/skills/code-review",
+  );
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(names(page).first()).toBeFocused();
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "desktop", exact: true }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(
+    page.getByRole("menuitem", { name: "Open", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".detail-facts")).toContainText("desktop");
+  await page
+    .getByRole("button", { name: "Back to Skills", exact: true })
+    .click();
+  await expect(names(page).first()).toBeFocused();
+});
+
+test("a repository filter targets the matching copy even in a narrow window", async ({
+  page,
+}) => {
+  await page.setViewportSize(compact);
+  await skillsIndexFixture(page, copies);
+  const label = page.locator(".index-table-repository-label");
+  await expect(label.first()).toHaveAttribute(
+    "title",
+    "backend, desktop, docs",
+  );
+  expect(
+    await rows(page)
+      .first()
+      .evaluate((row) => row.getBoundingClientRect().height),
+  ).toBe(44);
+  await pick(page, "Repository", "docs");
+  await expect(names(page)).toHaveText(["code-review"]);
+  await expect(label).toHaveText(["docs"]);
+  await expect(names(page)).toHaveAttribute("data-resource-id", "docs-copy");
+  await expect(pills(page)).toHaveText(["Sharing paused"]);
+});
+
 test("skills with no repository leave the cell empty and are not offered as a filter", async ({
   page,
 }) => {
@@ -549,15 +656,15 @@ test("clearing Skills search and filters preserves the Plans repository", async 
   page,
 }) => {
   await skillsIndexFixture(page, { repositories: true, plans: true });
-  const plans = page.getByRole("button", { name: /^Plans/ });
-  const skills = page.getByRole("button", { name: /^Skills/ });
+  const plans = page.getByRole("tab", { name: /^Plans/ });
+  const skills = page.getByRole("tab", { name: /^Skills/ });
   const repository = page
     .getByRole("group", { name: "Active filters" })
     .filter({ hasText: "Repository" });
   await plans.click();
   await pick(page, "Repository", "desktop");
   await skills.click();
-  const empty = page.locator(".empty-state");
+  const empty = page.locator(".th-empty");
   await page
     .getByRole("searchbox", { name: "Search skills" })
     .fill("no such skill");
@@ -582,18 +689,18 @@ test("navigation to Skills and its readers preserves the Plans repository", asyn
   page,
 }) => {
   await skillsIndexFixture(page, { repositories: true, count: 3, plans: true });
-  const plans = page.getByRole("button", { name: /^Plans/ });
+  const plans = page.getByRole("tab", { name: /^Plans/ });
   const repository = page
     .getByRole("group", { name: "Active filters" })
     .filter({ hasText: "Repository" });
   await plans.click();
   await pick(page, "Repository", "desktop");
-  await page.getByRole("button", { name: /^Skills/ }).click();
+  await openLibrary(page, "Skills");
   await page.getByRole("button", { name: "pr-polish", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Back to Skills" }),
   ).toBeVisible();
-  await plans.click();
+  await openLibrary(page, "Plans");
   await expect(repository).toContainText("desktop");
   await expect(rows(page)).toHaveCount(1);
 });
@@ -632,7 +739,7 @@ test("a read failure outranks an available update and appears in the status filt
   const row = rows(page).filter({
     has: page.getByRole("button", { name: "code-review", exact: true }),
   });
-  await expect(row.locator(".index-status-pill")).toHaveText("Couldn’t read");
+  await expect(row.locator(".th-badge")).toHaveText("Couldn’t read");
   await pick(page, "Status", "Couldn’t read");
   await expect(rows(page)).toHaveCount(1);
   await expect(row).toBeVisible();

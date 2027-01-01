@@ -82,6 +82,57 @@ pub fn git_dirs(root: &Path) -> Option<(PathBuf, PathBuf)> {
     Some((directory, common))
 }
 
+// Compare source-relative components. A checkout connected as its own source
+// is still a valid root, even if it lives in a worktree manager's directory.
+pub fn temporary_tree(path: &Path) -> bool {
+    let mut hidden_parent = false;
+    for part in path.iter() {
+        let name = part.to_str().unwrap_or_default();
+        if name.eq_ignore_ascii_case(".scratch")
+            || name.eq_ignore_ascii_case(".worktrees")
+            || (hidden_parent && name.eq_ignore_ascii_case("worktrees"))
+        {
+            return true;
+        }
+        hidden_parent = name.starts_with('.');
+    }
+    false
+}
+
+/// Only a linked checkout has matching pointers in both directions.
+/// A nested repository or a submodule still owns its instructions.
+pub fn linked_checkout(root: &Path) -> bool {
+    let pointer = root.join(".git");
+    if !pointer.is_file() {
+        return false;
+    }
+    let Some((admin, common)) = git_dirs(root) else {
+        return false;
+    };
+    admin.parent() == Some(common.join("worktrees").as_path())
+        && git_metadata(&admin.join("gitdir"))
+            .and_then(|back| canonical(&admin.join(back.trim())).ok())
+            .is_some_and(|back| canonical(&pointer).is_ok_and(|file| file == back))
+}
+
+/// Check existing parents only, without crossing symlinks or the source root.
+pub fn inside_worktree(root: &Path, relative: &str) -> bool {
+    let Ok(path) = crate::paths::safe_relative(relative) else {
+        return false;
+    };
+    let mut dir = root.to_path_buf();
+    for part in path.parent().into_iter().flat_map(Path::iter) {
+        dir.push(part);
+        if !fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()) {
+            break;
+        }
+        if linked_checkout(&dir) {
+            return true;
+        }
+    }
+    false
+}
+
 /// Mirrors `discovery::remote_urls` without the display-only include lookup:
 /// remote URLs from the checkout's own config, origin first.
 pub fn remote_urls(root: &Path) -> Result<(Vec<String>, Vec<String>)> {

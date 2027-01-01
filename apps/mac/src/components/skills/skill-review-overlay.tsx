@@ -26,6 +26,7 @@ import type {
 } from "../../types.js";
 import { Drawer } from "../ui/modal.js";
 import { handleReviewTab } from "../sharing/review-focus.js";
+import { ActivityIndicator } from "../ui/activity-indicator.js";
 import { Button } from "../ui/button.js";
 import { Icon } from "../ui/icon.js";
 import { IconButton } from "../ui/icon-button.js";
@@ -51,6 +52,7 @@ import {
   skillBinding,
   skillDraft,
 } from "./skill-review-state.js";
+import { Badge, type BadgeTone } from "../ui/badge.js";
 
 export type ReviewMode = "outgoing" | "incoming";
 
@@ -88,6 +90,13 @@ const accessIcons: Record<AccessMode, IconGlyph> = {
   suggest: MessageSquareIcon,
   read: EyeIcon,
   hidden: EyeIcon,
+};
+
+const accessTones: Record<AccessMode, BadgeTone> = {
+  publish: "neutral",
+  suggest: "info",
+  read: "warning",
+  hidden: "neutral",
 };
 
 const stalePattern = /review the update again/i;
@@ -513,10 +522,7 @@ export function SkillReviewOverlay({
               <span className="review-action-label" aria-hidden="true">
                 {outgoing ? label : `${busyLabel}…`}
               </span>
-              <span
-                className="activity-indicator review-action-spinner"
-                aria-hidden="true"
-              />
+              <ActivityIndicator className="review-action-spinner" />
             </>
           ) : failure && !canKeep ? (
             "Try again"
@@ -554,19 +560,19 @@ export function SkillReviewOverlay({
             <div className="review-versions" aria-label="Compared versions">
               {mode === "outgoing" ? (
                 <>
-                  <span className="version-pill">{versionLabel}</span>
+                  <Badge variant="quiet">{versionLabel}</Badge>
                   <span aria-hidden="true">to</span>
                   <span className="sr-only">compared with</span>
-                  <span className="version-pill">This Mac</span>
+                  <Badge variant="quiet">This Mac</Badge>
                 </>
               ) : removal ? (
-                <span className="version-pill">This Mac</span>
+                <Badge variant="quiet">This Mac</Badge>
               ) : (
                 <>
-                  <span className="version-pill">This Mac</span>
+                  <Badge variant="quiet">This Mac</Badge>
                   <span aria-hidden="true">to</span>
                   <span className="sr-only">compared with</span>
-                  <span className="version-pill">{versionLabel}</span>
+                  <Badge variant="quiet">{versionLabel}</Badge>
                 </>
               )}
             </div>
@@ -654,19 +660,19 @@ export function SkillReviewOverlay({
                 ) : (
                   <div className="review-files">
                     {mode === "outgoing" && (
-                      <span className={`access-pill access-pill--${access}`}>
+                      <Badge
+                        className="skill-access-badge"
+                        tone={accessTones[access]}
+                      >
                         <Icon icon={accessIcons[access]} size="sm" />
                         <span className="sr-only">Skill access: </span>
                         {accessNames[access]}
-                      </span>
+                      </Badge>
                     )}
                     {stale && (
-                      <p
-                        className="detail-status detail-status--warning"
-                        role="status"
-                      >
+                      <Badge tone="warning" role="status">
                         Files changed since this preview.
-                      </p>
+                      </Badge>
                     )}
                     {otherCopies > 0 && (
                       <p className="review-note">

@@ -4,20 +4,22 @@ use crate::db::Result;
 use crate::local_resources::OversizedTranscriptSource;
 use crate::scan_cache::FileStamp;
 use crate::{history, pi_sessions, session_redaction::SessionRedactor, session_translation};
+use orka_sync::session_lines::{self, Line};
 use serde_json::Value;
 use std::borrow::Cow;
 use std::fs::File;
-use std::io::{BufRead, BufReader};
+use std::io::BufReader;
 #[cfg(not(unix))]
 use std::io::{Read, Seek, SeekFrom};
 #[cfg(unix)]
 use std::os::unix::fs::FileExt;
 use std::path::PathBuf;
 
-const MAX_RECORD_BYTES: usize = 16 * 1024 * 1024;
+#[cfg(test)]
+use orka_sync::session_lines::MAX_RECORD_BYTES;
 const MAX_MESSAGE_LOCATIONS: usize = 1_000_000;
 const MAX_PI_BRANCH_ID_BYTES: usize = 16 * 1024 * 1024;
-const OMITTED_RECORD: &str = "\n[One native record exceeds Orka’s 16 MB preview limit.]\n\n";
+const OMITTED_RECORD: &str = "\n[One native record exceeds Thencee’s 16 MB preview limit.]\n\n";
 
 #[derive(Clone, Copy)]
 struct Location {
@@ -33,6 +35,12 @@ enum Provider {
     Pi,
 }
 
+#[derive(Default)]
+pub(super) struct RecordSequence {
+    saw_header: bool,
+    next_ordinal: Option<u64>,
+}
+
 pub(super) struct OriginalTranscript {
     path: PathBuf,
     stamp: FileStamp,
@@ -40,14 +48,14 @@ pub(super) struct OriginalTranscript {
     native_id: String,
     provider: Provider,
     pi_branch: Option<std::vec::IntoIter<Option<(u64, u32)>>>,
-    saw_header: bool,
-    next_ordinal: Option<u64>,
+    sequence: RecordSequence,
     source_offset: u64,
     line: Vec<u8>,
     previous_message: Option<(u64, Message)>,
     turn: PendingTurn<Location>,
     messages: Vec<(u64, Location)>,
     total: u64,
+    incomplete: bool,
     eof: bool,
 }
 
@@ -66,14 +74,14 @@ impl OriginalTranscript {
             native_id: source.native_id,
             provider,
             pi_branch: None,
-            saw_header: false,
-            next_ordinal: None,
+            sequence: RecordSequence::default(),
             source_offset: 0,
             line: Vec::new(),
             previous_message: None,
             turn: PendingTurn::new(),
             messages: Vec::new(),
             total: 0,
+            incomplete: false,
             eof: false,
         })
     }
@@ -90,6 +98,9 @@ impl OriginalTranscript {
         while !self.eof {
             self.scan(&|| Ok(()))?;
         }
+        if self.incomplete {
+            return Err("The session ends with an incomplete record. Wait for it to finish writing and preview again.".into());
+        }
         if self
             .messages
             .iter()
@@ -102,7 +113,7 @@ impl OriginalTranscript {
         for index in 0..self.messages.len() {
             let (_, location) = self.messages[index];
             let record = self.read_record_at(location.source_offset, location.source_length)?;
-            let Some((role, text)) = session_translation::message(&record)
+            let Some((role, text)) = format_record(record)
                 .and_then(|(message, _)| session_presentation::readable(message))
             else {
                 continue;
@@ -126,18 +137,7 @@ impl OriginalTranscript {
     }
 
     fn validate(&self) -> Result<()> {
-        let observed = self
-            .input
-            .get_ref()
-            .metadata()
-            .ok()
-            .and_then(|metadata| FileStamp::from_metadata(&metadata));
-        if observed.as_ref() != Some(&self.stamp)
-            || FileStamp::of(&self.path).as_ref() != Some(&self.stamp)
-        {
-            return Err(SNAPSHOT_INVALIDATED.into());
-        }
-        Ok(())
+        validate_stamp(self.input.get_ref(), &self.path, &self.stamp)
     }
 
     pub(super) fn page(
@@ -227,7 +227,7 @@ impl OriginalTranscript {
         }
         let source_offset = self.source_offset;
         let Some(omitted) = self.next_line(check_cancelled)? else {
-            if !self.saw_header {
+            if !self.sequence.saw_header {
                 return Err("The original transcript has no readable session metadata.".into());
             }
             self.flush_turn();
@@ -235,11 +235,8 @@ impl OriginalTranscript {
             return Ok(());
         };
         if omitted {
-            if !self.saw_header && self.provider == Provider::Codex {
-                return Err(
-                    "The original transcript’s session metadata is too large to read.".into(),
-                );
-            }
+            self.sequence
+                .skip_large_record(self.provider == Provider::Codex)?;
             // Keep the omission in order with earlier candidates in this turn.
             self.reserve_location()?;
             let location = Location {
@@ -250,16 +247,18 @@ impl OriginalTranscript {
             if let Some(next) = self.turn.record_location(location, None, 0) {
                 Self::append(&mut self.messages, &mut self.total, next);
             }
-            if let Some(ordinal) = self.next_ordinal {
-                self.advance_ordinal(ordinal)?;
-            }
             return Ok(());
         }
         if self.line == b"\n" {
             return Ok(());
         }
         let record = parse(&self.line)?;
-        self.validate_record(&record)?;
+        self.sequence.validate(
+            &record,
+            &self.native_id,
+            self.provider == Provider::Codex,
+            false,
+        )?;
         if self.provider == Provider::Codex && session_translation::starts_turn(&record) {
             self.flush_turn();
         }
@@ -304,6 +303,14 @@ impl OriginalTranscript {
         Ok(())
     }
 
+    pub(super) fn visit_branch(&mut self, mut visit: impl FnMut(Value)) -> Result<()> {
+        self.validate()?;
+        for (offset, length) in self.index_pi_branch(&|| Ok(()))?.into_iter().flatten() {
+            visit(self.read_record_at(offset, length)?);
+        }
+        self.validate()
+    }
+
     fn index_pi_branch(
         &mut self,
         check_cancelled: &impl Fn() -> Result<()>,
@@ -335,7 +342,7 @@ impl OriginalTranscript {
             let (id, parent) = pi_sessions::branch_entry(&record)?;
             id_bytes += id.len();
             if id_bytes > MAX_PI_BRANCH_ID_BYTES || index.len() >= MAX_MESSAGE_LOCATIONS {
-                return Err("This Pi branch has too many entries to preview in Orka. Open the original session in Pi.".into());
+                return Err("This Pi branch has too many entries to preview in Thencee. Open the original session in Pi.".into());
             }
             let source_length = self.line.len() as u32;
             index.add(
@@ -369,49 +376,88 @@ impl OriginalTranscript {
     }
 
     fn next_line(&mut self, check_cancelled: &impl Fn() -> Result<()>) -> Result<Option<bool>> {
-        self.line.clear();
-        let mut omitted = false;
-        while self.source_offset < self.stamp.length {
-            check_cancelled()?;
-            let chunk = self.input.fill_buf().map_err(|error| error.to_string())?;
-            let remaining = self.stamp.length - self.source_offset;
-            let chunk = &chunk[..(chunk.len() as u64).min(remaining) as usize];
-            if chunk.is_empty() {
-                return Err(SNAPSHOT_INVALIDATED.into());
+        match session_lines::next_line(
+            &mut self.input,
+            &mut self.line,
+            &mut self.source_offset,
+            self.stamp.length,
+            check_cancelled,
+        )? {
+            Line::Record => Ok(Some(false)),
+            Line::Oversized => Ok(Some(true)),
+            Line::Incomplete => {
+                self.incomplete = true;
+                Ok(None)
             }
-            let newline = memchr::memchr(b'\n', chunk);
-            let length = newline.map_or(chunk.len(), |index| index + 1);
-            if !omitted && self.line.len() + length <= MAX_RECORD_BYTES {
-                self.line.extend_from_slice(&chunk[..length]);
-            } else {
-                omitted = true;
-                self.line.clear();
-            }
-            self.input.consume(length);
-            self.source_offset += length as u64;
-            if newline.is_some() {
-                return Ok(Some(omitted));
-            }
+            Line::End => Ok(None),
         }
-        // Native writers may have left an incomplete final record.
-        Ok(None)
     }
 
-    fn validate_record(&mut self, record: &Value) -> Result<()> {
-        if self.provider == Provider::Codex {
+    fn reserve_location(&self) -> Result<()> {
+        if self.messages.len() + self.turn.messages.len() >= MAX_MESSAGE_LOCATIONS {
+            return Err("This transcript has too many messages to preview in Thencee. Open the original session in its provider.".into());
+        }
+        Ok(())
+    }
+
+    fn flush_turn(&mut self) {
+        self.turn
+            .flush(|location| Self::append(&mut self.messages, &mut self.total, location));
+    }
+
+    fn append(messages: &mut Vec<(u64, Location)>, total: &mut u64, location: Location) {
+        messages.push((*total, location));
+        *total += u64::from(location.text_length);
+    }
+}
+
+pub(super) fn validate_stamp(file: &File, path: &std::path::Path, stamp: &FileStamp) -> Result<()> {
+    let observed = file
+        .metadata()
+        .ok()
+        .and_then(|metadata| FileStamp::from_metadata(&metadata));
+    if observed.as_ref() != Some(stamp) || FileStamp::of(path).as_ref() != Some(stamp) {
+        return Err(SNAPSHOT_INVALIDATED.into());
+    }
+    Ok(())
+}
+
+impl RecordSequence {
+    pub(super) fn skip_large_record(&mut self, is_rollout: bool) -> Result<()> {
+        if !self.saw_header && is_rollout {
+            return Err("The original transcript’s session metadata is too large to read.".into());
+        }
+        if let Some(ordinal) = self.next_ordinal {
+            self.advance_ordinal(ordinal)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn validate(
+        &mut self,
+        record: &Value,
+        native_id: &str,
+        is_rollout: bool,
+        allow_inherited: bool,
+    ) -> Result<()> {
+        if is_rollout {
             if !history::codex_record_shape(record) {
                 return Err("Unsupported Codex record shape; original preserved".into());
             }
             if !self.saw_header {
                 let header = &record["payload"];
                 if record["type"] != "session_meta"
-                    || header["id"].as_str() != Some(&self.native_id)
-                    || !header["history_base"].is_null()
+                    || header["id"].as_str() != Some(native_id)
+                    || !allow_inherited && !header["history_base"].is_null()
                 {
                     return Err(SNAPSHOT_INVALIDATED.into());
                 }
                 if header["history_mode"] == "paginated" {
-                    self.next_ordinal = Some(0);
+                    self.next_ordinal = Some(
+                        header["history_base"]["end_ordinal_exclusive"]
+                            .as_u64()
+                            .unwrap_or(0),
+                    );
                 }
             } else if record["type"] == "session_meta" {
                 return Err("Unexpected Codex session metadata in the original transcript.".into());
@@ -424,13 +470,13 @@ impl OriginalTranscript {
             }
         } else if !self.saw_header && record["type"] == "session" {
             return Err(
-                "This Claude transcript has a branch format that cannot be previewed in Orka."
+                "This Claude transcript has a branch format that cannot be previewed in Thencee."
                     .into(),
             );
         } else if !record["type"].is_string()
             || record["sessionId"]
                 .as_str()
-                .is_some_and(|id| id != self.native_id)
+                .is_some_and(|id| id != native_id)
             || (matches!(record["type"].as_str(), Some("user" | "assistant"))
                 && !record["message"].is_object())
         {
@@ -447,23 +493,6 @@ impl OriginalTranscript {
                 .ok_or("Invalid Codex history ordinal")?,
         );
         Ok(())
-    }
-
-    fn reserve_location(&self) -> Result<()> {
-        if self.messages.len() + self.turn.messages.len() >= MAX_MESSAGE_LOCATIONS {
-            return Err("This transcript has too many messages to preview in Orka. Open the original session in its provider.".into());
-        }
-        Ok(())
-    }
-
-    fn flush_turn(&mut self) {
-        self.turn
-            .flush(|location| Self::append(&mut self.messages, &mut self.total, location));
-    }
-
-    fn append(messages: &mut Vec<(u64, Location)>, total: &mut u64, location: Location) {
-        messages.push((*total, location));
-        *total += u64::from(location.text_length);
     }
 }
 

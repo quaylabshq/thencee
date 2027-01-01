@@ -5,6 +5,7 @@ import {
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -12,7 +13,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { invoke } from "../platform/product-command.js";
 import { listen } from "@tauri-apps/api/event";
 import { forgetShapes } from "skullet";
-import type { ProjectSharing, Snapshot } from "../../types.js";
+import type { Project, ProjectSharing, Snapshot } from "../../types.js";
 import { Button } from "../ui/button.js";
 import { Modal } from "../ui/modal.js";
 import { Switch } from "../ui/switch.js";
@@ -33,8 +34,14 @@ import {
   type SettingsSection,
 } from "./settings-navigation.js";
 import { SettingsGeneral, SettingsFolder } from "./settings-sections.js";
+import { useAgentRegistry } from "./agent-registry.js";
+import { SettingsAgents } from "./settings-agents.js";
+import { SettingsFrame } from "./settings-frame.js";
+import { isProjectSection } from "./settings-navigation.js";
 import { SettingsDanger } from "./settings-danger.js";
+import { projectLabel } from "../workspace/project-navigation.js";
 import { SettingsDiagnostics } from "./settings-diagnostics.js";
+import { SettingsCloudSessions } from "./settings-cloud-sessions.js";
 import { SettingsDeviceScreen } from "./settings-devices.js";
 import { SettingsHandoffs } from "./settings-handoffs.js";
 import { SettingsProfile } from "./settings-profile.js";
@@ -58,13 +65,7 @@ export interface SettingsNavigationHandle {
     action: () => void,
     onGuardCloseAutoFocus?: (accepted: boolean) => void,
   ) => void;
-  requestSection: (section: SettingsSection) => void;
-  requestProject: (projectId: string, action: () => void) => void;
-  requestProjectSection: (
-    projectId: string,
-    section: SettingsSection,
-    onGuardCloseAutoFocus: (accepted: boolean) => void,
-  ) => void;
+  requestSection: (section: SettingsSection, projectId?: string) => void;
 }
 type SharingEdit = {
   kind: keyof ProjectSharing;
@@ -74,9 +75,9 @@ type SharingEdit = {
 type Destination =
   { section: SettingsSection; projectId: string } | (() => void) | "close";
 const normalized = (section: SettingsSection) =>
-  section === "folder" || section === "sharing" ? "general" : section;
+  section === "sharing" ? "general" : section;
 function focusSection(panel: HTMLDivElement | null, section: SettingsSection) {
-  if (section === "folder" || section === "sharing") {
+  if (section === "sharing") {
     const anchor = panel?.querySelector<HTMLElement>(`#settings-${section}`);
     anchor?.scrollIntoView({ block: "start" });
     anchor?.querySelector("h3")?.focus({ preventScroll: true });
@@ -104,8 +105,8 @@ export const SettingsModal = forwardRef<
     onSignedOut: () => void;
     onSharingSaved: (projectId: string, sharing: ProjectSharing) => void;
     onSyncActivity: (projectId: string) => void;
-    onManage: (projectId: string, section: "requests" | "logs") => void;
     onViewInactiveProject: (projectId: string) => void;
+    onOpenInbox?: () => void;
     onClose: () => void;
   }
 >(function SettingsModal(
@@ -120,8 +121,8 @@ export const SettingsModal = forwardRef<
     onSignedOut,
     onSharingSaved,
     onSyncActivity,
-    onManage,
     onViewInactiveProject,
+    onOpenInbox,
     onClose,
   },
   ref,
@@ -132,6 +133,7 @@ export const SettingsModal = forwardRef<
   const [section, setSection] = useState<SettingsSection>(
     normalized(initialSection),
   );
+  const registry = useAgentRegistry(state, section === "agents");
   const availableProject = state.projects.find((item) => item.id === projectId);
   const lastProject = useRef(availableProject);
   if (availableProject) lastProject.current = availableProject;
@@ -180,6 +182,7 @@ export const SettingsModal = forwardRef<
           "disconnect" | "remove-source" | "reset-source-remote" | "signout";
         sourceId?: string;
       }
+    | { action: "disconnect-project"; project: Project }
     | { action: "merge-source"; sourceId: string; targetSourceId: string }
     | null
   >(null);
@@ -220,9 +223,15 @@ export const SettingsModal = forwardRef<
       : section === "sync"
         ? syncDirty
         : serviceDirty || Boolean(editor.current?.dirty));
-  const queued = state.outbox.filter(
-    (item) => item.project === projectId,
-  ).length;
+  const queued = useMemo(
+    () => state.outbox.filter((item) => item.project === projectId).length,
+    [state.outbox, projectId],
+  );
+  const disconnecting =
+    confirmation?.action === "disconnect-project" ? confirmation.project : null;
+  const disconnectTarget =
+    disconnecting &&
+    state.projects.find((item) => item.id === disconnecting.id);
   const queuedForConfirmation =
     confirmation?.action === "disconnect" && confirmation.sourceId
       ? (project?.sources?.find((source) => source.id === confirmation.sourceId)
@@ -244,7 +253,8 @@ export const SettingsModal = forwardRef<
     const frame = window.requestAnimationFrame(() => {
       const control = sharingFocus.current;
       sharingFocus.current = null;
-      if (document.activeElement === document.body)
+      const active = document.activeElement;
+      if (active === document.body || active?.matches(".settings-frame"))
         control?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
@@ -381,16 +391,9 @@ export const SettingsModal = forwardRef<
   };
   useImperativeHandle(ref, () => ({
     requestExit: requestNavigation,
-    requestProject: (id, action) =>
-      request(() => {
-        reset();
-        setProjectId(id);
-        action();
-      }),
-    requestProjectSection: (id, next, onGuardClose) =>
-      requestNavigation(() => selectSection(id, next), onGuardClose),
-    requestSection: (next) => {
-      if (normalized(next) !== section) request({ section: next, projectId });
+    requestSection: (next, target = projectId) => {
+      if (normalized(next) !== section || target !== projectId)
+        request({ section: next, projectId: target });
       else if (next !== section) setFocusTarget({ section: next });
     },
   }));
@@ -462,21 +465,6 @@ export const SettingsModal = forwardRef<
       });
     };
   }, []);
-  useEffect(() => {
-    const escape = (event: KeyboardEvent) => {
-      if (
-        event.key === "Escape" &&
-        !event.defaultPrevented &&
-        !pending &&
-        !confirmation
-      ) {
-        event.preventDefault();
-        request("close");
-      }
-    };
-    document.addEventListener("keydown", escape);
-    return () => document.removeEventListener("keydown", escape);
-  });
   async function saveSharing(kind: keyof ProjectSharing, enabled: boolean) {
     if (!availableProject || locked.current || workspaceBusy) return;
     sharingFocus.current =
@@ -519,7 +507,9 @@ export const SettingsModal = forwardRef<
       ["general", "permissions", "members"].includes(section)
     ) {
       setError(
-        "This project is no longer available. Your draft is kept for copying.",
+        section === "general"
+          ? "This project is no longer available. Your draft is kept for copying."
+          : "This project is no longer available.",
       );
       return false;
     }
@@ -679,8 +669,43 @@ export const SettingsModal = forwardRef<
     }
     return false;
   }
+  function disconnectProject(target: Project) {
+    request(() => {
+      setNameDraft(null);
+      setError("");
+      setConfirmation({ action: "disconnect-project", project: target });
+    });
+  }
+
+  function changeConnection(id: string, action: "disconnect" | "show") {
+    return invoke("project_command", {
+      action,
+      input: {
+        projectId: id,
+        accountId: state.user,
+        serviceOrigin: state.config?.apiUrl,
+      },
+    });
+  }
+
   async function confirm() {
-    if (confirmation?.action === "signout") {
+    if (confirmation?.action === "disconnect-project") {
+      if (!disconnectTarget) return;
+      const { id } = disconnectTarget;
+      let disconnected = false;
+      await run(async () => {
+        await changeConnection(id, "disconnect");
+        disconnected = true;
+      });
+      if (!disconnected || !active.current) return;
+      setConfirmation(null);
+      selectSection(
+        projectId === id
+          ? (state.projects.find((item) => item.id !== id)?.id ?? "")
+          : projectId,
+        "projects",
+      );
+    } else if (confirmation?.action === "signout") {
       if (await run(() => invoke("sign_out"))) onSignedOut();
     } else if (confirmation) {
       if (folderChangeBlocked) {
@@ -731,10 +756,13 @@ export const SettingsModal = forwardRef<
       }
     }
   }
+  const folderConfirmation =
+    confirmation?.action !== "signout" && !disconnecting;
   const confirmationLabel =
     confirmation &&
     {
       disconnect: "Disconnect folder",
+      "disconnect-project": "Disconnect on this Mac",
       "remove-source": "Remove source folder",
       "merge-source": "Merge source folders",
       "reset-source-remote": "Reset Git repository",
@@ -742,22 +770,37 @@ export const SettingsModal = forwardRef<
     }[confirmation.action];
   return (
     <RevertInFlight.Provider value={markReverting}>
-      <section className="settings-workspace" aria-label="Settings">
+      <SettingsFrame
+        version={
+          isProjectSection(section)
+            ? undefined
+            : updates.status?.installedVersion
+        }
+        onOpen={() => {
+          if (!focusTarget) return false;
+          focusSection(heading.current, focusTarget.section);
+          return heading.current?.contains(document.activeElement) ?? false;
+        }}
+        onClose={() => request("close")}
+        navigation={
+          <SettingsNavigation
+            agentsEnabled={!!registry.data}
+            projects={state.projects}
+            projectId={projectId}
+            section={section}
+            onSection={(next) => {
+              if (next !== section) request({ section: next, projectId });
+            }}
+          />
+        }
+      >
         <DesktopUsageScreen screen="settings_viewed" />
         <DesktopUsageScreen
           screen={
-            section === "handoffs"
+            section === "handoffs" || section === "agents"
               ? undefined
               : `settings_section_viewed:${section}`
           }
-        />
-        <SettingsNavigation
-          projects={state.projects}
-          projectId={projectId}
-          section={section}
-          onSection={(next) => {
-            if (next !== section) request({ section: next, projectId });
-          }}
         />
         <div
           className="settings-panel"
@@ -769,19 +812,18 @@ export const SettingsModal = forwardRef<
             ["general", "permissions", "members"].includes(section) && (
               <div>
                 <p role="alert">
-                  Access to {project!.name} is no longer available. Your draft
-                  is read-only so you can copy it before leaving.
+                  Access to {project!.name} is no longer available.
+                  {section === "general" &&
+                    " Your draft is read-only so you can copy it before leaving."}
                 </p>
-                <textarea
-                  className="settings-invite"
-                  aria-label="Settings draft to copy"
-                  readOnly
-                  value={
-                    section === "general"
-                      ? (name ?? project!.name)
-                      : (editor.current?.draftText?.() ?? "No unsaved text.")
-                  }
-                />
+                {section === "general" && (
+                  <textarea
+                    className="settings-invite"
+                    aria-label="Settings draft to copy"
+                    readOnly
+                    value={name ?? project!.name}
+                  />
+                )}
               </div>
             )}
           <fieldset
@@ -809,7 +851,7 @@ export const SettingsModal = forwardRef<
                   <>
                     <SettingsHeading
                       title="General"
-                      description="Project name, connected folders, and sharing."
+                      description="Project name and sharing."
                       action={
                         <Button
                           variant="primary"
@@ -925,51 +967,6 @@ export const SettingsModal = forwardRef<
                         )}
                       </div>
                     )}
-                    <section id="settings-folder" aria-label="Source folders">
-                      <h3 tabIndex={-1}>Source Folder</h3>
-                      <SettingsFolder
-                        project={project}
-                        state={state}
-                        run={folderRun}
-                        queued={queued}
-                        busy={folderBusy || workspaceBusy}
-                        onConnect={() =>
-                          void folderRun(() => connectProject(projectId))
-                        }
-                        onDisconnect={() =>
-                          setConfirmation({ action: "disconnect" })
-                        }
-                        onDisconnectSource={(sourceId) =>
-                          setConfirmation({ action: "disconnect", sourceId })
-                        }
-                        onRemoveSource={(sourceId) =>
-                          setConfirmation({ action: "remove-source", sourceId })
-                        }
-                        onMergeSource={(sourceId, targetSourceId) => {
-                          setFolderError("");
-                          setConfirmation({
-                            action: "merge-source",
-                            sourceId,
-                            targetSourceId,
-                          });
-                        }}
-                        onResetSourceRemote={(sourceId) =>
-                          setConfirmation({
-                            action: "reset-source-remote",
-                            sourceId,
-                          })
-                        }
-                        onSyncActivity={() =>
-                          request(() => onSyncActivity(projectId))
-                        }
-                      />
-                      {folderBusy && (
-                        <p role="status">
-                          <ActivityIndicator /> Updating source folders…
-                        </p>
-                      )}
-                      {folderError && <p role="alert">{folderError}</p>}
-                    </section>
                     <section id="settings-sharing" aria-label="Sharing">
                       <h3 tabIndex={-1}>Sharing</h3>
                       {isConsumer(project) && (
@@ -1014,13 +1011,31 @@ export const SettingsModal = forwardRef<
                         </div>
                       )}
                     </section>
+                    <section className="settings-group settings-lifecycle-actions">
+                      <div className="settings-row">
+                        <div>
+                          <h3>Disconnect on this Mac</h3>
+                          <p>
+                            Stop syncing this project here. Other devices keep
+                            syncing.
+                          </p>
+                        </div>
+                        <Button
+                          size="sm"
+                          disabled={busy || folderBusy}
+                          onClick={() => disconnectProject(project)}
+                        >
+                          Disconnect project
+                        </Button>
+                      </div>
+                    </section>
                   </>
                 )}
                 {section === "sync" && (
                   <>
                     <SettingsHeading
                       title="Sync & startup"
-                      description="Applies to all projects on this Mac."
+                      description="Sync across projects on this Mac."
                       action={
                         <Button
                           variant="primary"
@@ -1036,7 +1051,7 @@ export const SettingsModal = forwardRef<
                       <div className="settings-row">
                         <div>
                           <h3>Sync interval</h3>
-                          <p>How often Orka checks for project updates.</p>
+                          <p>How often Thencee checks for project updates.</p>
                           {sync.minutes &&
                             !["1", "5", "15"].includes(sync.minutes) && (
                               <p>
@@ -1083,7 +1098,8 @@ export const SettingsModal = forwardRef<
                         <div>
                           <h3>Background sync</h3>
                           <p>
-                            Start at login and keep syncing when Orka is closed.
+                            Start at login and keep syncing when Thencee is
+                            closed.
                           </p>
                         </div>
                         <LoadingRegion
@@ -1113,8 +1129,8 @@ export const SettingsModal = forwardRef<
                         <div>
                           <h3>Prefer newer memory edits</h3>
                           <p id="settings-memory-newest-edit-wins-hint">
-                            When this Mac uploads a memory edit that Orka would
-                            otherwise hold, prefer the edit made later.
+                            When this Mac uploads a memory edit that Thencee
+                            would otherwise hold, prefer the edit made later.
                           </p>
                         </div>
                         <Switch
@@ -1131,6 +1147,11 @@ export const SettingsModal = forwardRef<
                           }}
                         />
                       </div>
+                      <SettingsCloudSessions
+                        key={JSON.stringify([state.user, state.config?.apiUrl])}
+                        state={state}
+                        busy={saving}
+                      />
                       <SettingsDiagnostics state={state} />
                     </div>
                     {syncExtended && (
@@ -1162,6 +1183,25 @@ export const SettingsModal = forwardRef<
                     />
                   </>
                 )}
+                {section === "agents" &&
+                  (registry.data ? (
+                    <SettingsAgents
+                      key={JSON.stringify(registry.account)}
+                      directory={registry}
+                      inbox={onOpenInbox}
+                      data={registry.data}
+                      projects={state.projects}
+                    />
+                  ) : (
+                    <p role="status">
+                      {registry.loading
+                        ? "Checking access…"
+                        : "This section is unavailable."}{" "}
+                      <Button onClick={() => void registry.refresh()}>
+                        Retry
+                      </Button>
+                    </p>
+                  ))}
                 {section === "devices" && (
                   <SettingsDeviceScreen state={state} />
                 )}
@@ -1183,26 +1223,63 @@ export const SettingsModal = forwardRef<
                     onServiceDirty={setServiceDirty}
                   />
                 )}
+                {section === "folder" && project && (
+                  <>
+                    <SettingsHeading
+                      title="Folders"
+                      description="Folders and repositories this project syncs from on this Mac."
+                    />
+                    <section id="settings-folder" aria-label="Source folders">
+                      <SettingsFolder
+                        project={project}
+                        state={state}
+                        run={folderRun}
+                        queued={queued}
+                        busy={folderBusy || workspaceBusy}
+                        onConnect={() =>
+                          void folderRun(() => connectProject(projectId))
+                        }
+                        onDisconnect={() =>
+                          setConfirmation({ action: "disconnect" })
+                        }
+                        onDisconnectSource={(sourceId) =>
+                          setConfirmation({ action: "disconnect", sourceId })
+                        }
+                        onRemoveSource={(sourceId) =>
+                          setConfirmation({ action: "remove-source", sourceId })
+                        }
+                        onMergeSource={(sourceId, targetSourceId) => {
+                          setFolderError("");
+                          setConfirmation({
+                            action: "merge-source",
+                            sourceId,
+                            targetSourceId,
+                          });
+                        }}
+                        onResetSourceRemote={(sourceId) =>
+                          setConfirmation({
+                            action: "reset-source-remote",
+                            sourceId,
+                          })
+                        }
+                        onSyncActivity={() =>
+                          request(() => onSyncActivity(projectId))
+                        }
+                      />
+                      {folderBusy && (
+                        <p role="status">
+                          <ActivityIndicator /> Updating source folders…
+                        </p>
+                      )}
+                      {folderError && <p role="alert">{folderError}</p>}
+                    </section>
+                  </>
+                )}
                 {section === "members" && project && (
-                  <SettingsMembers
-                    state={state}
-                    project={project}
-                    onReviews={() =>
-                      request(() => onManage(projectId, "requests"))
-                    }
-                    onLogs={() => request(() => onManage(projectId, "logs"))}
-                  />
+                  <SettingsMembers state={state} project={project} />
                 )}
                 {section === "permissions" && project && (
-                  <SettingsPermissions
-                    ref={editor}
-                    state={state}
-                    project={project}
-                    startSettingsSave={() => {
-                      const record = productAction();
-                      return () => record("permissions_policy_saved");
-                    }}
-                  />
+                  <SettingsPermissions state={state} project={project} />
                 )}
               </>
             )}
@@ -1230,6 +1307,11 @@ export const SettingsModal = forwardRef<
                   state,
                   onManage: (id) =>
                     request({ section: "general", projectId: id }),
+                  onDisconnect: disconnectProject,
+                  onReconnect: async (id) => {
+                    await changeConnection(id, "show");
+                    if (active.current && !availableProject) setProjectId(id);
+                  },
                   onViewInactive: (id) =>
                     request(() => onViewInactiveProject(id)),
                 }}
@@ -1242,7 +1324,7 @@ export const SettingsModal = forwardRef<
             </>
           )}
         </div>
-      </section>
+      </SettingsFrame>
       {pending !== null && (
         <Modal
           title={
@@ -1278,14 +1360,12 @@ export const SettingsModal = forwardRef<
                 size="sm"
                 disabled={saving}
                 onClick={() => {
-                  if (!leavingRevert && !editor.current?.pendingSave)
+                  if (!leavingRevert)
                     productAction()("settings_draft_discarded");
                   navigate(pending);
                 }}
               >
-                {leavingRevert || editor.current?.pendingSave
-                  ? "Leave and check later"
-                  : "Discard"}
+                {leavingRevert ? "Leave and check later" : "Discard"}
               </Button>
               {!serviceDirty && !leavingRevert && (
                 <Button
@@ -1312,12 +1392,6 @@ export const SettingsModal = forwardRef<
             </p>
           )}
           {serviceDirty && <p>Your current service will stay connected.</p>}
-          {editor.current?.pendingSave && (
-            <p>
-              The save may already have reached the service. Leave and check its
-              outcome later.
-            </p>
-          )}
           {error && <p role="alert">{error}</p>}
         </Modal>
       )}
@@ -1345,41 +1419,61 @@ export const SettingsModal = forwardRef<
           }}
           footer={
             <>
-              <Button
-                size="sm"
-                disabled={busy || folderBusy}
-                onClick={() => setConfirmation(null)}
-              >
-                Stay
-              </Button>
+              {!disconnecting && (
+                <Button
+                  size="sm"
+                  disabled={busy || folderBusy}
+                  onClick={() => setConfirmation(null)}
+                >
+                  Stay
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="primary"
+                data-danger={Boolean(disconnecting) || undefined}
+                aria-busy={saving || folderBusy}
                 disabled={
                   busy ||
                   folderBusy ||
-                  (confirmation.action !== "signout" && folderChangeBlocked)
+                  (folderConfirmation && folderChangeBlocked) ||
+                  Boolean(disconnecting && !disconnectTarget)
                 }
                 onClick={() => void confirm()}
               >
                 {(saving || folderBusy) && <ActivityIndicator />}
-                {confirmationLabel}
+                {disconnecting ? "Disconnect" : confirmationLabel}
               </Button>
             </>
           }
         >
-          <p>
-            {confirmation.action === "disconnect"
-              ? "Disconnect this folder on this Mac? Local files and shared content are kept."
-              : confirmation.action === "remove-source"
-                ? `Remove ${project?.sources?.find((source) => source.id === confirmation.sourceId)?.name ?? "this source folder"} from the project? It will stop syncing on all Macs. Local files and previously shared content are kept.`
-                : confirmation.action === "reset-source-remote"
-                  ? "Clear the saved Git repository on all Macs? Disconnect any unwanted checkouts first. The next validated folder that syncs or connects can set the repository again. Local files and GitHub links are kept."
-                  : confirmation.action === "merge-source"
-                    ? `History from ${project?.sources?.find((source) => source.id === confirmation.sourceId)?.name ?? "the original source"} will appear under ${project?.sources?.find((source) => source.id === confirmation.targetSourceId)?.name ?? "the destination source"}. Existing access stays the same. New work uses the destination source.`
-                    : "Projects and queued changes are kept. Sign in to this account again to resume sync."}
-          </p>
-          {confirmation.action !== "signout"
+          {disconnecting ? (
+            <>
+              <div className="project-lifecycle-target">
+                <span>{projectLabel(disconnectTarget ?? disconnecting)}</span>
+              </div>
+              {!disconnectTarget && (
+                <p role="alert">This project is no longer available.</p>
+              )}
+              <p>
+                This Mac stops syncing the project. Your files and queued
+                changes stay here. Other devices are unaffected.
+              </p>
+            </>
+          ) : (
+            <p>
+              {confirmation.action === "disconnect"
+                ? "Disconnect this folder on this Mac? Local files and shared content are kept."
+                : confirmation.action === "remove-source"
+                  ? `Remove ${project?.sources?.find((source) => source.id === confirmation.sourceId)?.name ?? "this source folder"} from the project? It will stop syncing on all Macs. Local files and previously shared content are kept.`
+                  : confirmation.action === "reset-source-remote"
+                    ? "Clear the saved Git repository on all Macs? Disconnect any unwanted checkouts first. The next validated folder that syncs or connects can set the repository again. Local files and GitHub links are kept."
+                    : confirmation.action === "merge-source"
+                      ? `History from ${project?.sources?.find((source) => source.id === confirmation.sourceId)?.name ?? "the original source"} will appear under ${project?.sources?.find((source) => source.id === confirmation.targetSourceId)?.name ?? "the destination source"}. Its skills can install on Macs connected to that source. Existing access stays the same. New work uses the destination source.`
+                      : "Projects and queued changes are kept. Sign in to this account again to resume sync. Assistants that connect through Hosted MCP are signed out too, so restart any that are open. Settings → Connections lists any you need to sign out yourself."}
+            </p>
+          )}
+          {folderConfirmation
             ? folderError && <p role="alert">{folderError}</p>
             : error && <p role="alert">{error}</p>}
         </Modal>

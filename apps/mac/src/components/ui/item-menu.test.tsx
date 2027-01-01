@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { BookOpenIcon, CopyIcon, TrashIcon } from "lucide-react";
+import { BookOpenIcon, CopyIcon, FileCodeIcon, TrashIcon } from "lucide-react";
 import {
   act,
   cleanup,
@@ -18,7 +18,6 @@ import {
   ItemMenuButton,
   type ItemMenuAction,
 } from "./item-menu.js";
-import { MarkdownMarkIcon } from "./icons.js";
 import {
   ResourceItemMenu,
   ResourceMenuProvider,
@@ -80,7 +79,7 @@ async function open(element: React.ReactElement, target = "Item") {
   const entries = Array.from(menu.children, (child) =>
     child.getAttribute("role") === "separator"
       ? "|"
-      : `${child.querySelector(":scope > .item-menu-icon")?.localName ?? "-"} ${child.textContent}`,
+      : `${child.querySelector(":scope > .th-menu__icon")?.localName ?? "-"} ${child.textContent}`,
   );
   return { menu, entries };
 }
@@ -103,7 +102,7 @@ test.each(Object.entries(menus))(
       menu([
         action("Open", { group: "open" }),
         action("Copy link", { group: "copy", icon: CopyIcon }),
-        action("Show Markdown", { icon: MarkdownMarkIcon }),
+        action("Show Markdown", { icon: FileCodeIcon }),
         action("Delete", { group: "remove", icon: TrashIcon }),
       ]),
     );
@@ -130,6 +129,7 @@ const resource = {
   projectId: "project",
   sourceId: "source",
   kind: "skill",
+  canMoveToGlobal: true,
   revision: 3,
 } as unknown as ProjectResource;
 
@@ -171,7 +171,7 @@ const resourceMenu = (
   >
     <ResourceItemMenu
       resource={resource}
-      extraActions={[action("Show Markdown", { icon: MarkdownMarkIcon })]}
+      extraActions={[action("Show Markdown", { icon: FileCodeIcon })]}
     >
       {() => <button type="button">Item</button>}
     </ResourceItemMenu>
@@ -211,7 +211,7 @@ const sharedSessionMenu = (
   >
     <ResourceItemMenu
       resource={sharedSession}
-      extraActions={[action("Show Markdown", { icon: MarkdownMarkIcon })]}
+      extraActions={[action("Show Markdown", { icon: FileCodeIcon })]}
     >
       {() => <button type="button">Session item</button>}
     </ResourceItemMenu>
@@ -289,6 +289,7 @@ test("a shared skill keeps everyday actions and deletion at the top level", asyn
       .map((item) => item.textContent),
   ).toEqual([
     "Export ZIP…",
+    "Move to global…",
     "Show in Finder",
     "Copy local path",
     "Review local update…",

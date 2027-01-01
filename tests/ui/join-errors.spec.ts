@@ -140,7 +140,9 @@ test("expired, used and archived invites each get one clear line", async ({
     const alert = dialog.getByRole("alert");
     await expect(alert).toHaveText(expected);
     await expect(alert).not.toContainText("400");
-    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await dialog
+      .getByRole("button", { name: "Close join project", exact: true })
+      .click();
   }
 });
 

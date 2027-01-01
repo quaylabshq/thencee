@@ -57,12 +57,13 @@ const formerPin = createHash("sha256")
 const movedRepository = { ...repository, previousCloneUrls: [formerUrl] };
 const movedAgain = {
   ...repository,
-  fullName: "fixtures/moved-again",
-  cloneUrl: "https://github.com/fixtures/moved-again.git",
+  fullName: "new-team/moved-again",
+  cloneUrl: "https://github.com/new-team/moved-again.git",
   previousCloneUrls: [formerUrl, repository.cloneUrl],
 };
 const inaccessibleRemote = "fixtures/inaccessible";
 const matchRequests: string[] = [];
+const additionalMatches = new Map<string, string>();
 let unavailableRemoteReason = "github-access";
 let recovery:
   | {
@@ -170,6 +171,11 @@ const server = createServer((req, res) => {
       }
       if (input.action === "match-source") {
         matchRequests.push(input.input?.remote ?? "");
+        const other = additionalMatches.get(input.input?.remote ?? "");
+        if (other) {
+          res.end(JSON.stringify({ state: "matched", sourceId: other }));
+          return;
+        }
         res.end(
           JSON.stringify(
             recovery.unavailable
@@ -652,6 +658,15 @@ try {
     { state: "connected" },
   );
   assert.equal(recovery.linked, true);
+  assert.equal(
+    (
+      await command<{ alreadyConnected?: { id: string } }>(
+        "verify-source-folder",
+        moved,
+      )
+    ).alreadyConnected?.id,
+    sourceId,
+  );
   const vanishedAlias = {
     ...input,
     path: createCheckout("reused-alias", formerUrl),
@@ -667,7 +682,7 @@ try {
   };
   await assert.rejects(
     command("connect-source-folder", pending),
-    /verify this checkout yet/,
+    /Check GitHub access/,
   );
   assert.equal(
     await command("connect-source-folder", moved),
@@ -690,6 +705,7 @@ try {
     false,
   );
   assert.deepEqual(matchRequests.slice(beforeMatch), [
+    inaccessibleRemote,
     inaccessibleRemote,
     movedAgain.fullName,
   ]);
@@ -741,6 +757,47 @@ try {
     "The project owner can explicitly add a separate local folder while GitHub is unavailable",
   );
   recovery.unavailable = false;
+  const nameOnly = { id: randomUUID(), name: "web" };
+  recovery.registered = [nameOnly];
+  await mac.request({
+    action: "setup",
+    user,
+    url: service,
+    projectId,
+    path: home,
+    sources: [
+      {
+        id: sourceId,
+        name: "private-repo",
+        repository: movedRepository,
+        repositoryRevision: 1,
+        path: discovered,
+      },
+      nameOnly,
+    ],
+  });
+  const collision = createCheckout(nameOnly.name, movedAgain.cloneUrl);
+  const [previewRow] = await command<{ state: string }[]>(
+    "review-source-folders",
+    { projectId, paths: [collision] },
+  );
+  assert.equal(
+    previewRow.state,
+    "verify",
+    "A matching folder name is provisional until the repository check",
+  );
+
+  assert.equal(
+    await command("connect-source-folder", { projectId, path: collision }),
+    false,
+    "The transferred repository must win over an unlinked source with the same folder name",
+  );
+  const confirmed = await command<{ alreadyConnected?: { id: string } }>(
+    "verify-source-folder",
+    { ...input, path: collision },
+  );
+  assert.equal(confirmed.alreadyConnected?.id, sourceId);
+  assert.equal(recovery.registered[0].remoteKey, undefined);
   recovery.registered = [];
   const staleSourceId = randomUUID();
   recovery.unavailableSource = staleSourceId;
@@ -771,6 +828,84 @@ try {
     path: home,
     sources: [originalSource, staleSource],
   });
+  recovery.registered = [staleSource];
+  additionalMatches.set("new-team/renamed", sourceId);
+  additionalMatches.set("new-team/other", staleSourceId);
+  additionalMatches.set(addedRepository.fullName, staleSourceId);
+  for (const cached of [true, false]) {
+    const path = createCheckout(
+      `ambiguous-${cached}`,
+      "git@github.com:new-team/renamed.git",
+    );
+    addRemote(
+      path,
+      "upstream",
+      cached ? addedRepository.cloneUrl : "git@github.com:new-team/other.git",
+    );
+    for (const separateOnUnavailable of [false, true]) {
+      await assert.rejects(
+        command("connect-source-folder", {
+          projectId,
+          path,
+          separateOnUnavailable,
+        }),
+        /Several sources match/,
+      );
+    }
+    assert.equal(
+      recovery.registered.length,
+      1,
+      "An ambiguous checkout cannot create another source",
+    );
+  }
+  additionalMatches.clear();
+  // The service cannot see the pin-only match, so a single server match
+  // must not override the two local matches. Explicit selection is decisive.
+  const mixed = createCheckout("mixed", "git@github.com:team/pinned.git");
+  addRemote(mixed, "upstream", repository.cloneUrl);
+  recovery.registered = [
+    {
+      id: randomUUID(),
+      name: "pinned",
+      remoteKey: createHash("sha256")
+        .update("orka-remote-v1:github.com/team/pinned")
+        .digest("hex"),
+    },
+  ];
+  additionalMatches.set(repository.fullName, sourceId);
+  await assert.rejects(
+    command("connect-source-folder", { projectId, path: mixed }),
+    /Several sources match/,
+  );
+  assert.equal(
+    (
+      await command<{ state: string }>("verify-source-folder", {
+        ...input,
+        path: mixed,
+      })
+    ).state,
+    "verified",
+  );
+  const fork = createCheckout(
+    "pinned-with-fork",
+    "git@github.com:team/pinned.git",
+  );
+  addRemote(fork, "upstream", "git@github.com:someone/fork.git");
+  const suggested = await command<{ matchingSource?: { id: string } }>(
+    "verify-source-folder",
+    { ...input, path: fork },
+  );
+  assert.equal(suggested.matchingSource?.id, recovery.registered[0].id);
+  additionalMatches.clear();
+  await mac.request({
+    action: "setup",
+    user,
+    url: service,
+    projectId,
+    path: home,
+    sources: [originalSource, staleSource],
+  });
+  recovery.registered = [];
   const withStaleAlias = createCheckout("stale-alias", inaccessibleUrl);
   addRemote(withStaleAlias, "upstream", movedAgain.cloneUrl);
   assert.equal(
@@ -869,6 +1004,62 @@ try {
   } finally {
     separateDb.close();
   }
+  // The fourth checkout needs access. A later retry must leave the others alone.
+  const folders = ["one", "two", "three", "four", "five"].map((name, i) =>
+    createCheckout(
+      name,
+      i === 3 ? movedAgain.cloneUrl : `git@github.com:team/${name}.git`,
+    ),
+  );
+  const otherSources = folders.map((_, i) => ({
+    id: i === 3 ? sourceId : randomUUID(),
+    name: `source-${i}`,
+  }));
+  recovery.registered = otherSources.filter(({ id }) => id !== sourceId);
+  recovery.unavailableSource = sourceId;
+  await mac.request({
+    action: "setup",
+    user,
+    url: service,
+    projectId,
+    path: home,
+    sources: [originalSource, ...recovery.registered],
+  });
+  const connectAt = (i: number) =>
+    command("connect-source-folder", {
+      projectId,
+      sourceId: otherSources[i].id,
+      path: folders[i],
+    });
+  for (let i = 0; i < folders.length; i++) {
+    if (i === 3) await assert.rejects(connectAt(i), /Check GitHub access/);
+    else assert.equal(await connectAt(i), true);
+  }
+  const readFolders = () => {
+    const db = database();
+    try {
+      const value = db
+        .prepare("SELECT value FROM projects WHERE id=?")
+        .get(projectId)?.value;
+      const { sources } = JSON.parse(String(value)) as {
+        sources: { id: string; path?: string }[];
+      };
+      assert.equal(sources.length, 5);
+      return otherSources.map(
+        ({ id }) => sources.find((s) => s.id === id)?.path ?? null,
+      );
+    } finally {
+      db.close();
+    }
+  };
+  const expected = await Promise.all(folders.map((path) => realpath(path)));
+  assert.deepEqual(
+    readFolders(),
+    expected.map((path, i) => (i === 3 ? null : path)),
+  );
+  recovery.unavailableSource = undefined;
+  assert.equal(await connectAt(3), true);
+  assert.deepEqual(readFolders(), expected);
   recovery = undefined;
 
   await setup();

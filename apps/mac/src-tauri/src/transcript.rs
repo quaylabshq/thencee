@@ -18,6 +18,7 @@ use std::sync::{
 use tokio::sync::Semaphore;
 
 mod original;
+pub(crate) mod recovery;
 use original::OriginalTranscript;
 
 const PAGE_LIMIT: usize = 32 * 1024;
@@ -34,11 +35,11 @@ fn local_content_revision(resource: &Value, transcript: &OriginalTranscript) -> 
 pub(crate) fn original_handoff_turns(
     db: &rusqlite::Connection,
     resource: &Value,
-    revision: &str,
+    revision: Option<&str>,
 ) -> Result<Vec<crate::handoffs::Turn>> {
     let source = crate::local_resources::open_oversized_transcript(db, resource)?;
     let transcript = OriginalTranscript::new(source)?;
-    if local_content_revision(resource, &transcript) != revision {
+    if revision.is_some_and(|revision| local_content_revision(resource, &transcript) != revision) {
         return Err(SNAPSHOT_INVALIDATED.into());
     }
     transcript.handoff_turns()
@@ -121,8 +122,11 @@ impl Reader {
             return Err(SNAPSHOT_INVALIDATED.into());
         }
         if self.resource["oversizedLocalSession"].is_object()
-            && (candidate["paths"] != self.resource["paths"]
+            && (candidate["access"]["mode"] == "hidden"
+                || candidate["owner"] != self.resource["owner"]
+                || candidate["paths"] != self.resource["paths"]
                 || candidate["nativeId"] != self.resource["nativeId"]
+                || candidate["localTranscriptHash"] != self.resource["localTranscriptHash"]
                 || candidate["sourceId"] != self.resource["sourceId"])
         {
             return Err(SNAPSHOT_INVALIDATED.into());
@@ -236,6 +240,9 @@ fn open_in_scope(
     };
     let snapshot_hash = session_snapshot_hash(&resource);
     let oversized = resource["oversizedLocalSession"].is_object();
+    let live = data.as_ref().is_ok_and(|data| data.tape.is_some());
+    let session_snapshot = (!oversized)
+        .then(|| SessionSnapshotSelection::from_resource(conflict_id.clone(), &resource, live));
     let local_content_revision = data
         .as_ref()
         .ok()
@@ -263,7 +270,7 @@ fn open_in_scope(
     let reader_id = uuid::Uuid::new_v4().to_string();
     let mut readers = registry()?;
     if reader.scope != CacheScope::current()? {
-        return Err("The Orka account or service changed. Reopen the transcript.".into());
+        return Err("The Thencee account or service changed. Reopen the transcript.".into());
     }
     readers.retain(|(_, existing)| {
         if existing.scope == reader.scope {
@@ -280,8 +287,7 @@ fn open_in_scope(
     readers.push((reader_id.clone(), reader));
     Ok(TranscriptOpen {
         reader_id,
-        session_snapshot: (!oversized)
-            .then(|| SessionSnapshotSelection::hashed(conflict_id, snapshot_hash)),
+        session_snapshot,
         local_content_revision,
         removed: false,
     })
@@ -324,14 +330,21 @@ pub async fn open_transcript(
             local_original.unwrap_or_default(),
             |db, candidate| {
                 if candidate["oversizedLocalSession"].is_object() {
-                    let source = crate::local_resources::open_oversized_transcript(db, &candidate)?;
-                    return Ok((
-                        candidate,
-                        Ok(TranscriptData {
-                            original: Some(OriginalTranscript::new(source)?),
-                            ..TranscriptData::default()
-                        }),
-                    ));
+                    use crate::local_resources::{local_transcript, LocalTranscript};
+                    let mut data = TranscriptData::default();
+                    match local_transcript(db, &candidate)? {
+                        LocalTranscript::Original(source) => {
+                            data.original = Some(OriginalTranscript::new(source)?)
+                        }
+                        LocalTranscript::CopyOnly(reason) => {
+                            if !candidate["localTranscriptHash"].is_string() {
+                                return Err(reason.into());
+                            }
+                            data.tape =
+                                Some(Tape::from_bytes(&recovery::read(db, &candidate)?, false)?);
+                        }
+                    }
+                    return Ok((candidate, Ok(data)));
                 }
                 if let Some(data) = TranscriptData::capture(db, &candidate) {
                     return Ok((candidate, Ok(data)));
@@ -590,6 +603,18 @@ struct Tape {
 }
 
 impl Tape {
+    fn from_bytes(bytes: &[u8], partial: bool) -> Result<Self> {
+        let mut file = tempfile::tempfile().map_err(|error| error.to_string())?;
+        file.write_all(bytes).map_err(|error| error.to_string())?;
+        let total = bytes.len() as u64;
+        Ok(Self {
+            file,
+            total,
+            partial,
+            ranges: vec![(0, 0..total)],
+        })
+    }
+
     fn page(&mut self, offset: Option<u64>, budget: usize, before: bool) -> Result<TranscriptPage> {
         let (range, backwards) = page_bounds(self.total, offset, budget, before)?;
         let (start, end) = (range.start, range.end);
@@ -894,15 +919,7 @@ fn prepare(reader: &Reader, first: bool) -> Result<Tape> {
                 &reader.resource,
                 || reader.check_cancelled(),
             )?;
-            let mut file = tempfile::tempfile().map_err(|error| error.to_string())?;
-            file.write_all(&prefix).map_err(|error| error.to_string())?;
-            let total = prefix.len() as u64;
-            return Ok(Tape {
-                file,
-                total,
-                partial: prefix.len() > PAGE_LIMIT,
-                ranges: vec![(0, 0..total)],
-            });
+            return Tape::from_bytes(&prefix, prefix.len() > PAGE_LIMIT);
         }
     }
     let prefix = (first && reader.resource["source"] != "pi").then_some(PAGE_LIMIT + 4);
@@ -933,6 +950,17 @@ impl InspectionSource {
             Ok(crate::history::SessionRead::stored(self.resource))
         } else {
             crate::session_forks::reading_resource(db, &self.resource)
+        }
+    }
+
+    pub(crate) fn read_for_handoff_review(
+        self,
+        db: &rusqlite::Connection,
+    ) -> Result<crate::history::SessionRead> {
+        if self.stored {
+            self.read(db)
+        } else {
+            crate::session_forks::reading_snapshot(db, &self.resource)
         }
     }
 }
@@ -1057,9 +1085,10 @@ pub(crate) fn conversation_turns(
     let value = Arc::new(Conversation {
         turns: crate::session_presentation::readable_turns(messages),
         transcript_prefix: prefix,
-        session_snapshot: SessionSnapshotSelection::hashed(
+        session_snapshot: SessionSnapshotSelection::from_resource(
             conflict.clone(),
-            session_snapshot_hash(&snapshot.resource),
+            &snapshot.resource,
+            snapshot.is_live(),
         ),
     });
     let mut cache = CONVERSATIONS
@@ -1079,6 +1108,8 @@ pub struct SessionSnapshotSelection {
     pub(crate) conflict_id: Option<String>,
     #[serde(flatten)]
     version: SessionSnapshotVersion,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    file_sizes: Option<Vec<usize>>,
 }
 
 impl SessionSnapshotSelection {
@@ -1086,7 +1117,21 @@ impl SessionSnapshotSelection {
         Self {
             conflict_id,
             version: SessionSnapshotVersion::Hash { snapshot_hash },
+            file_sizes: None,
         }
+    }
+
+    pub(crate) fn from_resource(conflict_id: Option<String>, resource: &Value, live: bool) -> Self {
+        let mut snapshot = Self::hashed(conflict_id, session_snapshot_hash(resource));
+        if live && snapshot.conflict_id.is_none() {
+            snapshot.file_sizes = resource["files"].as_array().and_then(|files| {
+                files
+                    .iter()
+                    .map(|file| usize::try_from(file["size"].as_u64()?).ok())
+                    .collect()
+            });
+        }
+        snapshot
     }
 }
 
@@ -1121,6 +1166,15 @@ pub(crate) fn validated_session_snapshot(
     id: &str,
     snapshot: &SessionSnapshotSelection,
 ) -> Result<crate::history::SessionRead> {
+    read_session_snapshot(db, id, snapshot, false)
+}
+
+pub(crate) fn read_session_snapshot(
+    db: &rusqlite::Connection,
+    id: &str,
+    snapshot: &SessionSnapshotSelection,
+    review_current_live: bool,
+) -> Result<crate::history::SessionRead> {
     let source = inspection_source(db, id, snapshot.conflict_id.as_deref()).map_err(|error| {
         if error == CONFLICT_PREVIEW_MISSING {
             SESSION_SNAPSHOT_CHANGED.into()
@@ -1137,14 +1191,34 @@ pub(crate) fn validated_session_snapshot(
             session_snapshot_hash(reviewed)
         }
     };
-    let resource = source.read(db)?;
+    let resource = if review_current_live {
+        source.read_for_handoff_review(db)?
+    } else {
+        source.read(db)?
+    };
     if resource.resource["kind"] != "session" {
         return Err("Choose a session version".into());
     }
-    if session_snapshot_hash(&resource.resource) != expected {
-        return Err(SESSION_SNAPSHOT_CHANGED.into());
+    if session_snapshot_hash(&resource.resource) == expected {
+        return Ok(resource);
     }
-    Ok(resource)
+    // A reader can be behind the running transcript. Recover its exact
+    // serialized prefix, and verify the whole reviewed manifest before use.
+    if review_current_live
+        && snapshot.conflict_id.is_none()
+        && resource.resource["owner"] == db::get(db, "user")?
+    {
+        if let Some(prefix) = snapshot
+            .file_sizes
+            .as_deref()
+            .and_then(|sizes| resource.prefix(sizes))
+        {
+            if session_snapshot_hash(&prefix.resource) == expected {
+                return Ok(prefix);
+            }
+        }
+    }
+    Err(SESSION_SNAPSHOT_CHANGED.into())
 }
 
 #[cfg(test)]

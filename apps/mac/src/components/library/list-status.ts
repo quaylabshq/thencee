@@ -58,7 +58,7 @@ const rules: {
     status: {
       key: "conflict",
       label: "Conflict",
-      tone: "red",
+      tone: "danger",
       icon: TriangleAlertIcon,
     },
     holds: ({ conflicted }) => conflicted,
@@ -77,7 +77,7 @@ const rules: {
     status: {
       key: "upload-failed",
       label: "Upload failed",
-      tone: "red",
+      tone: "danger",
       icon: CloudAlertIcon,
     },
     holds: ({ uploads }) =>
@@ -89,7 +89,7 @@ const rules: {
     status: {
       key: "could-not-read",
       label: "Couldn’t read",
-      tone: "red",
+      tone: "danger",
       icon: FileWarningIcon,
     },
     holds: ({ resource, attention, files }) =>
@@ -110,7 +110,7 @@ const rules: {
     status: {
       key: "upload-refused",
       label: "Upload refused",
-      tone: "amber",
+      tone: "warning",
       icon: BanIcon,
     },
     holds: ({ resource, uploads }) =>
@@ -123,7 +123,7 @@ const rules: {
     status: {
       key: "needs-review",
       label: "Needs review",
-      tone: "amber",
+      tone: "warning",
       icon: EyeIcon,
     },
     holds: (input) =>

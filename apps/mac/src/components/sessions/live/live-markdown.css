@@ -1,0 +1,172 @@
+.live-markdown.markdown-content {
+  max-width: 100%;
+  font-size: var(--body-md-font-size);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  user-select: text;
+}
+
+.live-markdown-plain {
+  white-space: pre-wrap;
+}
+
+.live-markdown.markdown-content :is(h3, h4, h5, h6, strong) {
+  font-weight: var(--font-weight-semibold);
+}
+
+.live-markdown.markdown-content h3 {
+  font-size: var(--body-lg-font-size);
+  line-height: var(--body-lg-line-height);
+}
+
+.live-markdown.markdown-content h4 {
+  font-size: var(--body-md-font-size);
+  line-height: var(--body-md-line-height);
+}
+
+.live-markdown.markdown-content
+  :is(p, ul, ol, blockquote, .markdown-table, .markdown-code-block) {
+  margin-block: var(--space-3);
+}
+
+.live-markdown.markdown-content :is(li, blockquote) > :is(ul, ol, p) {
+  margin-block: var(--space-1);
+}
+
+.live-markdown.markdown-content > :first-child {
+  margin-top: 0;
+}
+
+.live-markdown.markdown-content > :last-child {
+  margin-bottom: 0;
+}
+
+.live-markdown.markdown-content :not(pre) > code {
+  background: var(--bg-tint);
+  border-color: var(--bg-tint);
+  padding-inline: var(--space-1);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.live-markdown .markdown-table {
+  border-color: var(--border-subtle);
+}
+
+.live-markdown .markdown-code-block {
+  border-color: var(--border-edge);
+}
+
+.live-markdown .markdown-table,
+.live-markdown .markdown-code-block {
+  border-radius: var(--radius-md);
+}
+
+.live-markdown .markdown-table :is(th, td) {
+  font-size: var(--body-sm-font-size);
+  line-height: var(--body-sm-line-height);
+  border-color: var(--border-subtle);
+}
+
+.live-markdown .markdown-table thead th,
+.live-markdown .markdown-code-header {
+  background: var(--bg-tint);
+  border-color: var(--border-subtle);
+}
+
+.live-markdown .markdown-code-header > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.live-markdown .markdown-table,
+.live-markdown pre {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.live-word {
+  animation: live-word-in calc(var(--duration-fast) * 4 / 3) var(--ease-out)
+    both;
+}
+@keyframes live-word-in {
+  from {
+    opacity: 0;
+  }
+}
+.live-markdown[aria-busy="true"] > :last-child::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: var(--space-half);
+  vertical-align: -0.15em;
+  border-radius: var(--radius-full);
+  background: currentColor;
+  animation: live-caret calc(var(--duration-slow) * 4) var(--ease-in-out)
+    infinite;
+}
+@keyframes live-caret {
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-word,
+  .live-markdown[aria-busy="true"] > :last-child::after {
+    animation: none;
+  }
+}
+
+.live-project-image,
+.live-image-status {
+  display: block;
+  max-width: 100%;
+}
+
+.live-image-status {
+  color: var(--fg-muted);
+  font-size: var(--body-sm-font-size);
+  overflow-wrap: anywhere;
+}
+
+.live-image-status .th-button {
+  margin-inline-start: var(--space-2);
+}
+
+.live-image-button.th-button {
+  display: block;
+  min-width: var(--control-md);
+  height: auto;
+  min-height: var(--control-md);
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  cursor: zoom-in;
+}
+
+.live-image {
+  max-width: 100%;
+  max-height: 50vh;
+  width: auto;
+  height: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  object-fit: contain;
+}
+
+.live-image-button:hover .live-image {
+  border-color: var(--border-strong);
+}
+
+.live-equation {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  margin-block: var(--space-3);
+}

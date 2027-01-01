@@ -2,10 +2,11 @@ import { test, expect, type Locator, type Page } from "./support/test.js";
 import { resourceLibraryFixture } from "./fixtures/resource-library.js";
 import { detail, skillFixture } from "./fixtures/skill-detail.js";
 import { skillsIndexFixture } from "./fixtures/skills-index.js";
+import { openLibrary } from "./support/library.js";
 
-// Highlights, dialogs, menus and action popovers take their timing from the motion scale in
-// design-system.css: a highlight appears at once and fades out over 150ms, a dialog enters over
-// 200ms, a menu or action popover appears at once and fades out over 50ms. Each value is read as
+// Highlights, dialogs, menus and action popovers take their timing from the @thencee/ui motion
+// scale: a highlight appears at once and fades out over 150ms, a dialog enters over 240ms, a
+// menu or action popover appears at once and fades out over 90ms. Each value is read as
 // the motion starts, so a slow test run cannot miss a short transition.
 
 const ease = "cubic-bezier(0.165, 0.84, 0.44, 1)";
@@ -138,7 +139,7 @@ test("menu item highlights appear at once, fade out over 150ms and never hold a 
 
   // Make an item's fade outlast the timeout. It must not delay closing the live menu.
   await menu.evaluate((element) => {
-    element.style.setProperty("--motion-duration-150", "3s");
+    element.style.setProperty("--duration-base", "3s");
   });
   await open.hover();
   await page.keyboard.press("Escape");
@@ -154,12 +155,12 @@ for (const motion of ["no-preference", "reduce"] as const)
   }) => {
     await page.emulateMedia({ reducedMotion: motion });
     await skillsIndexFixture(page);
-    const nav = page.getByRole("navigation", { name: "Sidebar navigation" });
-    const highlight = nav.locator('[data-slot="fluid-hover-highlight"]');
-    // The fixture leaves the pointer on the Skills item, so start from outside the list.
+    await page.getByRole("combobox", { name: "Select project" }).click();
+    const list = page.getByRole("listbox", { name: "Projects" });
+    const highlight = list.locator('[data-slot="fluid-hover-highlight"]');
     await page.mouse.move(600, 400);
     await expect(highlight).toHaveCount(0);
-    await nav.evaluate((element) => {
+    await list.evaluate((element) => {
       const log: { opacity: string; exit: unknown } = {
         opacity: "",
         exit: null,
@@ -200,7 +201,7 @@ for (const motion of ["no-preference", "reduce"] as const)
           (window as unknown as { log: { opacity: string; exit: unknown } })
             .log,
       );
-    await nav.getByRole("button", { name: /^Memories/ }).hover();
+    await list.getByRole("option").first().hover();
     // Two frames after it appears, an 80ms fade-in would still be part way.
     await expect.poll(async () => (await log()).opacity).toBe("1");
     await page.mouse.move(600, 400);
@@ -211,13 +212,13 @@ for (const motion of ["no-preference", "reduce"] as const)
     );
   });
 
-test("dialogs enter over 200ms from 97% scale around their own centre", async ({
+test("dialogs enter over 240ms from 97% scale around their own centre", async ({
   page,
 }) => {
   await resourceLibraryFixture(page, { piSession: true });
   // The fixture asks for reduced motion; this test needs the full entry.
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.getByRole("button", { name: /^Sessions/ }).click();
+  await openLibrary(page, "Sessions");
   await page
     .getByRole("table")
     .locator("tbody tr")
@@ -240,14 +241,14 @@ test("dialogs enter over 200ms from 97% scale around their own centre", async ({
     expect.arrayContaining([
       {
         target: "backdrop",
-        motion: [`opacity 200ms ${ease}`],
+        motion: [`opacity 240ms ${ease}`],
         opacity: "0",
         scale: 1,
         shift: 0,
       },
       {
         target: "Continue or fork session",
-        motion: [`opacity 200ms ${ease}`, `transform 200ms ${ease}`],
+        motion: [`opacity 240ms ${ease}`, `transform 240ms ${ease}`],
         opacity: "0",
         scale: 0.97,
         shift: 0,
@@ -316,7 +317,7 @@ const overlayLog = (page: Page) =>
     () => (window as unknown as { overlayLog: OverlayLog }).overlayLog,
   );
 
-const fadeOut = `opacity 50ms ${ease}`;
+const fadeOut = `opacity 90ms ${ease}`;
 
 /** The Files popover of a skill in a window narrow enough to fold the file list into it. */
 async function filesPopover(page: Page) {
@@ -331,7 +332,7 @@ async function filesPopover(page: Page) {
   };
 }
 
-test("action popovers appear at once and fade out over 50ms however they open and close", async ({
+test("action popovers appear at once and fade out over 90ms however they open and close", async ({
   page,
 }) => {
   const { trigger, overlay } = await filesPopover(page);
@@ -352,9 +353,9 @@ test("action popovers appear at once and fade out over 50ms however they open an
   });
 });
 
-/** Slows the 50ms step of the scale so a test can act while an overlay is still fading out. */
+/** Slows the fast step of the scale so a test can act while an overlay is still fading out. */
 const stretchFadeOut = (page: Page) =>
-  page.addStyleTag({ content: ":root { --motion-duration-50: 3s; }" });
+  page.addStyleTag({ content: ":root { --duration-fast: 3s; }" });
 
 /** The overlay's opacity and the play state of each animation running on it. */
 const motionState = (overlay: Locator) =>
@@ -466,7 +467,7 @@ const skillRow = (page: Page, name: string) =>
     .getByRole("row")
     .filter({ has: page.getByRole("button", { name, exact: true }) });
 
-test("menus appear at once and fade out over 50ms however they close", async ({
+test("menus appear at once and fade out over 90ms however they close", async ({
   page,
 }) => {
   await skillsIndexFixture(page);
@@ -498,7 +499,7 @@ test("menus appear at once and fade out over 50ms however they close", async ({
   await expect(actions).toHaveCount(0);
   await more.click();
   await expect(actions).toBeVisible();
-  await page.getByRole("heading", { name: "Skills", level: 1 }).click();
+  await page.getByRole("heading", { name: "Library", level: 1 }).click();
   await expect(actions).toHaveCount(0);
   const opened = (overlay: string) => ({ overlay, motion: [], opacity: "1" });
   const closed = (overlay: string) => ({ overlay, motion: [fadeOut] });

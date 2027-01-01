@@ -20,11 +20,25 @@ pub fn instruction_path(path: &Path) -> bool {
     discoverable(path) && !path.components().any(|part| part.as_os_str() == ".thencee")
 }
 
+pub fn temporary_instruction(root: &Path, resource: &Value) -> bool {
+    resource["kind"] == "memory"
+        && resource["logicalPath"]
+            .as_str()
+            .and_then(|p| p.strip_prefix("instructions/"))
+            .is_some_and(|path| {
+                orka_core::checkout::temporary_tree(Path::new(path))
+                    || orka_core::checkout::inside_worktree(root, path)
+            })
+}
+
 /// The app's header, with "Orka" renamed to "thencee".
 pub const INDEX_HEADER: &str = "# Shared project knowledge\n\nUse these as scoped reference facts. Keep personal learning in your native memory. Submit changes through thencee; local drafts are private.\n\n";
 
 /// Mirrors `memory_context::discoverable`.
 pub fn discoverable(path: &Path) -> bool {
+    if orka_core::checkout::temporary_tree(path) {
+        return false;
+    }
     !path.components().any(|part| {
         matches!(
             part.as_os_str().to_str(),
@@ -267,7 +281,7 @@ pub fn target(resource: &Value, governed: bool) -> Result<String> {
 /// The memories kept in the memory folder for one source, in `ORDER BY id`
 /// order. `indexer::source_memory_index` writes every current memory there;
 /// in a governed project `sync::project_memory` also places superseded ones
-/// there, and instruction files wait for review instead.
+/// there. Governed instruction files only go to their place in the checkout.
 pub fn stored<'a>(resources: &'a [Value], source_id: &Value, governed: bool) -> Vec<&'a Value> {
     let mut memories: Vec<_> = resources
         .iter()
@@ -389,5 +403,15 @@ mod tests {
         );
         assert!(target(&json!({"logicalPath":"../escape.md"}), false).is_err());
         assert!(!discoverable(Path::new("node_modules/pkg/AGENTS.md")));
+        for path in [
+            ".scratch/cache/AGENTS.md",
+            ".worktrees/old/AGENTS.md",
+            "a/.tools/worktrees/b/AGENTS.md",
+        ] {
+            assert!(!instruction_path(Path::new(path)));
+            let resource = json!({"kind":"memory","logicalPath":format!("instructions/{path}")});
+            assert!(temporary_instruction(Path::new("."), &resource));
+        }
+        assert!(instruction_path(Path::new("docs/worktrees/AGENTS.md")));
     }
 }

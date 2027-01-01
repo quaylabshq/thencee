@@ -11,6 +11,7 @@ import {
   shot,
   type Scene,
 } from "./fixtures/reviews-scene.js";
+import { openLibrary } from "./support/library.js";
 
 const items = [
   shared("res-m1", "memory", "Desktop interaction guidelines"),
@@ -60,6 +61,9 @@ const twelve = [
 
 test("01 owner, four to decide", async ({ page }) => {
   await start(page, owner);
+  await expect(
+    page.getByRole("button", { name: "Reviews", exact: true }),
+  ).toHaveAccessibleDescription("6 pending reviews");
   await toReviews(page);
   await expect(reviews(page).getByRole("row")).toHaveCount(8);
   await shot(
@@ -68,11 +72,19 @@ test("01 owner, four to decide", async ({ page }) => {
     "Owner with four requests and two local changes.",
   );
 });
-test("02 nothing to decide", async ({ page }) => {
+test("02 local reviews count in the sidebar", async ({ page }) => {
   await start(page, {
     bindings: "update",
     drafts: [draft("d1", "Saved learning", "local")],
   });
+  const sidebarReviews = page.getByRole("button", {
+    name: "Reviews",
+    exact: true,
+  });
+  const badge = sidebarReviews.locator(".project-section-badge");
+  await expect(badge).toBeVisible();
+  await expect(badge).toHaveText("2 pending");
+  await expect(sidebarReviews).toHaveAccessibleDescription("2 pending reviews");
   await toReviews(page);
   await expect(
     reviews(page).getByRole("region", { name: /^To decide/ }),
@@ -80,14 +92,15 @@ test("02 nothing to decide", async ({ page }) => {
   await expect(
     reviews(page).getByRole("region", { name: "On this Mac 2" }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Reviews", exact: true }),
-  ).toBeVisible();
   await shot(
     page,
     "02-open-local-only",
-    "To decide is hidden. No count in the sidebar.",
+    "Two local reviews are also counted in the sidebar.",
   );
+
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(badge).toBeHidden();
+  await expect(sidebarReviews).toHaveAccessibleDescription("2 pending reviews");
 });
 test("03 all clear", async ({ page }) => {
   await start(page, {});
@@ -260,57 +273,14 @@ test("20 long titles at the smallest window", async ({ page }) => {
   await toReviews(page);
   await shot(page, "20-open-long-900", "Long names end in an ellipsis.");
 });
-test("40 entry: Settings pending work opens Open from History", async ({
-  page,
-}) => {
-  await start(page, owner);
-  await toReviews(page);
-  await reviews(page).getByRole("button", { name: "History" }).click();
-  await expect(
-    reviews(page).getByRole("button", { name: "Old deploy notes" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Members", exact: true }).click();
-  await page.getByRole("button", { name: /Review pending requests/ }).click();
-  await expect(
-    reviews(page).getByRole("button", { name: "Open", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
-  await expect(
-    reviews(page)
-      .getByRole("region", { name: /^To decide/ })
-      .getByRole("button", { name: "release-checklist" }),
-  ).toBeVisible();
-  await shot(
-    page,
-    "40-entry-settings",
-    "The old Settings button now opens the Reviews tab.",
-  );
-});
 test("41 no tab without permissions", async ({ page }) => {
   await start(page, { governed: false });
   await expect(
-    page.getByRole("button", { name: /^Plans/ }).first(),
+    page.getByRole("button", { name: "Library", exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: /^Reviews/ })).toHaveCount(0);
   await shot(page, "41-no-permissions", "Permissions off: no Reviews tab.");
 });
-test("42 permissions off still reaches setup", async ({ page }) => {
-  await start(page, { governed: false, requests: mixed });
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Members", exact: true }).click();
-  await page
-    .getByRole("button", { name: /Review pending requests|View requests/ })
-    .click();
-  await expect(
-    reviews(page).getByRole("region", { name: "Enable project permissions" }),
-  ).toBeVisible();
-  await shot(
-    page,
-    "42-permissions-setup",
-    "Permissions off: the old route still shows the setup card.",
-  );
-});
-
 const flag = (page: Page, flags: Record<string, boolean | number | string>) =>
   page.evaluate((flags) => Object.assign(window, flags), flags);
 const setReviewRequests = (
@@ -1283,11 +1253,7 @@ test("a failed sync refresh leaves a Retry button that restores the list", async
   ).toBeVisible();
   await expect(error).toHaveCount(0);
 });
-const leaveReviews = (page: Page) =>
-  page
-    .getByRole("button", { name: /^Skills/ })
-    .first()
-    .click();
+const leaveReviews = (page: Page) => openLibrary(page, "Skills");
 test("Retry keeps a failed load in view, and a later visit says it is loading", async ({
   page,
 }) => {
@@ -1596,10 +1562,7 @@ test("a decision stays locked through Settings and another tab", async ({
   await expect(
     detail(page).getByRole("button", { name: "Approve" }),
   ).toBeDisabled();
-  await page
-    .getByRole("button", { name: /^Skills/ })
-    .first()
-    .click();
+  await openLibrary(page, "Skills");
   await toReviews(page);
   await openRow(page, /release-checklist/);
   await expect(

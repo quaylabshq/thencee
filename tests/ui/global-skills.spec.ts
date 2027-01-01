@@ -6,6 +6,7 @@ import {
   addSkillsCheckbox as pick,
   addSkillsPopover as popover,
 } from "./fixtures/skills-index.js";
+import { openLibrary } from "./support/library.js";
 
 async function fixture(page: Page, mode = "normal") {
   await page.addInitScript((mode) => {
@@ -445,7 +446,7 @@ async function fixture(page: Page, mode = "normal") {
     });
   }, mode);
   await page.goto("/");
-  await page.getByRole("button", { name: /^Skills/ }).click();
+  await openLibrary(page, "Skills");
 }
 
 const rows = (page: Page) => page.locator(".index-table tbody tr");
@@ -797,9 +798,7 @@ for (const viewport of [
     await expect(
       page.getByRole("columnheader", { name: "Shared by" }),
     ).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /^Skills/ })).toContainText(
-      "1",
-    );
+    await expect(page.getByRole("tab", { name: /^Skills/ })).toContainText("1");
     expect(
       (await new AxeBuilder({ page }).include(".resource-index").analyze())
         .violations,
@@ -811,9 +810,9 @@ for (const viewport of [
     await expect(
       page.getByRole("heading", { name: "Code review", exact: true }),
     ).toBeVisible();
-    await expect(
-      page.locator(".detail-title-card .skill-origin-badge"),
-    ).toHaveText("Global");
+    const origin = page.locator(".detail-title-card .th-badge--sm");
+    await expect(origin).toHaveText("Global");
+    await expect(origin).toHaveCSS("font-size", "10px");
     await expect(
       page.getByText(
         "This skill will share automatically when permissions allow. Sync retries while offline.",
@@ -940,7 +939,7 @@ test("adding locks the popover until the one request finishes", async ({
   page,
 }) => {
   await fixture(page, "add-wait");
-  const plans = page.getByRole("button", { name: /^Plans/ });
+  const plans = page.getByRole("tab", { name: /^Plans/ });
   const plansBounds = (await plans.boundingBox())!;
   await trigger(page).click();
   const dialog = popover(page);
@@ -981,9 +980,7 @@ test("adding locks the popover until the one request finishes", async ({
     )
     .toEqual(["skill_imported"]);
   await plans.click();
-  await expect(
-    page.getByRole("heading", { name: "Plans", exact: true }),
-  ).toBeVisible();
+  await expect(plans).toHaveAttribute("aria-selected", "true");
 });
 
 test("Add skills stays in the toolbar while the Skills list scrolls", async ({
@@ -1003,7 +1000,7 @@ test("Add skills stays in the toolbar while the Skills list scrolls", async ({
   await trigger(page).click();
   await expect(pick(page, "Code review")).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: /^Memories/ }).click();
+  await openLibrary(page, "Memories");
   await expect(trigger(page)).toHaveCount(0);
 });
 
@@ -1038,7 +1035,7 @@ test("first approval keeps one status pill and the local editor action", async (
   page,
 }) => {
   await fixture(page, "approval");
-  await expect(rows(page).locator(".index-status-pill")).toHaveText([
+  await expect(rows(page).locator(".th-badge")).toHaveText([
     "Awaiting approval",
   ]);
   await rows(page)
@@ -1046,7 +1043,7 @@ test("first approval keeps one status pill and the local editor action", async (
     .click();
   const detail = page.getByRole("region", { name: "Skill details" });
   const info = detail.getByRole("region", { name: "Skill info", exact: true });
-  await expect(detail.locator(".detail-status")).toHaveText([
+  await expect(detail.locator(".th-badge:not(.th-badge--sm)")).toHaveText([
     "Awaiting approval",
   ]);
   await expect(info.locator(".detail-actions").getByRole("button")).toHaveText([
@@ -1063,7 +1060,7 @@ test("first approval keeps one status pill and the local editor action", async (
 for (const mode of ["paused", "blocked"]) {
   test(`import sharing ${mode} has clear status`, async ({ page }) => {
     await fixture(page, mode);
-    await expect(rows(page).locator(".index-status-pill")).toHaveText([
+    await expect(rows(page).locator(".th-badge")).toHaveText([
       mode === "paused" ? "Sharing paused" : "Sharing blocked",
     ]);
     await rows(page)
@@ -1146,7 +1143,7 @@ test("a stale skill stays ticked for another try while the rest are added", asyn
     .getByRole("button", { name: "Add 2 skills", exact: true })
     .click();
   await expect(rows(page)).toHaveCount(1);
-  await expect(trigger(page)).toHaveText("Add skills");
+  await expect(trigger(page)).toHaveAccessibleName("Add skills");
   await expect(dialog.getByRole("alert")).toContainText(
     "1 added. 1 couldn’t be added.",
   );

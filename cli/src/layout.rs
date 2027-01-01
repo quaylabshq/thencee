@@ -1,4 +1,4 @@
-//! Where pulled items go in a checkout. Each rule mirrors the desktop app's
+//! Where shared items go on this machine. Each rule mirrors the desktop app's
 //! layout (`sync::project_memory`, `sync::materialize_install`,
 //! `plans::destination`, `indexer::source_memory_index`) with `.orka/`
 //! renamed to `.thencee/`.
@@ -48,7 +48,7 @@ impl Kind {
     }
 }
 
-/// One file to write, by its path relative to the checkout.
+/// One file to write, relative to the home folder for a skill and the checkout otherwise.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Target {
     pub path: String,
@@ -56,22 +56,29 @@ pub struct Target {
     pub executable: bool,
 }
 
-/// Files written and kept together: one file, or one copy of a skill folder.
+/// Files written and kept together as a unit.
 #[derive(Clone, Debug)]
 pub struct Unit {
     pub kind: Kind,
     pub resource_id: Option<String>,
     pub title: String,
-    /// The file, or the folder for a skill copy, relative to the checkout.
+    /// The file or skill folder, relative to its installation root.
     pub path: String,
     pub folder: bool,
     pub files: Vec<Target>,
-    /// Stage the incoming version and never write the destination, as the app
-    /// does for instruction files in a governed project until someone reviews them.
+    /// Stage the incoming version and never write the destination.
     pub review: bool,
 }
 
 impl Unit {
+    pub fn shown(&self, path: &str) -> String {
+        if self.kind == Kind::Skill {
+            format!("~/{path}")
+        } else {
+            path.to_owned()
+        }
+    }
+
     /// Where a version the CLI couldn't write goes: next to the file, or for a
     /// skill folder, inside `.thencee/incoming/skills/` so tools don't load it.
     pub fn incoming(&self) -> String {
@@ -138,7 +145,13 @@ pub struct Plan {
 }
 
 /// Turns the project's current items into units for one checkout and source.
-pub fn plan(root: &Path, resources: &[Value], source_id: &Value, governed: bool) -> Plan {
+pub fn plan(
+    root: &Path,
+    resources: &[Value],
+    project_id: &str,
+    source_id: &Value,
+    governed: bool,
+) -> Plan {
     let mut plan = Plan {
         units: Vec::new(),
         skipped: Vec::new(),
@@ -179,9 +192,9 @@ pub fn plan(root: &Path, resources: &[Value], source_id: &Value, governed: bool)
     for resource in current {
         let result = match resource["kind"].as_str() {
             Some("memory") if is_instruction(resource) => {
-                instruction_unit(resource, governed).map(|unit| vec![unit])
+                instruction_unit(resource, project_id, governed).map(|unit| vec![unit])
             }
-            Some("skill") => skill_units(resource),
+            Some("skill") => skill_unit(resource).map(|unit| vec![unit]),
             // Mirrors `sync::materialize_install`, which leaves such a plan
             // alone without an error.
             Some("plan") if plan_unknown_source(resource) => continue,
@@ -238,8 +251,8 @@ fn is_instruction(resource: &Value) -> bool {
 }
 
 /// Mirrors the `shared` branch of `sync::project_memory`: an instruction file
-/// goes to its place in the checkout. A governed project reviews it first.
-fn instruction_unit(resource: &Value, governed: bool) -> Result<Unit> {
+/// goes to its place in the checkout. Only accepted text can follow automatically.
+fn instruction_unit(resource: &Value, project_id: &str, governed: bool) -> Result<Unit> {
     let relative = resource["logicalPath"]
         .as_str()
         .and_then(|path| path.strip_prefix("instructions/"))
@@ -253,26 +266,36 @@ fn instruction_unit(resource: &Value, governed: bool) -> Result<Unit> {
     {
         return Err(Error::failed("Invalid instruction path"));
     }
+    let file = single(resource)?;
+    let mut destination = target(relative.to_owned(), file)?;
+    if governed {
+        // Even if the manifest requests it, a review copy isn't executable.
+        destination.executable = false;
+    }
     Ok(Unit {
         kind: Kind::Instruction,
         resource_id: resource["resourceId"].as_str().map(str::to_owned),
         title: title(resource),
-        files: vec![target(relative.to_owned(), single(resource)?)?],
+        files: vec![destination],
         path: relative.to_owned(),
         folder: false,
-        review: governed,
+        review: governed
+            && (resource["projectId"] != project_id
+                || resource["revision"].as_u64().unwrap_or_default() == 0
+                || resource["local"] == true
+                || file["path"] != "content.md"
+                || file["executable"] != false),
     })
 }
 
-/// Mirrors the skill branch of `sync::materialize_install`: the whole package
-/// in both `.agents/skills/<name>` and `.claude/skills/<name>`, but for any
-/// operating-system metadata that the revision still holds.
-fn skill_units(resource: &Value) -> Result<Vec<Unit>> {
+/// Installed once, relative to the user's home. Checkout paths remain
+/// valid sources of a share and are recognized for migration.
+pub fn skill_unit(resource: &Value) -> Result<Unit> {
     let logical = resource["logicalPath"]
         .as_str()
         .ok_or("Missing skill path")?;
     let name = safe_relative(logical)?;
-    if name.components().count() != 1 || logical.starts_with('.') {
+    if name.components().count() != 1 || logical.starts_with('.') || logical.contains('/') {
         return Err(Error::failed("Skill must have a single folder name"));
     }
     let files = resource["files"].as_array().ok_or("Missing files")?;
@@ -285,30 +308,25 @@ fn skill_units(resource: &Value) -> Result<Vec<Unit>> {
     if !files.iter().any(|file| file["path"] == "SKILL.md") {
         return Err(Error::failed("Skill is missing SKILL.md"));
     }
-    SKILL_FOLDERS
+    let path = format!("{}/{logical}", SKILL_FOLDERS[0]);
+    let targets = files
         .iter()
-        .map(|folder| {
-            let path = format!("{folder}/{logical}");
-            let targets = files
-                .iter()
-                .filter(|file| !file["path"].as_str().is_some_and(is_os_metadata))
-                .map(|file| {
-                    let relative = file["path"].as_str().ok_or("Missing file path")?;
-                    safe_relative(relative)?;
-                    target(format!("{path}/{relative}"), file)
-                })
-                .collect::<Result<Vec<_>>>()?;
-            Ok(Unit {
-                kind: Kind::Skill,
-                resource_id: resource["resourceId"].as_str().map(str::to_owned),
-                title: logical.to_owned(),
-                path,
-                folder: true,
-                files: targets,
-                review: false,
-            })
+        .filter(|file| !file["path"].as_str().is_some_and(is_os_metadata))
+        .map(|file| {
+            let relative = file["path"].as_str().ok_or("Missing file path")?;
+            safe_relative(relative)?;
+            target(format!("{path}/{relative}"), file)
         })
-        .collect()
+        .collect::<Result<Vec<_>>>()?;
+    Ok(Unit {
+        kind: Kind::Skill,
+        resource_id: resource["resourceId"].as_str().map(str::to_owned),
+        title: logical.to_owned(),
+        path,
+        folder: true,
+        files: targets,
+        review: false,
+    })
 }
 
 fn plan_unit(root: &Path, resource: &Value) -> Result<Unit> {
@@ -538,7 +556,7 @@ mod tests {
             json!({"resourceId":"a","kind":"plan","source":"codex","logicalPath":"codex/files/x.md","files":file("h1"),"deleted":false}),
             json!({"resourceId":"b","kind":"plan","source":"codex","logicalPath":"codex/files/x.md","files":file("h2"),"deleted":false}),
         ];
-        let plan = plan(root.path(), &plans, &Value::Null, false);
+        let plan = plan(root.path(), &plans, "project", &Value::Null, false);
         assert_eq!(plan.units.len(), 1);
         assert_eq!(plan.units[0].path, ".codex/plans/x.md");
         assert_eq!(plan.skipped[0].resource_id, "b");
@@ -551,7 +569,7 @@ mod tests {
             json!({"resourceId":"o","kind":"plan","source":"opencode","logicalPath":"opencode/files/plans/migration.md","files":file("h1"),"deleted":false}),
             json!({"resourceId":"u","kind":"plan","source":"cursor","logicalPath":"cursor/files/idea.md","files":file("h2"),"deleted":false}),
         ];
-        let plan = plan(root.path(), &plans, &Value::Null, false);
+        let plan = plan(root.path(), &plans, "project", &Value::Null, false);
         assert_eq!(plan.units.len(), 1);
         assert_eq!(
             plan.units[0].path,
@@ -565,7 +583,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let skill = json!({"resourceId":"s","kind":"skill","source":"shared","logicalPath":"deploy","deleted":false,
             "files":[{"path":"SKILL.md","hash":"h","size":1,"executable":false},{"path":"config/.env","hash":"e","size":1,"executable":false}]});
-        let plan = plan(root.path(), &[skill], &Value::Null, false);
+        let plan = plan(root.path(), &[skill], "project", &Value::Null, false);
         assert!(plan.units.is_empty());
         assert_eq!(plan.skipped[0].reason, crate::files::ENV_FILE_ERROR);
     }

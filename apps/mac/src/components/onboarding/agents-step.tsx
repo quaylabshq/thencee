@@ -17,7 +17,18 @@ import "./agents.css";
 
 export type AgentId = Exclude<OnboardingAgentId, "other">;
 export type AgentState =
-  "idle" | "waiting" | "connected" | "failed" | "unavailable" | "copied";
+  | "idle"
+  | "waiting"
+  | "connected"
+  | "installed"
+  | "failed"
+  | "unavailable"
+  | "copied"
+  | "prompted";
+export interface AgentNote {
+  text: string;
+  command?: string;
+}
 export interface AgentRow {
   id: AgentId;
   name: string;
@@ -100,26 +111,52 @@ function Control({
   if (state === "unavailable")
     return <span className="ob-agents__missing">Not on this server</span>;
   if (state === "connected") return <Done>Connected</Done>;
-  if (state === "copied") return <Done>Prompt copied</Done>;
+  if (state === "installed") return <Done>Installed</Done>;
   if (state === "waiting")
     return (
       <span className="ob-state ob-state--syncing" role="status">
-        <LoaderIcon strokeWidth={1.75} aria-hidden="true" className="ob-spin" />
+        <LoaderIcon
+          strokeWidth={1.75}
+          aria-hidden="true"
+          className="th-spinner"
+        />
         Waiting for browser
       </span>
     );
-  if (!row.tag)
+  if (!row.tag) {
+    const copied = state === "copied";
     return (
-      <button
-        type="button"
-        className="ob-agents__button"
-        aria-label={`Set up ${label}`}
-        onClick={onSetUp}
-      >
-        Set up
-        <ArrowUpRightIcon strokeWidth={1.75} aria-hidden="true" />
-      </button>
+      <>
+        <button
+          type="button"
+          className={copied ? "ob-agents__done" : "ob-agents__button"}
+          aria-label={copied ? `Prompt copied for ${label}` : `Set up ${label}`}
+          aria-disabled={copied || undefined}
+          onClick={copied ? undefined : onSetUp}
+        >
+          {copied ? (
+            <>
+              <img
+                src={onboardingArt("check-14.svg")}
+                width={14}
+                height={14}
+                alt=""
+              />
+              Prompt copied
+            </>
+          ) : (
+            <>
+              Set up
+              <ArrowUpRightIcon strokeWidth={1.75} aria-hidden="true" />
+            </>
+          )}
+        </button>
+        <span className="sr-only" role="status">
+          {copied ? `Copied the ${label} setup prompt.` : ""}
+        </span>
+      </>
     );
+  }
   return (
     <button
       type="button"
@@ -136,9 +173,11 @@ function Control({
 
 export function AgentsStep({
   states,
+  notes,
   busy,
   sync,
   backDisabled,
+  offerMcpSetup,
   onConnect,
   onSetUp,
   onContinue,
@@ -146,9 +185,11 @@ export function AgentsStep({
   onBack,
 }: {
   states: Partial<Record<AgentId, AgentState>>;
+  notes: Partial<Record<AgentId, AgentNote>>;
   busy: Partial<Record<AgentId, boolean>>;
   sync: SyncPillState | null;
   backDisabled?: boolean;
+  offerMcpSetup?: boolean;
   onConnect: (row: AgentRow) => void;
   onSetUp: (row: AgentRow) => void;
   onContinue: () => void;
@@ -161,7 +202,11 @@ export function AgentsStep({
     heading.current?.focus({ preventScroll: true });
   }, []);
   const ready = agentRows.some(
-    ({ id }) => states[id] === "connected" || states[id] === "copied",
+    ({ id }) =>
+      states[id] === "connected" ||
+      states[id] === "installed" ||
+      states[id] === "copied" ||
+      states[id] === "prompted",
   );
   return (
     <OnboardingShell
@@ -205,12 +250,19 @@ export function AgentsStep({
       }
     >
       <section className="ob-agents" aria-labelledby="ob-agents-heading">
-        <header>
+        <header data-mcp-setup={offerMcpSetup || undefined}>
           <h2 id="ob-agents-heading">Agents</h2>
+          {offerMcpSetup && (
+            <p className="ob-agents__setup">
+              Connect an agent over MCP to use your library. You choose what it
+              can access.
+            </p>
+          )}
         </header>
         <ul className="ob-agents__list">
           {agentRows.map((row) => {
             const state = states[row.id] ?? "idle";
+            const note = notes[row.id];
             return (
               <li
                 key={row.id}
@@ -224,9 +276,22 @@ export function AgentsStep({
                       alt=""
                     />
                   </span>
-                  <span className="ob-agents__name">
-                    <b>{row.name}</b>
-                    {row.tag && <span>{row.tag}</span>}
+                  <span className="ob-agents__about">
+                    <span className="ob-agents__name">
+                      <b>{row.name}</b>
+                      {row.tag && <span>{row.tag}</span>}
+                    </span>
+                    {note && (
+                      <span className="ob-agents__note">
+                        {note.text}
+                        {note.command && (
+                          <>
+                            {" "}
+                            <code>{note.command}</code>
+                          </>
+                        )}
+                      </span>
+                    )}
                   </span>
                 </span>
                 <Control

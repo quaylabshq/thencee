@@ -8,8 +8,6 @@ export const RevertInFlight = createContext<
 export interface SettingsEditor {
   dirty: boolean;
   save: () => Promise<true | string>;
-  pendingSave?: boolean;
-  draftText?: () => string;
   discard: () => void;
 }
 export const settingsScope = (state: Snapshot, projectId = "") =>
@@ -21,7 +19,7 @@ export function SettingsHeading({
   action,
   headingRef,
 }: {
-  title: string;
+  title: ReactNode;
   description?: string;
   action?: ReactNode;
   headingRef?: Ref<HTMLHeadingElement>;

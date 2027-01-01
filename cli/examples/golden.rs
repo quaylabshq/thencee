@@ -1,5 +1,5 @@
 //! Writes the golden fixtures in `tests/fixtures` from copies of the desktop
-//! app's own code in `apps/mac/src-tauri/src`, as it is at 40be9eb. Functions are
+//! app's own code in `apps/mac/src-tauri/src`. Functions are
 //! copied as they are, named after their originals; SQLite reads become the
 //! same filter and order over a list, and blob reads a map lookup. The tests
 //! compare thencee with these files. The copies don't follow the app:
@@ -76,6 +76,9 @@ pub fn resource_id(project: &Value, kind: &str, path: &str) -> Result<String> {
 
 // memory_context::discoverable
 pub fn discoverable(path: &Path) -> bool {
+    if orka_core::checkout::temporary_tree(path) {
+        return false;
+    }
     !path.components().any(|part| {
         matches!(
             part.as_os_str().to_str(),
@@ -463,8 +466,9 @@ pub fn plans_destination(root: &Path, resource: &Value) -> Result<PathBuf> {
 }
 
 // The destinations sync::materialize_install picks for a first install of a
-// current item, with no local binding or edits. packages::install leaves out
-// a skill's operating-system metadata.
+// current item, with no local binding, Git restrictions, holds or edits,
+// and explicit approval for the scenario's skill scripts. packages::install
+// leaves out a skill's operating-system metadata.
 fn materialize(project: &Value, resource: &Value) -> Result<Vec<(PathBuf, Value)>> {
     if !matches(project, resource) {
         return Ok(vec![]);
@@ -478,11 +482,6 @@ fn materialize(project: &Value, resource: &Value) -> Result<Vec<(PathBuf, Value)
     if resource["access"]["mode"] == "hidden" {
         return Err("Resource access denied; local files preserved".into());
     }
-    // A governed instruction file or skill waits for review (skills install
-    // automatically through automatic_skill_binding when no local copy exists).
-    if project["governed"] == true && protected(resource) && kind != "skill" {
-        return Ok(vec![]);
-    }
     if resource["deleted"] == true || kind == "session" {
         return Ok(vec![]);
     }
@@ -493,10 +492,7 @@ fn materialize(project: &Value, resource: &Value) -> Result<Vec<(PathBuf, Value)
         if name.components().count() != 1 {
             return Err("Skill must have a single folder name".into());
         }
-        let paths = vec![
-            root.join(".agents/skills").join(&name),
-            root.join(".claude/skills").join(&name),
-        ];
+        let paths = [Path::new("/home/.agents/skills").join(&name)];
         let mut written = Vec::new();
         for path in paths {
             for file in files.iter().filter(|file| {
@@ -517,6 +513,23 @@ fn materialize(project: &Value, resource: &Value) -> Result<Vec<(PathBuf, Value)
         return Ok(vec![(path, files[0].clone())]);
     }
     let (_, path) = project_memory(project, resource)?;
+    // sync::clean_instruction on an empty checkout.
+    if project["governed"] == true && protected(resource) {
+        let relative = path.strip_prefix(&root).map_err(|e| e.to_string())?;
+        if resource["source"] != "shared"
+            || resource["projectId"] != project["id"]
+            || resource["revision"].as_u64().unwrap_or_default() == 0
+            || resource["local"] == true
+            || !matches!(files.as_slice(), [file] if file["path"] == "content.md" && file["executable"] == false)
+            || !discoverable(relative)
+            || !matches!(
+                relative.file_name().and_then(|s| s.to_str()),
+                Some("AGENTS.md" | "AGENTS.override.md" | "CLAUDE.md")
+            )
+        {
+            return Ok(vec![]);
+        }
+    }
     Ok(vec![(path, files[0].clone())])
 }
 
@@ -908,7 +921,7 @@ fn main() -> Result<()> {
     write(
         "pull-layout.json",
         &json!({
-            "generatedFrom": "Copies of the desktop app's sync::materialize_install destinations, sync::project_memory, plans::destination, plans::unknown_source, indexer::source_memory_index and memory_context::catalog at 40be9eb, run on pull-scenario.json. Paths are relative to the checkout; the index's File: lines are absolute under /checkout.",
+            "generatedFrom": "Copies of the desktop app's sync::materialize_install destinations, sync::project_memory, plans::destination, plans::unknown_source, indexer::source_memory_index and memory_context::catalog, run on pull-scenario.json. Global skills are under /home. The checkout is under /checkout.",
             "ungoverned": layout(&items, false)?,
             "governed": layout(&items, true)?,
         }),

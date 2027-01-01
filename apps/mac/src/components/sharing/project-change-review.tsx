@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useId, useRef } from "react";
 import type { Resource } from "@portable/protocol";
 import type { LocalDraft } from "../../types.js";
 import { consumerNotice } from "../access/knowledge-roles.js";
@@ -8,6 +8,7 @@ import { Modal } from "../ui/modal.js";
 import { displayText } from "../library/resource-presentation.js";
 import { handleReviewTab } from "./review-focus.js";
 import type { FileManifestEntry } from "../reader/diff-model.js";
+import { Badge } from "../ui/badge.js";
 
 export interface SuggestionDetail {
   draft: LocalDraft;
@@ -42,6 +43,9 @@ export function ProjectChangeReview({
   const resource = draft.resource;
   const refusedAsConsumer = error === consumerNotice;
   const readOnly = consumer || refusedAsConsumer;
+  const canSubmit = draft.status === "local" && !detail.sourceUnavailable;
+  const showReviewNote = canSubmit && !detail.canPublish;
+  const reviewNoteId = useId();
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (refusedAsConsumer) close.current?.focus();
@@ -72,6 +76,11 @@ export function ProjectChangeReview({
           </Button>
         ) : (
           <>
+            {showReviewNote && (
+              <p id={reviewNoteId} className="review-footer-note">
+                A publisher must approve this update before it’s shared.
+              </p>
+            )}
             {["stale", "rejected"].includes(draft.status) && (
               <Button
                 size="sm"
@@ -83,22 +92,13 @@ export function ProjectChangeReview({
             )}
             <Button
               size="sm"
-              variant="tertiary"
-              disabled={busy}
-              onClick={onClose}
-            >
-              Cancel
-            </Button>
-            <Button
-              size="sm"
               variant="primary"
-              disabled={
-                busy || draft.status !== "local" || detail.sourceUnavailable
-              }
+              disabled={busy || !canSubmit}
               aria-busy={busy}
+              aria-describedby={showReviewNote ? reviewNoteId : undefined}
               onClick={() => void onSubmit()}
             >
-              {detail.canPublish ? "Publish update" : "Send for approval"}
+              {detail.canPublish ? "Publish update" : "Request review"}
             </Button>
           </>
         )
@@ -107,10 +107,10 @@ export function ProjectChangeReview({
       <div className="changes-review-body">
         {consumer && <p>{consumerNotice}</p>}
         <div className="review-versions" aria-label="Compared versions">
-          <span className="version-pill">{sharedVersion}</span>
+          <Badge variant="quiet">{sharedVersion}</Badge>
           <span aria-hidden="true">to</span>
           <span className="sr-only">compared with</span>
-          <span className="version-pill">This Mac</span>
+          <Badge variant="quiet">This Mac</Badge>
         </div>
         <h3>{displayText(resource.title)}</h3>
         <p>

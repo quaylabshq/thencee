@@ -1,5 +1,6 @@
 import {
   FolderIcon,
+  FolderOpenIcon,
   LinkIcon,
   UsersIcon,
   RefreshCwIcon,
@@ -8,12 +9,14 @@ import {
   UserIcon,
   ShieldUserIcon,
   PlugIcon,
+  WorkflowIcon,
 } from "lucide-react";
 import type { Project } from "../../types.js";
 import { projectLabel } from "../workspace/project-navigation.js";
 
 export const settingsSections = {
   account: { label: "Profile", icon: UserIcon },
+  agents: { label: "My Agents", icon: WorkflowIcon },
   devices: { label: "Devices", icon: MonitorIcon },
   projects: { label: "Projects", icon: FolderIcon },
   handoffs: { label: "Handoff links", icon: LinkIcon },
@@ -21,23 +24,29 @@ export const settingsSections = {
   connections: { label: "Connections", icon: PlugIcon },
   sync: { label: "Sync & startup", icon: RefreshCwIcon },
   general: { label: "General", icon: FolderIcon },
-  members: { label: "Members", icon: UsersIcon },
+  members: { label: "Team", icon: UsersIcon },
   permissions: { label: "Permissions", icon: ShieldUserIcon },
-  folder: { label: "Source folders", icon: FolderIcon },
+  folder: { label: "Folders", icon: FolderOpenIcon },
   sharing: { label: "Sharing", icon: UsersIcon },
 } as const;
 export type SettingsSection = keyof typeof settingsSections;
 const groups = {
-  Account: ["account", "devices", "projects", "handoffs"],
+  Account: ["account", "devices", "agents", "projects", "handoffs"],
   "This Mac": ["sync", "connections", "updates"],
-  Project: ["general", "members", "permissions"],
+  Project: ["general", "members", "folder", "permissions"],
 } as const;
+export const isProjectSection = (section: SettingsSection) =>
+  (groups.Project as readonly SettingsSection[]).includes(
+    section === "sharing" ? "general" : section,
+  );
 export function SettingsNavigation({
+  agentsEnabled,
   projects,
   projectId,
   section,
   onSection,
 }: {
+  agentsEnabled?: boolean;
   projects: Project[];
   projectId: string;
   section: SettingsSection;
@@ -46,9 +55,12 @@ export function SettingsNavigation({
   const selected = projects.find((project) => project.id === projectId);
   const projectName = selected ? projectLabel(selected) : null;
   return (
-    <aside className="settings-navigation">
-      <nav aria-label="Settings sections">
-        {Object.entries(groups).map(([group, sections]) => (
+    <nav className="settings-navigation" aria-label="Settings sections">
+      {Object.entries(groups)
+        .filter(
+          ([group]) => (group === "Project") === isProjectSection(section),
+        )
+        .map(([group, sections]) => (
           <div
             className="settings-nav-group"
             role="group"
@@ -65,11 +77,10 @@ export function SettingsNavigation({
                 group === "Project" ? (projectName ?? undefined) : undefined
               }
             >
-              {group === "Project" && projectName
-                ? `Project · ${projectName}`
-                : group}
+              {group === "Project" ? (projectName ?? group) : group}
             </p>
             {sections.map((id) => {
+              if (id === "agents" && !agentsEnabled) return null;
               const { label, icon: Icon } = settingsSections[id];
               return (
                 <button
@@ -86,7 +97,6 @@ export function SettingsNavigation({
             })}
           </div>
         ))}
-      </nav>
-    </aside>
+    </nav>
   );
 }

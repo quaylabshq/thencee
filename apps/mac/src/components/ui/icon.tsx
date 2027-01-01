@@ -2,14 +2,13 @@ import React from "react";
 import type { IconGlyph } from "./icons.js";
 
 export type ControlSize = "lg" | "md" | "sm";
-export type IconSize = ControlSize | "xs";
+export type IconSize = ControlSize;
 export type IconVariant = "primary" | "secondary" | "tertiary" | "inherit";
 
 const sizes: Record<IconSize, string> = {
   lg: "ui-icon--lg",
   md: "ui-icon--md",
   sm: "ui-icon--sm",
-  xs: "ui-icon--xs",
 };
 const variants = {
   primary: "ui-icon--primary",

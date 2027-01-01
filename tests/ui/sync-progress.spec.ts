@@ -367,7 +367,7 @@ test("offline keeps queued work in Up next with Offline pills", async ({
   const dialog = await openSync(page);
   const rows = dialog.locator(".sync-next-row");
   await expect(rows).toHaveCount(3);
-  await expect(rows.locator(".sync-pill")).toHaveText([
+  await expect(rows.locator(".th-badge")).toHaveText([
     "Offline",
     "Offline",
     "Offline",
@@ -384,7 +384,7 @@ test("a service failure reads Can’t connect and Retry asks for a sync", async 
       online: false,
       lastSync: "2026-11-13T08:00:00Z",
       error:
-        "Sync authentication: Cannot read Orka's Keychain session: access denied",
+        "Sync authentication: Cannot read Thencee's Keychain session: access denied",
       reason: "service",
     };
     fixture.queue = [
@@ -402,7 +402,7 @@ test("a service failure reads Can’t connect and Retry asks for a sync", async 
   await expect(nowBlock(page)).toContainText("Can’t connect");
   await expect(nowBlock(page)).toContainText("Next try in 1 min");
   const detail = nowBlock(page).getByText(
-    /Cannot read Orka's Keychain session/,
+    /Cannot read Thencee's Keychain session/,
   );
   await expect(detail).toBeInViewport({ ratio: 1 });
   expect(
@@ -608,6 +608,9 @@ test("skill reviews from another project open first and leave retries in Up next
     "aria-label",
     "Waiting to retry, 3 items need you",
   );
+  await expect(chip(page).locator(".sync-status-count")).toHaveText(
+    "3 need attention",
+  );
   const dialog = await openSync(page);
   await expect(nowBlock(page)).toContainText("Waiting to retry");
   await expect(nowBlock(page)).toContainText("Retry in 2 min");
@@ -746,16 +749,16 @@ test("Up next lists the rest of the queue with exact retry times and Cancel", as
     dialog.locator(".sync-next-row").filter({ hasText: name });
   await expect(dialog.locator(".sync-next-row")).toHaveCount(2);
   await expect(row("Orka")).toHaveCount(0);
-  await expect(row("Docs").locator(".sync-pill")).toHaveText("Queued");
-  await expect(row("Site").locator(".sync-pill")).toHaveText("Retry in 2 min");
-  await expect(row("Site").locator(".sync-pill")).toHaveAttribute(
+  await expect(row("Docs").locator(".th-badge")).toHaveText("Queued");
+  await expect(row("Site").locator(".th-badge")).toHaveText("Retry in 2 min");
+  await expect(row("Site").locator(".th-badge")).toHaveAttribute(
     "data-tone",
-    "amber",
+    "warning",
   );
   const exactRetryTime = await page.evaluate(() =>
     new Date(window.syncProgressFixture.queue[2].notBefore!).toLocaleString(),
   );
-  await expect(row("Site").locator(".sync-pill")).toHaveAttribute(
+  await expect(row("Site").locator(".th-badge")).toHaveAttribute(
     "title",
     `Retry scheduled for ${exactRetryTime}`,
   );
@@ -992,7 +995,7 @@ for (const size of [
     const layout = await rows.evaluateAll((elements) =>
       elements.map((element) => {
         const name = element.querySelector(".sync-next-name")!;
-        const pill = element.querySelector(".sync-pill")!;
+        const pill = element.querySelector(".th-badge")!;
         const style = getComputedStyle(pill);
         const text =
           pill.getBoundingClientRect().height -

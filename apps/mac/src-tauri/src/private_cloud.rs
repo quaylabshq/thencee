@@ -28,7 +28,7 @@ const TEAM_ITEM: &str = "The team already has this item.";
 /// A skill Orka installed from Only me items stays theirs: saving it here would
 /// copy it into whichever account is signed in.
 const DELIVERED: &str =
-    "Orka installed this skill from Only me items saved on another Mac, so it isn’t saved again from here.";
+    "Thencee installed this skill from Only me items saved on another Mac, so it isn’t saved again from here.";
 /// The next sync publishes the item for the first time, and the team's copy
 /// then replaces an Only me copy saved now.
 const WAITING: &str =
@@ -37,10 +37,12 @@ const WAITING: &str =
 const LISTING: &str = "privateItems";
 const LISTING_MINUTES: i64 = 15;
 
+pub(crate) const NO_CONVERSATION: &str = "This session has no readable conversation to save.";
+
 pub(crate) fn transcript(records: &[Value], provider: &str, include_tools: bool) -> Result<Value> {
     let mut turns = handoffs::transcript(records, include_tools)?;
     if !turns.iter().any(|turn| !turn.text.is_empty()) {
-        return Err("This session has no readable conversation to save.".into());
+        return Err(NO_CONVERSATION.into());
     }
     for turn in &mut turns {
         turn.text = SessionRedactor::text(&turn.text);
@@ -203,6 +205,8 @@ fn snapshot(input: &Value, mode: SnapshotMode) -> Result<Value> {
         || resource["owner"] != input["accountId"]
         || resource["access"]["mode"] == "hidden"
         || resource["deleted"] == true
+        || crate::memory_context::temporary_instruction(&project, &resource)
+        || crate::memory_context::held_instruction(&db, &project, &resource)?
         || resource["oversizedLocalSession"].is_object()
     {
         return Err("This item can’t be saved as Only me.".into());
@@ -345,7 +349,7 @@ fn one_space(capabilities: &Value) -> bool {
 
 fn outdated(sources: &str) -> String {
     format!(
-        "This Orka service doesn’t support Only me copies of {sources} sessions yet. Update the service and try again."
+        "This Thencee service doesn’t support Only me copies of {sources} sessions yet. Update the service and try again."
     )
 }
 
@@ -748,6 +752,14 @@ fn discover_bulk_items(
             match crate::indexer::discover(&db, &project, kind) {
                 Ok(entries) => {
                     for entry in entries {
+                        if let (Some(tool), Some(id)) = (
+                            entry["resource"]["source"].as_str(),
+                            entry["nativeId"].as_str(),
+                        ) {
+                            if crate::indexer::inbox_session(tool, id)? {
+                                continue;
+                            }
+                        }
                         if entry["owner"].is_string() && entry["owner"] != owner {
                             continue;
                         }
@@ -767,6 +779,7 @@ fn discover_bulk_items(
         for draft in drafts {
             let resource = &draft["resource"];
             if resource["owner"] == owner
+                && !crate::memory_context::temporary_instruction(&project, resource)
                 && resource["kind"]
                     .as_str()
                     .is_some_and(|kind| wanted(project_id, kind))

@@ -5,41 +5,31 @@ for (const [width, height] of [
   [1160, 768],
   [900, 640],
 ])
-  test(`permissions keep role spacing and scroll to the last control at ${width}`, async ({
+  test(`knowledge roles scroll to the last role control at ${width}`, async ({
     page,
   }, info) => {
     await page.setViewportSize({ width, height });
-    const settings = await settingsFixture(page);
+    const settings = await settingsFixture(page, {
+      knowledgeRoles: "converted",
+      manySeats: true,
+    });
     await settings
       .getByRole("button", { name: "Permissions", exact: true })
       .click();
     const last = settings.getByRole("combobox", {
-      name: "Member Skills access",
+      name: "Role for Ethan Clarke",
       exact: true,
     });
     await expect(last).toBeEnabled();
-    const owner = await settings
-      .getByRole("region", { name: "Owner permissions" })
-      .boundingBox();
-    const admin = await settings
-      .getByRole("region", { name: "Admin permissions" })
-      .boundingBox();
-    const member = await settings
-      .getByRole("region", { name: "Member permissions" })
-      .boundingBox();
-    expect(admin!.y - owner!.y - owner!.height).toBeCloseTo(24, 0);
-    expect(member!.y - admin!.y - admin!.height).toBeCloseTo(24, 0);
     await expect(last).not.toBeInViewport();
-    const scrollArea = settings.locator(".settings-role-tables");
-    const bounds = await scrollArea.boundingBox();
-    await page.mouse.move(bounds!.x + 30, bounds!.y + 40);
-    await page.mouse.wheel(0, 1200);
+    await last.scrollIntoViewIfNeeded();
     await expect(last).toBeInViewport({ ratio: 1 });
-    await expect(
-      settings.getByRole("button", { name: "Save changes", exact: true }),
-    ).toBeInViewport({ ratio: 1 });
-    await last.click();
-    await expect(page.getByRole("listbox")).toBeVisible();
+    await last.focus();
+    await page.keyboard.press("Space");
+    await expect(page.getByRole("option")).toHaveText([
+      "Contributor",
+      "Consumer",
+    ]);
     await page.keyboard.press("Escape");
     await expect(last).toBeFocused();
     await page.screenshot({

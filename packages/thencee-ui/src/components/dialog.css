@@ -1,0 +1,184 @@
+/* Dialog. Three regions: the header names the task, the body names its subject and holds the decision, and
+   the footer holds the message and the actions on one row. Only the body scrolls. The header's close
+   button and Escape cancel. The README's Dialogs section says which type goes at which width. */
+
+.th-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-scrim);
+  background: var(--scrim);
+}
+
+/* A dialog is a sheet over the dimmed page: the content tone, so it never reads brighter than the page it
+   covers. Its edge is a line and the shadow. */
+.th-dialog {
+  --_width: var(--layout-dialog-width);
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(var(--_width), calc(100vw - var(--space-12)));
+  height: fit-content;
+  max-height: calc(100vh - var(--space-12));
+  margin: auto;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  background: var(--bg-content);
+  box-shadow: var(--shadow-lg);
+  color: var(--fg-default);
+}
+
+/* Confirm and notice. */
+.th-dialog--sm {
+  --_width: var(--layout-dialog-width-sm);
+}
+
+/* Review: longer content with a decision. */
+.th-dialog--lg {
+  --_width: var(--layout-dialog-width-lg);
+}
+
+.th-dialog__header {
+  display: flex;
+  flex: 0 0 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0 var(--space-2) 0 var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.th-dialog__header:has(> .th-dialog__title:only-child) {
+  padding-right: var(--space-4);
+}
+
+.th-dialog .th-dialog__title {
+  overflow: hidden;
+  margin: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--fg-default);
+  font: var(--text-title);
+  letter-spacing: var(--text-title-tracking);
+}
+
+.th-dialog__meta {
+  flex: none;
+  margin-left: auto;
+  color: var(--fg-muted);
+  font: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.th-dialog__body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-3);
+  overflow-y: auto;
+  padding: var(--space-4);
+}
+
+.th-dialog__body:empty {
+  display: none;
+}
+
+.th-dialog .th-dialog__body > p {
+  margin: 0;
+  color: var(--fg-muted);
+  font: var(--text-small);
+  letter-spacing: var(--text-small-tracking);
+  overflow-wrap: anywhere;
+}
+
+.th-dialog__subject {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: var(--space-6);
+  color: var(--fg-default);
+  font: var(--text-label);
+  letter-spacing: var(--text-label-tracking);
+  white-space: nowrap;
+}
+
+.th-dialog__subject > svg {
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--fg-muted);
+}
+
+.th-dialog__subject-name {
+  min-width: 0;
+  overflow: hidden;
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-overflow: ellipsis;
+}
+
+.th-dialog__subject-meta {
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-muted);
+  font: var(--text-small);
+  text-overflow: ellipsis;
+}
+
+.th-dialog .th-dialog__body > p[role="alert"] {
+  color: var(--fg-danger);
+}
+
+.th-dialog__footer {
+  display: flex;
+  box-sizing: content-box;
+  min-height: var(--control-md);
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+
+.th-dialog .th-dialog__error {
+  display: -webkit-box;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  margin: 0;
+  max-height: 2lh;
+  color: var(--fg-danger);
+  font: var(--text-small);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.th-dialog .th-dialog__progress {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  margin: 0;
+  color: var(--fg-muted);
+  font: var(--text-small);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.th-dialog__footer[data-full-width-error] {
+  flex-wrap: wrap;
+}
+
+.th-dialog .th-dialog__footer[data-full-width-error] .th-dialog__error {
+  display: block;
+  flex: 0 0 100%;
+  max-height: 20vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}

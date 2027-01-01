@@ -13,6 +13,8 @@ use std::{
 };
 use uuid::Uuid;
 
+pub(crate) mod move_to_global;
+
 pub(crate) fn context(db: &Connection, input: &Value) -> Result<Value> {
     let user = db::get(db, "user")?;
     let config = db::get(db, "config")?;
@@ -93,6 +95,16 @@ fn checked_paths(resource: &Value, source: &Value, binding: &Value) -> Result<Ve
         let path = crate::pi_sessions::copy_location(binding)?;
         return canonical_path(&crate::pi_sessions::copy_directory()?, &path)
             .map(|path| vec![path]);
+    }
+    if resource["kind"] == "skill" {
+        if let Some(path) = crate::shared_skills::selected(binding, resource)? {
+            if (resource["local"] != true && binding["paths"] != json!([path]))
+                || !fs::symlink_metadata(path.join("SKILL.md")).is_ok_and(|meta| meta.is_file())
+            {
+                return Err("The selected global skill is unavailable".into());
+            }
+            return Ok(vec![path]);
+        }
     }
     let raw = if resource["paths"].is_array() {
         &resource["paths"]
@@ -179,7 +191,7 @@ pub(crate) fn check_delete_capability(
     capabilities: &Value,
 ) -> Result<()> {
     if requires_delete_capability(project, resource) && capabilities["resourceDeletion"] != 1 {
-        return Err("Update your Orka service before deleting this shared item. This service cannot safely check the reviewed version yet.".into());
+        return Err("Update your Thencee service before deleting this shared item. This service cannot safely check the reviewed version yet.".into());
     }
     Ok(())
 }
@@ -199,7 +211,7 @@ async fn require_delete_service(db: &Connection, project: &Value, input: &Value)
         .await
         .map_err(|error| {
             if error == "Cloud unavailable; local work stays queued" {
-                "Connect to your Orka service to review this deletion. Nothing has been queued."
+                "Connect to your Thencee service to review this deletion. Nothing has been queued."
                     .into()
             } else {
                 error
@@ -254,6 +266,22 @@ fn require_delete(db: &Connection, project: &Value, resource: &Value) -> Result<
     Ok(())
 }
 
+fn has_pending_work(db: &Connection, project: &Value, id: &str, binding: &Value) -> Result<bool> {
+    let pending: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM outbox WHERE project=?1
+            AND (json_extract(value,'$.resource.resourceId')=?2 OR json_extract(value,'$.resourceId')=?2))
+          OR EXISTS(SELECT 1 FROM conflicts WHERE project=?1 AND json_extract(value,'$.resourceId')=?2)
+          OR EXISTS(SELECT 1 FROM drafts WHERE project=?1 AND json_extract(value,'$.status') IN ('local','proposed')
+            AND (json_extract(value,'$.resource.resourceId')=?2 OR json_extract(value,'$.submission.resource.resourceId')=?2))",
+        rusqlite::params![project["id"].as_str(), id],
+        |row| row.get(0),
+    ).map_err(|e| e.to_string())?;
+    Ok(pending
+        || binding["needsCopy"] == true
+        || binding["mirrorReview"] == true
+        || !db::get(db, &format!("installation:{id}"))?.is_null())
+}
+
 fn deletion_state(db: &Connection, project: &Value, resource: &Value) -> Result<Value> {
     require_delete(db, project, resource)?;
     let reading = reading_resource(db, project, &json!({"resourceId":resource["resourceId"]}))?;
@@ -272,12 +300,7 @@ fn deletion_state(db: &Connection, project: &Value, resource: &Value) -> Result<
             binding = native;
         }
     }
-    let pending: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM outbox WHERE project=?1 AND (json_extract(value,'$.resource.resourceId')=?2 OR json_extract(value,'$.resourceId')=?2)) OR EXISTS(SELECT 1 FROM conflicts WHERE project=?1 AND json_extract(value,'$.resourceId')=?2) OR EXISTS(SELECT 1 FROM drafts WHERE project=?1 AND json_extract(value,'$.status') IN ('local','proposed') AND (json_extract(value,'$.resource.resourceId')=?2 OR json_extract(value,'$.submission.resource.resourceId')=?2))",rusqlite::params![project["id"].as_str(),id],|row|row.get(0)).map_err(|e|e.to_string())?;
-    if pending
-        || binding["needsCopy"] == true
-        || binding["mirrorReview"] == true
-        || !db::get(db, &format!("installation:{id}"))?.is_null()
-    {
+    if has_pending_work(db, project, id, &binding)? {
         return Err("Review this item's pending changes or conflicts before deleting it.".into());
     }
     let paths = if agent_snapshot {
@@ -349,7 +372,7 @@ pub(crate) fn preview_delete(db: &Connection, project: &Value, input: &Value) ->
     let state = deletion_state(db, project, &resource)?;
     let note = match resource["kind"].as_str() {
         Some("memory") => "Removes this memory from shared project context and its installed shared copies. Personal learned memory is kept. Previously exported copies are not recalled.",
-        Some("skill") => "Removes this skill from shared project context and installed project skill folders on Macs that sync skills. The original global skill is kept. Local edits need review before removal.",
+        Some("skill") => "Removes this skill from the project. The global skill stays if you added it yourself or another project uses it. Otherwise, sync uninstalls it after any local edits are reviewed.",
         Some("plan") => "Removes this plan from shared project context and materialized plan files on Macs that sync plans. An extracted plan's original session remains intact.",
         Some("session") if resource["source"] == "pi" => "Removes this snapshot from shared history. The original Pi session stays on its Mac.",
         Some("session") if resource["source"] == "opencode" => "Removes this snapshot from shared history. The original OpenCode session stays on its Mac.",
@@ -438,7 +461,7 @@ pub(crate) fn complete_delete(
     }
     let result = json!({"status":if receipt["conflict"] == true {"conflict"} else {"deleted"},"resourceId":resource["resourceId"],"revision":resource["revision"],"requestId":preview["request"]["id"],"localRemoval":"sync_or_review","automaticSharingChanged":false});
     let tx = db.unchecked_transaction().map_err(|e| e.to_string())?;
-    sync::apply_event(&tx, &receipt["event"])?;
+    sync::apply_receipt_event(&tx, &receipt["event"])?;
     let mut saved = preview.clone();
     saved["result"] = result.clone();
     db::set(
@@ -531,6 +554,9 @@ async fn run(action: &str, input: &Value, progress: Option<&dyn Progress>) -> Re
         "public-link-status" | "create-public-link" | "revoke-public-link"
     ) {
         return artifact_link(action, input).await;
+    }
+    if action == "move-to-global" {
+        return move_to_global::confirm(input, progress).await;
     }
     if action == "share" {
         {
@@ -639,6 +665,7 @@ async fn run(action: &str, input: &Value, progress: Option<&dyn Progress>) -> Re
             );
             Ok(preview)
         }
+        "preview-move-to-global" => move_to_global::preview(&db, &project, input),
         "preview-delete" => {
             report_progress(progress, json!({"label":"Checking service permissions"}));
             require_delete_service(&db, &project, input).await?;
@@ -673,6 +700,8 @@ pub(crate) async fn run_command(
         "preview-share" => Some("Preparing snapshot review"),
         "preview-upload" => Some("Preparing upload review"),
         "retry-upload" => Some("Queuing reviewed upload"),
+        "preview-move-to-global" => Some("Checking Git and the global skill"),
+        "move-to-global" => Some("Verifying the shared skill"),
         "preview-delete" => Some("Preparing deletion review"),
         "share" => Some("Preparing to share snapshot"),
         "delete" => Some("Preparing reviewed deletion"),

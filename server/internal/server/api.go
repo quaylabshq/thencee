@@ -33,6 +33,7 @@ type API struct {
 	selfHostedSignIn     func(context.Context, string, string) (string, string, error)
 	welcomes             sync.WaitGroup
 	metrics              metricsCache
+	liveEvents           liveBroker
 
 	// Blob link request limits, in separate windows so one can't fill another.
 	blobLinkLimits     requestLimiter // link requests, per account and per address
@@ -42,6 +43,9 @@ type API struct {
 
 func NewAPI(store *Store, settings AuthSettings, authURL string) *API {
 	a := &API{Store: store, Settings: settings, AuthURL: authURL, Environment: processEnv(), selfHostedConsentKey: randomBytes(32)}
+	if store != nil {
+		store.livePilot = settings.livePilot
+	}
 	a.Authenticate = a.accountAuthenticate
 	a.Repositories = &GitHub{Store: store}
 	if settings.Mode == "cloud" && len(settings.desktopUpdateKey) > 0 {
@@ -173,6 +177,7 @@ func (a *API) handle(w http.ResponseWriter, r *http.Request) (any, bool, error) 
 		auth := Object{"password": a.Settings.Password, "github": a.Settings.GitHub, "magicLink": a.Settings.MagicLink, "profileRedirect": true, "emailCode": a.Settings.MagicLink}
 		instance := Object{"version": 1, "onboarding": 1, "invites": Object{"email": a.invitationEmailAvailable(), "pending": 1, "knowledgeRoles": 1}, "profile": Object{"version": 2, "jobRole": true, "avatarUpload": true, "conditionalSave": 1, "agents": true, "company": true}, "mode": a.Settings.Mode, "repositories": Object{"github": choose(a.Repositories.Settings.Enabled, 1, 0)}, "auth": auth}
 		instance["desktopConnector"] = 1
+		instance["handoffContextSuggestions"] = 1
 		instance["inbox"] = 1
 		// A desktop heartbeats for sync requests only when it sees this.
 		instance["syncHeartbeat"] = 1
@@ -186,6 +191,7 @@ func (a *API) handle(w http.ResponseWriter, r *http.Request) (any, bool, error) 
 		instance[intakeCapability] = 1
 		instance[intakeQueueCapability] = 1
 		instance[skillMergeCapability] = 1
+		instance["historicalSkillContext"] = 1
 		instance[connectionRevertCapability] = 1
 		instance[itemCaptureCapability] = 1
 		instance[automaticItemCaptureCapability] = 1
@@ -351,6 +357,14 @@ func (a *API) handle(w http.ResponseWriter, r *http.Request) (any, bool, error) 
 	}
 	if !validUUID(user) {
 		return nil, false, bad("Invalid request")
+	}
+	if strings.HasPrefix(path, livePrefix) {
+		if cli != nil || !a.Settings.liveSessions || method != http.MethodPost {
+			return nil, false, &HTTPError{Status: 404, Message: "Not found"}
+		}
+		action := strings.TrimPrefix(path, livePrefix)
+		result, err := a.liveRequest(w, r, user, action)
+		return result, action == "events", err
 	}
 	if path == cliCredentialPath {
 		result, err := a.cliCredentialRoute(r, cli)
@@ -519,23 +533,35 @@ func (a *API) handle(w http.ResponseWriter, r *http.Request) (any, bool, error) 
 		return tx(func(q *Queries) any { return s.putProfile(q, user, input) })
 	case path == "/v2/projects/capabilities" && method == http.MethodGet:
 		return read(func(q *Queries) any {
-			capabilities := Object{"lifecycle": 1, "softDelete": 1, "projectTombstones": 1, "projectRestoreWindowDays": projectRestoreWindowDays(q), "governance": 1, "sources": 1, "sourcesRemoval": 1, "sourceRemoteKey": 1, "rename": 1, "rolePolicies": 1, "policyOperations": 1, "deviceHardware": 1, "privateDeviceNames": 1, "selectedSharing": 1, "selectedSessionReconcile": 1, "resourceDeletion": 1, "sessionLatestOnly": 1, "sessionUploadReconcile": 1, "piSessions": 1, "openCodeSessions": 1, "antigravitySessions": 1, "assistantSources": 1, "memoryDecisionPush": 1, "memoryHold": 1, "knowledgeRoles": 1}
+			// Fetch both settings together so that account eligibility doesn't
+			// add a database round trip to device registration.
+			windows := q.One("select " + projectWindowSQL + " as project, " + resourceWindowSQL + " as resource")
+			q.Require(number(windows["project"]) > 0 && number(windows["resource"]) > 0, 500, "Restore windows must be positive")
+			capabilities := Object{"lifecycle": 1, "softDelete": 1, "projectTombstones": 1, "projectRestoreWindowDays": windows["project"], "governance": 1, "sources": 1, "sourcesRemoval": 1, "sourceRemoteKey": 1, "rename": 1, "rolePolicies": 1, "policyOperations": 1, "deviceHardware": 1, "privateDeviceNames": 1, "selectedSharing": 1, "selectedSessionReconcile": 1, "resourceDeletion": 1, "sessionLatestOnly": 1, "sessionUploadReconcile": 1, "piSessions": 1, "openCodeSessions": 1, "antigravitySessions": 1, "assistantSources": 1, "memoryDecisionPush": 1, "memoryHold": 1, "knowledgeRoles": 1}
 			capabilities["sourcesMerge"] = 1
-			capabilities["resourceRestoreWindowDays"] = resourceRetentionDays(q)
+			capabilities["resourceRestoreWindowDays"] = windows["resource"]
 			if a.analytics != nil {
 				capabilities["desktopAnalytics"] = 1
 			}
 			if a.Repositories.Settings.Enabled {
 				capabilities["sourceRepositoryRecovery"] = 1
+				capabilities["sourceRepositoryIdentity"] = 1
 			}
 			if a.Settings.teamCompactSessions {
 				capabilities["teamCompactSessions"] = 1
+				if a.Settings.liveSessions && cli == nil && s.liveMember(q, user) {
+					capabilities["liveSessions"] = 1
+					capabilities["liveSessionImages"] = 1
+					capabilities["liveSessionRename"] = 1
+					capabilities["liveSessionPilot"] = user
+				}
 				capabilities["sessionFiles"] = 1
 			}
 			capabilities[oneSpaceCapability] = 1
 			capabilities[intakeCapability] = 1
 			capabilities[intakeQueueCapability] = 1
 			capabilities[skillMergeCapability] = 1
+			capabilities["historicalSkillContext"] = 1
 			capabilities[itemCaptureCapability] = 1
 			capabilities[automaticItemCaptureCapability] = 1
 			// Advice to desktops. Validation accepts these plans either way.

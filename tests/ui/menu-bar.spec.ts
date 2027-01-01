@@ -75,7 +75,7 @@ test("sync button owns the only moving icon and shows live phase counts below", 
   await page.getByRole("button", { name: "Sync now", exact: true }).click();
   const sync = page.getByRole("button", { name: "Syncing…" });
   await expect(sync).toBeDisabled();
-  await expect(sync.locator(".menu-bar-spinning")).toHaveCount(1);
+  await expect(sync.locator(".th-spinner")).toHaveCount(1);
   await expect(page.getByRole("status")).toHaveText("Checking local files");
   await expect(page.getByRole("progressbar")).toHaveCount(0);
   await page.evaluate(() => {
@@ -184,7 +184,7 @@ test("the system tray uses an opaque sync overview and the shared actions", asyn
   });
 
   const panel = page.getByRole("main", { name: "Thencee system tray" });
-  await expect(panel).toHaveCSS("background-color", "rgb(18, 18, 18)");
+  await expect(panel).toHaveCSS("background-color", "rgb(32, 32, 32)");
   await expect(panel).toHaveCSS("border-left-width", "0px");
   await expect(panel).toHaveCSS("border-bottom-left-radius", "0px");
   await expect(panel.getByRole("status")).toHaveText(
@@ -226,6 +226,26 @@ test("the sync panel selects the Thencee lockup for the current appearance", asy
       )
       .toMatch(`/brand/thencee-lockup-${variant}@2x.png`);
   }
+});
+
+test("the footer buttons answer the pointer, and light focus stays dark under more contrast", async ({
+  page,
+}) => {
+  const quit = page.getByRole("button", { name: "Quit Thencee" });
+  await expect(quit).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await quit.hover();
+  await expect(quit).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await page.emulateMedia({ colorScheme: "light", contrast: "more" });
+  await quit.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(quit).toBeFocused();
+  await expect(quit).toHaveCSS("outline-width", "2px");
+  const outline = await quit.evaluate(
+    (element) => getComputedStyle(element).outlineColor,
+  );
+  const [red] = outline.match(/\d+/g)!.map(Number);
+  expect(red).toBeLessThan(140);
 });
 
 test("failed sync requests show an error and allow retry", async ({ page }) => {
@@ -308,7 +328,7 @@ test("compact list stays within its window and supports keyboard and reduced mot
     height: document.documentElement.scrollHeight,
     footer: document.querySelector(".menu-bar-footer")!.getBoundingClientRect()
       .bottom,
-    animation: getComputedStyle(document.querySelector(".menu-bar-spinning")!)
+    animation: getComputedStyle(document.querySelector(".th-spinner")!)
       .animationName,
   }));
   expect(bounds.width).toBe(360);

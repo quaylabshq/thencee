@@ -1,14 +1,10 @@
-import { CheckIcon, CopyIcon, LinkIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, LinkIcon, XIcon } from "lucide-react";
+import { Button } from "../ui/button.js";
+import { IconButton } from "../ui/icon-button.js";
 import { onboardingArt } from "../ui/onboarding/shell.js";
+import type { HomeStepId, VisibleStep } from "./home-steps.js";
 
-export type HomeStepId =
-  "sharing" | "prompt" | "background" | "invite" | "github" | "skill" | "agent";
-export type HomeStepState = "todo" | "locked" | "done";
-
-export interface HomeStep {
-  id: HomeStepId;
-  title: string;
-  state: HomeStepState;
+export interface HomeStepAction {
   label: string;
   icon?: "copy" | "link" | "copied";
   onAction: () => void;
@@ -48,15 +44,23 @@ export function ProgressRing({ done, total }: { done: number; total: number }) {
   );
 }
 
-export function sortSteps(steps: HomeStep[]) {
+function sortSteps(steps: VisibleStep[]) {
   return [
-    ...steps.filter((step) => step.state !== "done"),
-    ...steps.filter((step) => step.state === "done"),
+    ...steps.filter((step) => !step.done),
+    ...steps.filter((step) => step.done),
   ];
 }
 
-export function HomeChecklist({ steps }: { steps: HomeStep[] }) {
-  const done = steps.filter((step) => step.state === "done").length;
+export function HomeChecklist({
+  steps,
+  actions,
+  onDismiss,
+}: {
+  steps: VisibleStep[];
+  actions: Record<HomeStepId, HomeStepAction>;
+  onDismiss: () => void;
+}) {
+  const done = steps.filter((step) => step.done).length;
   return (
     <section className="ob-home" aria-labelledby="ob-home-title">
       <div className="ob-home__header">
@@ -66,19 +70,27 @@ export function HomeChecklist({ steps }: { steps: HomeStep[] }) {
           <span>
             {done} of {steps.length}
           </span>
+          <IconButton
+            icon={XIcon}
+            size="sm"
+            variant="tertiary"
+            aria-label="Dismiss checklist"
+            onClick={onDismiss}
+          />
         </span>
       </div>
       <ol className="ob-home__steps">
         {sortSteps(steps).map((step) => {
-          const Glyph = step.icon && icons[step.icon];
+          const action = actions[step.id];
+          const Glyph = action.icon && icons[action.icon];
           return (
             <li
               key={step.id}
               className="ob-home__step"
-              data-state={step.state}
+              data-state={step.done ? "done" : "todo"}
               data-step={step.id}
             >
-              {step.state === "done" ? (
+              {step.done ? (
                 <img
                   className="ob-home__status"
                   src={onboardingArt("home/done-18.svg")}
@@ -90,24 +102,25 @@ export function HomeChecklist({ steps }: { steps: HomeStep[] }) {
                 <span
                   className="ob-home__status"
                   role="img"
-                  aria-label={step.state === "locked" ? "Locked" : "To do"}
+                  aria-label="To do"
                 />
               )}
               <span className="ob-home__title" id={`ob-home-${step.id}`}>
                 {step.title}
               </span>
-              <button
-                type="button"
-                className="ob-home__action"
-                aria-describedby={`ob-home-${step.id}`}
-                disabled={step.state === "locked"}
-                onClick={step.onAction}
-              >
-                {Glyph && (
-                  <Glyph size={12} strokeWidth={1.75} aria-hidden="true" />
-                )}
-                {step.label}
-              </button>
+              {!step.done && (
+                <Button
+                  size="sm"
+                  className="ob-home__action"
+                  aria-describedby={`ob-home-${step.id}`}
+                  onClick={action.onAction}
+                >
+                  {Glyph && (
+                    <Glyph size={12} strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                  {action.label}
+                </Button>
+              )}
             </li>
           );
         })}

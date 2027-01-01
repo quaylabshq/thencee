@@ -123,8 +123,8 @@ export function JoinLink({
     return (
       <OnboardingStepModal
         icon={TimerOffIcon}
-        title="This invite has expired"
-        body={`Ask ${preview.invitedBy || "your teammate"} for a new link.`}
+        title="This invite can’t be used"
+        body={`It has expired, was already used, or the link is wrong. Ask ${preview.invitedBy || "your teammate"} for a new link.`}
         className="ob-join ob-join--expired"
         onClose={cancel}
       >
@@ -160,7 +160,7 @@ export function JoinLink({
         {joining ? (
           <>
             <LoaderIcon
-              className="ob-spin ob-join__loader"
+              className="th-spinner ob-join__loader"
               size={12}
               strokeWidth={1.75}
               aria-hidden="true"
@@ -168,7 +168,7 @@ export function JoinLink({
             Joining
           </>
         ) : name ? (
-          `Join ${name}`
+          <span className="truncate">{`Join ${name}`}</span>
         ) : (
           "Join"
         )}

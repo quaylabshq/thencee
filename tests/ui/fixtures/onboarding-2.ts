@@ -92,6 +92,12 @@ export interface SignedOutOptions {
   plugins?: Partial<Record<"claude" | "codex", string>>;
   /** The status an install ends with; "problem" fails the call. */
   install?: Partial<Record<"claude" | "codex", string>>;
+  /** The status an update of the plugin package leaves each local agent with. */
+  update?: Partial<Record<"claude" | "codex", string>>;
+  /** How the service connects local agents; without it the app doesn't say. */
+  transport?: "hosted" | "local";
+  /** The assistants that choosing another server, or signing in as another account, leaves to the person to sign out. */
+  signOutsLeft?: ("codex" | "claude" | "opencode" | "pi" | "antigravity")[];
   hosted?: {
     offered?: string[];
     address?: string | null;
@@ -110,7 +116,10 @@ export interface SignedOutOptions {
       | "pending"
       | {
           sent?: string[];
-          problems?: { email: string; reason: "invalid" | "invited" }[];
+          problems?: {
+            email: string;
+            reason: "invalid" | "invited" | "member";
+          }[];
           failed?: string[];
         };
     link?: string | null;
@@ -335,6 +344,15 @@ export async function signedOut(page: Page, options: SignedOutOptions = {}) {
         link: null as string | null,
         held: [] as (() => void)[],
         connected: null as (() => void) | null,
+        signOuts: [] as string[],
+        signOutNotice: "",
+      };
+      let signOutChanges = 0;
+      // Records them and asks for one notice, as the native side does.
+      const leaveSignOuts = () => {
+        if (!options.signOutsLeft) return;
+        control.signOuts = [...options.signOutsLeft];
+        control.signOutNotice = `fixture-sign-outs-${++signOutChanges}`;
       };
       const restored = options.keep
         ? (JSON.parse(sessionStorage.getItem(kept) ?? "null") as Record<
@@ -416,7 +434,6 @@ export async function signedOut(page: Page, options: SignedOutOptions = {}) {
                   skill: true,
                   memory: true,
                   plan: true,
-                  env: false,
                   ...home.sharing,
                 },
               },
@@ -575,7 +592,9 @@ export async function signedOut(page: Page, options: SignedOutOptions = {}) {
             }
             if (command === "configure" || command === "switch_service") {
               fail(options.configure);
-              state.config = args.config as typeof state.config;
+              const config = args.config as typeof state.config;
+              if (config?.apiUrl !== state.config?.apiUrl) leaveSignOuts();
+              state.config = config;
               return null;
             }
             if (command === "begin_sign_in") {
@@ -585,6 +604,7 @@ export async function signedOut(page: Page, options: SignedOutOptions = {}) {
             if (command === "sign_in") {
               fail(options.complete);
               state.user = "alex";
+              leaveSignOuts();
               return { signedIn: true };
             }
             if (command === "complete_sign_in") {
@@ -592,6 +612,7 @@ export async function signedOut(page: Page, options: SignedOutOptions = {}) {
               if (options.code && args.code && args.code !== options.code)
                 throw new Error("problem:other");
               state.user = "alex";
+              leaveSignOuts();
               state.onboarding ??= {
                 active: true,
                 completed: false,
@@ -628,13 +649,52 @@ export async function signedOut(page: Page, options: SignedOutOptions = {}) {
                   host,
                   status: options.plugins?.[host] ?? "not_installed",
                   installedVersion: null,
+                  transport: options.transport,
                 })),
+                ...(control.signOuts.length && { signOuts: control.signOuts }),
               };
+            if (command === "plugin_connection_attention") {
+              if (args.reportedNotice) {
+                if (args.reportedNotice === control.signOutNotice)
+                  control.signOutNotice = "";
+                return null;
+              }
+              return control.signOutNotice && control.signOuts.length
+                ? {
+                    signOuts: {
+                      id: control.signOutNotice,
+                      hosts: control.signOuts,
+                    },
+                  }
+                : null;
+            }
+            if (command === "dismiss_assistant_sign_out") {
+              control.signOuts = control.signOuts.filter(
+                (host) => host !== args.host,
+              );
+              return null;
+            }
             if (command === "install_orka_plugin") {
               const host = args.host as "claude" | "codex";
               const status = options.install?.[host] ?? "installed";
               if (status === "problem") throw new Error("problem:other");
-              return { host, status, installedVersion: "1.0.0" };
+              if (status.startsWith("reason:")) throw status.slice(7);
+              return {
+                host,
+                status,
+                installedVersion: "1.0.0",
+                transport: options.transport,
+              };
+            }
+            if (command === "update_orka_plugins") {
+              const hosts = (["claude", "codex"] as const).map((host) => ({
+                host,
+                status: options.update?.[host] ?? "not_installed",
+                installedVersion: null,
+                transport: options.transport,
+              }));
+              options.install = {};
+              return { bundledVersion: "1.0.0", hosts };
             }
             if (command === "onboarding_command") {
               const input = (args.input ?? {}) as Record<string, unknown>;

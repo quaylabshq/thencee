@@ -12,6 +12,7 @@ import {
   emailField,
   failures,
   finishSignIn,
+  shown,
 } from "./fixtures/onboarding-failures.js";
 import { expect, test, type Page } from "./support/test.js";
 
@@ -1047,13 +1048,6 @@ const stepWalks: Walk[] = [
         used("home", "prompt_copy", "first"),
       ],
       [
-        (page) =>
-          homeStep(page, "Invite a teammate")
-            .getByRole("button", { name: "Copy link" })
-            .click(),
-        used("home", "invite_copy_link"),
-      ],
-      [
         async (page) => {
           await homeStep(page, "Turn on background sync")
             .getByRole("button", { name: "Turn on" })
@@ -1122,14 +1116,14 @@ const stepWalks: Walk[] = [
     ],
   },
   {
-    name: "Home checklist · View a finished step",
-    options: home(),
+    name: "Home checklist · View a teammate’s skill",
+    options: home({ home: { teammates: ["maya"], skillFrom: "maya" } }),
     ready: (page) =>
-      expect(homeStep(page, "Connect a second agent")).toBeVisible(),
+      expect(homeStep(page, "Try a teammate’s skill")).toBeVisible(),
     steps: [
       [
         (page) =>
-          homeStep(page, "Connect a second agent")
+          homeStep(page, "Try a teammate’s skill")
             .getByRole("button", { name: "View" })
             .click(),
         used("home", "view"),
@@ -1312,19 +1306,6 @@ const toastsOutsideFailures: {
     },
   },
   {
-    name: "Home · an invite link that can’t be copied",
-    event: "home:invite_copy",
-    run: async (page) => {
-      await signedOut(page, home({ clipboard: false }));
-      await homeStep(page, "Invite a teammate")
-        .getByRole("button", { name: "Copy link" })
-        .click();
-      await expect(
-        page.getByText(/Couldn’t copy\. Select the link/),
-      ).toBeVisible();
-    },
-  },
-  {
     name: "Background sync modal · turned on",
     event: "background_sync:background_enabled",
     run: async (page) => {
@@ -1346,11 +1327,7 @@ for (const failure of failures)
     page,
   }) => {
     await page.clock.setFixedTime(drawnAt);
-    await failure.open(page);
-    await failure.trigger(page);
-    await expect(page.locator(".ob-toast__message")).toHaveText(
-      failure.message,
-    );
+    await shown(page, failure);
     await failure.signIn?.(page);
     await arrives(page, [`onboarding_toast_shown:${failure.event}`]);
   });

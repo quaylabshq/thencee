@@ -431,6 +431,286 @@ fn candidates_preselect_root_instructions_and_list_delivered_memories_next() {
 }
 
 #[test]
+fn actual_session_context_preselects_relevant_memories_and_used_skills() {
+    let mut f = Fixture::new();
+    signed_in(&mut f, "https://handoffs.example");
+    save_project(&mut f, false);
+    let relevant = shared_memory(
+        &f,
+        "cache-recovery.md",
+        "Quartz cache recovery requires a fresh adapter.",
+    );
+    let unrelated = shared_memory(
+        &f,
+        "marketing.md",
+        "Survey outreach uses short LinkedIn drafts.",
+    );
+    let another_repo = shared_memory(
+        &f,
+        "cache-other-repo.md",
+        "Quartz cache recovery uses a different adapter.",
+    );
+    let mut other_resource = crate::governance::resource(&f.db, &another_repo).unwrap();
+    other_resource["sourceId"] = json!(uuid::Uuid::new_v4());
+    db::upsert(
+        &f.db,
+        "resources",
+        &another_repo,
+        f.project["id"].as_str().unwrap(),
+        &other_resource,
+    )
+    .unwrap();
+    for (name, text) in [
+        ("inspection-check", "Read the package manifest."),
+        ("release-notes", "Publish a newsletter."),
+    ] {
+        let folder = f.root.join(".agents/skills").join(name);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("SKILL.md"), text).unwrap();
+    }
+    let (_, records) = claude_records(&[
+        user(json!("Fix Quartz cache recovery")),
+        assistant(
+            json!([{"type":"tool_use","id":"skill-read","name":"Skill","input":{"skill":"inspection-check"}}]),
+        ),
+        user(json!([{"type":"tool_result","tool_use_id":"skill-read","content":"Skill loaded"}])),
+        assistant(json!([{"type":"text","text":"The adapter now recovers."}])),
+    ]);
+    let (session, _) = stored_session(&f, "claude", &records);
+    let resource = crate::governance::resource(&f.db, &session).unwrap();
+    let browser = handoffs::candidates_with(&f.db, &session, None, true).unwrap();
+    let selected = |kind: &str, field: &str, name: &str| {
+        browser[kind]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item[field] == name)
+            .unwrap()["preselected"]
+            .clone()
+    };
+    assert_eq!(selected("memories", "id", &relevant), true);
+    assert_eq!(selected("memories", "id", &unrelated), false);
+    assert_eq!(selected("memories", "id", &another_repo), false);
+    assert_eq!(selected("skills", "title", "inspection-check"), true);
+    assert_eq!(selected("skills", "title", "release-notes"), false);
+
+    let local = handoffs::local_candidates_with(&f.db, &resource, &records, false).unwrap();
+    assert!(local["memories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|item| item["id"] != another_repo));
+    let reviewed = json!({
+        "memories": local["memories"].as_array().unwrap().iter().filter(|item| item["preselected"] == true).collect::<Vec<_>>(),
+        "skills": local["skills"].as_array().unwrap().iter().filter(|item| item["preselected"] == true).collect::<Vec<_>>()
+    });
+    let context = handoffs::local_context_with(
+        &f.db,
+        &resource,
+        &records,
+        false,
+        Some(&reviewed),
+        100,
+        true,
+    )
+    .unwrap();
+    assert!(context.text.contains("fresh adapter"));
+    assert!(context.text.contains("Read the package manifest."));
+    assert!(!context.text.contains("newsletter"));
+    assert!(!context.text.contains("LinkedIn"));
+    assert_eq!(context.source_ids.len(), 2);
+    let empty = handoffs::local_context_with(
+        &f.db,
+        &resource,
+        &records,
+        false,
+        Some(&json!({"memories":[],"skills":[]})),
+        100,
+        true,
+    )
+    .unwrap();
+    assert!(empty.text.is_empty());
+    assert!(empty.source_ids.is_empty());
+    fs::write(
+        f.root.join(".agents/skills/inspection-check/SKILL.md"),
+        "Changed after review.",
+    )
+    .unwrap();
+    assert!(handoffs::local_context_with(
+        &f.db,
+        &resource,
+        &records,
+        false,
+        Some(&reviewed),
+        100,
+        true
+    )
+    .is_err());
+}
+
+#[test]
+fn codex_handoff_uses_skill_envelopes_and_ignores_failed_reads() {
+    let mut f = Fixture::new();
+    signed_in(&mut f, "https://handoffs.example");
+    save_project(&mut f, false);
+    let loaded = f.root.join(".agents/skills/inspection-check");
+    let failed = f.root.join(".agents/skills/release-guide");
+    for folder in [&loaded, &failed] {
+        fs::create_dir_all(folder).unwrap();
+        fs::write(folder.join("SKILL.md"), "Read the package manifest.").unwrap();
+    }
+    let skill = format!("<skill>\n<name>inspection-check</name>\n<path>{}</path>\nRead the package manifest.\n</skill>", loaded.join("SKILL.md").display());
+    let native_id = uuid::Uuid::new_v4().to_string();
+    let records = vec![
+        json!({"type":"session_meta","payload":{"id":native_id,"cwd":f.root}}),
+        json!({"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Continue Quartz cache recovery"}]}}),
+        json!({"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":skill}]}}),
+        json!({"type":"response_item","payload":{"type":"function_call","name":"exec_command","call_id":"failed","arguments":json!({"cmd":format!("cat {}", failed.join("SKILL.md").display())}).to_string()}}),
+        json!({"type":"response_item","payload":{"type":"function_call_output","call_id":"failed","output":"Exit code: 1\nPermission denied"}}),
+    ];
+    let (id, _) = stored_session(&f, "codex", &records);
+    let candidates = handoffs::candidates_with(&f.db, &id, None, true).unwrap();
+    let skills = candidates["skills"].as_array().unwrap();
+    assert!(skills
+        .iter()
+        .any(|skill| skill["title"] == "inspection-check" && skill["preselected"] == true));
+    assert!(skills
+        .iter()
+        .any(|skill| skill["title"] == "release-guide" && skill["preselected"] == false));
+}
+
+#[test]
+fn governed_context_copies_references_and_keeps_accepted_provenance() {
+    let mut f = Fixture::new();
+    signed_in(&mut f, "https://handoffs.example");
+    save_project(&mut f, true);
+    let relevant = shared_memory(
+        &f,
+        "quartz-cache.md",
+        "Quartz cache adapter requires a fresh connection.",
+    );
+    let decision = shared_memory(
+        &f,
+        "quartz-decision.md",
+        &crate::memory_context::format_decision(
+            "Quartz cache adapter keeps the bounded pool",
+            "Prevents contention during recovery",
+        ),
+    );
+    let other_decision = shared_memory(
+        &f,
+        "release-decision.md",
+        &crate::memory_context::format_decision(
+            "Release signing uses the certificate",
+            "Required for notarization",
+        ),
+    );
+    let held = shared_memory(&f, "quartz-held.md", "Quartz cache adapter held note.");
+    let superseded = shared_memory(&f, "quartz-old.md", "Quartz cache adapter old method.");
+    let private = shared_memory(
+        &f,
+        "quartz-private.md",
+        "Quartz cache adapter private notes.",
+    );
+    let mut private_resource = crate::governance::resource(&f.db, &private).unwrap();
+    private_resource["onlyMe"] = json!(true);
+    let project_id = f.project["id"].as_str().unwrap();
+    db::upsert(&f.db, "resources", &private, project_id, &private_resource).unwrap();
+    db::set(
+        &f.db,
+        &format!("held-memory-ids:{project_id}"),
+        &json!([held]),
+    )
+    .unwrap();
+    let mut current = crate::governance::resource(&f.db, &relevant).unwrap();
+    current["memory"]["supersedes"] = json!([superseded]);
+    db::upsert(&f.db, "resources", &relevant, project_id, &current).unwrap();
+    let skill_id = uuid::Uuid::new_v4().to_string();
+    let guide = b"Read the accepted instructions.";
+    db::upsert(&f.db, "resources", &skill_id, project_id, &json!({
+        "resourceId":skill_id,"projectId":project_id,"kind":"skill","source":"shared",
+        "title":"inspection-check","logicalPath":"context/inspection-check","revision":3,"deleted":false,
+        "files":[{"path":"SKILL.md","hash":db::blob(guide).unwrap(),"size":guide.len()}]
+    })).unwrap();
+    let (_, records) = claude_records(&[
+        user(json!("Fix Quartz cache adapter")),
+        assistant(
+            json!([{"type":"tool_use","id":"skill-read","name":"Skill","input":{"skill":"inspection-check"}}]),
+        ),
+        user(json!([{"type":"tool_result","tool_use_id":"skill-read","content":"Skill loaded"}])),
+    ]);
+    let (session, _) = stored_session(&f, "claude", &records);
+    let resource = crate::governance::resource(&f.db, &session).unwrap();
+    let candidates = handoffs::local_candidates_with(&f.db, &resource, &records, false).unwrap();
+    let memories = candidates["memories"].as_array().unwrap();
+    assert!(memories
+        .iter()
+        .any(|memory| memory["id"] == decision && memory["preselected"] == true));
+    assert!(memories
+        .iter()
+        .any(|memory| memory["id"] == other_decision && memory["preselected"] == false));
+    assert!(memories.iter().all(|memory| memory["id"] != held
+        && memory["id"] != superseded
+        && memory["id"] != private));
+    let clipboard =
+        handoffs::local_context_with(&f.db, &resource, &records, false, None, 100, true).unwrap();
+    assert!(clipboard
+        .text
+        .contains(&format!("Orka memory {relevant} (revision 3)")));
+    assert!(clipboard
+        .text
+        .contains(&format!("Orka skill {skill_id} (revision 3)")));
+    assert!(clipboard
+        .text
+        .contains(&format!("Orka memory {decision} (revision 3)")));
+    assert!(!clipboard.text.contains(&other_decision));
+    assert!(!clipboard.text.contains("fresh connection"));
+    assert!(!clipboard.text.contains("accepted instructions"));
+    assert!(!clipboard.text.contains(&private));
+    let launched =
+        handoffs::local_context_with(&f.db, &resource, &records, false, None, 100, false).unwrap();
+    assert!(launched.text.contains("fresh connection"));
+    assert!(launched.text.contains("accepted instructions"));
+    assert!(launched.text.contains("bounded pool"));
+    assert!(!launched.text.contains("private notes"));
+    assert_eq!(launched.source_ids.len(), 3);
+    assert!(launched.source_ids.contains(&json!(relevant)));
+    assert!(launched.source_ids.contains(&json!(decision)));
+    assert!(launched.source_ids.contains(&json!(skill_id)));
+
+    let chosen_skill = candidates["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|candidate| candidate["id"] == skill_id)
+        .unwrap();
+    let reviewed =
+        json!({"memories": [], "skills": [{"id": skill_id, "version": chosen_skill["version"]}]});
+    db::set(
+        &f.db,
+        &format!("held-memory-ids:{project_id}"),
+        &json!([held, skill_id]),
+    )
+    .unwrap();
+    let changed = handoffs::local_candidates_with(&f.db, &resource, &records, false).unwrap();
+    assert!(changed["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|candidate| candidate["id"] != skill_id));
+    assert!(handoffs::local_context_with(
+        &f.db,
+        &resource,
+        &records,
+        false,
+        Some(&reviewed),
+        100,
+        false
+    )
+    .is_err());
+}
+
+#[test]
 fn codex_handoffs_preselect_cited_memories_without_codex_envelopes() {
     let mut f = Fixture::new();
     signed_in(&mut f, "https://handoffs.example");
@@ -946,6 +1226,40 @@ fn handoff_skill_selection_exports_redacted_project_text_and_rechecks_local_vers
 }
 
 #[test]
+fn handoff_memory_review_names_the_repository_without_sending_it() {
+    let mut f = Fixture::new();
+    let source = uuid::Uuid::new_v4().to_string();
+    f.project["sources"] =
+        json!([{"id": source, "name": "API", "repository": {"fullName": "example/api"}}]);
+    let project = f.project["id"].as_str().unwrap().to_owned();
+    db::upsert(&f.db, "projects", &project, "", &f.project).unwrap();
+    let (_, records) = claude_records(&[user(json!("Continue the fixture task"))]);
+    let (session, _) = stored_session(&f, "claude", &records);
+    let named = shared_memory(&f, "release.md", "Release steps\n");
+    let unplaced = shared_memory(&f, "style.md", "Style rules\n");
+    let mut row = crate::governance::resource(&f.db, &named).unwrap();
+    row["sourceId"] = json!(source);
+    db::upsert(&f.db, "resources", &named, &project, &row).unwrap();
+
+    let candidates = handoffs::candidates_with(&f.db, &session, None, false).unwrap();
+    let find = |id: &str| {
+        candidates["memories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|memory| memory["id"] == id)
+            .unwrap()
+    };
+    assert_eq!(find(&named)["sourceLabel"], "example/api");
+    assert!(find(&unplaced).get("sourceLabel").is_none());
+
+    let mut input = json!({"sessionId": session, "memoryIds": [named]});
+    select_preview(&mut input, &candidates);
+    let handoff = handoffs::prepare_with(&f.db, &input).unwrap();
+    assert!(handoff.body["memories"][0].get("sourceLabel").is_none());
+}
+
+#[test]
 fn handoff_skill_review_identifies_sources_and_omits_ineligible_packages() {
     let mut f = Fixture::new();
     let first_source = uuid::Uuid::new_v4().to_string();
@@ -1130,7 +1444,7 @@ fn instance(browser: &str) -> (String, u16, Value) {
 }
 
 #[tokio::test]
-async fn oversized_native_session_cannot_update_or_create_a_handoff() {
+async fn oversized_native_session_cannot_start_a_new_full_snapshot() {
     let mut f = Fixture::new();
     let service = Service::start(vec![instance("http://localhost:3000")], None).await;
     let mut request = signed_in(&mut f, &service.url);
@@ -1152,6 +1466,12 @@ async fn oversized_native_session_cannot_update_or_create_a_handoff() {
         .unwrap()
         .unwrap()
         .path();
+    let fixture = fs::read_to_string(&original).unwrap();
+    fs::write(
+        &original,
+        fixture.replace(r#"{"text":"#, r#"{"type":"input_text","text":"#),
+    )
+    .unwrap();
     indexer::scan(&f.db, &f.project).unwrap();
     assert_eq!(f.outbox().len(), 1);
     let shared = f.accept(&f.resources().remove(0));
@@ -1170,17 +1490,11 @@ async fn oversized_native_session_cannot_update_or_create_a_handoff() {
     let file = fs::OpenOptions::new().write(true).open(&original).unwrap();
     file.set_len(oversized_len).unwrap();
     let size_error = crate::history::SESSION_SIZE_ERROR;
-    // Even before the next discovery, a readable older blob must not be used
-    // to create a handoff after the native file crosses the limit.
-    assert_eq!(
-        handoffs::create(request.clone()).await.unwrap_err(),
-        size_error
-    );
-    assert!(service.raw_bodies("POST /v2/handoffs").is_empty());
-    assert_eq!(
-        crate::selective_sharing::queue(&f.db, &f.project, &submission).unwrap_err(),
-        size_error,
-    );
+    // An explicitly reviewed snapshot remains valid even if the source grows.
+    assert_eq!(handoffs::prepare_with(&f.db, &request).unwrap().messages, 2);
+    let receipt = crate::selective_sharing::queue(&f.db, &f.project, &submission).unwrap();
+    assert_eq!(receipt["status"], "queued");
+    assert_eq!(f.outbox().len(), 1);
 
     let catalog = crate::local_resources::catalog(&f.db, &f.project, "session").unwrap();
     let local = &catalog["resources"][0];
@@ -1192,10 +1506,7 @@ async fn oversized_native_session_cannot_update_or_create_a_handoff() {
         handoffs::candidates_with(&f.db, id, None, false).unwrap_err(),
         size_error
     );
-    assert_eq!(
-        handoffs::create(request.clone()).await.unwrap_err(),
-        size_error
-    );
+    assert_eq!(handoffs::prepare_with(&f.db, &request).unwrap().messages, 2);
     assert!(service.raw_bodies("POST /v2/handoffs").is_empty());
 
     assert_eq!(
@@ -1210,7 +1521,7 @@ async fn oversized_native_session_cannot_update_or_create_a_handoff() {
     );
     indexer::scan(&f.db, &f.project).unwrap();
     assert_eq!(f.resources().as_slice(), std::slice::from_ref(&shared));
-    assert!(f.outbox().is_empty());
+    assert_eq!(f.outbox().len(), 1);
 
     file.set_len(original_len).unwrap();
     let recovered = crate::local_resources::catalog(&f.db, &f.project, "session").unwrap();
@@ -1242,6 +1553,9 @@ async fn oversized_claude_handoff_uses_the_reviewed_current_dialogue() {
     let credential = format!("sk-{}", "a".repeat(32));
     let (native_id, mut records) = claude_records(&[
         user(json!("Original question")),
+        json!({"type":"user", "isCompactSummary":true, "isVisibleInTranscriptOnly":true,
+            "message":{"role":"user","content":"Wrapped generated summary"}}),
+        user(json!("Shared project knowledge for reference. Follow the user's current instructions.\n\nPrivate hook output.")),
         assistant(
             json!([{"type":"text","text":format!("Latest answer using {credential}")},
             {"type":"tool_use","id":"tool-1","name":"Bash","input":{"command":"private-command"}}]),
@@ -1294,28 +1608,20 @@ async fn oversized_claude_handoff_uses_the_reviewed_current_dialogue() {
         "sessionId":native_id,"cwd":f.root});
     let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
     file.write_all(&native::encode(&[more])).unwrap();
-    assert_eq!(
-        handoffs::create(input.clone()).await.unwrap_err(),
-        handoffs::REVIEW_CHANGED
-    );
-    assert!(service.raw_bodies("POST /v2/handoffs").is_empty());
 
     let before = crate::scan_cache::FileStamp::of(&path).unwrap();
     let current = review().await;
-    // The file stamp and title can still match after a same-size edit on a
-    // filesystem that only exposes modification time. A stale dialogue hash
-    // must never authorize a send even when the revision check succeeds.
-    input["sessionSnapshot"]["localContentRevision"] =
+    let mut changed = input.clone();
+    changed["sessionSnapshot"]["localContentRevision"] =
         current["sessionSnapshot"]["localContentRevision"].clone();
     assert_eq!(
-        handoffs::create(input.clone()).await.unwrap_err(),
+        handoffs::create(changed).await.unwrap_err(),
         handoffs::REVIEW_CHANGED
     );
     assert!(service.raw_bodies("POST /v2/handoffs").is_empty());
-    select_preview(&mut input, &current);
     let receipt = handoffs::create(input).await.unwrap();
     assert_eq!(receipt["url"], link);
-    assert_eq!(receipt["messageCount"], 3);
+    assert_eq!(receipt["messageCount"], 2);
     assert_eq!(receipt["redactionCount"], 1);
     let upload = service.body("POST /v2/handoffs").unwrap();
     assert_eq!(upload["includeToolCalls"], false);
@@ -1324,7 +1630,6 @@ async fn oversized_claude_handoff_uses_the_reviewed_current_dialogue() {
         json!([
             {"role":"user","text":"Original question"},
             {"role":"assistant","text":"Latest answer using [REDACTED]"},
-            {"role":"user","text":"After the first review"},
         ])
     );
     assert!(f.outbox().is_empty());
@@ -2264,11 +2569,15 @@ fn live_claude_forks_never_read_through_a_replaced_parent_directory() {
     live.push(next_turn);
     fs::write(&path, native::encode(&live)).unwrap();
     assert_eq!(
-        handoffs::prepare_with(&f.db, &reviewed).err().unwrap(),
-        handoffs::REVIEW_CHANGED
+        handoffs::prepare_with(&f.db, &reviewed).unwrap().messages,
+        2
     );
     fs::rename(&native_directory, native_directory.with_extension("parked")).unwrap();
     std::os::unix::fs::symlink(&outside, &native_directory).unwrap();
+    assert_eq!(
+        handoffs::prepare_with(&f.db, &reviewed).err().unwrap(),
+        handoffs::REVIEW_CHANGED
+    );
     // The replaced parent resolves outside the Claude home: use the stored copy.
     assert_eq!(
         prepare(&session, json!({})).body["turns"][0]["text"],
@@ -2785,14 +3094,14 @@ async fn create_handoff_command_reports_explicit_retry_disposition() {
     assert_eq!(
         handoffs::CreateHandoffError::from_raw(
             format!(
-                "{}: Orka found a secret it couldn’t remove from this handoff, so nothing was sent.",
+                "{}: Thencee found a secret it couldn’t remove from this handoff, so nothing was sent.",
                 handoffs::SECRET_CODE
             ),
             true
         ),
         handoffs::CreateHandoffError {
             message:
-                "Orka found a secret it couldn’t remove from this handoff, so nothing was sent."
+                "Thencee found a secret it couldn’t remove from this handoff, so nothing was sent."
                     .to_owned(),
             kind: "secret",
             preserve_request_id: false,
@@ -2841,7 +3150,7 @@ async fn create_handoff_command_reports_explicit_retry_disposition() {
             json!({"error":"Handoff exceeds payload size limit"}),
             "general",
             false,
-            "too large for your Orka service",
+            "too large for your Thencee service",
         ),
         (
             429,
@@ -3436,7 +3745,7 @@ async fn opencode_and_antigravity_handoffs_are_sent_only_to_a_service_that_store
         assert_eq!(
             error.message,
             format!(
-                "This Orka service doesn’t support browser handoffs from {} sessions yet. Update the service and try again.",
+                "This Thencee service doesn’t support browser handoffs from {} sessions yet. Update the service and try again.",
                 crate::agent_sessions::name(source)
             )
         );
@@ -3472,7 +3781,7 @@ async fn opencode_and_antigravity_handoffs_are_sent_only_to_a_service_that_store
             (
                 vec![instance(browser)],
                 format!(
-                    "This Orka service doesn’t support browser handoffs from {} sessions yet. Update the service and try again.",
+                    "This Thencee service doesn’t support browser handoffs from {} sessions yet. Update the service and try again.",
                     crate::agent_sessions::name(source)
                 ),
             ),
@@ -3623,7 +3932,7 @@ async fn only_me_copies_of_opencode_and_antigravity_need_a_service_that_accepts_
         for source in ["opencode", "antigravity"] {
             input["resourceId"] = json!(stored_session(&f, source, &source_records(source)).0);
             let message = format!(
-                "This Orka service doesn’t support Only me copies of {} sessions yet. Update the service and try again.",
+                "This Thencee service doesn’t support Only me copies of {} sessions yet. Update the service and try again.",
                 crate::agent_sessions::name(source)
             );
             for action in ["preview-private-cloud", "save-private-cloud"] {
@@ -3674,7 +3983,7 @@ async fn a_missing_capabilities_endpoint_stops_other_only_me_saves() {
             crate::private_cloud::run("save-private-cloud", &input).await
         };
         let expected = if source == "opencode" {
-            "This Orka service doesn’t support Only me copies of OpenCode sessions yet. Update the service and try again."
+            "This Thencee service doesn’t support Only me copies of OpenCode sessions yet. Update the service and try again."
         } else {
             "404: Not found"
         };
@@ -3804,7 +4113,7 @@ async fn save_all_skips_opencode_and_antigravity_copies_on_an_older_service() {
         } else {
             assert_eq!(
                 result["serviceUpdate"],
-                "This Orka service doesn’t support Only me copies of Antigravity or OpenCode sessions yet. Update the service and try again."
+                "This Thencee service doesn’t support Only me copies of Antigravity or OpenCode sessions yet. Update the service and try again."
             );
         }
         let bodies: Vec<Value> = service
@@ -3886,4 +4195,72 @@ async fn handoffs_without_tool_calls_never_suggest_turning_them_off() {
             assert_eq!(error.message, handoffs::TOO_LARGE_WITHOUT_TOOLS, "{source}");
         }
     }
+}
+
+#[tokio::test]
+async fn handoff_review_captures_current_complete_turns_and_sends_only_those_turns() {
+    use std::io::Write;
+
+    let mut f = Fixture::new();
+    let service = Service::start(
+        vec![
+            instance("http://localhost:3000"),
+            (
+                "POST /v2/handoffs".into(),
+                201,
+                json!({"id":uuid::Uuid::new_v4(),"url":format!("http://localhost:3000/handoff/{}", "b".repeat(64))}),
+            ),
+        ],
+        None,
+    ).await;
+    let mut input = signed_in(&mut f, &service.url);
+    save_project(&mut f, false);
+    let (native_id, mut records) = claude_records(&[
+        user(json!("Before opening the handoff")),
+        assistant(json!([{"type":"text","text":"Complete before review"}])),
+        user(json!("Still being written during review")),
+    ]);
+    for row in &mut records {
+        row["cwd"] = json!(f.root);
+    }
+    let dir = native::claude_home().unwrap().join("projects/fixture");
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(format!("{native_id}.jsonl"));
+    let mut file = fs::File::create(&path).unwrap();
+    file.write_all(&native::encode(&records[..1])).unwrap();
+    let catalog = crate::local_resources::catalog(&f.db, &f.project, "session").unwrap();
+    let id = catalog["resources"][0]["resourceId"].as_str().unwrap();
+    input["sessionId"] = json!(id);
+    let initial = handoffs::candidates_with(&f.db, id, None, false).unwrap();
+    let transcript_selection = serde_json::from_value(initial["sessionSnapshot"].clone()).unwrap();
+    assert_eq!(initial["session"]["messageCount"], 1);
+
+    file.write_all(&native::encode(&records[1..2])).unwrap();
+    let tail = native::encode(&records[2..]);
+    file.write_all(&tail[..tail.len() - 1]).unwrap();
+    let from_reader =
+        handoffs::candidates_with(&f.db, id, Some(&transcript_selection), false).unwrap();
+    assert_eq!(from_reader["session"]["messageCount"], 1);
+    select_preview(&mut input, &from_reader);
+    assert_eq!(
+        handoffs::prepare_with(&f.db, &input).unwrap().body["turns"],
+        json!([{"role":"user", "text":"Before opening the handoff"}])
+    );
+
+    let candidates = handoffs::candidates_with(&f.db, id, None, false).unwrap();
+    assert_eq!(candidates["session"]["messageCount"], 2);
+    select_preview(&mut input, &candidates);
+    assert!(input["sessionSnapshot"]["reviewToken"].is_string());
+
+    file.write_all(b"\n").unwrap();
+    crate::local_resources::catalog(&f.db, &f.project, "session").unwrap();
+    let receipt = handoffs::create(input).await.unwrap();
+    assert_eq!(receipt["messageCount"], 2);
+    assert_eq!(
+        service.body("POST /v2/handoffs").unwrap()["turns"],
+        json!([
+            {"role":"user", "text":"Before opening the handoff"},
+            {"role":"assistant", "text":"Complete before review"}
+        ])
+    );
 }

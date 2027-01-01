@@ -23,10 +23,12 @@ export type ProjectResource = WorkspaceResource & {
   repositorySourceId?: string;
   local?: true;
   localChanges?: boolean;
-  /** A native transcript that can be read here and exceeds the sharing limit. */
+  /** A local transcript with no complete native snapshot for sharing. */
   oversizedLocalSession?: { sizeBytes: number };
+  localTranscriptRevision?: string;
   sharedRevision?: number;
   global?: boolean;
+  canMoveToGlobal?: boolean;
   sharing?: "queued" | "approval" | "paused" | "blocked";
   onlyMe?: true;
   fork?: {
@@ -38,7 +40,7 @@ export type ProjectResource = WorkspaceResource & {
   localForkId?: string;
   nativeForkParentId?: string;
 };
-export type ProjectPage = "home" | "members" | "reviews" | Resource["kind"];
+export type ProjectPage = "live" | "home" | "reviews" | Resource["kind"];
 export type ProjectSharing = Record<Resource["kind"], boolean>;
 // Adapted from the knowledge roles API contract; the next protocol vendor update replaces this type.
 export type KnowledgeRole = "contributor" | "consumer";
@@ -71,8 +73,10 @@ export interface Project {
     syncStartsAt?: string | null;
     repository?: RepositoryBinding | null;
     repositoryRevision?: number;
+    repositoryIdentity?: boolean;
+    verifiedRepositoryCheckout?: { remoteKey?: string } | null;
   }[];
-  folderState?: "connected" | "reconnect" | "locate";
+  folderState?: "connected" | "reconnect" | "locate" | "repository-conflict";
   role: "owner" | "admin" | "member";
   sharing?: ProjectSharing | null;
   governed?: boolean;
@@ -88,7 +92,6 @@ export interface Project {
   purgeAfter?: string | null;
   heldChanges?: number;
   pendingChanges?: number;
-  pendingEnvPublications?: number;
   purged?: boolean | null;
   revoked?: boolean | null;
   detachedAt?: string | null;
@@ -104,6 +107,7 @@ export interface Binding {
   installationState?: string;
   availableRevision?: number;
   skillReviewFingerprint?: string | null;
+  heldSkillEvidence?: { score: 0 | 1; reason: string };
 }
 export type ServiceMode = "cloud" | "self-hosted";
 export interface SyncProgress {
@@ -139,6 +143,7 @@ export interface SyncReceipt {
 }
 export interface Snapshot {
   sessionFilesNoticePending?: boolean;
+  liveEnabled?: boolean;
   syncMinutesMigrated?: boolean;
   onboarding?: import("./components/onboarding/model.js").OnboardingInfo;
   accountProfile?:
@@ -147,7 +152,10 @@ export interface Snapshot {
   privateItems?: string[];
   onlyMeHeld?: HeldOnlyMeSkill[];
   drafts?: LocalDraft[];
-  reviewRequests?: ReviewRequest[];
+  reviewRequests?: (ReviewRequest & {
+    evidenceScore?: 0 | 1 | 2;
+    evidenceReason?: string;
+  })[];
   governance?: {
     projectId: string;
     catalog: {

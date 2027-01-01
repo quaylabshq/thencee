@@ -7,9 +7,16 @@ import { useUiMotion } from "./use-ui-motion.js";
 import { ToastViewport, useToastEscape } from "./toasts.js";
 import "./modal.css";
 
+const sizes = {
+  compact: "th-dialog--sm",
+  default: "",
+  wide: "th-dialog--lg",
+};
+
 export type ModalSize = "compact" | "default" | "wide";
 
 interface DialogEvents {
+  theme?: "light" | "dark";
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
   onCloseAutoFocus?: (event: Event) => void;
   onKeyDownCapture?: React.KeyboardEventHandler<HTMLDivElement>;
@@ -20,6 +27,14 @@ interface DialogEvents {
 export interface ModalProps extends DialogEvents {
   title: string;
   heading?: string;
+  headingMeta?: string;
+  description?: React.ReactNode;
+  subject?: {
+    icon?: React.ComponentType<{ "aria-hidden": true }>;
+    name: string;
+    meta?: string;
+  };
+  progress?: string;
   onClose: () => void;
   size?: ModalSize;
   footer?: React.ReactNode;
@@ -36,6 +51,10 @@ export interface ModalProps extends DialogEvents {
 export function Modal({
   title,
   heading,
+  headingMeta,
+  description,
+  subject,
+  progress,
   onClose,
   size = "default",
   footer,
@@ -49,7 +68,7 @@ export function Modal({
   legacyFrame = false,
   ...events
 }: ModalProps) {
-  const hasFooter = Boolean(footer || error);
+  const hasFooter = Boolean(footer || error || progress);
   if (legacyFrame)
     return (
       <DialogFrame
@@ -67,10 +86,15 @@ export function Modal({
       onClose={onClose}
       accessibleLabel={heading ? title : undefined}
       onOpenAutoFocus={focusModalContent}
-      className={`modal toast-host-modal ui-modal ui-modal--${size} ${className}`.trim()}
+      className={`modal toast-host-modal th-dialog ${sizes[size]} ${className}`
+        .replace(/\s+/g, " ")
+        .trim()}
     >
-      <div className="ui-modal-header">
-        <Dialog.Title title={heading ?? title}>{heading ?? title}</Dialog.Title>
+      <div className="th-dialog__header">
+        <Dialog.Title className="th-dialog__title" title={heading ?? title}>
+          {heading ?? title}
+        </Dialog.Title>
+        {headingMeta && <span className="th-dialog__meta">{headingMeta}</span>}
         {closeButton && (
           <IconButton
             icon={XIcon}
@@ -83,22 +107,41 @@ export function Modal({
           />
         )}
       </div>
-      <div className="ui-modal-body" data-has-footer={hasFooter || undefined}>
+      <div className="th-dialog__body" data-has-footer={hasFooter || undefined}>
+        {subject && (
+          <div className="th-dialog__subject">
+            {subject.icon && <subject.icon aria-hidden />}
+            <h3 className="th-dialog__subject-name" title={subject.name}>
+              {subject.name}
+            </h3>
+            {subject.meta && (
+              <span className="th-dialog__subject-meta" title={subject.meta}>
+                {subject.meta}
+              </span>
+            )}
+          </div>
+        )}
+        {description && <p className="th-dialog__description">{description}</p>}
         {children}
       </div>
       {hasFooter && (
         <footer
-          className="ui-modal-footer"
+          className="th-dialog__footer"
           data-full-width-error={error && fullWidthError ? true : undefined}
         >
           {error && (
             <p
-              className="ui-modal-error"
+              className="th-dialog__error"
               role="alert"
               title={error}
               tabIndex={fullWidthError ? 0 : undefined}
             >
               {error}
+            </p>
+          )}
+          {!error && progress && (
+            <p className="th-dialog__progress" role="status">
+              {progress}
             </p>
           )}
           {footer}
@@ -136,18 +179,35 @@ export function Drawer({
 function focusModalContent(event: Event) {
   const frame = event.currentTarget as HTMLElement;
   event.preventDefault();
-  const candidates = frame.querySelectorAll<HTMLElement>(
-    ":is(.ui-modal-body, .ui-modal-footer) :is(input, select, textarea, button, a[href], [tabindex])",
+  const candidates = [
+    ...frame.querySelectorAll<HTMLElement>("[data-autofocus]"),
+    ...frame.querySelectorAll<HTMLElement>(
+      ":is(.th-dialog__body, .th-dialog__footer) :is(input, select, textarea, button, a[href], [tabindex])",
+    ),
+  ];
+  const usable = candidates.filter(
+    (candidate) => candidate.tabIndex >= 0 && !candidate.matches(":disabled"),
   );
-  for (const candidate of Array.from(candidates)) {
-    if (candidate.tabIndex < 0 || candidate.matches(":disabled")) continue;
+  const safe = usable.filter(
+    (candidate) => !candidate.matches("[data-danger]"),
+  );
+  if (safe.length < usable.length)
+    safe.push(
+      ...frame.querySelectorAll<HTMLElement>(".th-dialog__header button"),
+    );
+  for (const candidate of safe) {
     candidate.focus();
     if (document.activeElement === candidate) return;
   }
   frame.focus();
 }
 
-function DialogFrame({
+export function DialogTitle({ children }: { children: string }) {
+  return <Dialog.Title className="sr-only">{children}</Dialog.Title>;
+}
+
+export function DialogFrame({
+  theme,
   onClose,
   className,
   children,
@@ -167,7 +227,7 @@ function DialogFrame({
   onOpenAutoFocus?: (event: Event) => void;
   entryScale?: number;
 }) {
-  const { transition, reduced } = useUiMotion("--motion-duration-200");
+  const { transition, reduced } = useUiMotion("--duration-slow");
   const [hostsToasts, setHostsToasts] = React.useState(
     reduced || entryScale === 1,
   );
@@ -203,6 +263,7 @@ function DialogFrame({
           />
         </Dialog.Overlay>
         <Dialog.Content
+          data-theme={theme}
           asChild
           className={className}
           aria-describedby={undefined}

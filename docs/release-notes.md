@@ -1,5 +1,310 @@
 # Release notes
 
+## 0.3.73
+
+- Merge duplicate source folders even when their GitHub repository was renamed.
+  Thencee confirms both names with GitHub, and offers the merge when you connect
+  a folder or repository that another source already uses.
+- After a merge, skills from the original source install through the source you
+  kept. If both have a skill with the same name, the kept source's skill is used.
+
+## 0.3.72
+
+- Invited Inbox testers can coordinate work from one board. Open work details
+  to see progress, answer questions and follow the agent’s results.
+- Assign work by choosing an agent and writing instructions. The same request
+  can cover investigation, implementation, testing and review.
+
+## 0.3.71
+
+- Invited testers can connect a cloud worker to Inbox without linking
+  a repository or keeping a Mac online. For local workers, choose a model,
+  reasoning effort and approval settings in My Agents.
+- When a local Codex turn is interrupted, an eligible session can recover
+  its result or finish from the progress already saved.
+
+## 0.3.70
+
+- Invited testers can assign a request to an agent in Inbox and follow
+  the work on one thread. Questions, answers and the final result stay
+  together, even when another agent takes over.
+
+## 0.3.69
+
+- Invited testers can connect an agent once in Settings → My Agents,
+  choose its projects and where it runs, then reuse it in Inbox.
+  Everyone else keeps their current Inbox.
+
+## 0.3.68
+
+- Invited Inbox testers can follow an agent’s checklist, answer questions
+  and review the next step from the same request. Everyone else keeps
+  the existing Inbox.
+
+## 0.3.67
+
+- Handing off a session takes one small window. Choose Team or Everyone, pick
+  memories and skills from one list, and the new link is copied for you.
+  Revoke ends it from the same window. The note field is gone.
+- Settings → Handoff links is now a table, where you can still revoke any link.
+- Very large sessions, and sessions with missing or damaged history, stay in
+  your list. Thencee keeps a private, read-only copy of the recent conversation
+  on this Mac. That copy can’t be shared, exported or resumed.
+
+## 0.3.66
+
+- Shared Canvas sessions stay connected when the agent takes longer than
+  ten seconds to confirm a prompt. You don’t need to send it again.
+- The Notes field stays aligned with the Canvas message box even when a
+  status message wraps onto another line.
+- Inbox opens on the Open tab and stays there after you send a message.
+  The reply button shows when a reply is sending or needs a retry.
+
+## 0.3.65
+
+- Canvas owners can now click the trash button beside an expired message to
+  hide it on this Mac. Drafts, queued messages and teammates’ views stay intact.
+
+## 0.3.64
+
+- Sync skips instruction files in scratch folders and nested worktrees. Existing
+  review prompts for those copies clear on the next sync. Queued edits stay on
+  this Mac, and worktrees connected as project folders still sync normally.
+
+## 0.3.63
+
+- Live is now Canvas. A first visit checks your project folder and finds Codex
+  and Claude Code for you. New Canvas asks for a name, a folder and who can see
+  it.
+- Canvas settings is one window. Rename the canvas, share it with your team,
+  choose who can prompt or only view, and stop sharing. Changes apply on Save,
+  and Thencee asks before anyone loses access.
+- Notes and sources open in a side panel. Notes stay with the shared canvas,
+  and clicking a source jumps to the message that cited it. Teammates' messages
+  show their name.
+- Model and effort come from one menu, and the mode switches in one click. The
+  Skills, Project files and MCP pickers are simpler, and MCP lists servers by
+  name. Fork is gone.
+- Each project has its own settings window. The Team page, the Connect
+  repository dialog and member permissions are simpler. Repository access
+  requests and the first-launch menu bar message are gone.
+- The cloud session tool-call preference moved to Sync. The sidebar review
+  count includes local reviews.
+
+## 0.3.62
+
+- Settings opens in a modal over the current page. Close it to pick up where
+  you left off. If you have unsaved changes, Thencee prompts you before closing.
+
+## 0.3.61
+
+- A fresher look across the app. Sidebar items, buttons, switches and dialogs
+  follow the new design. Buttons are slightly smaller.
+- Dialogs share one frame and say less. Each keeps only what you need to
+  decide, such as what is lost or who can see it.
+- The Invite dialog is narrower. Errors and “Invite sent” appear beside the
+  action instead of pushing the form around.
+
+## 0.3.60
+
+- Sync automatically retries skills and memories blocked by a removed skill
+  once the service supports those references. Your queued edits and review
+  requests keep their original contents and access requirements.
+- Disconnect a project on this Mac to pause sync and its warnings here.
+  Reconnect to resume queued changes. Other devices stay connected.
+- Sessions, memories, skills and plans now share one Library with separate
+  tabs. Running sessions can open while background sync continues.
+
+## 0.3.59
+
+- You can share a session fork while the original is private or waiting for
+  its first upload. Live and saved sessions keep the access requirements of
+  the shared items they inherited.
+- Fixed a repeat sharing error for sessions resumed in an earlier version.
+
+## 0.3.58
+
+- Typing in Live stays responsive while long conversations receive agent updates.
+- Workspace sync updates leave unchanged collections, readers and Inbox messages
+  alone. Search reuses sorted resources, keeping large libraries responsive.
+- Folder connections can recognize renamed or transferred GitHub repositories
+  and recover the correct checkout with the existing access and approval rules.
+
+## 0.3.57
+
+- You can share a session even if a skill it used was later removed. If a
+  required item is missing or restricted, Live explains what to check and
+  keeps your sharing choices for another attempt.
+- **Continue here** moves immediately. If the original app keeps exclusive
+  control, Live opens a fork with the saved messages. The original can keep
+  working in the same folder.
+
+## 0.3.56
+
+- Choose **Continue here** at the bottom of a Live conversation. The button
+  stays in place as you scroll. You can open the original app as usual.
+- Live keeps the original thread when available. If the original app keeps
+  control, Live waits for the current reply to finish or stop, then opens a
+  fork with the saved history in the same folder.
+- Once you have control in Live, you can review requests, change settings
+  and send another message immediately after **Stop**.
+
+## 0.3.55
+
+- Live lists team sessions first. A person icon marks sessions you share,
+  and initials identify teammates. Stop sharing to move a running session
+  back to **On this Mac**.
+- Use **+** to find skills and MCP tools in the same menu you see when you
+  type `/`. Search by name or description, then press Enter or Tab to insert
+  at the cursor. Escape returns to your draft.
+
+## 0.3.54
+
+- To continue the same conversation right after **Stop**, launch the desktop
+  app from the Live sidebar each time you open it. Both windows share control
+  through a local server.
+- If the original app has exclusive control, send your next message in Live
+  once. Live starts it when the app releases the session, which may require
+  quitting that app. You can cancel a waiting private message.
+- Fixed a timing issue that could end a shared session while a teammate’s
+  message was waiting for control.
+
+## 0.3.53
+
+- Choose **Move session** in Live to continue the same conversation in one
+  click, even during a reply. A separate conversation requires **Fork session**.
+- Live can now send text and images through the original window’s input
+  queue while that window stays open. You can cancel a pending private message.
+- After Stop, a shared server can start your next message automatically.
+  If a private window pauses its queue, **Open original** takes you to that
+  conversation to start the message.
+
+## 0.3.52
+
+- Choose Connect in Live to continue a running conversation from either
+  window when the original app supports it. Text-only sessions keep image
+  attachments, approvals and settings in the original window.
+- If the original app allows one connection, Live keeps watching and resumes
+  the same conversation when the app releases it. You can cancel the wait.
+- To start a separate conversation, choose Fork session from the session
+  menu and confirm. Connecting never creates a fork.
+
+## 0.3.51
+
+- Move control while a session is running. If the original is still open,
+  Live continues from its saved messages in the same folder. Both sessions
+  can edit the same files. New replies stay in their respective windows.
+- Running sessions appear sooner while the Mac checks for new conversations
+  in the background. You can start reading as soon as a session opens.
+- Hover over a sender’s avatar or focus it to see their name. Live shows the
+  host once and removes the repeated project name from the sidebar.
+
+## 0.3.50
+
+- New local sessions start sharing with your project on the first prompt.
+  Turn off Share live before sending to keep the session out of Live.
+  Project writers can prompt with your local account and access.
+- Type `@` in Live to find a skill, connected tool or project file. Writers
+  get suggestions as they open the session. The index updates when files,
+  integrations or synced skills change. File contents stay on the host Mac.
+- See the model name reported by the local agent and adjust reasoning from
+  the same menu. A translucent composer keeps the conversation in view.
+
+## 0.3.49
+
+- Live formats tables, lists and code as replies arrive. Copy code from a
+  reply or open Sources to inspect shared changes and jump to the message.
+- Find session settings and access in the session menu. Hover over a message
+  or right-click to add a team note. Steer a queued prompt from the queue.
+- New local sessions select full access or bypass mode and enable local skills
+  and MCP tools. You can change the mode before starting.
+- Sharing a controllable session lets project writers prompt by default.
+  They use your account and local tools, even when you are away. You can
+  choose watch-only access for the project or individual teammates.
+- Keep sharing while new replies arrive without repeating the review.
+
+## 0.3.48
+
+- Answer Plan questions on the host Mac. Choose one or more options, type a
+  response, or skip a question set and let the agent continue.
+- Rename running sessions, change the agent’s mode and review requests in Live.
+- Attach images to prompts and steer an active reply from the composer or queue.
+- Inspect grouped commands and browse shared files and changes in the floating
+  Sources panel without leaving the conversation.
+
+## 0.3.46
+
+- Invited teams can try Live to follow a session running on a teammate’s Mac.
+  The owner chooses what to share and whether teammates can send prompts.
+- Follow tool activity, review shared sources, and edit or reorder queued
+  prompts. The owner has eight seconds to cancel a teammate’s steer.
+- Find the reviewed conversation in Shared Sessions after Live ends.
+
+## 0.3.45
+
+- Skills now lists identical copies from multiple repositories in one row.
+  Choose a repository from the row’s actions menu to open or manage its copy.
+  Versions with different files or executable permissions stay separate.
+- Home and the sidebar count each distinct skill version once.
+
+## 0.3.44
+
+- Create a handoff link, fork a session, or share with your team while the
+  original session keeps running. Handoffs and team shares use the reviewed
+  snapshot, and later messages stay outside that copy.
+- The Mac reports new Cloud setup only after you explicitly enable usage
+  analytics.
+
+## 0.3.43
+
+- Signed-in onboarding offers MCP setup with explicit consent. The project
+  picker can suggest the last accessible project, and the Mac shows a one-time
+  hint for its menu bar controls.
+- New share dialogs start with Only me and explain the optional tool details
+  when sharing a compact session with the team.
+- Open team Inbox items make the Assign to me action easier to find.
+
+## 0.3.42
+
+- Integration updates queued during a workspace-wide sync resume automatically
+  when the sync finishes. Project sync no longer blocks integration updates.
+- The app icon fills its tile in the macOS Dock.
+- The sidebar no longer shows a divider above the project selector.
+
+## 0.3.41
+
+- Review the message count, choose optional memories and skills, and select
+  who can open a session handoff link before creating it.
+- Reconnect agents directly from setup when their sign-in expires. After you
+  copy a setup prompt, the button returns after two seconds so you can copy it
+  again.
+- When inviting teammates, see the project name and copy the full invite link
+  manually if clipboard access fails. Invitations now give clearer feedback
+  when someone is already on the team or a join link can't be used.
+- Setup explains when it can't reach Thencee Cloud or when sharing needs a
+  project selection. It also makes additional invitations easier to spot.
+
+## 0.3.40
+
+### Desktop and connections
+
+- The Mac app is now named Thencee. The updater replaces the existing app in place.
+- **Settings → Connections** shows how each assistant connects. More assistants
+  can sign in through Hosted MCP when the service supports them. In the default
+  profile, signing out or changing accounts or services also signs out supported
+  assistants. A one-time notice gives you steps for any sign-out you need to finish.
+- The same project picker is available during onboarding and when connecting a
+  folder. Workspace refreshes are faster.
+
+### Sessions, sync and privacy
+
+- Share handoff links from larger local sessions and carry relevant context when
+  opening a session in another assistant.
+- Edits to project memory can queue for sync after an earlier upload settles.
+  Disconnecting a folder removes the hooks the app installed for it.
+- You can turn off desktop usage analytics in **Settings → Profile** on
+  services that support it.
+
 ## 0.3.39
 
 New Thencee Cloud connections use `api.thencee.com`. Installed profiles keep

@@ -5,6 +5,7 @@ import {
   ClockIcon,
   FileIcon,
   FolderIcon,
+  FoldersIcon,
   SquareTerminalIcon,
   UserIcon,
 } from "lucide-react";
@@ -31,12 +32,15 @@ import {
 import { ItemMenuButton } from "../ui/item-menu.js";
 import { useMemberPhoto } from "../access/member-names.js";
 import { ResourceItemMenu } from "./resource-menu.js";
-import type { IndexStatus } from "../skills/skill-status.js";
+import type { ResourceRow } from "./resource-catalog.js";
+import { statusRank, type IndexStatus } from "../skills/skill-status.js";
 import { SourceLabel, sourceName } from "../projects/source-label.js";
 import { UpdatedTime } from "../ui/updated-time.js";
+import { untitledTitle } from "./resource-presentation.js";
 import type { SkillSummaries } from "../skills/use-skill-summaries.js";
 import { useHoverPreview } from "../ui/use-hover-preview.js";
 import "./index-table.css";
+import { Badge } from "../ui/badge.js";
 
 const PEEK_ROOM = 144;
 const OVERSCAN = 20;
@@ -103,10 +107,10 @@ function Person({ id, name }: { id: string; name: string }) {
 
 function IndexStatusPill({ status }: { status: IndexStatus }) {
   return (
-    <span className="index-status-pill" data-tone={status.tone}>
+    <Badge tone={status.tone}>
       <status.icon size={12} aria-hidden="true" />
       {status.label}
-    </span>
+    </Badge>
   );
 }
 
@@ -182,7 +186,7 @@ export function IndexTable({
   titleDetail,
 }: {
   page: IndexPage;
-  resources: Resource[];
+  resources: ResourceRow[];
   user: string | null;
   memberName: (id: string) => string;
   statusOf: (resource: Resource) => IndexStatus | null;
@@ -446,7 +450,7 @@ export function IndexTable({
         resource={resource}
         title={displayTitle(resource)}
         titleDetail={titleDetail?.(resource)}
-        status={statusOf(resource)}
+        statusOf={statusOf}
         trailing={titleTrailing?.(resource)}
         person={person}
         personName={person === undefined ? undefined : memberName(person)}
@@ -507,7 +511,7 @@ const IndexRow = React.memo(function IndexRow({
   resource,
   title,
   titleDetail,
-  status,
+  statusOf,
   trailing,
   person,
   personName,
@@ -517,10 +521,10 @@ const IndexRow = React.memo(function IndexRow({
   events,
 }: {
   index: number;
-  resource: Resource;
+  resource: ResourceRow;
   title: string;
   titleDetail?: string;
-  status: IndexStatus | null;
+  statusOf: (resource: Resource) => IndexStatus | null;
   trailing: React.ReactNode;
   person?: string;
   personName?: string;
@@ -531,6 +535,14 @@ const IndexRow = React.memo(function IndexRow({
 }) {
   const id = resource.resourceId;
   const rowLabel = titleDetail ? `${title}, ${resource.logicalPath}` : title;
+  const copies = resource.skillCopies;
+  const repositories =
+    copies?.map((copy) => copy.repositoryName).join(", ") ??
+    resource.repositoryName;
+  const RepositoryIcon = copies ? FoldersIcon : FolderIcon;
+  const status = copies
+    ? copies.map(statusOf).sort((a, b) => statusRank(a) - statusRank(b))[0]
+    : statusOf(resource);
   const location = locationOf(resource);
   useEffect(() => {
     if (!menuOpen) return;
@@ -553,14 +565,14 @@ const IndexRow = React.memo(function IndexRow({
       case "repository":
         return (
           <td key={column} className="index-table-repository">
-            {resource.repositoryName && (
+            {repositories && (
               <span
                 className="index-table-repository-label"
-                title={resource.repositoryName}
-                aria-label={`Repository: ${resource.repositoryName}`}
+                title={repositories}
+                aria-label={`${copies ? "Repositories" : "Repository"}: ${repositories}`}
               >
-                <FolderIcon size={12} aria-hidden="true" />
-                <span>{resource.repositoryName}</span>
+                <RepositoryIcon size={12} aria-hidden="true" />
+                <span>{repositories}</span>
               </span>
             )}
           </td>
@@ -576,7 +588,7 @@ const IndexRow = React.memo(function IndexRow({
       case "updated":
         return (
           <td key={column} className="index-table-updated">
-            <UpdatedTime value={resource.updatedAt} now={new Date()} />
+            <UpdatedTime value={resource.updatedAt} />
           </td>
         );
       case "status":
@@ -588,6 +600,7 @@ const IndexRow = React.memo(function IndexRow({
   return (
     <ResourceItemMenu
       resource={resource}
+      statusOf={statusOf}
       flat
       onOpenChange={(open) => events.menu(id, open)}
     >
@@ -620,7 +633,13 @@ const IndexRow = React.memo(function IndexRow({
                 type="button"
                 className="index-table-open"
                 data-resource-id={id}
+                data-skill-copies={copies
+                  ?.map((copy) => copy.resourceId)
+                  .join(" ")}
                 title={resource.title}
+                data-untitled={
+                  title === untitledTitle(resource.kind) || undefined
+                }
                 aria-label={titleDetail ? rowLabel : undefined}
                 aria-describedby={peekId}
                 onClick={(event) => {

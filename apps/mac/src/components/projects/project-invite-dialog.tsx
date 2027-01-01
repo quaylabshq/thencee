@@ -14,10 +14,24 @@ const roleChoices: { value: KnowledgeRole; label: string }[] = [
   { value: "consumer", label: "Consumer: reads, and posts in the Inbox" },
 ];
 
+const shortErrors: [RegExp, string][] = [
+  [/already a member/i, "Already on the team."],
+  [/just sent/i, "Just sent. Wait a minute."],
+  [/hourly limit/i, "Hourly limit reached. Use a link."],
+  [/could not be confirmed/i, "Delivery not confirmed."],
+  [/could not be sent/i, "Couldn’t send. Try again."],
+  [/invit\w+ are unavailable/i, "Email is off. Use a link."],
+  [/valid email/i, "Enter a valid email."],
+];
+
+const inviteError = (cause: unknown) => {
+  const text = String(cause).replace(/^Error:\s*/, "");
+  return shortErrors.find(([match]) => match.test(text))?.[1] ?? text;
+};
+
 export function ProjectInviteDialog({
-  title = "Invite member",
+  title = "Invite teammate",
   projectId,
-  projectName,
   knowledgeRoles = false,
   onClose,
   onCloseAutoFocus,
@@ -25,7 +39,6 @@ export function ProjectInviteDialog({
 }: {
   title?: string;
   projectId: string;
-  projectName: string;
   knowledgeRoles?: boolean;
   onClose: () => void;
   onCloseAutoFocus?: (event: Event) => void;
@@ -59,9 +72,7 @@ export function ProjectInviteDialog({
         if (!active) return;
         setEmailAvailable(false);
         setMode("link");
-        setError(
-          "Couldn’t check email delivery. You can still create an invite link.",
-        );
+        setError("Couldn’t check email. Use a link.");
       });
     return () => {
       active = false;
@@ -89,8 +100,7 @@ export function ProjectInviteDialog({
             },
           },
         );
-        if (!result.sent)
-          throw new Error("Email invites are unavailable. Use an invite link.");
+        if (!result.sent) throw new Error("Email invites are unavailable.");
         record("invite_email_sent");
         onDelivery?.(result.email, true);
         setMessage(`Invite sent to ${result.email}.`);
@@ -118,16 +128,25 @@ export function ProjectInviteDialog({
       if (mode === "email") record("invite_email_failed");
       if (mode === "email" && String(cause).startsWith("503:"))
         onDelivery?.(email.trim().toLowerCase(), false);
-      setError(String(cause).replace(/^Error:\s*/, ""));
+      setError(inviteError(cause));
     } finally {
       inFlight.current = false;
       setBusy(false);
     }
   };
 
+  const progress =
+    emailAvailable === null
+      ? "Checking invite options…"
+      : busy
+        ? mode === "email"
+          ? "Sending invite…"
+          : "Copying link…"
+        : message;
+
   const roleField = rolesOffered && (
-    <div className="ui-field ui-field--md project-invite-role">
-      <span className="ui-field__label">Role</span>
+    <div className="th-field th-field--md project-invite-role">
+      <span className="th-field__label">Role</span>
       <PermissionSelect
         label="Role"
         required
@@ -149,41 +168,24 @@ export function ProjectInviteDialog({
   return (
     <Modal
       title={title}
-      size="wide"
-      className="create-project-modal"
-      closeLabel={`Close ${title.toLowerCase()}`}
       closeDisabled={busy}
+      error={error || undefined}
+      progress={progress || undefined}
       footer={
-        <>
-          <Button
-            size="sm"
-            variant="tertiary"
-            disabled={busy}
-            onClick={onClose}
-          >
-            Done
-          </Button>
-          <Button
-            size="sm"
-            type="submit"
-            form={formId}
-            variant="primary"
-            disabled={
-              busy ||
-              emailAvailable === null ||
-              (rolesOffered && !role) ||
-              (mode === "email" && !email.trim())
-            }
-          >
-            {busy
-              ? mode === "email"
-                ? "Sending…"
-                : "Copying…"
-              : mode === "email"
-                ? "Send invite"
-                : "Copy invite link"}
-          </Button>
-        </>
+        <Button
+          size="sm"
+          type="submit"
+          form={formId}
+          variant="primary"
+          disabled={
+            busy ||
+            emailAvailable === null ||
+            (rolesOffered && !role) ||
+            (mode === "email" && !email.trim())
+          }
+        >
+          {mode === "email" ? "Send invite" : "Copy invite link"}
+        </Button>
       }
       onCloseAutoFocus={onCloseAutoFocus}
       onClose={() => {
@@ -199,8 +201,7 @@ export function ProjectInviteDialog({
           void submit();
         }}
       >
-        <div className="create-project-fields">
-          <p>Invite a teammate to {projectName}.</p>
+        <div className="project-invite-fields">
           {emailAvailable && (
             <SegmentedControl
               label="Invite method"
@@ -217,9 +218,7 @@ export function ProjectInviteDialog({
               }}
             />
           )}
-          {emailAvailable === null ? (
-            <p role="status">Checking invite options…</p>
-          ) : mode === "email" ? (
+          {emailAvailable === null ? null : mode === "email" ? (
             <>
               <TextField
                 label="Email address"
@@ -233,7 +232,7 @@ export function ProjectInviteDialog({
                 value={email}
                 disabled={busy}
                 onChange={(event) => setEmail(event.target.value)}
-                hint="They’ll sign in with this address. Expires in 24 hours."
+                hint="They sign in with this address. Expires in 24 hours."
               />
               {roleField}
             </>
@@ -241,7 +240,7 @@ export function ProjectInviteDialog({
             <>
               <p>
                 {emailAvailable
-                  ? "Anyone with the link can join once. Expires in 24 hours."
+                  ? "Works once. Expires in 24 hours."
                   : "Email is unavailable. Share a one-use link that expires in 24 hours."}
               </p>
               {roleField}
@@ -255,8 +254,6 @@ export function ProjectInviteDialog({
               )}
             </>
           )}
-          {message && <p role="status">{message}</p>}
-          {error && <p role="alert">{error}</p>}
         </div>
       </form>
     </Modal>

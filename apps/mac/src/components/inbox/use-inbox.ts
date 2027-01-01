@@ -6,7 +6,13 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import { invoke } from "../platform/product-command.js";
+import {
+  type InboxAccount,
+  inboxAccessLost,
+  inboxFailure,
+  inboxRequest,
+} from "../platform/inbox-command.js";
+export { type InboxAccount, inboxAccessLost, inboxFailure, inboxRequest };
 import { useWorkspaceScope } from "../platform/workspace-cache.js";
 
 export type InboxStatus = "open" | "claimed" | "done";
@@ -14,11 +20,6 @@ export type InboxFilter = "all" | InboxStatus;
 export type InboxAction =
   | { action: "claim" | "release" | "complete" }
   | { action: "assign"; agentConnectionId: string };
-
-export interface InboxAccount {
-  accountId: string;
-  serviceOrigin: string;
-}
 
 export interface InboxMessage {
   id: string;
@@ -34,6 +35,7 @@ export interface InboxMessage {
   author?: string | null;
   authorName: string;
   sourceAgent?: string;
+  sourceAgentName?: string;
   sourceAgentFromConnection?: boolean;
   claimedByName: string | null;
   claimedByYou: boolean;
@@ -44,6 +46,7 @@ export interface InboxAssignableAgent {
   id: string;
   name: string;
   createdAt: string;
+  coordinator?: boolean;
 }
 
 type InboxImageType = "image/png" | "image/jpeg" | "image/gif" | "image/webp";
@@ -71,6 +74,7 @@ export interface InboxReply {
   body: string;
   authorName: string;
   sourceAgent?: string;
+  sourceAgentName?: string;
   sourceAgentFromConnection?: boolean;
   createdAt: string;
   images?: InboxImage[];
@@ -104,38 +108,6 @@ interface SendMessage {
   author?: string;
   metadata?: Record<string, unknown>;
   images?: InboxImageUpload[];
-}
-
-type InboxFailure =
-  | "unsupported"
-  | "unavailable"
-  | "conflict"
-  | "scope_changed"
-  | "images_too_large"
-  | "invalid_submission";
-
-export function inboxFailure(failure: unknown, code: InboxFailure) {
-  return (
-    typeof failure === "object" &&
-    failure !== null &&
-    "code" in failure &&
-    failure.code === code
-  );
-}
-
-export function inboxAccessLost(failure: unknown) {
-  return (
-    inboxFailure(failure, "unavailable") ||
-    inboxFailure(failure, "scope_changed")
-  );
-}
-
-function inboxRequest<T>(
-  account: InboxAccount,
-  action: "list" | "read" | "send" | "update" | "replies" | "reply" | "image",
-  input: object,
-) {
-  return invoke<T>("inbox_command", { ...account, action, input });
 }
 
 export function useInbox(account: InboxAccount, filter: InboxFilter) {
@@ -208,10 +180,15 @@ async function invalidateInbox(
   });
 }
 
-export function useInboxMessage(account: InboxAccount, id: string) {
+export function useInboxMessage(
+  account: InboxAccount,
+  id: string,
+  enabled = true,
+) {
   const scope = useWorkspaceScope();
   return useQuery({
     queryKey: ["inbox", scope, "message", id],
+    enabled,
     queryFn: () => inboxRequest<InboxDetail>(account, "read", { id }),
     staleTime: 0,
     refetchOnWindowFocus: true,
@@ -306,6 +283,9 @@ export function useUpdateInboxMessage(account: InboxAccount, id: string) {
       await client.cancelQueries({ queryKey: detailKey, exact: true });
       client.setQueryData(detailKey, message);
       void invalidateInbox(client, scope, "list");
+      void client.invalidateQueries({
+        queryKey: ["inbox", scope, "workers", id],
+      });
       if (action === "release")
         void client.invalidateQueries({ queryKey: detailKey, exact: true });
     },

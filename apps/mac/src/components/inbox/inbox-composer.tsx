@@ -41,7 +41,9 @@ function parseMetadata(text: string): Record<string, unknown> | undefined {
     Object.prototype.hasOwnProperty.call(value, "projectId") ||
     Object.prototype.hasOwnProperty.call(value, "projectName")
   )
-    throw new Error("Orka fills in the project ID and name for team messages.");
+    throw new Error(
+      "Thencee fills in the project ID and name for team messages.",
+    );
   const depths = new WeakMap<object, number>();
   const encoded = JSON.stringify(
     value,
@@ -201,9 +203,6 @@ export function InboxComposer({
       fullWidthError
       footer={
         <>
-          <Button size="sm" onClick={close} disabled={busy}>
-            Cancel
-          </Button>
           <Button
             size="sm"
             variant="primary"
@@ -224,7 +223,7 @@ export function InboxComposer({
         <Field id={destinationId} label="Destination" disabled={busy}>
           <select
             id={destinationId}
-            className="ui-field__input inbox-destination"
+            className="th-field__input inbox-destination"
             value={destination}
             required
             disabled={busy}
@@ -298,7 +297,7 @@ export function InboxComposer({
                 ref={metadataInput}
                 className="inbox-metadata-input"
                 label="Metadata (optional)"
-                hint="Enter a JSON object. Orka adds the project ID and name for team messages."
+                hint="A JSON object. Team messages get the project ID and name."
                 placeholder={'{"repositoryName":"docs"}'}
                 error={
                   validation?.field === "metadata"

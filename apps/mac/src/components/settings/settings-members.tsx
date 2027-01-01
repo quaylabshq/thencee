@@ -1,5 +1,4 @@
 import {
-  HistoryIcon,
   KeyRoundIcon,
   MailIcon,
   MailXIcon,
@@ -9,7 +8,6 @@ import {
   UserPlusIcon,
   UserRoundIcon,
 } from "lucide-react";
-import { RepositoryRequests } from "../projects/repository-connections.js";
 import { invoke } from "../platform/product-command.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
@@ -38,7 +36,7 @@ import { ActivityIndicator } from "../ui/activity-indicator.js";
 import { SettingsHeading } from "./settings-shared.js";
 import { MemberIdentity } from "./member-identity.js";
 import { ProjectConnectionChanges } from "./settings-connection-changes.js";
-import { actionableRequest, visibleRequest } from "../../lib/features.js";
+import { Badge } from "../ui/badge.js";
 
 export const sampleMembers: ProjectMember[] = [
   {
@@ -157,9 +155,7 @@ export function MemberRows({
                     onChange={(role) => onRole(member.id, role)}
                   />
                 ) : (
-                  <span className="settings-member-role">
-                    {roleName(member.role)}
-                  </span>
+                  <Badge>{roleName(member.role)}</Badge>
                 )}
                 {actions.length > 0 && (
                   <ItemMenuButton
@@ -179,13 +175,9 @@ export function MemberRows({
 export function SettingsMembers({
   state,
   project,
-  onReviews,
-  onLogs,
 }: {
   state: Snapshot;
   project: Project;
-  onReviews: () => void;
-  onLogs: () => void;
 }) {
   const projectId = project.id;
   const call = useCallback(
@@ -201,10 +193,6 @@ export function SettingsMembers({
     query.data?.members ??
     (Array.isArray(stored?.members) ? stored.members : null);
   const pendingInvites = query.data?.pendingInvites ?? [];
-  const requests = (query.data?.requests ?? []).filter(
-    (request) => request.projectId === projectId && visibleRequest(request),
-  );
-  const pendingRequests = requests.filter(actionableRequest);
   const [busy, setBusy] = useState(""),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
@@ -319,7 +307,7 @@ export function SettingsMembers({
           setRevokeUnsupported(true);
           setRevoking("");
           throw new Error(
-            "Revoking invites needs an updated Orka service. Ask your service admin to update it.",
+            "Revoking invites needs an updated Thencee service. Ask your service admin to update it.",
             { cause: error },
           );
         }
@@ -333,8 +321,8 @@ export function SettingsMembers({
   return (
     <>
       <SettingsHeading
-        title="Members"
-        description="Manage project members and their roles."
+        title="Team"
+        description="People in this project and their roles."
         action={
           (owner || admin) && (
             <Button
@@ -343,7 +331,7 @@ export function SettingsMembers({
               onClick={() => setInvite(true)}
             >
               <UserPlusIcon size={16} />
-              Invite member
+              Invite teammate
             </Button>
           )
         }
@@ -444,11 +432,11 @@ export function SettingsMembers({
                     <div className="settings-member-identity">
                       <div className="settings-identity-name">
                         <strong title={invite.email}>{invite.email}</strong>
-                        <span className="settings-device-label">
+                        <Badge variant="sm" tone="info">
                           {unconfirmedDelivery.has(invite.email)
                             ? "Delivery unconfirmed"
                             : "Pending"}
-                        </span>
+                        </Badge>
                       </div>
                       <p>
                         Expires{" "}
@@ -459,11 +447,11 @@ export function SettingsMembers({
                     </div>
                     {busy === `invite:${invite.email}` && <ActivityIndicator />}
                     <div className="settings-member-controls">
-                      <span className="settings-member-role">
+                      <Badge>
                         {invite.knowledgeRole
                           ? knowledgeRoleNames[invite.knowledgeRole]
                           : "Member"}
-                      </span>
+                      </Badge>
                       <ItemMenuButton
                         actions={actions}
                         label={label}
@@ -488,19 +476,6 @@ export function SettingsMembers({
       )}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      {requests.length > 0 && (
-        <Button onClick={onReviews}>
-          {pendingRequests.length > 0
-            ? `Review pending requests (${pendingRequests.length})`
-            : "View requests and history"}
-        </Button>
-      )}
-      {query.data && (
-        <Button size="sm" variant="secondary" onClick={onLogs}>
-          <HistoryIcon size={16} aria-hidden="true" /> View logs
-        </Button>
-      )}
-      <RepositoryRequests project={project} state={state} />
       {revertsMembersChanges && members && (
         <ProjectConnectionChanges
           key={JSON.stringify([state.user, state.config?.apiUrl, projectId])}
@@ -511,9 +486,8 @@ export function SettingsMembers({
       )}
       {invite && (
         <ProjectInviteDialog
-          title="Invite member"
+          title="Invite teammate"
           projectId={projectId}
-          projectName={project.name}
           knowledgeRoles={Boolean(
             query.data?.knowledgeRoles ?? project.knowledgeRoles,
           )}
@@ -547,6 +521,7 @@ export function SettingsMembers({
               <Button
                 size="sm"
                 variant="primary"
+                data-danger
                 disabled={Boolean(busy)}
                 onClick={() => revoke(revoking)}
               >
@@ -585,6 +560,9 @@ export function SettingsMembers({
               <Button
                 size="sm"
                 variant="primary"
+                data-danger={
+                  confirmation.action === "remove-member" || undefined
+                }
                 disabled={Boolean(busy)}
                 onClick={() =>
                   void mutate(

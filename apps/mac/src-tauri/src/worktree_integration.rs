@@ -1,6 +1,7 @@
 use crate::{
     db::{self, Result},
     git_artifacts::{self, Excludes},
+    git_watch as watch,
     native::Hooks,
     onboarding::discovery::{registered_checkout, worktree_admin_dirs},
     worktrees,
@@ -14,8 +15,6 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
-
-mod watch;
 
 const LEDGER: &str = "worktreeIntegration";
 const MAX_FILE: u64 = 1_000_000;
@@ -485,7 +484,7 @@ fn install(
     let (bytes, fingerprint, mode) = match destination.artifact {
         Artifact::Skill(skill) => {
             if replacing && !owned {
-                return Err("Existing skill file is not managed by Orka".into());
+                return Err("Existing skill file is not managed by Thencee".into());
             }
             let fingerprint = format!("{}{}", skill_fingerprint_prefix(skill.mode), skill.hash);
             (skill.bytes.as_slice(), fingerprint, skill.mode)
@@ -715,7 +714,7 @@ fn reconcile_with(
             }
         }
     }
-    let resolver = worktrees::Resolver::new(&sources, &home);
+    let resolver = worktrees::Resolver::for_account(db, &sources, &home)?;
     if let Some(watches) = watches {
         watches.refresh(resolver.primary_sources().map(|(_, _, _, common)| common));
     }

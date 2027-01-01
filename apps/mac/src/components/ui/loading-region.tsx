@@ -2,19 +2,17 @@ import React, { createContext, useContext, useEffect } from "react";
 import { forgetShapes } from "skullet";
 import { Skeleton, SkulletProvider, type SkeletonProps } from "skullet/react";
 
-import { clearPermissionDrafts } from "../settings/settings-permission-model.js";
-
 const LoadingScope = createContext("");
 const theme = {
   light: {
-    base: "var(--border-default)",
-    highlight: "var(--state-pressed)",
+    base: "var(--border-subtle)",
+    highlight: "var(--bg-tint-strong)",
   },
   dark: {
-    base: "var(--border-default)",
-    highlight: "var(--state-pressed)",
+    base: "var(--border-subtle)",
+    highlight: "var(--bg-tint-strong)",
   },
-  radius: "var(--radius-detail)",
+  radius: "var(--radius-sm)",
   animation: "pulse" as const,
   speed: "slow" as const,
 };
@@ -28,7 +26,6 @@ export function LoadingProvider({
 }) {
   useEffect(() => {
     forgetShapes();
-    clearPermissionDrafts();
     return () => forgetShapes();
   }, [scope]);
   return (
