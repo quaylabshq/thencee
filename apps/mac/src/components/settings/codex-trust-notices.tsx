@@ -5,6 +5,7 @@ import type { Project } from "../../types.js";
 import { Button } from "../ui/button.js";
 import { useToastNotice } from "../ui/toasts.js";
 import { useWorkspaceQuery } from "../platform/use-workspace-query.js";
+import { folderDisplayName } from "../projects/use-project-discovery.js";
 
 type TrustState =
   | "trusted"
@@ -110,8 +111,7 @@ export function CodexTrustNotices({
   }, [loading, recheckOnReturn, refresh]);
   const name = (sourceId: string | null, path: string) =>
     project.sources?.find((source) => source.id === sourceId)?.name ??
-    path.split("/").filter(Boolean).pop() ??
-    path;
+    folderDisplayName(path);
   const folders = (status.data?.folders ?? []).filter(
     (folder) => message(folder.state, "") !== null,
   );

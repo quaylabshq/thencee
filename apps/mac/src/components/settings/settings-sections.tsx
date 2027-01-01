@@ -24,6 +24,7 @@ import { Button } from "../ui/button.js";
 import { Icon } from "../ui/icon.js";
 import { IconButton } from "../ui/icon-button.js";
 import { TextField } from "../ui/text-field.js";
+import { folderDisplayName } from "../projects/use-project-discovery.js";
 import { useConnectProject } from "../projects/use-project-setup.js";
 import {
   activeSources,
@@ -162,7 +163,7 @@ export function SettingsFolder({
     : [
         {
           id: "",
-          name: project.path?.split("/").filter(Boolean).pop() ?? project.name,
+          name: project.path ? folderDisplayName(project.path) : project.name,
           path: project.path,
           folderState: project.folderState,
         },

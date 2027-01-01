@@ -187,11 +187,6 @@
       "count": 1
     }
   },
-  "apps/mac/src/components/settings/codex-trust-notices.tsx": {
-    "unicorn/prefer-array-find": {
-      "count": 1
-    }
-  },
   "apps/mac/src/components/settings/settings-danger.tsx": {
     "jsx-a11y/no-autofocus": {
       "count": 1
@@ -199,11 +194,6 @@
   },
   "apps/mac/src/components/settings/settings-profile.tsx": {
     "jsx-a11y/img-redundant-alt": {
-      "count": 1
-    }
-  },
-  "apps/mac/src/components/settings/settings-sections.tsx": {
-    "unicorn/prefer-array-find": {
       "count": 1
     }
   },

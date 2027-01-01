@@ -12,7 +12,7 @@ const RECENT_WINDOW_DAYS = 30;
 const RECENT_LIMIT = 8;
 
 export function folderDisplayName(path: string) {
-  const parts = path.split("/");
+  const parts = path.split(path.startsWith("/") ? "/" : /[\\/]/);
   for (let index = parts.length - 1; index >= 0; index -= 1) {
     const part = parts[index];
     if (part) return part;
