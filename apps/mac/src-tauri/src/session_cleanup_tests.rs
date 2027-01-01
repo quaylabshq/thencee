@@ -60,6 +60,14 @@ fn cleanup_preserves_every_durable_reference_across_legacy_and_service_accounts(
         db::upsert(&service_db, table, table, "project", &manifest(&hash)).unwrap();
         pinned.push(blob);
     }
+    let (hash, blob) = write_blob(&legacy, &transcript("codex", "staged reset"));
+    service_db
+        .execute(
+            "INSERT INTO reset_events VALUES ('project',0,'staged',?)",
+            [manifest(&hash).to_string()],
+        )
+        .unwrap();
+    pinned.push(blob);
     let (hash, blob) = write_blob(&scoped, &transcript("claude", "outbox"));
     legacy_db
         .execute(

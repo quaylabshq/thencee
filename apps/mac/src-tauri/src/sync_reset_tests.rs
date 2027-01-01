@@ -416,7 +416,7 @@ async fn reset_pages_stage_incrementally_and_resume_after_an_interrupted_page() 
     assert_eq!(f.staged_count(), 2, "the first page is staged durably");
     assert_eq!(
         f.reset_state(),
-        json!({"cursor": first_page_cursor.clone(), "policyRevision": 2, "final": false})
+        json!({"cursor": first_page_cursor.clone(), "policyRevision": 2})
     );
     assert_eq!(f.cursor(), 5);
     assert_eq!(f.policy_revision(), json!(1));
@@ -497,7 +497,7 @@ async fn interrupted_final_apply_retries_the_final_page_without_duplicating_stag
     );
     assert_eq!(
         f.reset_state(),
-        json!({"cursor": first_page_cursor.clone(), "policyRevision": 2, "final": true})
+        json!({"cursor": first_page_cursor.clone(), "policyRevision": 2})
     );
     assert_eq!(f.cursor(), 5);
     assert_eq!(f.policy_revision(), json!(1));
@@ -618,8 +618,7 @@ async fn older_server_full_reset_replaces_previously_staged_pages() {
     f.stage(std::slice::from_ref(&staged));
     f.set_reset_state(&json!({
         "cursor": "1:ffffffff-ffff-4fff-8fff-ffffffffffff",
-        "policyRevision": 2,
-        "final": false
+        "policyRevision": 2
     }));
     let snapshot = sorted(vec![
         resource(&f.id, 1, "full-a"),
@@ -849,4 +848,96 @@ async fn an_empty_filtered_reset_page_resumes_from_its_cursor_instead_of_restart
         f.cached_ids(),
         vec![visible["resourceId"].as_str().unwrap().to_owned()]
     );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_larger_final_page_keeps_the_pages_staged_before_it() {
+    let mut f = Fixture::new();
+    f.set_position(5, 1);
+    let snapshot = sorted(
+        (0..203)
+            .map(|index| resource(&f.id, 1, &format!("item-{index}")))
+            .collect(),
+    );
+    let page_snapshot = snapshot.clone();
+    let server = PullServer::start(move |route| {
+        let cursor = query_param(route, "resetCursor");
+        // The service owns the page size, so a later page can hold over 200.
+        let page_size = if cursor.is_some() { 500 } else { 2 };
+        (
+            200,
+            reset_reply(&page_snapshot, cursor.as_deref(), page_size, 2, 100, false),
+        )
+    })
+    .await;
+    let (_host, _replaced) = TestHost::install(None);
+    f.connect(&server.origin);
+
+    pull(&f.owner, &mut f.db, &f.id, "Reset test")
+        .await
+        .unwrap();
+    assert_eq!(server.routes().len(), 2);
+    assert_eq!(f.cached_ids().len(), snapshot.len());
+}
+
+#[test]
+fn removing_or_detaching_a_project_clears_its_staged_reset() {
+    use crate::governance::DetachProject;
+
+    for detach in [false, true] {
+        let f = Fixture::new();
+        f.stage(&[reset_event(resource(&f.id, 1, "staged"))]);
+        f.set_reset_state(&json!({"cursor": "1:staged", "policyRevision": 2}));
+        if detach {
+            f.db.detach_project(&f.id).unwrap();
+        } else {
+            crate::projects::remove_local(&f.db, &f.id).unwrap();
+        }
+        assert_eq!(f.staged_count(), 0);
+        assert!(f.reset_state().is_null());
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_resource_changed_between_pages_replaces_its_staged_row() {
+    let mut f = Fixture::new();
+    f.set_position(5, 1);
+    let snapshot = sorted(vec![
+        resource(&f.id, 1, "a"),
+        resource(&f.id, 1, "b"),
+        resource(&f.id, 1, "c"),
+    ]);
+    let changed_id = snapshot[0]["resourceId"].clone();
+    let mut page_snapshot = snapshot.clone();
+    let mut requests = 0;
+    let server = PullServer::start(move |route| {
+        requests += 1;
+        if requests == 2 {
+            page_snapshot[0]["revision"] = json!(2);
+            page_snapshot[0]["title"] = json!("changed");
+            page_snapshot = sorted(page_snapshot.clone());
+        }
+        let cursor = query_param(route, "resetCursor");
+        (
+            200,
+            reset_reply(&page_snapshot, cursor.as_deref(), 2, 2, 100, false),
+        )
+    })
+    .await;
+    let (_host, _replaced) = TestHost::install(None);
+    f.connect(&server.origin);
+
+    pull(&f.owner, &mut f.db, &f.id, "Reset test")
+        .await
+        .unwrap();
+    assert_eq!(server.routes().len(), 2);
+    assert_eq!(f.cached_ids().len(), snapshot.len());
+    let cached = db::rows(
+        &f.db,
+        "SELECT value FROM resources WHERE id=?",
+        &[&changed_id.as_str()],
+    )
+    .unwrap();
+    assert_eq!(cached[0]["revision"], 2);
+    assert_eq!(cached[0]["title"], "changed");
 }

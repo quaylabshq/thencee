@@ -619,14 +619,14 @@ pub(crate) fn clear_staged_reset(db: &Connection, project_id: &str) -> Result<()
 /// Persists one page of a governed reset snapshot, keyed so that retrying a
 /// page leaves the rows it already staged in place.
 pub(crate) fn stage_reset_page(db: &Connection, project_id: &str, events: &[Value]) -> Result<()> {
-    let mut seq: i64 = db
+    let next: i64 = db
         .query_row(
             "SELECT coalesce(max(seq),-1)+1 FROM reset_events WHERE project=?",
             [project_id],
             |row| row.get(0),
         )
         .map_err(|e| e.to_string())?;
-    for event in events {
+    for (seq, event) in (next..).zip(events) {
         let id = event["resource"]["resourceId"]
             .as_str()
             .ok_or("Invalid authorized snapshot")?;
@@ -636,7 +636,6 @@ pub(crate) fn stage_reset_page(db: &Connection, project_id: &str, events: &[Valu
             params![project_id, seq, id, event.to_string()],
         )
         .map_err(|e| e.to_string())?;
-        seq += 1;
     }
     Ok(())
 }
