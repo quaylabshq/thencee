@@ -2,7 +2,11 @@ import { useState } from "react";
 import { createRequestId } from "../../lib/request-id.js";
 import type { Project } from "../../types.js";
 
-import { operations, type Operation } from "../platform/agent-operations.js";
+import {
+  agentPermissions,
+  toggleAgentPermission,
+  type Operation,
+} from "../platform/agent-operations.js";
 import {
   agentFolders as folders,
   homeRelativePath,
@@ -133,23 +137,25 @@ export function AgentGrant({
         </p>
       ) : (
         <>
-          <strong>Allowed work</strong>
-          {env.operations.map((op) => (
-            <label key={op} className="request-permission">
-              <Switch
-                checked={scope.includes(op)}
-                disabled={!!grant}
-                onChange={() =>
-                  setScope((items) =>
-                    items.includes(op)
-                      ? items.filter((item) => item !== op)
-                      : [...items, op],
-                  )
-                }
-              />
-              {operations[op]}
-            </label>
-          ))}
+          <strong>
+            {data.generalWorkVersion === 2 ? "Permissions" : "Allowed work"}
+          </strong>
+          {agentPermissions(env.operations, data.generalWorkVersion).map(
+            ({ label, operations }) => (
+              <label key={label} className="request-permission">
+                <Switch
+                  checked={scope.some((op) => operations.includes(op))}
+                  disabled={!!grant}
+                  onChange={() =>
+                    setScope((items) =>
+                      toggleAgentPermission(items, operations),
+                    )
+                  }
+                />
+                {label}
+              </label>
+            ),
+          )}
           {!local ? (
             <p>
               The paired Mac must approve this folder and these permissions

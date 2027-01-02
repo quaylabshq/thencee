@@ -1,4 +1,4 @@
-import { ArrowUpIcon, RotateCwIcon } from "lucide-react";
+import { ArrowUpIcon, LockIcon, RotateCwIcon, UsersIcon } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -178,6 +178,7 @@ export function InboxReplyComposer({
   compact,
   project,
   disabled,
+  board = false,
 }: {
   account: InboxAccount;
   messageId: string;
@@ -185,6 +186,7 @@ export function InboxReplyComposer({
   compact: boolean;
   project: boolean;
   disabled: boolean;
+  board?: boolean;
 }) {
   const [draft, setDraft] = useState("");
   const [validation, setValidation] = useState<string>();
@@ -261,8 +263,12 @@ export function InboxReplyComposer({
         <form
           ref={form}
           className="inbox-reply-form"
+          data-board={board || undefined}
           data-inline={
-            (compact && !selection.files.length && !selection.error) ||
+            (!board &&
+              compact &&
+              !selection.files.length &&
+              !selection.error) ||
             undefined
           }
           onSubmit={(event) => void submit(event)}
@@ -271,10 +277,16 @@ export function InboxReplyComposer({
             ref={input}
             aria-label="Write a reply"
             placeholder={
-              compact && project ? "Reply to the project" : "Write a reply…"
+              board
+                ? project
+                  ? "Message the team…"
+                  : "Reply privately…"
+                : compact && project
+                  ? "Reply to the project"
+                  : "Write a reply…"
             }
             value={draft}
-            rows={compact ? 1 : 2}
+            rows={compact && !board ? 1 : 2}
             size="sm"
             readOnly={locked}
             error={validation ?? sendError}
@@ -311,6 +323,12 @@ export function InboxReplyComposer({
                 }}
               />
             )}
+            {board && (
+              <span className="inbox-board-composer-scope">
+                <Icon icon={project ? UsersIcon : LockIcon} size="sm" />
+                {project ? "Team" : "Only me"}
+              </span>
+            )}
             <Button
               ref={send}
               className="th-button--icon"
@@ -340,14 +358,16 @@ export function InboxThread({
   compact,
   replyCount,
   replies,
+  board = false,
 }: {
   account: InboxAccount;
   compact: boolean;
   replyCount: number;
+  board?: boolean;
   replies: ReturnType<typeof useInboxReplies>;
 }) {
   const listId = useId();
-  const [showEarlier, setShowEarlier] = useState(false);
+  const [showEarlier, setShowEarlier] = useState(board);
   const older = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLOListElement>(null);
   const restoreOlderFocus = useRef(false);
@@ -378,7 +398,10 @@ export function InboxThread({
 
   return (
     <section className="inbox-thread" aria-label="Replies">
-      <div className="inbox-thread-summary">
+      <div
+        className="inbox-thread-summary"
+        hidden={board && !replies.hasNextPage}
+      >
         <h3 className={compact ? "sr-only" : undefined}>
           {count === 0 || incompleteCount
             ? "Replies"
@@ -386,7 +409,7 @@ export function InboxThread({
               ? "1 reply"
               : `${count} replies`}
         </h3>
-        {replies.data && (hiddenCount > 0 || replies.hasNextPage) && (
+        {!board && replies.data && (hiddenCount > 0 || replies.hasNextPage) && (
           <Button
             size="sm"
             variant="tertiary"

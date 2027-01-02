@@ -1,267 +1,22 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ScanEyeIcon, SquareTerminalIcon, WorkflowIcon } from "lucide-react";
 import { useWorkspaceScope } from "../platform/workspace-cache.js";
 import { useSessionMessages } from "../sessions/use-session-messages.js";
 import { Button } from "../ui/button.js";
-import { Field } from "../ui/field.js";
 import { Icon } from "../ui/icon.js";
-import { Switch } from "../ui/switch.js";
+import { Modal } from "../ui/modal.js";
 import {
   agentRows,
   assignmentStatus,
   deliveryNotice,
   assignmentLabel,
-  executionLimit,
-  operations,
   providerNames,
-  resolveRoute,
   type Assignment,
-  type Recipients,
 } from "./inbox-routing.js";
 import { Approval, useLocalAgents } from "./inbox-local.js";
 import type { Work, Workers } from "./inbox-work.js";
 import { inboxFailure, inboxRequest } from "./use-inbox.js";
-
-export function useAssignment(agents: Recipients) {
-  const [selection, setSelection] = useState(
-    agents.direct.length === 1 ? agents.direct[0].id : "",
-  );
-  const [executorIds, setExecutors] = useState<string[]>([]);
-  const [operation, setOperation] = useState("");
-  const route = resolveRoute(agents, selection, executorIds, operation);
-  const id = useId();
-  const missing = executorIds.some(
-    (executorId) =>
-      executorId !== "owner" &&
-      !agents.executors.some((item) => item.id === executorId),
-  );
-  function choose(value: string) {
-    setSelection(value);
-    setExecutors([]);
-    setOperation("");
-  }
-  const fields = (busy: boolean) => (
-    <>
-      <Field id={id} label="Agent" disabled={busy}>
-        <select
-          id={id}
-          className="th-field__input inbox-destination"
-          disabled={busy}
-          value={route.workerId ? selection : ""}
-          onChange={(event) => choose(event.target.value)}
-        >
-          <option value="" disabled>
-            Choose an agent
-          </option>
-          {agents.direct.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name} ·{" "}
-              {item.mode === "scheduled" ? "Every 5 minutes" : "Instant"}
-            </option>
-          ))}
-          {agents.coordinators.map((item) => (
-            <option key={item.id} value={"coordinated/" + item.id}>
-              {item.name} · Coordinator
-              {item.mode === "bridge" &&
-                (item.online ? " · Mac online" : " · Mac offline")}
-            </option>
-          ))}
-          {agents.executors.map((item) => (
-            <option key={item.id} value={"local/" + item.id}>
-              {item.name} · {providerNames[item.provider]} ·{" "}
-              {item.kind === "cloud" && "Cloud · "}
-              {item.online ? "Online" : "Offline"}
-            </option>
-          ))}
-        </select>
-      </Field>
-      {selection && !route.workerId && (
-        <p role="alert">
-          That agent is unavailable. Choose another verified agent.
-        </p>
-      )}
-      {route.coordinator?.mode === "bridge" && !route.coordinator.online && (
-        <p role="alert">
-          Open Thencee on the bridge Mac to start this request.
-        </p>
-      )}
-      {route.scoped && (
-        <>
-          <Field id={id + "-primary"} label="Delegate work to" disabled={busy}>
-            <select
-              id={id + "-primary"}
-              className="th-field__input inbox-destination"
-              disabled={busy}
-              value={route.primary?.id ?? ""}
-              onChange={(e) => {
-                setExecutors([e.target.value]);
-                setOperation("");
-              }}
-            >
-              <option disabled value="">
-                Choose a worker
-              </option>
-              {route.eligible.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name} · {item.kind === "cloud" ? "Cloud" : "Local"} ·{" "}
-                  {item.online ? "Online" : "Offline"}
-                </option>
-              ))}
-            </select>
-          </Field>
-          {!route.eligible.length && (
-            <p>
-              No approved workers here. Check project and destination access in
-              My Agents.
-            </p>
-          )}
-          {route.primary && (
-            <Field id={id + "-task"} label="Operation" disabled={busy}>
-              <select
-                id={id + "-task"}
-                className="th-field__input inbox-destination"
-                disabled={busy}
-                value={
-                  route.choices.some((value) => value === operation)
-                    ? operation
-                    : ""
-                }
-                onChange={(e) => {
-                  setExecutors(executorIds.slice(0, 1));
-                  setOperation(e.target.value);
-                }}
-              >
-                <option value="" disabled>
-                  Choose an operation
-                </option>
-                {route.choices.map((op) => (
-                  <option value={op} key={op}>
-                    {operations[op]}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          )}
-          {route.primary && !route.choices.length && (
-            <p>
-              Check the worker’s permissions. Implementation also needs
-              investigation, testing and corrections.
-            </p>
-          )}
-          {operation === "implement" && (
-            <>
-              <Field
-                id={id + "-review"}
-                label="Independent review"
-                disabled={busy}
-              >
-                <select
-                  id={id + "-review"}
-                  className="th-field__input inbox-destination"
-                  disabled={busy}
-                  value={
-                    agents.ownerReview && executorIds[1] === "owner"
-                      ? "owner"
-                      : (route.reviewers.find((r) => r.id === executorIds[1])
-                          ?.id ?? "")
-                  }
-                  onChange={(e) =>
-                    setExecutors([executorIds[0], e.target.value])
-                  }
-                >
-                  <option value="" disabled>
-                    Choose a reviewer
-                  </option>
-                  {agents.ownerReview && (
-                    <option value="owner">I’ll review the changes</option>
-                  )}
-                  {route.reviewers.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name} · {item.online ? "Online" : "Offline"}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <p>
-                {agents.ownerReview &&
-                  "Review the tested changes yourself or choose a second worker. "}
-                Automated review requires a different local provider with the
-                same revision. Local edits stay on the Mac.
-              </p>
-            </>
-          )}
-        </>
-      )}
-      {route.coordinator && !route.scoped && (
-        <>
-          <strong>Approved executors</strong>
-          {agents.executors.map((item) => (
-            <label className="request-permission" key={item.id}>
-              <Switch
-                disabled={
-                  busy ||
-                  (executorIds.length >= 16 && !executorIds.includes(item.id))
-                }
-                checked={executorIds.includes(item.id)}
-                onChange={() =>
-                  setExecutors((ids) =>
-                    ids.includes(item.id)
-                      ? ids.filter((value) => value !== item.id)
-                      : [...ids, item.id],
-                  )
-                }
-              />
-              {item.name} · {providerNames[item.provider]} ·{" "}
-              {item.kind === "cloud" && "Cloud · "}
-              {item.online ? "Online" : "Offline"} ·{" "}
-              {item.operations.map((op) => operations[op]).join(", ")}
-            </label>
-          ))}
-          {missing && (
-            <Button disabled={busy} onClick={() => setExecutors([])}>
-              An executor is unavailable. Reset selection
-            </Button>
-          )}
-          {agents.executors.length ? (
-            <p>
-              Choose one agent to investigate or test and a different agent to
-              review. For a single agent, select it directly.
-            </p>
-          ) : (
-            <p>
-              Open Local agents in Inbox and enable an agent for this project.
-            </p>
-          )}
-        </>
-      )}
-      {route.local && (
-        <Field id={id + "-operation"} label="Operation" disabled={busy}>
-          <select
-            id={id + "-operation"}
-            className="th-field__input inbox-destination"
-            disabled={busy}
-            value={operation}
-            onChange={(event) => setOperation(event.target.value)}
-          >
-            <option disabled value="">
-              Choose an operation
-            </option>
-            {route.local.operations.map((op) => (
-              <option key={op} value={op}>
-                {operations[op]}
-              </option>
-            ))}
-          </select>
-        </Field>
-      )}
-      {route.details && (
-        <p>{executionLimit + " Offline agents wait until they reconnect."}</p>
-      )}
-    </>
-  );
-  return { ...route, fields };
-}
 
 export function AgentApprovals({ work }: { work: Work }) {
   const device = useLocalAgents();
@@ -323,12 +78,14 @@ function LocalSession({ id, name }: { id: string; name: string }) {
   );
 }
 
-function SessionLink({
+export function SessionLink({
   item,
   projectId,
+  dialog = false,
 }: {
   item: Assignment;
   projectId: string;
+  dialog?: boolean;
 }) {
   const device = useLocalAgents();
   const scope = useWorkspaceScope();
@@ -356,27 +113,68 @@ function SessionLink({
       }),
   });
   if (!device) return null;
+  const content = session.isError ? (
+    <p role="alert">
+      {inboxFailure(session.error, "conflict")
+        ? "Session is still being indexed."
+        : "Session unavailable. Check the device that ran this assignment."}{" "}
+      <Button onClick={() => void session.refetch()}>Try again</Button>
+    </p>
+  ) : session.data ? (
+    <LocalSession
+      key={session.data.resourceId}
+      id={session.data.resourceId}
+      name={item.name}
+    />
+  ) : (
+    <p role="status">Opening session…</p>
+  );
   return (
     <>
-      <Button aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? "Hide session" : "Open session"}
+      <Button
+        aria-expanded={open}
+        aria-haspopup={dialog ? "dialog" : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        {open && !dialog ? "Hide session" : "Open session"}
       </Button>
       {open &&
-        (session.isError ? (
-          <p role="alert">
-            {inboxFailure(session.error, "conflict")
-              ? "Session is still being indexed."
-              : "Session unavailable. Check the device that ran this assignment."}{" "}
-            <Button onClick={() => void session.refetch()}>Try again</Button>
-          </p>
-        ) : session.data ? (
-          <LocalSession
-            key={session.data.resourceId}
-            id={session.data.resourceId}
-            name={item.name}
-          />
+        (dialog ? (
+          <Modal
+            title={`${item.name} · session`}
+            onClose={() => setOpen(false)}
+            footer={
+              <Button variant="primary" onClick={() => setOpen(false)}>
+                Close
+              </Button>
+            }
+          >
+            <div className="request-panel">
+              <div className="request-record">
+                {item.operation !== "task" && (
+                  <>
+                    <small>Operation</small>
+                    <p>{assignmentLabel(item.operation)}</p>
+                  </>
+                )}
+                {item.sessionId && (
+                  <>
+                    <small>Session</small>
+                    <p>{item.sessionId}</p>
+                  </>
+                )}
+                {item.summary && (
+                  <>
+                    <small>Current work</small>
+                    <p>{item.summary}</p>
+                  </>
+                )}
+              </div>
+              {content}
+            </div>
+          </Modal>
         ) : (
-          <p role="status">Opening session…</p>
+          content
         ))}
     </>
   );
@@ -429,7 +227,9 @@ export function AssignmentDetails({
       {work.assignments?.map((item) => (
         <section className="request-record request-agent-record" key={item.id}>
           <strong>
-            {item.name} · {assignmentLabel(item.operation)} ·{" "}
+            {item.name} ·{" "}
+            {work.brief?.generalWorkVersion !== 2 &&
+              assignmentLabel(item.operation) + " · "}
             {assignmentStatus(work, item.status)}
           </strong>
           <small>

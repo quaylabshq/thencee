@@ -1,0 +1,299 @@
+.inbox-agent-workload {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding-inline: var(--space-3);
+  color: var(--fg-default);
+  background: color-mix(in srgb, var(--bg-content) 82%, var(--bg-app));
+  font: var(--text-small);
+}
+
+.inbox-workload-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex: none;
+  padding-block: var(--space-3) var(--space-2);
+}
+
+.inbox-workload-header h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--text-label);
+  margin: 0;
+}
+
+.inbox-workload-actions {
+  display: flex;
+  gap: var(--space-half);
+}
+
+.inbox-workload-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  min-height: 0;
+  flex: 1;
+  padding-block-end: var(--space-4);
+}
+
+.inbox-workload-overview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin-block: var(--space-2) var(--space-4);
+}
+
+.inbox-workload-overview > div {
+  display: grid;
+  gap: var(--space-half);
+  padding: var(--space-3);
+  border-radius: var(--radius-block);
+  background: var(--bg-tint);
+}
+
+.inbox-workload-overview strong {
+  font: var(--text-display);
+  font-weight: 500;
+}
+
+.inbox-workload-overview span,
+.inbox-workload-heading > span {
+  color: var(--fg-muted);
+  font: var(--text-small);
+}
+
+.inbox-workload-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-block-end: var(--space-2);
+}
+
+.inbox-workload-heading h3 {
+  font: var(--text-label);
+  margin: 0;
+}
+
+.inbox-workload-list,
+.inbox-workload-jobs {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inbox-workload-agent {
+  min-width: 0;
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.inbox-workload-agent:last-child {
+  border-bottom: 0;
+}
+
+.inbox-agent-workload .inbox-workload-toggle {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  gap: var(--space-1);
+  text-align: start;
+  border-radius: var(--radius-field);
+  white-space: nowrap;
+  font: var(--text-small);
+  color: inherit;
+}
+
+.inbox-workload-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  background: var(--bg-tint);
+  border-radius: var(--radius-field);
+  color: var(--fg-muted);
+  margin-inline-end: var(--space-1);
+}
+
+.inbox-workload-agent-name {
+  display: grid;
+  gap: var(--space-half);
+  flex: 1;
+  min-width: 0;
+}
+
+.inbox-workload-agent-name strong,
+.inbox-workload-agent-name small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.inbox-workload-agent-name small {
+  display: flex;
+  align-items: center;
+  gap: var(--space-half);
+  color: var(--fg-muted);
+  font: var(--text-caption);
+  font-weight: 400;
+}
+
+.inbox-workload-agent-name small > .ui-icon {
+  flex: none;
+  --icon-container: var(--space-3);
+  --icon-size: var(--space-3);
+}
+
+.inbox-workload-agent-name small > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.inbox-workload-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+  color: var(--fg-muted);
+  font: var(--text-caption);
+  font-weight: 400;
+}
+
+.inbox-workload-dot {
+  flex: none;
+  width: var(--radius-sm);
+  height: var(--radius-sm);
+  border-radius: var(--radius-full);
+  background: currentColor;
+}
+
+.inbox-workload-status[data-tone="active"] {
+  color: var(--fg-info);
+}
+
+.inbox-workload-status[data-tone="attention"] {
+  color: var(--fg-warning);
+}
+
+.inbox-workload-status[data-tone="error"] {
+  color: var(--fg-danger);
+}
+
+.inbox-workload-status[data-tone="done"] {
+  color: var(--fg-success);
+}
+
+.inbox-workload-count {
+  flex: none;
+  color: var(--fg-muted);
+  font: var(--text-caption);
+  font-weight: 400;
+  padding: var(--space-half) var(--radius-sm);
+  border-radius: var(--radius-full);
+  background: var(--bg-tint);
+  white-space: nowrap;
+}
+
+.inbox-workload-jobs,
+.inbox-workload-no-jobs {
+  margin-block-start: var(--space-2);
+  margin-inline-start: calc(var(--control-sm) + var(--space-2));
+  gap: var(--space-2);
+}
+
+.inbox-agent-workload .inbox-workload-job {
+  display: grid;
+  justify-items: start;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  padding: var(--space-2);
+  gap: var(--space-half);
+  border-radius: var(--radius-field);
+  background: var(--bg-tint);
+  font: var(--text-small);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+  color: inherit;
+}
+
+.inbox-agent-workload .inbox-workload-job:hover {
+  background: var(--bg-tint-strong);
+}
+
+.inbox-workload-job-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  width: 100%;
+  gap: var(--space-1);
+}
+
+.inbox-workload-job-heading strong {
+  font-weight: 500;
+}
+
+.inbox-workload-job-heading .ui-icon {
+  flex: none;
+}
+
+.inbox-workload-job-context {
+  color: var(--fg-muted);
+  font: var(--text-caption);
+  font-weight: 400;
+}
+
+.inbox-workload-no-jobs {
+  margin-block-end: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius-field);
+  background: var(--bg-tint);
+  color: var(--fg-muted);
+}
+
+.inbox-workload-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  color: var(--fg-warning);
+}
+
+.inbox-workload-management {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+}
+
+.inbox-workload-footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.inbox-workload-footer .th-button {
+  padding-inline: 0;
+  color: var(--fg-muted);
+  font: var(--text-caption);
+}

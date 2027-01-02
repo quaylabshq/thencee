@@ -1,6 +1,7 @@
 #!/bin/bash
 # Runs the quick frontend checks in parallel and reports every failure, including budget overruns.
-# Budgets measure wall time on a 4-core runner. Run the build and unit tests in sequence so they do not compete for CPU.
+# Budgets measure wall time on a 4-core runner. The one-second checks run first, then lint and types, then the build and
+# unit tests in sequence, so that no check goes over budget because a heavier one holds the CPU.
 # Lower budgets as checks get faster, never raise them.
 set -uo pipefail
 enforce_budget=true
@@ -14,8 +15,8 @@ checks=(
   "repository|1000|bun run check:repository"
   "engine boundary|1000|bun run check:engine-boundary"
   "design system|1000|bun run check:design-system"
-  "lint|4000|bun lint"
   "format|1000|bun fmt --check"
+  "lint|4000|bun lint"
   "types|5000|bun check"
   "build|15000|bun run build"
   "unit tests|30000|bun test --isolate=modules --parallel --timings=tests/timings.json"
@@ -36,12 +37,9 @@ run_check() {
 
 for index in "${!checks[@]}"; do
   case "${checks[$index]%%|*}" in
-    build|"unit tests")
-      wait
-      run_check "$index"
-      ;;
-    *) run_check "$index" & ;;
+    lint|build|"unit tests") wait ;;
   esac
+  run_check "$index" &
 done
 wait
 failed=0

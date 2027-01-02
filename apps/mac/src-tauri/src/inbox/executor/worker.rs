@@ -5,6 +5,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 const INTERVAL: Duration = Duration::from_secs(12);
 const BUSY_RECHECK: Duration = Duration::from_secs(15);
+const LEGACY_CAPABILITY_RECHECK: Duration = Duration::from_secs(60);
 
 enum Next {
     Continue,
@@ -12,8 +13,8 @@ enum Next {
     Busy,
 }
 
-/// Only a contended claim needs a deadline. Its release notification may
-/// have committed just before another device queued this assignment.
+/// A contended claim may miss a release notification. A legacy service
+/// may also acquire general-work support while this device is idle.
 async fn wake(wakes: &mut watch::Receiver<bool>, retry: Option<Duration>) -> Result<bool> {
     if let Some(deadline) = retry {
         match tokio::time::timeout(deadline, wakes.changed()).await {
@@ -59,7 +60,7 @@ impl Grant {
             .is_some_and(|env| env.kind == "cloud")
     }
 
-    async fn post(&self, scope: &Scope, key: Uuid) -> Result<Value> {
+    async fn post(&self, scope: &Scope, key: Uuid, general_work_v2: bool) -> Result<Value> {
         self.check(scope)?;
         let mut body = self.pending.clone();
         body["deviceKey"] = json!(key);
@@ -70,7 +71,11 @@ impl Grant {
         // Older services ignore query parameters but reject unknown body fields.
         let mut path = WORKERS_PATH.to_owned();
         if !self.cloud() && body["action"] == "pollExecutor" {
-            path.push_str("?inboxThread=2&parallelWorker=1");
+            path.push_str(if general_work_v2 {
+                "?inboxThread=2&parallelWorker=1&generalWork=2"
+            } else {
+                "?inboxThread=2&parallelWorker=1&generalWork=1"
+            });
             if self.selection.provider == "codex" {
                 path.push_str("&resumeWorker=1");
             }
@@ -93,7 +98,7 @@ impl Grant {
         let progress = status("running", "Working in the approved folder.");
         self.save(scope, work.report(session, progress))?;
         let started = SystemTime::now();
-        let reply = self.post(scope, key).await?;
+        let reply = self.post(scope, key, false).await?;
         if reply["status"] == "stale" {
             self.save(scope, Value::Null)?;
             return Ok(false);
@@ -151,6 +156,7 @@ impl Worker {
         let key = blocking(move || crate::auth::executor_key(&profile, create)).await?;
         let mut signals = None;
         let mut authorized = false;
+        let mut general_work_v2 = false;
         let mut backoff = 1;
         loop {
             if !grant.enabled && grant.pending.is_null() {
@@ -159,6 +165,7 @@ impl Worker {
             if !authorized {
                 match scope.supported().await {
                     Ok(info) if grant.environment.is_none() || info["agentVersion"] == 1 => {
+                        general_work_v2 = info["generalWorkVersion"] == 2;
                         authorized = true
                     }
                     Ok(_) => return Err(UNAVAILABLE.into()),
@@ -189,15 +196,26 @@ impl Worker {
                 grant.checkout(scope)?;
                 grant.save(scope, json!({"action":"pollExecutor"}))?;
             }
-            match self.exchange(scope, &mut grant, key, approvals).await {
+            match self
+                .exchange(scope, &mut grant, key, general_work_v2, approvals)
+                .await
+            {
                 Ok(next) => {
                     backoff = 1;
                     if !matches!(next, Next::Continue) {
                         let wakes = signals.as_mut().ok_or(STALE)?;
-                        let mut deadline = matches!(next, Next::Busy).then_some(BUSY_RECHECK);
+                        let mut deadline = if matches!(next, Next::Busy) {
+                            Some(BUSY_RECHECK)
+                        } else if !general_work_v2 && !grant.cloud() {
+                            Some(LEGACY_CAPABILITY_RECHECK)
+                        } else {
+                            None
+                        };
                         while !wake(wakes, deadline.take()).await? {
                             self.show(json!({"state":"offline"}));
                         }
+                        // A wake may be the first signal from an upgraded service.
+                        authorized = false;
                     }
                 }
                 Err(err)
@@ -227,6 +245,7 @@ impl Worker {
         scope: &Scope,
         grant: &mut Grant,
         key: Uuid,
+        general_work_v2: bool,
         approvals: &mut mpsc::Receiver<Approval>,
     ) -> Result<Next> {
         if grant.pending["action"] == "approveAgent" {
@@ -237,7 +256,7 @@ impl Worker {
                 .check_account()
                 .await?;
         }
-        let reply = grant.post(scope, key).await?;
+        let reply = grant.post(scope, key, general_work_v2).await?;
         match grant.pending["action"].as_str() {
             Some("approveAgent") => {
                 if grant.environment.is_none() || reply["id"] != json!(grant.id) {
@@ -321,7 +340,12 @@ impl Worker {
         grant.checkout(scope)?;
         work.validate(grant, &scope.db()?)?;
         let prompt = work.prompt()?;
-        let settings = grant.worker_settings(&scope.db()?, work.inbox_thread)?;
+        let general_work = work.operation == AssignmentOperation::Task && !work.inbox_thread;
+        let mut settings =
+            grant.worker_settings(&scope.db()?, work.inbox_thread || general_work)?;
+        if general_work {
+            settings.run_without_approval_prompts = false;
+        }
         let lock = work.reserve(grant)?;
         let before = if work.coordinated && work.operation != AssignmentOperation::Task {
             let current = revision(grant).await?;
@@ -508,7 +532,7 @@ fn reply(runtime: &Runtime, preview: &Value, input: &Value) -> Result<()> {
 
 #[cfg(test)]
 #[tokio::test]
-async fn only_busy_claims_retry_without_a_wake() {
+async fn busy_or_legacy_capability_deadlines_retry_without_a_wake() {
     let (sender, mut signals) = watch::channel(true);
     let short = Duration::from_millis(15);
     assert!(tokio::time::timeout(short, wake(&mut signals, None))
