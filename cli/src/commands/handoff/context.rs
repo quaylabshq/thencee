@@ -1,8 +1,8 @@
-use super::{snapshot, Session};
+use super::{local_sessions::Dialogue, snapshot, Session};
 use crate::{
     commands::share,
     error::{Error, Result},
-    files, layout, paths,
+    files, layout, memory, paths,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -34,18 +34,46 @@ fn words(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
-fn score(query: &BTreeSet<String>, title: &str, content: &str) -> usize {
-    let title_count = query.intersection(&words(title)).count();
-    let best = content
-        .split("\n\n")
-        .map(|paragraph| query.intersection(&words(paragraph)).count())
+/// The title, each user message and each slash command's arguments are separate
+/// queries. Pooling them would match context on words from unrelated turns, and
+/// a long assistant reply shares two words with almost any note.
+fn queries(title: &str, turns: &[Value], command_args: &[String]) -> BTreeSet<BTreeSet<String>> {
+    std::iter::once(title)
+        .chain(
+            turns
+                .iter()
+                .filter(|turn| turn["role"] == "user")
+                .filter_map(|turn| turn["text"].as_str()),
+        )
+        .chain(command_args.iter().map(String::as_str))
+        .map(words)
+        .filter(|query| !query.is_empty())
+        .collect()
+}
+
+fn score(queries: &BTreeSet<BTreeSet<String>>, title: &str, content: &str) -> usize {
+    let title = words(title);
+    let paragraphs: Vec<_> = memory::paragraphs(content)
+        .iter()
+        .map(|paragraph| words(paragraph))
+        .collect();
+    queries
+        .iter()
+        .map(|query| {
+            let title_count = query.intersection(&title).count();
+            let best = paragraphs
+                .iter()
+                .map(|paragraph| query.intersection(paragraph).count())
+                .max()
+                .unwrap_or_default();
+            // A one-word reply such as "continue" needs a matching title.
+            if title_count.max(best) < 2 && (query.len() > 1 || title_count == 0) {
+                return 0;
+            }
+            title_count * 2 + best * 3
+        })
         .max()
-        .unwrap_or_default();
-    let minimum = query.len().min(2);
-    if minimum == 0 || title_count.max(best) < minimum {
-        return 0;
-    }
-    title_count * 2 + best * 3
+        .unwrap_or_default()
 }
 
 fn read_text(path: &Path, limit: u64) -> Option<String> {
@@ -137,21 +165,16 @@ pub(super) fn native_codex_memory(root: &Path, path: &Path) -> bool {
 pub(super) fn select(
     root: &Path,
     session: &Session,
-    turns: &[Value],
-    used_skills: &BTreeSet<String>,
+    dialogue: &Dialogue,
     excluded: &BTreeSet<String>,
 ) -> Result<Selection> {
-    let mut dialogue = session.title.clone();
-    for turn in turns {
-        dialogue.push('\n');
-        dialogue.push_str(turn["text"].as_str().unwrap_or_default());
-    }
-    let query = words(&dialogue);
+    let used_skills = &dialogue.used_skills;
+    let queries = queries(&session.title, &dialogue.turns, &dialogue.command_args);
     let mut memories = Vec::new();
     for name in layout::INSTRUCTION_NAMES {
         let path = root.join(name);
         if let Some(content) = read_text(&path, 512 * 1024) {
-            let relevance = score(&query, name, &content);
+            let relevance = score(&queries, name, &content);
             if relevance > 0 && snapshot::memory(root, &path).is_ok() {
                 memories.push((relevance, path));
             }
@@ -185,7 +208,7 @@ pub(super) fn select(
                 continue;
             };
             let relevance = score(
-                &query,
+                &queries,
                 path.file_stem()
                     .and_then(|name| name.to_str())
                     .unwrap_or_default(),
@@ -209,7 +232,7 @@ pub(super) fn select(
                 continue;
             };
             let relevance = score(
-                &query,
+                &queries,
                 path.file_stem()
                     .and_then(|name| name.to_str())
                     .unwrap_or_default(),
@@ -262,13 +285,13 @@ pub(super) fn select(
             });
             // A successful exact read wins over a same-named checkout copy.
             let relevance = if exact {
-                2000 + score(&query, name, &content)
+                2000 + score(&queries, name, &content)
             } else if has_other_copy || seen.contains(name) {
                 0
             } else if named {
-                1000 + score(&query, name, &content)
+                1000 + score(&queries, name, &content)
             } else if base == root {
-                score(&query, name, &content)
+                score(&queries, name, &content)
             } else {
                 0
             };
@@ -299,4 +322,51 @@ pub(super) fn select(
     memories.retain(|path| !excluded.contains(&id(path)));
     skills.retain(|path| !excluded.contains(&id(path)));
     Ok(Selection { memories, skills })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn relevance(messages: &[&str], title: &str, content: &str) -> usize {
+        let turns: Vec<_> = messages
+            .iter()
+            .map(|text| json!({"role": "user", "text": text}))
+            .collect();
+        score(&queries("Untitled", &turns, &[]), title, content)
+    }
+
+    #[test]
+    fn words_from_separate_messages_do_not_combine_into_a_topic() {
+        let memory = "Invoice exports round every currency.";
+        let apart = ["Show the invoice page", "Pick a currency symbol"];
+        assert_eq!(relevance(&apart, "billing", memory), 0);
+        assert!(relevance(&["Round the invoice currency"], "billing", memory) > 0);
+    }
+
+    #[test]
+    fn assistant_replies_do_not_select_context() {
+        let memory = "Invoice exports round every currency.";
+        let text = "Round the invoice currency";
+        let score = |role| {
+            let turns = [json!({"role": role, "text": text})];
+            score(&queries("Untitled", &turns, &[]), "billing", memory)
+        };
+        assert_eq!(score("assistant"), 0);
+        assert!(score("user") > 0);
+    }
+
+    #[test]
+    fn front_matter_is_not_scored_as_content() {
+        let memory = "---\nname: billing\nmetadata:\n  type: feedback\n---\n\nRound invoices.";
+        assert_eq!(relevance(&["Add a feedback type"], "billing", memory), 0);
+    }
+
+    #[test]
+    fn a_one_word_message_needs_a_matching_title() {
+        let memory = "Continue after the cache is warm.";
+        assert_eq!(relevance(&["continue"], "cache", memory), 0);
+        assert!(relevance(&["cache"], "cache", memory) > 0);
+    }
 }

@@ -54,6 +54,15 @@ fn review(home: &Home, repo: &Checkout) -> String {
     data["reviewId"].as_str().unwrap().to_string()
 }
 
+fn titles<'a>(data: &'a Value, kind: &str) -> Vec<&'a str> {
+    data["context"][kind]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["title"].as_str().unwrap())
+        .collect()
+}
+
 #[test]
 fn suggests_session_context_and_exports_only_reviewed_attachments() {
     let (home, repo) = checkout();
@@ -141,6 +150,97 @@ fn suggests_session_context_and_exports_only_reviewed_attachments() {
     assert!(!md.contains("colored pencils"));
     let empty = preview(&["--no-context"]);
     assert_eq!(empty["context"], json!({"memories":[], "skills":[]}));
+}
+
+#[test]
+fn suggests_context_from_single_user_messages_only() {
+    let (home, repo) = checkout();
+    let native =
+        orka_sync::native_session::claude_directory(&home.path.join(".claude"), &repo.root);
+    let mut log = fs::OpenOptions::new()
+        .append(true)
+        .open(native.join(format!("{KEY}.jsonl")))
+        .unwrap();
+    for (role, text) in [
+        ("user", "Show the invoice page"),
+        ("user", "Pick a currency symbol"),
+        ("user", "Add a feedback type"),
+        ("assistant", "Every invoice now shows its currency."),
+    ] {
+        let record = json!({"type":role,"sessionId":KEY,"cwd":repo.root,"message":{"role":role,"content":text}});
+        writeln!(log, "{record}").unwrap();
+    }
+    drop(log);
+    let folder = native.join("memory");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join("billing.md"),
+        "---\nname: billing\nmetadata:\n  type: feedback\n---\n\nInvoice exports round every currency.",
+    )
+    .unwrap();
+    fs::write(
+        folder.join("search-field.md"),
+        "Search field uses a debounced query.",
+    )
+    .unwrap();
+    repo.write(
+        ".agents/skills/billing/SKILL.md",
+        "---\nname: billing\ndescription: Add a feedback type\n---\nCheck the currency on every invoice.",
+    );
+    repo.write(
+        ".agents/skills/search-field/SKILL.md",
+        "---\nname: search-field\ndescription: Search review\n---\nVerify focused search input.",
+    );
+    let output = home.run(
+        &repo.root,
+        &["handoff", "preview", "--session", KEY, "--json"],
+    );
+    let data = output.json();
+    assert_eq!(output.code, 0, "{data}");
+    assert_eq!(titles(&data, "memories"), ["search-field.md"], "{data}");
+    assert_eq!(titles(&data, "skills"), ["search-field"], "{data}");
+}
+
+#[test]
+fn suggests_context_from_slash_command_arguments() {
+    let (home, repo) = checkout();
+    let native =
+        orka_sync::native_session::claude_directory(&home.path.join(".claude"), &repo.root);
+    let folder = native.join("memory");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join("backoff.md"),
+        "Every websocket waits before a reconnect.",
+    )
+    .unwrap();
+    repo.write(
+        ".agents/skills/connections/SKILL.md",
+        "---\nname: connections\ndescription: Network review\n---\nTrace each websocket reconnect.",
+    );
+    let preview = || {
+        let output = home.run(
+            &repo.root,
+            &["handoff", "preview", "--session", KEY, "--json"],
+        );
+        let data = output.json();
+        assert_eq!(output.code, 0, "{data}");
+        data
+    };
+    let before = preview();
+    assert_eq!(before["context"], json!({"memories":[], "skills":[]}));
+    let text = "<command-message>investigate</command-message>\n<command-name>/investigate</command-name>\n<command-args>why does the websocket reconnect loop</command-args>";
+    let record = json!({"type":"user","sessionId":KEY,"cwd":repo.root,"message":{"role":"user","content":text}});
+    let mut log = fs::OpenOptions::new()
+        .append(true)
+        .open(native.join(format!("{KEY}.jsonl")))
+        .unwrap();
+    writeln!(log, "{record}").unwrap();
+    drop(log);
+    let after = preview();
+    assert_eq!(titles(&after, "memories"), ["backoff.md"], "{after}");
+    assert_eq!(titles(&after, "skills"), ["connections"], "{after}");
+    // The command informs the suggestions without joining the dialogue.
+    assert_eq!(after["messageCount"], before["messageCount"]);
 }
 
 #[test]

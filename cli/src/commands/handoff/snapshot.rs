@@ -159,7 +159,7 @@ impl Snapshot {
                 skills: vec![],
             }
         } else {
-            context::select(root, s, &dialogue.turns, &dialogue.used_skills, excluded)?
+            context::select(root, s, &dialogue, excluded)?
         };
         let snapshot = Self::from_dialogue(root, s, &selection, None, dialogue)?;
         Ok((snapshot, selection))
