@@ -29,6 +29,23 @@ on:
         description: Use an Intel macOS runner for a universal build
         type: boolean
         default: false
+  # A private repository can run this build on its own Mac. This repository is
+  # public, so a self-hosted runner here would be open to pull request code.
+  workflow_call:
+    inputs:
+      source_ref:
+        type: string
+        required: true
+      target:
+        type: string
+        required: true
+      signing:
+        type: string
+        required: true
+      runner:
+        description: JSON array of the calling repository's runner labels
+        type: string
+        required: true
 permissions:
   contents: read
 concurrency:
@@ -37,8 +54,9 @@ concurrency:
 jobs:
   mac:
     if: github.ref == 'refs/heads/main'
-    runs-on: ${{ inputs.target == 'universal-apple-darwin' && inputs.intel_runner && 'macos-15-intel' || 'macos-15' }}
-    environment: ${{ inputs.signing == 'notarized' && 'macos-signing' || 'macos-development' }}
+    runs-on: ${{ inputs.runner && fromJSON(inputs.runner) || inputs.target == 'universal-apple-darwin' && inputs.intel_runner && 'macos-15-intel' || 'macos-15' }}
+    # A calling repository passes its own secrets instead of an environment.
+    environment: ${{ !inputs.runner && (inputs.signing == 'notarized' && 'macos-signing' || 'macos-development') || '' }}
     timeout-minutes: 60
     env:
       BUILD_SOURCE: ${{ inputs.source_ref || 'main' }}
@@ -85,6 +103,7 @@ jobs:
           esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          repository: ${{ inputs.runner && 'quaylabshq/thencee' || github.repository }}
           ref: ${{ (inputs.source_ref || 'main') == 'main' && 'refs/heads/main' || format('refs/tags/{0}', inputs.source_ref) }}
           fetch-depth: 0
           persist-credentials: false
@@ -287,14 +306,15 @@ jobs:
             if [ "$SIGNING_MODE" = development ]; then
               echo '- This development build is ad-hoc signed and is not Apple-notarized.'
             fi
-            echo '- Downloads expire after 7 days.'
+            echo '- Downloads expire after ${{ inputs.runner && '1 day' || '7 days' }}.'
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: orka-macos-${{ inputs.target }}-${{ inputs.signing }}-${{ github.run_number }}
           path: artifacts/manual-build/
           if-no-files-found: error
-          retention-days: 7
+          # Private repositories have limited artifact storage.
+          retention-days: ${{ inputs.runner && 1 || 7 }}
       - name: Preserve notarization receipts
         if: always() && inputs.signing == 'notarized'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

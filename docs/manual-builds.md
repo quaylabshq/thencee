@@ -38,3 +38,21 @@ Notarized mode verifies the app signature, submits the DMG to Apple, records the
 A configured workflow is not evidence of a completed build. Complete the [release checklist](release-checklist.md) before distributing a release candidate.
 
 For recovery-enabled notarized installers, feed setup, and promoting or withdrawing desktop updates, see [Desktop updates and recovery](desktop-updates.md).
+
+## Build on a self-hosted Mac
+
+Keep self-hosted runners out of this public repository, where a pull request could run code on them. A private repository in the same organization can call this workflow with its own runner:
+
+```yaml
+jobs:
+  build:
+    uses: quaylabshq/thencee/.github/workflows/release.yml@main
+    with:
+      source_ref: main
+      target: universal-apple-darwin
+      signing: notarized
+      runner: '["self-hosted", "release-mac"]'
+    secrets: inherit
+```
+
+The build still uses only `main` or a release tag from this repository. The calling repository must run it from its own `main`, and provides the Apple secrets above and the `ORKA_UPDATE_PUBLIC_KEY` and `ORKA_CLOUD_URL` variables. The Mac needs Xcode 16.4 at `/Applications/Xcode_16.4.app`. The artifact is saved in the calling repository for one day.
