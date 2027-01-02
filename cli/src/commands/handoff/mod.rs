@@ -83,24 +83,42 @@ fn describe(s: &Session) -> Value {
     json!({"id": s.id,"title":SessionRedactor::text(&one_line(&s.title)), "branch":s.branch.as_ref().map(|v|SessionRedactor::text(&one_line(v))), "source":s.source,"sizeBytes":s.size,"updatedAt":s.updated_at})
 }
 
+fn row(s: &Session, item: &Value) -> String {
+    format!(
+        "{}  {}  {}  {}  {} bytes  {}\n",
+        s.id,
+        s.source,
+        s.updated_at,
+        item["branch"].as_str().unwrap_or("–"),
+        s.size,
+        item["title"].as_str().unwrap_or_default()
+    )
+}
+
 fn rows(sessions: &[Session]) -> Output {
     let mut text = String::new();
+    let mut left = String::new();
     let mut items = vec![];
+    let mut left_checkout = vec![];
     for s in sessions {
         let item = describe(s);
-        text.push_str(&format!(
-            "{}  {}  {}  {}  {} bytes  {}\n",
-            s.id,
-            s.source,
-            s.updated_at,
-            item["branch"].as_str().unwrap_or("–"),
-            s.size,
-            item["title"].as_str().unwrap_or_default()
-        ));
-        items.push(item);
+        if s.left_checkout {
+            left.push_str(&row(s, &item));
+            left_checkout.push(item);
+        } else {
+            text.push_str(&row(s, &item));
+            items.push(item);
+        }
     }
-    text.push_str(if items.is_empty() {"No readable local sessions in this checkout. Check the folder and the local history settings.\n"} else {"Review one with `thencee handoff preview --session <id>`.\n"});
-    Output::new(text, json!({"items":items}))
+    if !items.is_empty() {
+        text.push_str("Review one with `thencee handoff preview --session <id>`.\n");
+    } else if left.is_empty() {
+        text.push_str("No readable local sessions in this checkout. Check the folder and the local history settings.\n");
+    }
+    if !left.is_empty() {
+        text.push_str(&format!("Can’t be handed off, because they also worked in a folder outside this checkout:\n{left}"));
+    }
+    Output::new(text, json!({"items":items,"leftCheckout":left_checkout}))
 }
 
 pub fn sessions() -> Result<Output> {
@@ -113,20 +131,32 @@ fn resolve(root: &Path, query: &str) -> Result<Vec<Session>> {
     if query.is_empty() {
         return Err(Error::usage("Choose a session title or ID."));
     }
-    let by_id = sessions.iter().any(|s| s.id.eq_ignore_ascii_case(&query));
+    // A session that left the checkout is refused when read. Select one only
+    // when nothing else matches, so it can't make a title ambiguous.
+    let (left, available) = sessions.into_iter().partition(|s| s.left_checkout);
+    let found = matching(available, &query);
+    Ok(if found.is_empty() {
+        matching(left, &query)
+    } else {
+        found
+    })
+}
+
+fn matching(sessions: Vec<Session>, query: &str) -> Vec<Session> {
+    let by_id = sessions.iter().any(|s| s.id.eq_ignore_ascii_case(query));
     let exact = sessions.iter().any(|s| s.title.to_lowercase() == query);
-    Ok(sessions
+    sessions
         .into_iter()
         .filter(|s| {
             if by_id {
-                s.id.eq_ignore_ascii_case(&query)
+                s.id.eq_ignore_ascii_case(query)
             } else if exact {
                 s.title.to_lowercase() == query
             } else {
-                s.title.to_lowercase().contains(&query)
+                s.title.to_lowercase().contains(query)
             }
         })
-        .collect())
+        .collect()
 }
 
 const STALE:&str="The review expired or the checkout, dialogue or selected memory changed. Run `thencee handoff preview` again.";

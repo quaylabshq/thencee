@@ -219,6 +219,46 @@ fn local_review_and_private_export_do_not_sign_in_link_or_send() {
 }
 
 #[test]
+fn sessions_that_left_the_checkout_are_explained() {
+    let (home, repo) = checkout();
+    let file = history(&home, &repo, PROJECT);
+    let outside = json!({"type":"user","sessionId":PROJECT,"cwd":home.path,"message":{"role":"user","content":"Elsewhere"}});
+    let text = fs::read_to_string(&file).unwrap();
+    fs::write(&file, format!("{text}{outside}\n")).unwrap();
+
+    let list = home.run(&repo.root, &["sessions", "list", "--json"]).json();
+    assert_eq!(list["items"].as_array().unwrap().len(), 1, "{list}");
+    assert_eq!(list["items"][0]["id"], KEY);
+    assert_eq!(list["leftCheckout"].as_array().unwrap().len(), 1, "{list}");
+    assert_eq!(list["leftCheckout"][0]["id"], PROJECT);
+    let plain = home.run(&repo.root, &["sessions", "list"]).stdout;
+    let (available, left) = plain.split_once("Can’t be handed off").unwrap();
+    assert!(available.contains(KEY) && !available.contains(PROJECT));
+    assert!(left.contains(PROJECT) && !left.contains(KEY));
+
+    let preview = |session: &str| {
+        home.run(
+            &repo.root,
+            &["handoff", "preview", "--session", session, "--json"],
+        )
+    };
+    let refused = preview(PROJECT);
+    assert_eq!(refused.code, 1);
+    assert!(
+        refused.stdout.contains("outside this checkout"),
+        "{}",
+        refused.stdout
+    );
+    // Both sessions have this title, but only one can be handed off.
+    assert_eq!(preview(TITLE).json()["session"]["id"], KEY);
+
+    fs::remove_file(file.with_file_name(format!("{KEY}.jsonl"))).unwrap();
+    let plain = home.run(&repo.root, &["sessions", "list"]).stdout;
+    assert!(plain.starts_with("Can’t be handed off"), "{plain}");
+    assert!(preview(TITLE).stdout.contains("outside this checkout"));
+}
+
+#[test]
 fn ambiguous_titles_changed_revisions_and_missing_audience_stop_before_auth() {
     let (home, repo) = checkout();
     history(&home, &repo, PROJECT);

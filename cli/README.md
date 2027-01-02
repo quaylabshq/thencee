@@ -29,7 +29,7 @@ thencee needs Git 2.7 or later.
 
 The standard package includes local handoffs from 0.2.0. Run `thencee help handoff` and check for `handoff preview`. If the binary is missing or only prints general help, substitute the verified npm package for `thencee`, for example `npx thencee@0.2.0` once released. Getting a package from npm can require network access. An installed copy can review and export offline, even with desktop sync running.
 
-From the Git checkout, find a session by branch, update time and size. Preview accepts a full ID or a unique title. Preview suggests relevant memories and skills based on the selected session. Review the titles and remove any with `--exclude-context <comma-separated IDs>` or use `--no-context`. Use `--memory` to supply one explicit Markdown memory. Tool records are excluded.
+From the Git checkout, find a session by branch, update time and size. Preview accepts a full ID or a unique title. Sessions that also worked in a folder outside the checkout can't be handed off; the list shows the ones it finds separately, under `leftCheckout` with `--json`. Preview suggests relevant memories and skills based on the selected session. Review the titles and remove any with `--exclude-context <comma-separated IDs>` or use `--no-context`. Use `--memory` to supply one explicit Markdown memory. Tool records are excluded.
 
 ```sh
 thencee sessions list --json
