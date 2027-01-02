@@ -301,13 +301,13 @@ impl SessionRelevance {
 }
 
 fn paragraphs(text: &str) -> Vec<String> {
-    let text = text.trim();
+    let text = text.trim().replace("\r\n", "\n");
     let text = if let Some(frontmatter) = text.strip_prefix("---\n") {
         frontmatter
             .split_once("\n---")
-            .map_or(text, |(_, body)| body)
+            .map_or(text.as_str(), |(_, body)| body)
     } else {
-        text
+        text.as_str()
     };
     let mut skip_section = false;
     let mut lines = Vec::new();

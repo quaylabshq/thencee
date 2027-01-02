@@ -751,6 +751,49 @@ test("an owner can confirm a merge into the linked source", async ({
   });
 });
 
+test("connecting a renamed duplicate offers to merge it", async ({ page }) => {
+  const [desktop, linked] = duplicateSourceRows;
+  const settings = await settingsFixture(page, {
+    section: "Folders",
+    sourceRows: [
+      { ...desktop, path: null, folderState: "locate" },
+      {
+        ...linked,
+        remoteKey: "b".repeat(64),
+        verifiedRepositoryCheckout: { remoteKey: desktop.remoteKey },
+      },
+    ],
+    repositoryRecovery: "already-connected",
+    sourceMerge: true,
+  });
+  await settings
+    .getByRole("button", { name: "Connect folder for desktop" })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Connect repository folder",
+  });
+  await dialog.getByRole("button", { name: "Choose folder" }).click();
+  await expect(dialog.getByRole("status")).toHaveText(
+    "desktop and public desktop are the same repository. Merge them to use this folder for both.",
+  );
+  await dialog.getByRole("button", { name: "Merge source…" }).click();
+  const confirm = page.getByRole("dialog", { name: "Merge source folders?" });
+  await expect(confirm).toContainText(
+    "Its skills can install on Macs connected to that source",
+  );
+  await confirm.getByRole("button", { name: "Merge source folders" }).click();
+  await expect(confirm).toHaveCount(0);
+  expect(
+    (await settingsCalls(page)).find(
+      ({ args }) => args.action === "merge-source",
+    )?.args.input,
+  ).toEqual({
+    projectId: "one",
+    sourceId: "desktop",
+    targetSourceId: "public",
+  });
+});
+
 for (const role of ["owner", "member"] as const)
   test(`the merge action stays hidden for ${role === "owner" ? "older services" : "members"}`, async ({
     page,

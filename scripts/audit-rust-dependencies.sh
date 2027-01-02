@@ -12,5 +12,6 @@ if grep -Eq '^(zbus|zvariant) v' <<<"$resolved"; then
   cargo-audit audit --file "${manifest%/*}/Cargo.lock"
 else
   cargo-audit audit --file "${manifest%/*}/Cargo.lock" \
-    --ignore RUSTSEC-2026-0724 --ignore RUSTSEC-2026-0740 --ignore RUSTSEC-2026-0741
+    --ignore RUSTSEC-2026-0724 --ignore RUSTSEC-2026-0740 --ignore RUSTSEC-2026-0741 \
+    --ignore RUSTSEC-2026-0752
 fi

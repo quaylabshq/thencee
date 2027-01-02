@@ -64,6 +64,60 @@ pub fn for_resource(project: &Value, resource: &Value) -> Option<Value> {
     registered_views(project)
         .into_iter()
         .find(|view| view["path"].is_string() && view["sourceId"] == resource["sourceId"])
+        .or_else(|| merged_skill_folder(project, resource))
+}
+
+/// Skills install globally, so a merged source without its own folder can
+/// install through the source that replaced it. Skills keep their original
+/// source ID. Other kinds write project files and stay with their own folder.
+fn merged_skill_folder(project: &Value, resource: &Value) -> Option<Value> {
+    if resource["kind"] != "skill" {
+        return None;
+    }
+    let registered = registered_views(project);
+    let target = registered
+        .iter()
+        .find(|view| {
+            view["sourceId"] == resource["sourceId"] && view["mergedIntoSourceId"].is_string()
+        })
+        .map(|view| &view["mergedIntoSourceId"])?;
+    let mut view = registered
+        .iter()
+        .find(|view| {
+            view["sourceId"] == *target
+                && view["path"].is_string()
+                && view["mergedIntoSourceId"].is_null()
+        })?
+        .clone();
+    view["folderSourceId"] = target.clone();
+    view["mergedIntoSourceId"] = target.clone();
+    view["sourceId"] = resource["sourceId"].clone();
+    Some(view)
+}
+
+/// The kept source wins when both sources have a skill with the same name.
+pub(crate) fn kept_source_has_skill(
+    db: &rusqlite::Connection,
+    source: &Value,
+    resource: &Value,
+) -> Result<bool> {
+    let Some(target) = source["folderSourceId"].as_str() else {
+        return Ok(false);
+    };
+    db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM resources WHERE project=?1
+         AND json_extract(value,'$.kind')='skill'
+         AND json_extract(value,'$.sourceId')=?2
+         AND json_extract(value,'$.logicalPath')=?3
+         AND COALESCE(json_extract(value,'$.deleted'),0)=0)",
+        rusqlite::params![
+            source["id"].as_str(),
+            target,
+            resource["logicalPath"].as_str()
+        ],
+        |row| row.get(0),
+    )
+    .map_err(|e| e.to_string())
 }
 
 pub fn select(project: &Value, source_id: Option<&str>) -> Result<Value> {
@@ -621,6 +675,8 @@ fn same_saved_repository(left: &Value, right: &Value) -> bool {
         _ => {
             left["remoteKey"].as_str().is_some_and(|pin| {
                 right["remoteKey"] == pin
+                    // A renamed repository keeps its old remote in this checkout.
+                    || right["verifiedRepositoryCheckout"]["remoteKey"] == pin
                     || linked_keys(&right["repository"])
                         .iter()
                         .any(|key| key == pin)
