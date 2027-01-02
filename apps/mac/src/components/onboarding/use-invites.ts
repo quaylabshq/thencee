@@ -14,10 +14,11 @@ export function useInvites(scope: Scope, projects: InviteProject[]) {
   const ids = projects.map(({ id }) => id).join("\n");
   const singleProject = projects.length === 1;
   const active = useRef(true);
-  const first = projects.length > 1 ? projects[0].id : null;
-  const choice = useRef<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const [all, setAll] = useState(true);
+  const fallback = all || projects.length < 2 ? null : projects[0].id;
+  const choice = projects.some(({ id }) => id === chosen) ? chosen : fallback;
+  if (projects.length > 0 && choice !== chosen) setChosen(choice);
   const [emailAvailable, setEmailAvailable] = useState(true);
   const [invited, setInvited] = useState<Invited[]>([]);
   const [link, setLink] = useState<{ url: string; target: string } | null>(
@@ -42,17 +43,14 @@ export function useInvites(scope: Scope, projects: InviteProject[]) {
         { projectIds: targets(projectId) },
         { user, service },
       );
-      if (
-        active.current &&
-        linkRequest.current === request &&
-        (singleProject || choice.current === projectId)
-      )
+      if (active.current && linkRequest.current === request)
         setLink({ url: made.url, target: targetKey(projectId) });
       return made.url;
     },
-    [singleProject, targetKey, targets, user, service],
+    [targetKey, targets, user, service],
   );
   useEffect(() => {
+    let live = true;
     active.current = true;
     void onboardingCommand<InviteStatus>(
       "invites",
@@ -60,39 +58,34 @@ export function useInvites(scope: Scope, projects: InviteProject[]) {
       { user, service },
     ).then(
       (status) => {
-        if (!active.current || !Array.isArray(status?.invited)) return;
-        const single = status.batch === false && first !== null;
-        if (single && choice.current === null) {
-          choice.current = first;
-          setChosen(first);
-        }
-        setAll(!single);
+        if (!live || !Array.isArray(status?.invited)) return;
+        setAll(status.batch !== false);
         setEmailAvailable(status.email);
         setInvited(status.invited);
       },
       () => {},
     );
     return () => {
+      live = false;
       active.current = false;
     };
-  }, [targets, first, user, service]);
+  }, [targets, user, service]);
   useEffect(() => {
-    if (!emailAvailable) void makeLink(choice.current).catch(() => {});
-  }, [emailAvailable, makeLink]);
-  const destination = targetKey(chosen);
+    if (!emailAvailable && ids) void makeLink(choice).catch(() => {});
+  }, [choice, emailAvailable, ids, makeLink]);
+  const destination = targetKey(choice);
   return {
-    choice: singleProject ? null : chosen,
+    choice: singleProject ? null : choice,
     destination,
     all,
     emailAvailable,
     invited,
     link: link?.target === destination ? link.url : null,
     choose: (projectId: string | null) => {
+      if (projectId === choice) return;
       linkRequest.current++;
-      choice.current = projectId;
       setChosen(projectId);
       setLink(null);
-      if (!emailAvailable) void makeLink(projectId).catch(() => {});
     },
     send: async (
       emails: string[],

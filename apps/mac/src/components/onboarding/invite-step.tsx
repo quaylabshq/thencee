@@ -7,7 +7,7 @@ import {
   UserIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   countBucket,
   onboardingEvents,
@@ -163,11 +163,16 @@ export function InviteStep({
   const area = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const picker = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useId();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const currentDestination = useRef(destination);
   const [chips, setChips] = useState<Chip[]>([]);
   const [typed, setTyped] = useState("");
   const [open, setOpen] = useState(false);
+  const single = singleProjectName !== undefined;
+  const hasProjects = projects.length > 0;
+  if (open && (single || !hasProjects)) setOpen(false);
   const [sending, setSending] = useState(false);
   const [copiedDestination, setCopiedDestination] = useState<string | null>(
     null,
@@ -194,21 +199,43 @@ export function InviteStep({
   }, [destination, toast]);
   useEffect(() => {
     if (!open) return;
-    const close = (event: Event) => {
-      if (
-        event instanceof KeyboardEvent
-          ? event.key === "Escape"
-          : !picker.current?.contains(event.target as Node)
-      )
-        setOpen(false);
+    const close = (event: PointerEvent | FocusEvent) => {
+      if (!picker.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" && event.key !== "Tab") return;
+      setOpen(false);
+      trigger.current?.focus();
     };
     document.addEventListener("pointerdown", close);
-    document.addEventListener("keydown", close);
+    document.addEventListener("focusin", close);
+    document.addEventListener("keydown", dismiss);
     return () => {
       document.removeEventListener("pointerdown", close);
-      document.removeEventListener("keydown", close);
+      document.removeEventListener("focusin", close);
+      document.removeEventListener("keydown", dismiss);
     };
   }, [open]);
+  useLayoutEffect(() => {
+    const items = open && picker.current?.querySelector('[role="menu"]');
+    if (!items || items.contains(document.activeElement)) return;
+    (
+      items.querySelector<HTMLElement>('[aria-checked="true"]') ??
+      items.querySelector<HTMLElement>("button")
+    )?.focus();
+  }, [open, all, choice, projects]);
+  const move = (event: React.KeyboardEvent<HTMLUListElement>) => {
+    const step =
+      event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const options = [
+      ...event.currentTarget.querySelectorAll<HTMLElement>("button"),
+    ];
+    const at = options.indexOf(document.activeElement as HTMLElement);
+    const from = at < 0 && step < 0 ? 0 : at;
+    options[(from + step + options.length) % options.length]?.focus();
+  };
 
   const check = (email: string, projectId: string | null): Chip => ({
     email,
@@ -254,7 +281,8 @@ export function InviteStep({
       update([...chips, ...found.map((email) => check(email, choice))]);
     setTyped("");
   };
-  const ready = chips.length > 0 && chips.every((chip) => !chip.problem);
+  const ready =
+    hasProjects && chips.length > 0 && chips.every((chip) => !chip.problem);
   const isCurrentDestination = () => currentDestination.current === destination;
   const send = () => {
     if (!ready || sending || !isCurrentDestination()) return;
@@ -333,11 +361,11 @@ export function InviteStep({
   const choose = (id: string | null) => {
     onboardingEvents.control("invite", "invite_project", id ? "one" : "all");
     setOpen(false);
+    trigger.current?.focus();
     update(chips.map((chip) => check(chip.email, id)));
     onChoose(id);
   };
   const chosen = projects.find(({ id }) => id === choice);
-  const single = singleProjectName !== undefined;
   const copied = copiedDestination === destination;
   const count = chips.filter((chip) => !chip.problem).length;
   return (
@@ -461,11 +489,13 @@ export function InviteStep({
               ) : (
                 <button
                   type="button"
+                  ref={trigger}
                   className="ob-invite__project"
                   aria-haspopup="menu"
                   aria-expanded={open}
+                  aria-controls={open ? menu : undefined}
                   aria-label={`Invite to ${chosen?.name ?? "all projects"}`}
-                  disabled={sending}
+                  disabled={sending || !hasProjects}
                   onClick={() => setOpen((shown) => !shown)}
                 >
                   <FolderIcon {...icon} />
@@ -474,7 +504,14 @@ export function InviteStep({
                 </button>
               )}
               {!single && open && (
-                <ul className="ob-invite__menu" role="menu">
+                <ul
+                  className="ob-invite__menu"
+                  id={menu}
+                  role="menu"
+                  tabIndex={-1}
+                  aria-label="Invite to"
+                  onKeyDown={move}
+                >
                   {[...(all ? [null] : []), ...projects].map((project) => (
                     <li key={project?.id ?? ""} role="none">
                       <button
@@ -509,7 +546,7 @@ export function InviteStep({
                 <button
                   type="button"
                   className="ob-invite__copy"
-                  disabled={sending}
+                  disabled={sending || !hasProjects}
                   onClick={copy}
                 >
                   <LinkIcon {...icon} />
