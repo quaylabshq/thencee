@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_home::TestHome;
 use serde_json::json;
 use std::os::unix::fs::{symlink, PermissionsExt};
 
@@ -519,6 +520,10 @@ case "$*" in
   "plugin list --marketplace orka-production --json")
     if [ -f scoped ]; then /bin/cat scoped; else /bin/cat installed; fi
     ;;
+  "plugin list --marketplace "*" --json")
+    if [ -f "hang-$4" ]; then exec /bin/sleep 5; fi
+    if [ -f "list-$4" ]; then /bin/cat "list-$4"; else exit 2; fi
+    ;;
   "--version")
     if [ -f version ]; then /bin/cat version; else printf '2.1.289\n'; fi
     ;;
@@ -604,7 +609,8 @@ fn an_endpoint_change_retries_when_the_same_version_remains_installed() {
 
 #[test]
 fn only_a_move_between_transports_is_reported_as_a_switch() {
-    let temp = tempfile::tempdir().unwrap();
+    // The duplicate check reads Codex's home.
+    let temp = TestHome::new(tempfile::tempdir().unwrap());
     let (_, version) = bundle().unwrap();
     // Codex without the Orka plugin, in a home of its own.
     let without_plugin = |home: &str| {
@@ -694,7 +700,8 @@ fn a_new_address_that_waits_for_the_app_isnt_a_switch() {
 
 #[test]
 fn creates_the_marketplace_and_installs_only_the_selected_host() {
-    let tmp = tempfile::tempdir().unwrap();
+    // The duplicate check reads Codex's home.
+    let tmp = TestHome::new(tempfile::tempdir().unwrap());
     let root = tmp.path().join("local share").join("marketplace");
     let (_, version) = bundle().unwrap();
     let first = tmp.path().join("first");
@@ -793,7 +800,8 @@ fn a_missing_cli_is_reported_apart_from_a_failing_one() {
 
 #[test]
 fn installation_leaves_external_plugins_and_marketplaces_alone() {
-    let tmp = tempfile::tempdir().unwrap();
+    // The duplicate check reads Codex's home.
+    let tmp = TestHome::new(tempfile::tempdir().unwrap());
     let root = tmp.path().join("marketplace");
     let (_, version) = bundle().unwrap();
     let first = tmp.path().join("first");
@@ -803,11 +811,24 @@ fn installation_leaves_external_plugins_and_marketplaces_alone() {
         cli(&second, &root, Tool::Claude, true, &version),
     ];
     put(
-        &first.join("installed"),
+        &first.join("list-another-marketplace"),
         json!({"installed": [{"pluginId": "orka@another-marketplace"}]}),
     );
-    put(&first.join("scoped"), json!({"installed": []}));
-    put(&first.join("marketplace"), json!({"marketplaces": []}));
+    put(
+        &first.join("list-first"),
+        json!({"installed": [{"pluginId": "another-plugin@first"}]}),
+    );
+    put(&first.join("installed"), json!({"installed": []}));
+    fs::write(first.join("fail-unfiltered"), "").unwrap();
+    // Neither a marketplace without Orka nor one that fails ends the search.
+    put(
+        &first.join("marketplace"),
+        json!({"marketplaces": [
+            {"name": "first"},
+            {"name": "broken"},
+            {"name": "another-marketplace"},
+        ]}),
+    );
     put(&second.join("installed"), json!([]));
     put(
         &second.join("marketplace"),
@@ -830,6 +851,122 @@ fn installation_leaves_external_plugins_and_marketplaces_alone() {
         assert!(!host.join("marketplace-calls").exists());
         assert!(!host.join("calls").exists());
     }
+}
+
+/// Codex without Orka's plugin and with the marketplaces `names`. Its
+/// unfiltered list fails, as it does when the remote catalog is too slow.
+fn codex_with_marketplaces(
+    directory: &Path,
+    root: &Path,
+    version: &Version,
+    names: &[&str],
+) -> Assistant {
+    let assistant = cli(directory, root, Tool::Codex, true, version);
+    let markets: Vec<Value> = names.iter().map(|name| json!({"name": name})).collect();
+    put(
+        &directory.join("marketplace"),
+        json!({"marketplaces": markets}),
+    );
+    put(&directory.join("installed"), json!({"installed": []}));
+    fs::write(directory.join("fail-unfiltered"), "").unwrap();
+    assistant
+}
+
+#[test]
+fn a_first_codex_install_lists_each_marketplace_without_the_remote_catalog() {
+    // The duplicate check reads Codex's home.
+    let tmp = TestHome::new(tempfile::tempdir().unwrap());
+    let root = tmp.path().join("marketplace");
+    let codex = tmp.path().join("codex");
+    let (_, version) = bundle().unwrap();
+    let assistant = codex_with_marketplaces(
+        &codex,
+        &root,
+        &version,
+        &["first", "broken", CODEX_REMOTE_MARKETPLACE],
+    );
+    put(
+        &codex.join("list-first"),
+        json!({"installed": [{"pluginId": "another-plugin@first"}]}),
+    );
+    let installed = install_plugin(&root, &assistant, None, &LOCAL).unwrap();
+    assert_eq!(installed.status, Status::Installed);
+    let runs = fs::read_to_string(codex.join("runs")).unwrap();
+    assert!(runs.lines().all(|run| run != "plugin list --json"));
+    assert!(runs
+        .lines()
+        .any(|run| run == "plugin list --marketplace first --json"));
+    assert!(!runs.contains(CODEX_REMOTE_MARKETPLACE));
+}
+
+#[test]
+fn a_slow_codex_marketplace_stops_the_check_at_its_deadline() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("marketplace");
+    let codex = tmp.path().join("codex");
+    let (_, version) = bundle().unwrap();
+    let assistant = codex_with_marketplaces(&codex, &root, &version, &[]);
+    fs::write(codex.join("hang-slow"), "").unwrap();
+    put(
+        &codex.join("list-other"),
+        json!({"installed": [{"pluginId": "orka@other"}]}),
+    );
+    let markets = [json!({"name": "slow"}), json!({"name": "other"})];
+    let started = Instant::now();
+    // `slow` uses up the whole deadline, so `other` isn't listed.
+    assert!(!assistant.lists_orka_elsewhere(&markets, Duration::from_millis(500)));
+    assert!(started.elapsed() < Duration::from_secs(3));
+    // Under load the killed CLI may not have logged its first call yet.
+    let runs = fs::read_to_string(codex.join("runs")).unwrap_or_default();
+    assert!(!runs.contains("--marketplace other"));
+    // Once `slow` answers, the marketplace after it is listed.
+    fs::remove_file(codex.join("hang-slow")).unwrap();
+    assert!(assistant.lists_orka_elsewhere(&markets, Duration::from_secs(5)));
+}
+
+#[test]
+fn a_remote_copy_of_orka_needs_a_version_folder_in_codexs_cache() {
+    let home = tempfile::tempdir().unwrap();
+    let orka = home
+        .path()
+        .join("plugins/cache")
+        .join(CODEX_REMOTE_MARKETPLACE)
+        .join("orka");
+    assert!(!remote_orka_installed(home.path()));
+    fs::create_dir_all(&orka).unwrap();
+    fs::write(orka.join(".codex-remote-plugin-install.json"), "{}").unwrap();
+    assert!(!remote_orka_installed(home.path()));
+    // Codex installs a version as a folder, not as a link to one.
+    let elsewhere = home.path().join("elsewhere");
+    fs::create_dir(&elsewhere).unwrap();
+    symlink(&elsewhere, orka.join("0.9.0")).unwrap();
+    assert!(!remote_orka_installed(home.path()));
+    fs::create_dir(orka.join("1.0.0")).unwrap();
+    assert!(remote_orka_installed(home.path()));
+}
+
+#[test]
+fn a_remote_copy_of_orka_in_codexs_cache_stops_the_install() {
+    let home = TestHome::new(tempfile::tempdir().unwrap());
+    let root = home.path().join("marketplace");
+    let codex = home.path().join("codex");
+    let (_, version) = bundle().unwrap();
+    let assistant = codex_with_marketplaces(&codex, &root, &version, &["other"]);
+    put(&codex.join("list-other"), json!({"installed": []}));
+    // Spelled out, so a wrong marketplace name in the code fails here.
+    fs::create_dir_all(
+        home.path()
+            .join(".codex/plugins/cache/openai-curated-remote/orka/1.0.0"),
+    )
+    .unwrap();
+    assert_eq!(
+        install_plugin(&root, &assistant, None, &LOCAL)
+            .unwrap()
+            .status,
+        Status::ManagedElsewhere
+    );
+    assert!(!root.exists());
+    assert!(!codex.join("calls").exists());
 }
 
 #[test]
@@ -863,7 +1000,8 @@ fn ineligible_install_does_not_write_the_local_marketplace() {
 
 #[test]
 fn installation_requires_an_explicit_update_for_an_older_or_incomplete_package() {
-    let tmp = tempfile::tempdir().unwrap();
+    // The duplicate check reads Codex's home.
+    let tmp = TestHome::new(tempfile::tempdir().unwrap());
     let root = tmp.path().join("marketplace");
     let (_, version) = bundle().unwrap();
     fixture(&root, "0.3.0");

@@ -17,7 +17,7 @@ use std::{
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
     process::Command,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tauri::ipc::Channel;
 use uuid::Uuid;
@@ -37,6 +37,11 @@ use global::Assistant as _;
 const BUNDLE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/orka-plugin.zip"));
 const MARKETPLACE: &str = "orka-production";
 const PLUGIN_ID: &str = "orka@orka-production";
+/// The marketplace Codex installs remote catalog plugins from.
+const CODEX_REMOTE_MARKETPLACE: &str = "openai-curated-remote";
+/// How long the check for a copy of Orka's plugin from another Codex
+/// marketplace may take in total.
+const CODEX_DUPLICATE_DEADLINE: Duration = Duration::from_secs(12);
 const PLUGIN_PATH: &str = "plugins/orka";
 const CLAUDE_MANIFEST: &str = ".claude-plugin/plugin.json";
 const CODEX_MANIFEST: &str = ".codex-plugin/plugin.json";
@@ -447,9 +452,13 @@ impl Assistant {
     }
 
     fn command(&self, args: &[&str]) -> Result<Value> {
+        self.command_within(args, Duration::from_secs(12))
+    }
+
+    fn command_within(&self, args: &[&str], timeout: Duration) -> Result<Value> {
         let mut command = self.cli()?;
         command.arg("plugin").args(args);
-        let output = session_launcher::output(&mut command, Duration::from_secs(12))?;
+        let output = session_launcher::output(&mut command, timeout)?;
         if !output.status.success() {
             return Err("Assistant could not manage the plugin".into());
         }
@@ -597,18 +606,15 @@ impl Assistant {
         ) {
             return Ok(blocked.unwrap_or(Status::Unavailable));
         }
-        if self.marketplace(root)? == Marketplace::Other {
+        let markets = self.marketplaces()?;
+        if self.classify(&markets, root) == Marketplace::Other {
             return Ok(Status::MarketplaceConflict);
         }
         match self.tool {
             Tool::Codex => {
-                // The unfiltered list can query the remote catalog. Use it only
-                // when checking a possible first install for duplicate plugins.
-                let list = self.command(&["list", "--json"])?;
-                let entries = list["installed"]
-                    .as_array()
-                    .ok_or("Couldn’t read installed plugins.")?;
-                if lists_orka(entries, "pluginId") {
+                if native::codex_home().is_ok_and(|home| remote_orka_installed(&home))
+                    || self.lists_orka_elsewhere(&markets, CODEX_DUPLICATE_DEADLINE)
+                {
                     return Ok(Status::ManagedElsewhere);
                 }
             }
@@ -634,19 +640,59 @@ impl Assistant {
         Ok(blocked.unwrap_or(Status::NotInstalled))
     }
 
-    fn marketplace(&self, root: &Path) -> Result<Marketplace> {
+    /// Whether Codex lists Orka's plugin as installed from a marketplace other
+    /// than Orka's own. Codex's unfiltered list downloads the whole remote
+    /// catalog, which can take longer than the person waits, so each local
+    /// marketplace is listed on its own within one shared `deadline`. A
+    /// marketplace that fails is skipped. One that runs out of time ends the
+    /// check, so the ones after it aren't listed.
+    fn lists_orka_elsewhere(&self, markets: &[Value], deadline: Duration) -> bool {
+        let end = Instant::now() + deadline;
+        for name in markets.iter().filter_map(|market| market["name"].as_str()) {
+            // `inspect` has listed Orka's own marketplace, and a remote name
+            // would download the catalog.
+            if name == MARKETPLACE || name == CODEX_REMOTE_MARKETPLACE {
+                continue;
+            }
+            let left = end.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            let Ok(list) = self.command_within(&["list", "--marketplace", name, "--json"], left)
+            else {
+                continue;
+            };
+            if list["installed"]
+                .as_array()
+                .is_some_and(|entries| lists_orka(entries, "pluginId"))
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn marketplaces(&self) -> Result<Vec<Value>> {
         let list = self.command(&["marketplace", "list", "--json"])?;
-        let markets = match self.tool {
+        match self.tool {
             Tool::Codex => list["marketplaces"].as_array(),
             Tool::Claude => list.as_array(),
             Tool::Pi | Tool::OpenCode | Tool::Antigravity => unreachable!(),
         }
-        .ok_or("Couldn’t read configured marketplaces.")?;
+        .cloned()
+        .ok_or_else(|| "Couldn’t read configured marketplaces.".into())
+    }
+
+    fn marketplace(&self, root: &Path) -> Result<Marketplace> {
+        Ok(self.classify(&self.marketplaces()?, root))
+    }
+
+    fn classify(&self, markets: &[Value], root: &Path) -> Marketplace {
         let mut matching = markets
             .iter()
             .filter(|market| market["name"] == MARKETPLACE);
         let Some(market) = matching.next() else {
-            return Ok(Marketplace::Unregistered);
+            return Marketplace::Unregistered;
         };
         let local = match self.tool {
             Tool::Codex => {
@@ -661,11 +707,11 @@ impl Assistant {
             }
             Tool::Pi | Tool::OpenCode | Tool::Antigravity => unreachable!(),
         };
-        Ok(if local && matching.next().is_none() {
+        if local && matching.next().is_none() {
             Marketplace::Local
         } else {
             Marketplace::Other
-        })
+        }
     }
 
     fn uses_marketplace(&self, entry: &Value, root: &Path) -> Result<bool> {
@@ -731,6 +777,24 @@ impl Assistant {
         status.transport_changed = switched && status.status == Status::Updated;
         status
     }
+}
+
+/// Whether Codex has a copy of Orka's plugin from its remote catalog. Remote
+/// installs aren't in Codex's marketplace list or config, only in its plugin
+/// cache as `plugins/cache/<marketplace>/<plugin>/<version>/`. A copy that
+/// is installed on the account but not yet synced to this Mac has no folder,
+/// and a folder Codex hasn't cleaned up after a sign-out still counts.
+fn remote_orka_installed(codex_home: &Path) -> bool {
+    fs::read_dir(
+        codex_home
+            .join("plugins/cache")
+            .join(CODEX_REMOTE_MARKETPLACE)
+            .join("orka"),
+    )
+    .is_ok_and(|mut versions| {
+        versions
+            .any(|entry| entry.is_ok_and(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir())))
+    })
 }
 
 fn lists_orka(entries: &[Value], id_key: &str) -> bool {
