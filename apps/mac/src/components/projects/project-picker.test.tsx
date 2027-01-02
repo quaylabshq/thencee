@@ -3,7 +3,10 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { DiscoveredProject } from "./project-discovery-types.js";
 import { ProjectPicker } from "./project-picker.js";
-import { partitionDiscoveredProjects } from "./use-project-discovery.js";
+import {
+  formatRelativeActivity,
+  partitionDiscoveredProjects,
+} from "./use-project-discovery.js";
 
 afterEach(() => {
   cleanup();
@@ -24,6 +27,16 @@ function makeProject(
     ...overrides,
   };
 }
+
+test("activity stays in months until a full year has passed", () => {
+  const daysAgo = (days: number) =>
+    formatRelativeActivity(NOW - days * DAY, NOW);
+  expect(daysAgo(359)).toBe("11mo ago");
+  expect(daysAgo(360)).toBe("12mo ago");
+  expect(daysAgo(364)).toBe("12mo ago");
+  expect(daysAgo(365)).toBe("1y ago");
+  expect(daysAgo(730)).toBe("2y ago");
+});
 
 test("partitionDiscoveredProjects leads with recent non-Git projects and searches across all discovered", () => {
   const recentPlain = makeProject({

@@ -2344,6 +2344,7 @@ pub fn current_progress(db: &rusqlite::Connection, running: bool) -> Result<Valu
     Ok(Value::Null)
 }
 
+#[derive(Debug)]
 struct PullPosition {
     cursor: i64,
     policy_revision: Value,
@@ -2361,6 +2362,75 @@ impl PullPosition {
     }
 }
 
+const STAGED_RESET_BATCH: usize = 100;
+
+/// Applies staged reset events in bounded batches. The staged rows stay in
+/// place until the caller's snapshot transaction commits, so an interrupted
+/// apply replays them before clearing the reset state.
+fn apply_staged_reset(db: &rusqlite::Connection, project: &str) -> Result<()> {
+    let mut after = (-1_i64, -1_i64);
+    loop {
+        let batch: Vec<Value> = {
+            let mut statement = db
+                .prepare(
+                    "SELECT seq,rowid,value FROM reset_events
+                     WHERE project=?1 AND (seq>?2 OR (seq=?2 AND rowid>?3))
+                     ORDER BY seq,rowid LIMIT ?4",
+                )
+                .map_err(|e| e.to_string())?;
+            let rows = statement
+                .query_map(
+                    params![project, after.0, after.1, STAGED_RESET_BATCH as i64],
+                    |row| {
+                        Ok((
+                            row.get::<_, i64>(0)?,
+                            row.get::<_, i64>(1)?,
+                            row.get::<_, String>(2)?,
+                        ))
+                    },
+                )
+                .map_err(|e| e.to_string())?;
+            let mut collected = Vec::with_capacity(STAGED_RESET_BATCH);
+            for row in rows {
+                let (seq, rowid, raw) = row.map_err(|e| e.to_string())?;
+                after = (seq, rowid);
+                collected.push(serde_json::from_str(&raw).map_err(|e| e.to_string())?);
+            }
+            collected
+        };
+        if batch.is_empty() {
+            break;
+        }
+        let complete = batch.len() < STAGED_RESET_BATCH;
+        for event in &batch {
+            apply_event(db, event)?;
+        }
+        if complete {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// Whether a final reset page returned after sending `reset_cursor` continues
+/// the staged snapshot. A paginating server only returns resources ordered
+/// after that cursor; an older server ignores it and sends the full snapshot
+/// again. A page can also be empty after the service filters out resources
+/// this account cannot read.
+fn reset_page_continues(reset_cursor: &str, events: &[Value]) -> Result<bool> {
+    let (revision, id) = reset_cursor
+        .split_once(':')
+        .and_then(|(revision, id)| Some((revision.parse::<i64>().ok()?, id)))
+        .ok_or("Invalid reset cursor")?;
+    Ok(events.iter().all(|event| {
+        let resource = &event["resource"];
+        resource["revision"]
+            .as_i64()
+            .zip(resource["resourceId"].as_str())
+            .is_some_and(|position| position > (revision, id))
+    }))
+}
+
 async fn pull(
     owner: &str,
     db: &mut rusqlite::Connection,
@@ -2369,6 +2439,7 @@ async fn pull(
 ) -> Result<Option<PullPosition>> {
     let host = crate::host::get();
     let standalone = host.standalone_project().is_some();
+    let reset_state_key = crate::governance::reset_state_key(project);
     let mut position = PullPosition {
         cursor: db
             .query_row(
@@ -2389,26 +2460,97 @@ async fn pull(
             downloaded,
             None,
         )?;
-        let response = api_as(
-            owner,
-            "GET",
-            &format!(
-                "/v2/sync/pull?projectId={project}&cursor={}&governance=1&policyRevision={}",
-                position.cursor,
-                position.policy_revision.as_i64().unwrap_or(-1)
-            ),
-            None,
-        )
-        .await?;
-        host.check_checkout()?;
-        if response["reset"] == true {
-            crate::governance::reset(db, project, &response["events"])?;
+        let reset_state = db::get(db, &reset_state_key)?;
+        let reset_cursor = reset_state["cursor"]
+            .as_str()
+            .filter(|cursor| !cursor.is_empty())
+            .map(str::to_owned);
+        let mut path = format!(
+            "/v2/sync/pull?projectId={project}&cursor={}&governance=1&resetPage=1&policyRevision={}",
+            position.cursor,
+            position.policy_revision.as_i64().unwrap_or(-1)
+        );
+        if let Some(cursor) = &reset_cursor {
+            path.push_str(&format!("&resetCursor={cursor}"));
         }
-        downloaded += response["events"]
-            .as_array()
-            .ok_or("Invalid event feed")?
-            .len();
+        let response = api_as(owner, "GET", &path, None).await?;
+        host.check_checkout()?;
+        let events = response["events"].as_array().ok_or("Invalid event feed")?;
+        let has_more = response["hasMore"] == true;
+        if response["reset"] == true {
+            // Restart from page 1 if the policy revision changed while
+            // paginating, so the snapshot never mixes two revisions.
+            if reset_cursor.is_some() && reset_state["policyRevision"] != response["policyRevision"]
+            {
+                let tx = db.transaction().map_err(|e| e.to_string())?;
+                crate::governance::clear_staged_reset(&tx, project)?;
+                tx.commit().map_err(|e| e.to_string())?;
+                continue;
+            }
+            let resume = match &reset_cursor {
+                Some(_) if has_more => true,
+                Some(cursor) => reset_page_continues(cursor, events)?,
+                None => false,
+            };
+            let tx = db.transaction().map_err(|e| e.to_string())?;
+            if !resume {
+                // A first page, or an older server's full reset, replaces any
+                // stale staged snapshot instead of mixing with it.
+                crate::governance::clear_staged_reset(&tx, project)?;
+            }
+            crate::governance::stage_reset_page(&tx, project, events)?;
+            if has_more {
+                let next = response["resetCursor"]
+                    .as_str()
+                    .ok_or("Invalid reset cursor")?;
+                db::set(
+                    &tx,
+                    &reset_state_key,
+                    &json!({"cursor": next, "policyRevision": response["policyRevision"]}),
+                )?;
+            }
+            tx.commit().map_err(|e| e.to_string())?;
+            downloaded += events.len();
+            if has_more {
+                continue;
+            }
+            // Drafts must commit before files are removed. The staged rows and
+            // the cursor that yields this final page stay until the snapshot
+            // transaction below commits, so an interrupted apply retries it.
+            host.check_checkout()?;
+            crate::governance::reset_staged(db, project)?;
+            let tx = db.transaction().map_err(|e| e.to_string())?;
+            position = PullPosition {
+                cursor: response["cursor"].as_i64().ok_or("Invalid sync cursor")?,
+                policy_revision: response["policyRevision"].clone(),
+            };
+            if !standalone {
+                position.save(&tx, project)?;
+            }
+            let requests = response
+                .get("requests")
+                .filter(|requests| !requests.is_null())
+                .cloned()
+                .unwrap_or_else(|| json!([]));
+            db::set(&tx, &format!("requests:{project}"), &requests)?;
+            if let Some(held) = response.get("heldMemoryIds") {
+                let ids: Vec<String> =
+                    serde_json::from_value(held.clone()).map_err(|_| "Invalid held memory IDs")?;
+                db::set(&tx, &format!("held-memory-ids:{project}"), &json!(ids))?;
+            }
+            crate::governance::reconcile_request_page(&tx, project, &requests, true)?;
+            apply_staged_reset(&tx, project)?;
+            retire_rejected_session_choices(&tx, project, None)?;
+            db::set(&tx, &format!("presence:{project}"), &response["presence"])?;
+            crate::governance::clear_staged_reset(&tx, project)?;
+            tx.commit().map_err(|e| e.to_string())?;
+            break;
+        }
+        downloaded += events.len();
         let tx = db.transaction().map_err(|e| e.to_string())?;
+        // A normal feed replaces an abandoned staged reset instead of leaving
+        // its rows behind for a later reset.
+        crate::governance::clear_staged_reset(&tx, project)?;
         position = PullPosition {
             cursor: response["cursor"].as_i64().ok_or("Invalid sync cursor")?,
             policy_revision: response["policyRevision"].clone(),
@@ -2427,21 +2569,16 @@ async fn pull(
                 serde_json::from_value(held.clone()).map_err(|_| "Invalid held memory IDs")?;
             db::set(&tx, &format!("held-memory-ids:{project}"), &json!(ids))?;
         }
-        crate::governance::reconcile_request_page(
-            &tx,
-            project,
-            &requests,
-            response["hasMore"] != true,
-        )?;
-        for e in response["events"].as_array().ok_or("Invalid events")? {
+        crate::governance::reconcile_request_page(&tx, project, &requests, !has_more)?;
+        for e in events {
             apply_event(&tx, e)?;
         }
-        if response["hasMore"] != true {
+        if !has_more {
             retire_rejected_session_choices(&tx, project, None)?;
         }
         db::set(&tx, &format!("presence:{project}"), &response["presence"])?;
         tx.commit().map_err(|e| e.to_string())?;
-        if response["hasMore"] != true {
+        if !has_more {
             break;
         }
     }
@@ -2449,6 +2586,7 @@ async fn pull(
     // acknowledging the feed. An interrupted apply replays the same cursor.
     Ok(standalone.then_some(position))
 }
+
 pub async fn once() -> Result<()> {
     cycle().await.map(|_| ())
 }
@@ -5632,6 +5770,10 @@ mod request_tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "sync_reset_tests.rs"]
+mod reset_tests;
 
 #[cfg(test)]
 #[path = "memory_upload_review_tests.rs"]

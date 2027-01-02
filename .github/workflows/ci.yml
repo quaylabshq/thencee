@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   server:
-    name: Self-hosted Compose server
+    name: Server checks
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -43,6 +43,33 @@ jobs:
       - run: npm run contracts:check
       - run: npm run licenses:check
       - run: PG_BIN=/usr/lib/postgresql/16/bin npm run test:integration
+      - uses: ./.github/actions/budget
+        with:
+          seconds: 480
+  server-self-hosted:
+    # Runs beside the server checks: together they take longer than one job's budget on a slow runner.
+    name: Self-hosted Compose server
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: server/.node-version
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npm run build
       - run: docker build --target oss -f deploy/Dockerfile -t orka-test:oss .
       - run: npm run test:images -- oss orka-test:oss compose.yml
       - run: npm run test:self-hosted
