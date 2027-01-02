@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.3.73
+
+- Merge duplicate source folders even when their GitHub repository was renamed.
+  Thencee confirms both names with GitHub, and offers the merge when you connect
+  a folder or repository that another source already uses.
+- After a merge, skills from the original source install through the source you
+  kept. If both have a skill with the same name, the kept source's skill is used.
+
 ## 0.3.72
 
 - Invited Inbox testers can coordinate work from one board. Open work details

@@ -699,6 +699,16 @@ fn curated_memory(
 }
 
 #[test]
+fn preview_skips_front_matter_with_windows_line_endings() {
+    let text = "---\nname: x\ndescription: y\n---\n\nFirst paragraph\ncontinues.\n\nSecond.\n";
+    assert_eq!(memory_context::preview(text), "First paragraph\ncontinues.");
+    assert_eq!(
+        memory_context::preview(&text.replace('\n', "\r\n")),
+        memory_context::preview(text)
+    );
+}
+
+#[test]
 fn decision_parser_handles_multiline_and_rejects_malformed() {
     let formatted = memory_context::format_decision(
         "Use asyncio.Semaphore\nwith limit 8",

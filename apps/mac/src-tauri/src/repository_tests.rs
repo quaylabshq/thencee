@@ -316,6 +316,68 @@ mod transfer {
         }
     }
 
+    #[tokio::test]
+    async fn merging_confirms_a_renamed_repository_with_github_first() {
+        const LEGACY: &str = "2e66ddb4-0e34-4694-a398-5acf0f9e9243";
+        let mut f = Fixture::new();
+        let (listener, context) = moved_checkout(&mut f, true).await;
+        git(&f.root, &["remote", "set-url", "origin", ORIGINAL]);
+        let id = f.project["id"].as_str().unwrap().to_owned();
+        let old = key_for_remote(ORIGINAL);
+        let mut project = f.project.clone();
+        project["role"] = json!("owner");
+        project["sources"] = json!([
+            {"id":LEGACY,"name":"old","remoteKey":old},
+            {"id":SOURCE,"name":"desktop","path":f.root,
+             "folderIdentity":indexer::folder_identity(&f.root).unwrap(),
+             "remoteKey":key_for_remote(CURRENT),"repositoryRevision":1,
+             "repository":{"id":"42","fullName":"team/renamed","cloneUrl":CURRENT},
+             "verifiedRepositoryCheckout":{"remoteKey":old,
+                "gitIdentity":crate::onboarding::discovery::github_checkout_identity(&f.root).unwrap()}}
+        ]);
+        db::upsert(&f.db, "projects", &id, &id, &project).unwrap();
+
+        // The renamed pair is recognized without asking the service.
+        let reply = repository_command(
+            "verify-source-folder".into(),
+            json!({"projectId":id,"sourceId":LEGACY,"path":f.root}),
+            context,
+        )
+        .await
+        .unwrap();
+        assert_eq!(reply["alreadyConnected"]["id"], SOURCE);
+
+        let request = json!({"action":"verify-source",
+            "input":{"projectId":id,"sourceId":SOURCE,"remote":"former/desktop"}});
+        let input = json!({"projectId":id,"sourceId":LEGACY,"targetSourceId":SOURCE});
+        let server = tokio::spawn(serve(
+            listener,
+            vec![
+                (ACTION, request.clone(), 200, json!({"state":"different"})),
+                (ACTION, request, 200, verified()),
+                (
+                    "POST /v2/projects/sources/merge",
+                    input.clone(),
+                    200,
+                    json!({"sourceId":LEGACY,"mergedIntoSourceId":SOURCE}),
+                ),
+            ],
+        ));
+        let error = projects::project_command("merge-source".into(), input.clone())
+            .await
+            .unwrap_err();
+        assert!(error.contains("different GitHub repositories"), "{error}");
+        let saved = crate::governance::project(&f.db, &id).unwrap();
+        assert!(saved["sources"][0]["mergedIntoSourceId"].is_null());
+
+        projects::project_command("merge-source".into(), input)
+            .await
+            .unwrap();
+        finish(server).await;
+        let saved = crate::governance::project(&f.db, &id).unwrap();
+        assert_eq!(saved["sources"][0]["mergedIntoSourceId"], SOURCE);
+    }
+
     fn identity_capabilities() -> Exchange {
         let mut caps = capabilities();
         caps.3["sourceRepositoryIdentity"] = json!(1);

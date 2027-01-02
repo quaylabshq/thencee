@@ -215,6 +215,7 @@ export async function settingsFixture(
       name: string;
       path: string | null;
       folderState: "connected" | "reconnect" | "locate" | "repository-conflict";
+      verifiedRepositoryCheckout?: { remoteKey: string };
       remoteKey?: string;
       repositoryIdentity?: boolean;
       removedAt?: string | null;
