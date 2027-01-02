@@ -28,7 +28,7 @@ static BROWSER_HANDOFF: LazyLock<Regex> =
 // postgres://user:password@host. Keep the scheme, user and host. The upload
 // check reads serialized JSON, so a match can't cross a quote or an escape.
 static URL_PASSWORD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)\b([a-z][a-z0-9+.-]*://[^\s:/@"\\]*:)[^\s@/"\\]+@"#).unwrap()
+    Regex::new(r#"(?i)\b([a-z][a-z0-9+.-]*://[^\s:/@"\\]*:)[^\s/"\\]+@"#).unwrap()
 });
 static BEARER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\b(Bearer[ \t]+)[A-Za-z0-9._~+/-]+=*").unwrap());
@@ -183,6 +183,10 @@ mod tests {
         assert_eq!(
             SessionRedactor::text("REDIS_URL=Redis://:S3cretPass@cache.example.com:6379/0"),
             "REDIS_URL=Redis://:[REDACTED]@cache.example.com:6379/0"
+        );
+        assert_eq!(
+            SessionRedactor::text("postgres://admin:S3cret@Pass@db.example.com/app"),
+            "postgres://admin:[REDACTED]@db.example.com/app"
         );
         // URLs without a password are unchanged.
         for text in [
