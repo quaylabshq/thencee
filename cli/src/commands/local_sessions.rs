@@ -45,6 +45,8 @@ pub(super) struct Session {
 
 pub(super) struct Dialogue {
     pub(super) turns: Vec<Value>,
+    /// Slash command arguments, which are not part of the dialogue.
+    pub(super) command_args: Vec<String>,
     pub(super) used_skills: BTreeSet<String>,
     pub(super) redactions: usize,
     pub(super) omitted: usize,
@@ -763,6 +765,17 @@ fn skill_evidence(
     }
 }
 
+/// What the user typed after a slash command. The dialogue drops the whole
+/// command record, including the request it carried.
+fn command_arguments(text: &str) -> Option<&str> {
+    if !text.trim_start().starts_with("<command-") {
+        return None;
+    }
+    let (_, tail) = text.split_once("<command-args>")?;
+    let (arguments, _) = tail.split_once("</command-args>")?;
+    Some(arguments.trim()).filter(|arguments| !arguments.is_empty())
+}
+
 pub(super) fn read(root: &Path, session: &Session, boundary: Option<u64>) -> Result<Dialogue> {
     let (mut reader, initial) = open(&session.path)?;
     // The discovered size supplies the preview boundary. A later command
@@ -845,8 +858,12 @@ pub(super) fn read(root: &Path, session: &Session, boundary: Option<u64>) -> Res
         return Err(CHANGED.into());
     }
     let mut turns = Vec::new();
+    let mut command_args = Vec::new();
     let mut redactions = 0;
     for (_, message) in candidates.finish() {
+        if message.role == "user" {
+            command_args.extend(command_arguments(&message.text).map(str::to_owned));
+        }
         if let Some((role, text)) = session_dialogue::readable(message) {
             let text = SessionRedactor::text(&text);
             redactions += text.matches("[REDACTED]").count();
@@ -860,6 +877,7 @@ pub(super) fn read(root: &Path, session: &Session, boundary: Option<u64>) -> Res
     }
     Ok(Dialogue {
         turns,
+        command_args,
         used_skills,
         redactions,
         omitted,

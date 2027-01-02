@@ -1,4 +1,4 @@
-use super::{snapshot, Session};
+use super::{local_sessions::Dialogue, snapshot, Session};
 use crate::{
     commands::share,
     error::{Error, Result},
@@ -34,10 +34,10 @@ fn words(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// The title and each user message are separate queries. Pooling them would
-/// match context on words from unrelated turns, and a long assistant reply
-/// shares two words with almost any note.
-fn queries<'a>(title: &'a str, turns: &'a [Value]) -> BTreeSet<BTreeSet<String>> {
+/// The title, each user message and each slash command's arguments are separate
+/// queries. Pooling them would match context on words from unrelated turns, and
+/// a long assistant reply shares two words with almost any note.
+fn queries(title: &str, turns: &[Value], command_args: &[String]) -> BTreeSet<BTreeSet<String>> {
     std::iter::once(title)
         .chain(
             turns
@@ -45,6 +45,7 @@ fn queries<'a>(title: &'a str, turns: &'a [Value]) -> BTreeSet<BTreeSet<String>>
                 .filter(|turn| turn["role"] == "user")
                 .filter_map(|turn| turn["text"].as_str()),
         )
+        .chain(command_args.iter().map(String::as_str))
         .map(words)
         .filter(|query| !query.is_empty())
         .collect()
@@ -168,11 +169,11 @@ pub(super) fn native_codex_memory(root: &Path, path: &Path) -> bool {
 pub(super) fn select(
     root: &Path,
     session: &Session,
-    turns: &[Value],
-    used_skills: &BTreeSet<String>,
+    dialogue: &Dialogue,
     excluded: &BTreeSet<String>,
 ) -> Result<Selection> {
-    let queries = queries(&session.title, turns);
+    let used_skills = &dialogue.used_skills;
+    let queries = queries(&session.title, &dialogue.turns, &dialogue.command_args);
     let mut memories = Vec::new();
     for name in layout::INSTRUCTION_NAMES {
         let path = root.join(name);
@@ -337,7 +338,7 @@ mod tests {
             .iter()
             .map(|text| json!({"role": "user", "text": text}))
             .collect();
-        score(&queries("Untitled", &turns), title, content)
+        score(&queries("Untitled", &turns, &[]), title, content)
     }
 
     #[test]
@@ -354,7 +355,7 @@ mod tests {
         let text = "Round the invoice currency";
         let score = |role| {
             let turns = [json!({"role": role, "text": text})];
-            score(&queries("Untitled", &turns), "billing", memory)
+            score(&queries("Untitled", &turns, &[]), "billing", memory)
         };
         assert_eq!(score("assistant"), 0);
         assert!(score("user") > 0);
