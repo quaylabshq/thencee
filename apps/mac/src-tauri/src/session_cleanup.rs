@@ -38,6 +38,7 @@ const VALUE_TABLES: &[&str] = &[
     "worktree_routes",
     "worktree_sessions",
     "worktree_artifacts",
+    "reset_events",
 ];
 
 /// The error of a launch while session storage maintenance holds its lock.

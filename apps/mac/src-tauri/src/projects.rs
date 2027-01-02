@@ -768,6 +768,7 @@ pub fn remove_local(db: &Connection, id: &str) -> Result<()> {
         tx.execute(&format!("DELETE FROM {table} WHERE project=?"), [id])
             .map_err(|e| e.to_string())?;
     }
+    crate::governance::clear_staged_reset(&tx, id)?;
     tx.execute("DELETE FROM errors WHERE source=?", [id])
         .map_err(|e| e.to_string())?;
     tx.execute(

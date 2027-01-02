@@ -2104,9 +2104,11 @@ for (const [width, height] of [
       await expect(
         row.getByText("Local transcript", { exact: true }),
       ).toBeVisible();
-      await row
-        .getByRole("button", { name: `Actions for ${title}`, exact: true })
-        .click();
+      const actions = row.getByRole("button", {
+        name: `Actions for ${title}`,
+        exact: true,
+      });
+      await actions.click();
       await expect(
         page.getByRole("menuitem", { name: "Open", exact: true }),
       ).toBeVisible();
@@ -2116,6 +2118,9 @@ for (const [width, height] of [
         }),
       ).toHaveCount(0);
       await page.keyboard.press("Escape");
+      // The closing menu hands focus back, which could take the next key press.
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      await expect(actions).toBeFocused();
       await row
         .getByRole("button", { name: title, exact: true })
         .press("Enter");

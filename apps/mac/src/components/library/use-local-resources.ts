@@ -24,6 +24,7 @@ type CatalogEntry = {
   restoreFailed?: boolean;
   restoring?: Promise<void>;
   pending?: Promise<void>;
+  rerun?: boolean;
 };
 type Catalogs = Partial<Record<LocalKind, CatalogEntry>>;
 
@@ -109,7 +110,9 @@ export function useLocalResources({
   }, [args, catalogs]);
   const refresh = useCallback(() => {
     for (const entry of kind ? [catalogs[kind]] : Object.values(catalogs)) {
-      if (entry) entry.updatedAt = 0;
+      if (!entry) continue;
+      entry.updatedAt = 0;
+      entry.rerun = Boolean(entry.pending);
     }
     setRetry((value) => value + 1);
   }, [catalogs, kind]);
@@ -142,6 +145,7 @@ export function useLocalResources({
         !entry.pending &&
         (!entry.updatedAt || Date.now() - entry.updatedAt >= refreshInterval)
       ) {
+        entry.rerun = false;
         entry.pending = Promise.resolve(entry.restoring)
           .then(() =>
             invoke<Catalog | null>("local_resource_catalog", {
@@ -157,7 +161,8 @@ export function useLocalResources({
               refreshPending: result?.refreshPending,
             };
             entry.restoredAt = Date.now();
-            entry.updatedAt = result?.refreshPending ? 0 : Date.now();
+            entry.updatedAt =
+              result?.refreshPending || entry.rerun ? 0 : Date.now();
           })
           .catch((error) => {
             entry.catalog = {
@@ -165,7 +170,7 @@ export function useLocalResources({
               errors: [String(error)],
               failed: true,
             };
-            entry.updatedAt = Date.now();
+            entry.updatedAt = entry.rerun ? 0 : Date.now();
           })
           .finally(() => {
             entry.pending = undefined;
@@ -177,7 +182,9 @@ export function useLocalResources({
         await entry.pending;
       }
       running = false;
-      if (!canceled) schedule();
+      if (canceled) return;
+      if (entry.rerun) void load();
+      else schedule();
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") void load();
