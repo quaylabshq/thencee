@@ -9,12 +9,11 @@ export {
   operations,
   providerNames,
 } from "../platform/agent-operations.js";
-export const executionLimit =
-  "Only the selected agents may work in their approved project folders. A reply cannot grant more access or authorize publishing, merging or external messages.";
 
 export interface Worker {
   id: string;
   name: string;
+  connectionId?: string;
   online?: boolean;
   mode: "webhook" | "scheduled" | "bridge";
   status: "pending" | "verified" | "paused" | "attention";
@@ -37,6 +36,8 @@ export interface Executor extends EnvironmentInfo {
   name: string;
   provider: Provider;
   operations: Operation[];
+  generalWork?: boolean;
+  generalWorkVersion?: number;
   status: "verified" | "paused";
   online: boolean;
   lastSeenAt?: string;
@@ -75,6 +76,7 @@ export interface Assignment extends EnvironmentInfo {
 
 export interface RequestRouting {
   status: string;
+  brief?: { generalWorkVersion?: number };
   routing?: "coordinated" | "local";
   executorIds?: string[];
   assignments?: Assignment[];
@@ -125,6 +127,7 @@ export function deliveryNotice(
 
 export interface AgentDirectory {
   ownerReviewVersion?: number;
+  generalWorkVersion?: number;
   agentVersion?: number;
   workers: Worker[];
   orchestrationVersion?: number;
@@ -188,11 +191,21 @@ export function availableAgents(
     coordinators,
     ownerReview:
       directory.agentVersion === 1 && directory.ownerReviewVersion === 1,
-    available: direct.length + executors.length + coordinators.length > 0,
+    generalWorkVersion: directory.generalWorkVersion,
+    available:
+      direct.length > 0 ||
+      (directory.generalWorkVersion === 2
+        ? executors.some((item) => item.generalWorkVersion === 2) ||
+          coordinators.some(coordinatorAvailable)
+        : executors.length + coordinators.length > 0),
   };
 }
 
 export type Recipients = ReturnType<typeof availableAgents>;
+
+function coordinatorAvailable(worker: Worker) {
+  return worker.mode !== "bridge" || worker.online === true;
+}
 
 export function resolveRoute(
   recipients: Recipients,
@@ -247,6 +260,7 @@ export function resolveRoute(
     (item) =>
       item.kind !== "cloud" &&
       item.provider !== primary?.provider &&
+      (item.agentId ?? item.id) !== (primary?.agentId ?? primary?.id) &&
       item.operations.includes("review"),
   );
   const scopedReady =
@@ -259,7 +273,7 @@ export function resolveRoute(
   const ready =
     !!direct ||
     (!!coordinator &&
-      (coordinator.mode !== "bridge" || coordinator.online === true) &&
+      coordinatorAvailable(coordinator) &&
       (scoped ? scopedReady : independent) &&
       permitted.length === targets.length &&
       permitted.length <= 16) ||
@@ -293,6 +307,136 @@ export function resolveRoute(
     choices,
     reviewers,
   };
+}
+
+interface AssignmentRoute {
+  workerId?: string;
+  ready: boolean;
+  details?: {
+    routing: string;
+    orchestrationVersion: number;
+    generalWorkVersion?: number;
+    executorIds?: string[];
+    operation?: string;
+    agentVersion?: number;
+    ownerReview?: boolean;
+  };
+}
+
+function generalWorkRoute(
+  workerId: string,
+  routing: "local" | "coordinated",
+): AssignmentRoute {
+  return {
+    workerId,
+    ready: true,
+    details: { routing, orchestrationVersion: 1, generalWorkVersion: 2 },
+  };
+}
+
+interface AssignmentChoice {
+  id: string;
+  group: "Agents" | "Local agents" | "Coordinators";
+  label: string;
+  connectionId?: string;
+  route: AssignmentRoute;
+}
+
+export function assignmentChoices(agents: Recipients): AssignmentChoice[] {
+  const choices: AssignmentChoice[] = [];
+  const add = (
+    group: AssignmentChoice["group"],
+    id: string,
+    label: string,
+    route: AssignmentChoice["route"],
+    connectionId?: string,
+  ) => {
+    if (route.ready) choices.push({ id, group, label, route, connectionId });
+  };
+  const preferred: Operation[] = [
+    "implement",
+    "correct",
+    "test",
+    "investigate",
+    "review",
+  ];
+  for (const agent of agents.direct) {
+    add(
+      "Agents",
+      agent.id,
+      agent.name,
+      resolveRoute(agents, agent.id, [], ""),
+      agent.connectionId,
+    );
+  }
+  for (const executor of agents.executors) {
+    const id = "local/" + executor.id;
+    const environment = executor.environmentName;
+    const label =
+      environment &&
+      !executor.name.toLowerCase().includes(environment.toLowerCase())
+        ? executor.name + " · " + environment
+        : executor.name;
+    if (agents.generalWorkVersion === 2) {
+      if (executor.generalWorkVersion === 2)
+        add("Local agents", id, label, generalWorkRoute(executor.id, "local"));
+      continue;
+    }
+    const operation = preferred.find((op) => executor.operations.includes(op));
+    const route = resolveRoute(agents, id, [], operation ?? "");
+    if (
+      agents.generalWorkVersion === 1 &&
+      executor.generalWork &&
+      route.details
+    ) {
+      route.details = { ...route.details, operation: "task" };
+    }
+    add("Local agents", id, label, route);
+  }
+  for (const coordinator of agents.coordinators) {
+    const id = "coordinated/" + coordinator.id;
+    if (agents.generalWorkVersion === 2) {
+      if (coordinatorAvailable(coordinator))
+        add(
+          "Coordinators",
+          id,
+          coordinator.name,
+          generalWorkRoute(coordinator.id, "coordinated"),
+          coordinator.connectionId,
+        );
+      continue;
+    }
+    const base = resolveRoute(agents, id, [], "");
+    const route = preferred
+      .flatMap((operation) =>
+        base.eligible.flatMap((primary) => {
+          const selected = resolveRoute(agents, id, [primary.id], operation);
+          if (!base.scoped)
+            return base.eligible.map((reviewer) =>
+              resolveRoute(agents, id, [primary.id, reviewer.id], ""),
+            );
+          if (operation !== "implement") return [selected];
+          return [
+            ...selected.reviewers.map((reviewer) =>
+              resolveRoute(agents, id, [primary.id, reviewer.id], operation),
+            ),
+            ...(agents.ownerReview
+              ? [resolveRoute(agents, id, [primary.id, "owner"], operation)]
+              : []),
+          ];
+        }),
+      )
+      .find((candidate) => candidate.ready);
+    if (route)
+      add(
+        "Coordinators",
+        id,
+        coordinator.name,
+        route,
+        coordinator.connectionId,
+      );
+  }
+  return choices;
 }
 
 export function assignmentLabel(operation: Assignment["operation"]) {

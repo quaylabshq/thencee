@@ -27,11 +27,13 @@ export function RepositoryPicker({
   onClose,
   onConnected,
   onLocalFolder,
+  merge,
   onUseExistingFolder,
 }: {
   project: Project;
   source?: RepositorySource;
   controller: RepositoryController;
+  merge?: { targetId: string; onMerge: () => void };
   onClose: () => void;
   onConnected: () => void;
   onLocalFolder?: () => Promise<unknown>;
@@ -90,6 +92,9 @@ export function RepositoryPicker({
     : undefined;
   const duplicateBinding =
     source && boundSource && source.id !== boundSource.id;
+  const canMerge = Boolean(
+    duplicateBinding && merge?.targetId === boundSource.id,
+  );
   const existing =
     source ??
     (selected
@@ -438,21 +443,24 @@ export function RepositoryPicker({
                     busy ||
                     loading ||
                     checkingFolder ||
-                    Boolean(duplicateBinding) ||
                     Boolean(loadError || matchingError) ||
                     !selected ||
-                    !canConnectSource ||
-                    (!existing?.path && (!directory || !name))
+                    (!canMerge &&
+                      (Boolean(duplicateBinding) ||
+                        !canConnectSource ||
+                        (!existing?.path && (!directory || !name))))
                   }
-                  onClick={() => void connect()}
+                  onClick={() => (canMerge ? merge!.onMerge() : void connect())}
                 >
-                  {busy
-                    ? "Connecting…"
-                    : !canConnectSource
-                      ? "Checking access…"
-                      : checkoutConflict
-                        ? "Connect folder"
-                        : "Connect repository"}
+                  {canMerge
+                    ? "Merge source…"
+                    : busy
+                      ? "Connecting…"
+                      : !canConnectSource
+                        ? "Checking access…"
+                        : checkoutConflict
+                          ? "Connect folder"
+                          : "Connect repository"}
                 </Button>
               ))}
           </>
@@ -633,31 +641,35 @@ export function RepositoryPicker({
               )}
             </div>
           )}
-          {selected && !existing?.path && canConnectSource && (
-            <dl className="repository-connection-details">
-              <div>
-                <dt>Clone to</dt>
-                <dd className="repository-connection-folder">
-                  <span>
-                    {directory
-                      ? `${directory.replace(/\/+$/, "")}/${name}`
-                      : "No folder chosen"}
-                  </span>
-                  <Button
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => void chooseDirectory()}
-                  >
-                    {directory ? "Change" : "Choose folder"}
-                  </Button>
-                </dd>
-              </div>
-            </dl>
-          )}
+          {selected &&
+            !existing?.path &&
+            canConnectSource &&
+            !duplicateBinding && (
+              <dl className="repository-connection-details">
+                <div>
+                  <dt>Clone to</dt>
+                  <dd className="repository-connection-folder">
+                    <span>
+                      {directory
+                        ? `${directory.replace(/\/+$/, "")}/${name}`
+                        : "No folder chosen"}
+                    </span>
+                    <Button
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => void chooseDirectory()}
+                    >
+                      {directory ? "Change" : "Choose folder"}
+                    </Button>
+                  </dd>
+                </div>
+              </dl>
+            )}
           {duplicateBinding && (
             <p role="status">
-              This repository is already linked to {boundSource.name}. Choose
-              another repository.
+              {canMerge
+                ? `${source.name} and ${boundSource.name} are the same repository. Merge them to keep their history together.`
+                : `This repository is already linked to ${boundSource.name}. Choose another repository.`}
             </p>
           )}
           {selected && existing?.path && !duplicateBinding && (

@@ -34,7 +34,13 @@ export function sourceMergeTarget(
     if (target.id === source.id || !target.repository?.id) return false;
     return source.repository?.id
       ? source.repository.id === target.repository.id
-      : Boolean(source.remoteKey && source.remoteKey === target.remoteKey);
+      : Boolean(
+          source.remoteKey &&
+          [
+            target.remoteKey,
+            target.verifiedRepositoryCheckout?.remoteKey,
+          ].includes(source.remoteKey),
+        );
   });
   return matches.length === 1 ? matches[0] : undefined;
 }

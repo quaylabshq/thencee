@@ -16,17 +16,17 @@ eligible. Packaged builds check eligibility on the managed service
 automatically. Set `THENCEE_EXPERIMENTAL=false` to turn off those checks.
 In Inbox, choose **Connect agent** to configure and test the
 routine in the Dashboard.
-Once verified, open a message and review the suggested agent, goal,
-limits and checklist before choosing **Send to agent**. **Requests** groups
-the latest work by who needs to act. Open **Progress** to check evidence
-against the current revision. Use **Decisions** to review or replace an
-earlier answer and **Agent view** to inspect the next operation and payload.
+Once verified, open an Inbox conversation and choose **Assign agent**. Select
+an agent and enter the instructions. The Inbox groups conversations by work
+status and includes requests in the same list. **Work progress** shows the
+current assignment, checkpoints, evidence and outstanding decisions alongside
+its conversation. Open **Details** for work context and decision history, and
+**Agent view** to inspect the next operation and payload. **Agent workload**
+shows assignments and availability across the connected agents.
 
-Private notes leave pickup unchanged. Open **Source thread** to reply in
-the original discussion. Older services with private pickup show **Start
-work** and **Send answer** in the reading pane. Restart the development
-build without the variable to hide the desktop controls. Pause the routine
-separately to stop pickup.
+Private notes leave pickup unchanged. Reply in the conversation to continue
+the shared discussion. Restart the development build without the variable to
+hide the experimental board. Pause the routine separately to stop pickup.
 
 Profiles isolate local app state. For account, native session, filesystem, or remote service tests, also use disposable accounts, tool homes, and distinct physical project folders. Disable a worktree profile's background sync before removing the worktree.
 

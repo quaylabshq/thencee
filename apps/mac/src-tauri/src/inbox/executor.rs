@@ -463,6 +463,18 @@ pub(super) fn check_origin(account: &str, origin: &str) -> Result<()> {
     Ok(())
 }
 
+pub(super) async fn check_general_work(account: &str, origin: &str) -> Result<()> {
+    let scope = Scope::current()?;
+    if scope.account != account || scope.origin != origin {
+        return Err(SCOPE_CHANGED.into());
+    }
+    let info = scope.supported().await?;
+    if info["generalWorkVersion"] != 2 || info["agentVersion"] != 1 {
+        return Err(UNAVAILABLE.into());
+    }
+    Ok(())
+}
+
 pub(super) async fn check_registry(account: &str, origin: &str) -> Result<()> {
     let scope = Scope::current()?;
     if scope.account != account || scope.origin != origin {

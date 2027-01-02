@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Project } from "../../types.js";
-import { operations } from "../platform/agent-operations.js";
+import { agentPermissions, operations } from "../platform/agent-operations.js";
 import { Button } from "../ui/button.js";
 import { Modal } from "../ui/modal.js";
 
@@ -192,11 +192,18 @@ export function AgentAccess({
                         .join(" · ")
                     : mcp
                       ? "Inbox worker"
-                      : item.operations
-                          .map((op) =>
-                            op === "task" ? "Inbox worker" : operations[op],
+                      : data.generalWorkVersion === 2
+                        ? agentPermissions(
+                            item.operations.filter((op) => op !== "task"),
+                            2,
                           )
-                          .join(", ");
+                            .map(({ label }) => label)
+                            .join(", ")
+                        : item.operations
+                            .map((op) =>
+                              op === "task" ? "Inbox worker" : operations[op],
+                            )
+                            .join(", ");
                 const visible = details === item.id;
                 return (
                   <div className="agent-fields" key={item.id}>
