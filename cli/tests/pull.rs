@@ -4231,11 +4231,14 @@ fn changed_while_pulling(
     )
     .unwrap();
     lock.lock().unwrap();
+    // Files, since a Git process that outlives the pull could hold a pipe open.
+    let printed = home.path.join("pull-stdout");
+    let errors = home.path.join("pull-stderr");
     let mut child = home
         .command(&checkout.root, &["pull", "--json"], &[])
         .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stdout(fs::File::create(&printed).unwrap())
+        .stderr(fs::File::create(&errors).unwrap())
         .spawn()
         .unwrap();
     // It waits for the lock up to 10 seconds, but only from when it saved
@@ -4248,18 +4251,29 @@ fn changed_while_pulling(
         if state.is_some_and(|state| saved(&state["pending"])) {
             break;
         }
-        if Instant::now() > deadline {
-            child.kill().unwrap();
-            child.wait().unwrap();
-            panic!("the pull never saved its record");
+        let ended = child.try_wait().unwrap();
+        if ended.is_some() || Instant::now() > deadline {
+            let why = match ended {
+                Some(status) => format!("ended early with {status}"),
+                None => {
+                    let _ = child.kill();
+                    child.wait().unwrap();
+                    "was still running after 30 seconds".into()
+                }
+            };
+            panic!(
+                "the pull never saved its record: it {why}\nstdout: {}\nstderr: {}",
+                String::from_utf8_lossy(&fs::read(&printed).unwrap()),
+                String::from_utf8_lossy(&fs::read(&errors).unwrap()),
+            );
         }
         std::thread::sleep(Duration::from_millis(10));
     }
     change();
     lock.unlock().unwrap();
-    let output = child.wait_with_output().unwrap();
-    let printed = serde_json::from_slice(&output.stdout).unwrap();
-    (output.status.code().unwrap_or(-1), printed)
+    let status = child.wait().unwrap();
+    let printed = serde_json::from_slice(&fs::read(&printed).unwrap()).unwrap();
+    (status.code().unwrap_or(-1), printed)
 }
 
 /// You may change a file while a pull runs, as while it waits for another
