@@ -16,6 +16,7 @@ import {
   onboardingEvents,
   useOnboardingStep,
 } from "../platform/onboarding-events.js";
+import { folderDisplayName } from "../projects/use-project-discovery.js";
 import type { IconGlyph } from "../ui/icons.js";
 import { Button } from "../ui/button.js";
 import {
@@ -36,11 +37,6 @@ import "./projects.css";
 
 export type FolderProblem = "name" | "place" | "exists" | "other";
 export type CreateOutcome = "created" | "closed" | FolderProblem;
-
-function folderName(path: string) {
-  const parts = path.split("/").filter(Boolean);
-  return parts[parts.length - 1] ?? path;
-}
 
 export function ProjectsVisual() {
   return (
@@ -183,7 +179,7 @@ function CreateDialog({
               disabled={busy}
               onClick={onPlace}
             >
-              {folderName(place)}
+              {folderDisplayName(place)}
             </button>
           </div>
         </form>

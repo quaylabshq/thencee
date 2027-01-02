@@ -48,6 +48,7 @@ import {
   type Options,
 } from "./live-controls.js";
 import { sourceName } from "../../projects/source-label.js";
+import { folderDisplayName } from "../../projects/use-project-discovery.js";
 import {
   live,
   CanvasError,
@@ -984,7 +985,7 @@ export function Conversation({
             {approval.description && <pre>{approval.description}</pre>}
             <div className="canvas-request-foot">
               <span>
-                {host?.folder ? "In " + host.folder.split("/").pop() : ""}
+                {host?.folder ? "In " + folderDisplayName(host.folder) : ""}
               </span>
               <Button
                 size="sm"
@@ -1245,7 +1246,7 @@ export function Conversation({
                     </>
                   )
                 }
-                folder={host?.folder?.split("/").pop()}
+                folder={host?.folder && folderDisplayName(host.folder)}
               />
             ) : notice ? (
               <p className="live-notice" role="status">
