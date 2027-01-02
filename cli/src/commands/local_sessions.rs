@@ -39,6 +39,8 @@ pub(super) struct Session {
     pub(super) size: u64,
     pub(super) updated_at: String,
     pub(super) title_index_bytes: u64,
+    /// Known only when listing reads the record that left. `read` still checks.
+    pub(super) left_checkout: bool,
     path: PathBuf,
     stamp: Stamp,
     rollout_home: Option<PathBuf>,
@@ -548,6 +550,7 @@ fn describe(
     let mut bytes = Vec::new();
     let (mut custom, mut generated, mut request) = (None, None, None);
     let mut tail = false;
+    let mut left_checkout = false;
     while offset < length {
         if !tail && offset >= LIST_WINDOW {
             if !header.matched {
@@ -572,7 +575,14 @@ fn describe(
             continue;
         }
         let mut record: Value = serde_json::from_slice(&bytes).ok()?;
-        header.validate(&record, root, source, id).ok()?;
+        match header.validate(&record, root, source, id) {
+            Ok(()) => (),
+            Err(e) if header.matched && e.message == LEFT_CHECKOUT => {
+                left_checkout = true;
+                break;
+            }
+            Err(_) => return None,
+        }
         if header.inherited {
             // This header identifies the checkout, but its inherited history
             // needs the native reader. Do not display a partial request.
@@ -617,6 +627,7 @@ fn describe(
         updated_at: DateTime::<Utc>::from(stamp.modified)
             .to_rfc3339_opts(SecondsFormat::Millis, true),
         title_index_bytes: 0,
+        left_checkout,
         path,
         stamp,
         rollout_home: None,
@@ -631,6 +642,7 @@ pub(super) fn snapshot_title(root: &Path, session: &Session, bytes: u64) -> Resu
         &session.id,
         Some(bytes),
     )
+    .filter(|s| !s.left_checkout)
     .ok_or(CHANGED)?;
     if let Some(home) = &session.rollout_home {
         indexed_names(
@@ -1042,7 +1054,6 @@ mod tests {
         let request = f.user("Review me");
         for record in [
             json!({"type":"user","sessionId":Uuid::new_v4().to_string(),"message":{"content":"different session"}}),
-            json!({"type":"user","cwd":f.home.join("another"),"message":{"content":"different checkout"}}),
             json!({"type":"user","cwd":f.root.join("../another"),"message":{"content":"parent traversal"}}),
             json!({"type":"assistant","message":"invalid"}),
             json!({"type":"user","message":{"role":"assistant","content":"mismatch"}}),
@@ -1107,6 +1118,26 @@ mod tests {
         }
         fs::write(&path, text).unwrap();
         assert_eq!(f.read().err().unwrap().message, LEFT_CHECKOUT);
+    }
+
+    #[test]
+    fn short_sessions_that_left_the_checkout_are_listed_but_refused() {
+        let f = Fixture::new();
+        let request = f.user("Review me");
+        let mut visit = f.user("Look over there");
+        visit["cwd"] = json!(f.home.join("another"));
+        fs::write(&f.path, format!("{request}\n{visit}\n{request}\n")).unwrap();
+        let session = f.list().pop().unwrap();
+        assert!(session.left_checkout);
+        assert_eq!(session.title, "Review me");
+        assert_eq!(f.read().err().unwrap().message, LEFT_CHECKOUT);
+
+        // A session that started elsewhere belongs to another checkout.
+        fs::write(&f.path, format!("{visit}\n{request}\n")).unwrap();
+        assert!(f.list().is_empty());
+
+        fs::write(&f.path, format!("{request}\n")).unwrap();
+        assert!(!f.list().pop().unwrap().left_checkout);
     }
 
     #[cfg(unix)]
