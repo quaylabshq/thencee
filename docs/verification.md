@@ -6,6 +6,8 @@ Run checks against the exact source revision being evaluated. Historical private
 
 The public checks cover repository boundaries and protocol checksums, TypeScript, lint and formatting, client unit tests, the production frontend build, browser UI flows, Rust formatting/tests/Clippy, and a native debug app build. Browser fixtures simulate the service and Tauri bridge; they do not establish live sign-in or sync behavior.
 
+On a pull request, the macOS desktop check is skipped when the change is limited to paths it does not build or test natively, such as the renderer, server and docs. The Intel recovery check runs only for recovery changes. Pushes to `main` and manual runs include both. To run them for any branch, use `gh workflow run ci.yml --ref BRANCH`.
+
 Run `bun run test:folder-identity` with a native debug build, Go, Git and Docker.
 The test creates two disposable accounts and five repositories, attaches by
 path, and checks memory sync in both directions with a local PostgreSQL service.
