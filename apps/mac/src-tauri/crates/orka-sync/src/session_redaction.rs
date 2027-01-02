@@ -25,9 +25,11 @@ static CREDENTIAL: LazyLock<Regex> = LazyLock::new(|| {
 static BROWSER_HANDOFF: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"/handoff/([A-Fa-f0-9]{64,})").unwrap());
 // A password embedded in a connection URL, such as
-// postgres://user:password@host. Keep the scheme, user and host.
-static URL_PASSWORD: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\b([a-z][a-z0-9+.-]*://[^\s:/@]+:)[^\s@/]+@").unwrap());
+// postgres://user:password@host. Keep the scheme, user and host. The upload
+// check reads serialized JSON, so a match can't cross a quote or an escape.
+static URL_PASSWORD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)\b([a-z][a-z0-9+.-]*://[^\s:/@"\\]*:)[^\s@/"\\]+@"#).unwrap()
+});
 static BEARER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\b(Bearer[ \t]+)[A-Za-z0-9._~+/-]+=*").unwrap());
 static PRIVATE_KEY: LazyLock<Regex> = LazyLock::new(|| {
@@ -122,6 +124,7 @@ impl SessionRedactor {
 #[cfg(test)]
 mod tests {
     use super::SessionRedactor;
+    use serde_json::json;
 
     #[test]
     fn sponsored_agent_credentials_are_redacted_and_block_upload() {
@@ -177,6 +180,10 @@ mod tests {
             SessionRedactor::text("Clone https://user:pa55word@git.example.com/repo.git"),
             "Clone https://user:[REDACTED]@git.example.com/repo.git"
         );
+        assert_eq!(
+            SessionRedactor::text("REDIS_URL=Redis://:S3cretPass@cache.example.com:6379/0"),
+            "REDIS_URL=Redis://:[REDACTED]@cache.example.com:6379/0"
+        );
         // URLs without a password are unchanged.
         for text in [
             "Open https://example.com:8080/path",
@@ -185,6 +192,29 @@ mod tests {
         ] {
             assert_eq!(SessionRedactor::text(text), text);
         }
+    }
+
+    #[test]
+    fn urls_beside_an_at_sign_in_serialized_records_do_not_block_upload() {
+        for record in [
+            json!({"callback": "https://example.com", "to": "@sam"}),
+            json!({"args": ["http://localhost:3000", "@scope/package"]}),
+            json!({"output": "http://localhost:3000\nops@example.com"}),
+            json!({"output": r#"{"url":"http://localhost:3000","email":"ops@example.com"}"#}),
+        ] {
+            let mut redacted = record.clone();
+            SessionRedactor::redact(&mut redacted);
+            assert_eq!(redacted, record);
+            SessionRedactor::check_upload(record.to_string().as_bytes()).unwrap();
+        }
+        let mut record = json!({"url": "postgres://admin:S3cretPass@db.example.com/app"});
+        assert!(SessionRedactor::check_upload(record.to_string().as_bytes()).is_err());
+        SessionRedactor::redact(&mut record);
+        assert_eq!(
+            record["url"],
+            "postgres://admin:[REDACTED]@db.example.com/app"
+        );
+        SessionRedactor::check_upload(record.to_string().as_bytes()).unwrap();
     }
 
     #[test]
